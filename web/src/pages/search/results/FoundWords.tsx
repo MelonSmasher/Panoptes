@@ -8,7 +8,7 @@ import { shortLineOf } from "../parts/line";
 import { searchPath } from "../query/build";
 import { tokenize } from "../query/tokens";
 
-const before: Record<FoundWord["place"], string> = { name: "Also called", note: "Its notes say", mac: "Its MAC address is", maker: "Made by", model: "Its model is" };
+const before: Record<FoundWord["place"], string> = { name: "Also called", note: "Its notes say", mac: "Its MAC address is", maker: "Made by", model: "Its model is", port: "Its switch port says" };
 
 const Found = ({ word: { place, text, mark } }: { word: FoundWord }) => (
   <>
@@ -31,7 +31,7 @@ export function FoundWords({ hit: { found = [] } }: { hit: Hit }) {
   );
 }
 
-const inShort: Record<FoundWord["place"], string> = { name: "Also", note: "Notes", mac: "MAC", maker: "By", model: "Model" };
+const inShort: Record<FoundWord["place"], string> = { name: "Also", note: "Notes", mac: "MAC", maker: "By", model: "Model", port: "Port" };
 /** How much of the text comes before the word if there's little room, so that the word isn't cut off. */
 const lead = 8;
 

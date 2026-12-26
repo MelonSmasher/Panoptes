@@ -156,6 +156,11 @@ type Field struct {
 	// Ahead is set on a Time that's mostly still to come. An age is then how far ahead it is:
 	// "<30d" is in less than thirty days, or already over.
 	Ahead bool
+	// Days is set on a Time that's asked about as a number of days since then: "<7" is less than seven days ago.
+	// Dates aren't taken, because those before one have more days than those after it.
+	Days bool
+	// Speed is set on an Int in Mbit/s. It also takes 100M and 2.5G.
+	Speed bool
 	// Within is set on a Bool that's about a time: it's true for less than this long after it. The index
 	// has the time, and nothing if it's never true. So what a search finds changes by itself.
 	Within time.Duration
@@ -172,7 +177,7 @@ type Field struct {
 	Begins, Inside int
 	// InPlain is set on a field of the device that a bare word looks in, on top of what services say. A Part finds
 	// the word there as it would by itself, and so do a Name that's Called, and a MAC. A Keyword and Words find words, and what
-	// they begin with.
+	// they begin with. A Part can also be of something that the device has several of, but not of a service.
 	InPlain bool
 	// AnyText is set on the filter that looks where a bare word does.
 	AnyText bool
@@ -224,7 +229,7 @@ func (f *Field) IsStored() bool {
 // characters isn't listed either, but the field's other values are. What depends on the time that
 // it's asked isn't in the index to be counted.
 func (f *Field) CanFacet() bool {
-	return !f.Reading() && f.Name != "support" && f.Type != Net && f.IsStored() && f.Within == 0
+	return !f.Reading() && f.Name != "support" && f.Type != Net && f.IsStored() && f.Within == 0 && !f.Days
 }
 
 // IsFreeText reports whether f stands for a bare word, which has no filter name.
@@ -305,7 +310,9 @@ func checkField(f *Field) error {
 		return fmt.Errorf("only a text field can take free text")
 	case (f.Begins != 0 || f.Inside != 0) != (f.Type == Part) || f.Inside != 0 && f.Inside < f.Begins:
 		return fmt.Errorf("only a part needs to know how long it is, and what's inside a word can't be shorter than what it begins with")
-	case f.InPlain && (f.Group != nil || f.Type != Part && f.Type != MAC && f.Type != Keyword && f.Type != Words):
+	case f.Days && f.Type != Time, f.Speed && f.Type != Int:
+		return fmt.Errorf("it can't be written in days, or as a speed")
+	case f.InPlain && (f.Group != nil && (f.Type != Part || f.Group.isIn(Service)) || f.Type != Part && f.Type != MAC && f.Type != Keyword && f.Type != Words):
 		return fmt.Errorf("a bare word can't look in it")
 	case f.AnyText && f.Type != Text:
 		return fmt.Errorf("only a text field can look where bare words do")
@@ -423,7 +430,7 @@ func (r *Registry) IsCalled(f *Field) bool { return f == r.called }
 // Says is the field for what services say: a bare word without its other half.
 func (r *Registry) Says() *Field { return r.says }
 
-// CalledFields lists the fields of the device that a bare word looks in.
+// CalledFields lists the fields that a bare word looks in, apart from those of a service.
 func (r *Registry) CalledFields(phase int) []*Field {
 	return slices.DeleteFunc(r.Fields(phase), func(f *Field) bool { return !f.InPlain })
 }

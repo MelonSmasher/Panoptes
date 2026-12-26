@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
+	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/portlog"
 	"github.com/melonsmasher/panoptes/internal/ingest/topology"
 )
@@ -22,8 +23,8 @@ const (
 	// unitsKept is how long a switch doesn't have to say what it's made of before it's forgotten. It's
 	// asked about once a day.
 	unitsKept = 30 * 24 * time.Hour
-	// sameStart is how far apart two moments can be at which a switch seems to have started. Its clock
-	// doesn't go exactly like the eye's.
+	// sameStart is how far apart two moments can be that a switch counts from, and still be the same one. Its clock doesn't go
+	// exactly like the eye's. For its start, see portlog.Clock.SameStart.
 	sameStart = 2 * time.Minute
 )
 
@@ -63,7 +64,12 @@ func (s *switches) takePortStates(ctx context.Context, p *polled, before time.Ti
 	}
 	out := r.Take(known)
 	p.liar = out.Liar
-	if at := r.Clock.Started(); !at.IsZero() && at.Sub(p.started).Abs() > sameStart {
+	for _, is := range out.States {
+		if was := known[is.Port]; is.Link == portlog.Up && was.Link == portlog.Up && !was.Since.By.Equal(is.Since.By) {
+			s.relinked = append(s.relinked, relinked{topology.Place{Device: p.ID, Port: is.Port}, was.Since.By, is.Since.By})
+		}
+	}
+	if at := r.Clock.Started(); !at.IsZero() && !r.Clock.SameStart(p.started) {
 		p.started = at
 		if _, err := s.Exec(ctx, `INSERT INTO infrastructure_starts (org_id, infrastructure_device_id, started_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, s.org, p.ID, at); err != nil {
 			return fmt.Errorf("ingest: writing down when a device started: %w", err)
@@ -81,6 +87,7 @@ func (s *switches) loadClock(ctx context.Context, p *polled) error {
 		return fmt.Errorf("ingest: reading when a device started: %w", err)
 	}
 	p.started, p.unitsAt = zeroOr(started), zeroOr(units)
+	p.indexedStart = p.started
 	return nil
 }
 
@@ -89,6 +96,9 @@ func (s *switches) storeClock(ctx context.Context, p *polled) error {
 		WHERE org_id = $1 AND infrastructure_device_id = $2 AND (started_at, last_change_wrong, units_at) IS DISTINCT FROM ($3::timestamptz, $4::boolean, $5::timestamptz)`,
 		s.org, p.ID, nilOr(p.started), p.liar, nilOr(p.unitsAt)); err != nil {
 		return fmt.Errorf("ingest: storing when a device started: %w", err)
+	}
+	if p.Device != "" && !p.started.Equal(p.indexedStart) {
+		s.Touch(identity.DeviceID(p.Device))
 	}
 	return nil
 }

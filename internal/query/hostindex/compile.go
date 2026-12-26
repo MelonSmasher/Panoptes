@@ -84,7 +84,7 @@ func Rank(q *query.Query) []Object {
 			v := t.Values[0]
 			seen[v] = true
 			for _, f := range q.Registry.CalledFields(q.Phase) {
-				if f.Type != query.Part || f.Inside == 0 {
+				if f.Type != query.Part || f.Inside == 0 || f.Group != nil {
 					continue // only names decide
 				}
 				path := f.IndexPath()
@@ -534,6 +534,9 @@ func (c *compiler) plain(t query.Term, within string) Object {
 			way = either(beginnings(f.IndexPath(), minTagPart, v))
 		default: // a Keyword: so far, that's the users' tags
 			way = either(beginnings(tagWordsPath, minTagPart, v))
+		}
+		if f.Group != nil {
+			way = nested(f.Group.Path, way)
 		}
 		if c.opts.Places && within != "" {
 			if c.places == nil {

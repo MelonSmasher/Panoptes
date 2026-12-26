@@ -6,7 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Face, frontOf } from "../../../parts/Face";
-import { called, capital, counted, list as listed, speed } from "../../../parts/words";
+import { called, capital, counted, list as listed } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
 import type { Location } from "../data/network";
@@ -16,6 +16,7 @@ import { Ago, shortTime } from "../parts/Ago";
 import { excerpt } from "../parts/excerpt";
 import { howSure, Point, SawItThere } from "../parts/accessPoints";
 import { Pivot } from "../parts/Pivot";
+import { Runs } from "../parts/ports";
 import { isHere } from "../parts/presence";
 import { protocolName } from "../parts/protocols";
 import type { Deciding } from "../parts/Same";
@@ -63,8 +64,7 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
 function Plugged({ locations }: { locations: Location[] }) {
   const [first, ...others] = locations;
   const { data } = useQuery({ ...portsQuery(useSearchApi(), first!.at.device.id), retry: false });
-  const { at, vlan, vlanName, from, current, behind, several, onAccessPoint } = first!;
-  const port = data?.ports.find((p) => p.name === at.port);
+  const { at, vlan, vlanName, from, current, behind, several, onAccessPoint, bitsPerSecond, duplex, written } = first!;
   const sure = howSure(first!);
   const socket = (
     <>
@@ -81,6 +81,11 @@ function Plugged({ locations }: { locations: Location[] }) {
       <h2 id="plugged">{current ? capital(how) : `Last ${how}`}</h2>
       {data && !onAccessPoint && <Face front={frontOf(data.ports, at.port)} chosen={at.port} size="large" />}
       <p className="overview__at">{behind ? <Point of={behind.device} /> : socket}</p>
+      {written && (
+        <p>
+          <Pivot filter="port.description" value={written} />
+        </p>
+      )}
       <p className="quiet">
         {behind && <>On {socket}, </>}
         {vlan !== undefined && (
@@ -89,7 +94,12 @@ function Plugged({ locations }: { locations: Location[] }) {
             {vlanName && <Untrusted text={` ${vlanName}`} />},{" "}
           </>
         )}
-        {!behind && !somewhere && !onAccessPoint && port && port.bitsPerSecond > 0 && `${speed(port.bitsPerSecond)}, `}since <time dateTime={from.toISOString()}>{shortTime(from)}</time>
+        {(bitsPerSecond || duplex) && (
+          <>
+            <Runs of={first!} />,{" "}
+          </>
+        )}
+        since <time dateTime={from.toISOString()}>{shortTime(from)}</time>
       </p>
       {sure && (
         <p className="quiet">
@@ -121,7 +131,25 @@ function Front({ device }: { device: Device }) {
           {used} of {counted(front.ports.length + front.uplinks.length, "port")} in use
         </Link>
       </p>
+      {data.started && isHere(device) && <Running since={data.started} />}
     </section>
+  );
+}
+
+/** For how long a switch has been running, in days: that's what the search counts it in. */
+function Running({ since }: { since: Date }) {
+  const days = Math.floor((Date.now() - since.getTime()) / 86_400_000);
+  if (days < 1) {
+    return (
+      <p className="quiet">
+        Started <Ago date={since} />
+      </p>
+    );
+  }
+  return (
+    <p className="quiet">
+      Running for {counted(days, "day")}, since <time dateTime={since.toISOString()}>{shortTime(since)}</time>
+    </p>
   );
 }
 

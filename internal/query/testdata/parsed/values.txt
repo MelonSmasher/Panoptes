@@ -829,3 +829,104 @@
 > reverse_proxy:nginx
   error 14-19 bad_value: reverse_proxy: is one of yes, no, caddy, haproxy, ingress-nginx, kong, nginx-proxy-manager, traefik, varnish, not "nginx"
 
+# How the port that a device is on runs, and what's written on it.
+
+> port.speed:100
+  = port.speed:100
+  location[port.speed:100]
+
+> port.speed:<1000
+  = port.speed:<1000
+  location[port.speed:<1000]
+
+> port.speed:100M,1G,2.5G,10g
+  = port.speed:100,1000,2500,10000
+  location[port.speed:100,1000,2500,10000]
+
+> port.speed:>=2.5G,<10G
+  = port.speed:>=2500,<10000
+  location[port.speed:>=2500,<10000]
+
+> port.duplex:half
+  = port.duplex:half
+  location[port.duplex:half]
+
+> port.duplex:HALF switch:core-1 port.speed:10
+  = port.duplex:half switch:core-1 port.speed:10
+  location[port.duplex:half switch:core-1 port.speed:10]
+
+> port.speed:100 port.speed:1000
+  = port.speed:100 port.speed:1000
+  location[port.speed:100] location[port.speed:1000]
+
+> port.speed:100 -port.duplex:full
+  = port.speed:100 -port.duplex:full
+  location[port.speed:100 -port.duplex:full]
+
+> port.description:lobby vlan:30
+  = port.description:lobby vlan:30
+  location[port.description:lobby vlan:30]
+
+> port.description:"room 2.114"
+  = port.description:"room 2.114"
+  location[port.description:"room 2.114"]
+
+> port.speed:fast
+  error 11-15 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "fast"
+
+> port.speed:0
+  error 11-12 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "0"
+
+> port.speed:1.5
+  error 11-14 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "1.5"
+
+> port.speed:-100
+  error 11-15 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "-100"
+
+> port.speed:1e3
+  error 11-14 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "1e3"
+
+> port.speed:G
+  error 11-12 bad_value: port.speed: takes a speed in Mbit/s such as 100, or one such as 2.5G, not "G"
+
+> port.duplex:auto
+  error 12-16 bad_value: port.duplex: is one of half, full, not "auto"
+
+# For how long gear has been running. The number is days, and a date would read the wrong way round.
+
+> uptime:>365
+  = uptime:>365d
+  device[uptime:>365d]
+
+> uptime:<7
+  = uptime:<7d
+  device[uptime:<7d]
+
+> uptime:>=2w uptime:<90d
+  = uptime:>=2w uptime:<90d
+  device[uptime:>=2w,<90d]
+
+> uptime:30
+  error 7-9 bad_value: uptime: needs < or > before the days, such as >30d
+
+> uptime:>2026-01-01
+  error 7-18 bad_value: uptime: takes a number of days such as >365, not "2026-01-01"
+
+> uptime:>-1
+  error 7-10 bad_value: uptime: takes a number of days such as >365, not "-1"
+
+# A bare word looks at what's written on the port as well, but not next to a filter that's about services alone.
+
+> lobby
+  = lobby
+  device[lobby]
+
+> lobby switch:core-1
+  = lobby switch:core-1
+  device[lobby] location[switch:core-1]
+
+> lobby port:22
+  = lobby port:22
+  device[lobby] service[port:22]
+  service[lobby port:22]
+

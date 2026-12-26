@@ -680,6 +680,8 @@ type scriptedHost struct {
 	Incomplete bool `json:"incomplete"`
 	// Notes is only there for a key that gets to see them.
 	Notes *string `json:"notes,omitempty"`
+	// RunningSince is only there for a switch, a router or an access point that says so.
+	RunningSince time.Time `json:"running_since,omitzero"`
 }
 
 // scriptedRef is something with a name of its own.
@@ -709,6 +711,10 @@ type scriptedPort struct {
 	VLAN   *int        `json:"vlan,omitempty"`
 	// AccessPoint has no ID if it isn't polled.
 	AccessPoint *scriptedRef `json:"access_point,omitempty"`
+	// Speed is in Mbit/s, Duplex half or full, and Description what an administrator has written on the port.
+	Speed       int64  `json:"speed,omitempty"`
+	Duplex      string `json:"duplex,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 type scriptedService struct {
@@ -764,6 +770,9 @@ func (k scriptKey) describe(d indexer.Document, name string) scriptedHost {
 	if d.Kind != nil {
 		out.Type = d.Kind.Type
 	}
+	if d.SNMP != nil {
+		out.RunningSince = d.SNMP.StartedAt.UTC()
+	}
 	for _, n := range d.Names {
 		out.Names = append(out.Names, scriptedName{n.Name, n.Source})
 	}
@@ -776,6 +785,9 @@ func (k scriptKey) describe(d indexer.Document, name string) scriptedHost {
 		p := scriptedPort{Switch: scriptedRef{l.Switch.ID, l.Switch.Name}, Port: l.Switch.Port, VLAN: l.VLAN}
 		if l.AP != nil {
 			p.AccessPoint = &scriptedRef{l.AP.ID, l.AP.Name}
+		}
+		if l.Port != nil {
+			p.Speed, p.Duplex, p.Description = l.Port.Speed, l.Port.Duplex, l.Port.Description
 		}
 		out.SwitchPorts = append(out.SwitchPorts, p)
 	}

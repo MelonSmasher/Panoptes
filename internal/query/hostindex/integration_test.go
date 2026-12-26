@@ -1026,6 +1026,65 @@ func TestIntegrationNamesAndNotes(t *testing.T) {
 	}
 }
 
+// The port that a device is on: how it runs, and what somebody has written on it.
+func TestIntegrationPorts(t *testing.T) {
+	t.Parallel()
+	x := newIndex(t, 7)
+	at := func(sw string, port Object) Object {
+		return Object{"switch": Object{"id": "id-" + sw, "name": sw, "port": "0/1"}, "port": port}
+	}
+	on := func(locations ...Object) json.RawMessage { return JSON(Object{"locations": locations}) }
+	x.store(map[string]json.RawMessage{
+		"badge":  on(at("core", Object{"speed": 10, "duplex": "half", "description": "Lobby B2.114-A"})),
+		"camera": on(at("edge", Object{"speed": 100, "duplex": "full", "description": "roomLobby3 / jack 2.114"})),
+		"server": on(at("core", Object{"speed": 10_000, "duplex": "full"}), at("edge", Object{"speed": 2500, "description": "uplift"})),
+		"lobby":  JSON(Object{"hostname": []string{"lobby-tv"}, "locations": []Object{at("edge", Object{"speed": 1000, "duplex": "full"})}}),
+		"desk":   on(at("edge", Object{"description": "C3.207-northeast"})), // it looks like a name with a domain
+		"off":    on(Object{"switch": Object{"id": "id-edge", "name": "edge", "port": "0/9"}}),
+		"old":    JSON(Object{"snmp": Object{"name": "old", "started_at": now.AddDate(0, 0, -800)}}),
+		"young":  JSON(Object{"snmp": Object{"name": "young", "started_at": now.AddDate(0, 0, -3)}}),
+		"says":   JSON(Object{"services": []Object{{"port": 80, "data": "Welcome to the lobby"}}}),
+	})
+	for text, want := range map[string]string{
+		"port.speed:10": "badge", "port.speed:<1000": "badge camera", "port.speed:100M,2.5G": "camera server", "port.speed:>=1G": "lobby server",
+		"port.speed:<1g port.duplex:full": "camera", "port.duplex:half": "badge", "-port.duplex:half port.speed:<=100": "camera",
+		// It's one port that has to be all of it.
+		"switch:edge port.speed:10G": "", "switch:core port.speed:10G": "server", "port.duplex:full port.speed:2500": "",
+		"port.description:lobby": "badge camera", "port.description:LOB": "badge camera", "port.description:obby": "badge camera", "port.description:bby": "",
+		// Nothing in there is a domain.
+		"port.description:114": "badge camera", "port.description:2.114": "badge camera", "port.description:b2": "badge", "port.description:20": "desk", "port.description:theast": "desk", "207": "desk", `port.description:"lob"`: "", `port.description:"jack 2"`: "camera",
+		"port.description:lobby switch:edge": "camera", "-port.description:lobby port.speed:>1": "lobby server",
+		"lobby": "badge camera lobby says", "lob": "badge camera lobby", "lobby port:80": "says", "lobby -port:80": "badge camera lobby", "jack": "camera", "all:jack": "camera", "-jack -lobby port.speed:>1": "server",
+		"uptime:>730": "old", "uptime:<7": "young", "uptime:>=1w": "old", "uptime:>1 uptime:<100d": "young", "uptime:>900": "",
+	} {
+		got, err := x.run(text, query.Options{Phase: 7})
+		if diff := cmp.Diff(strings.Fields(want), got); err != nil || diff != "" {
+			t.Errorf("%s: %v (-want +got):\n%s", text, err, diff)
+		}
+	}
+	// What's called so comes before what's only on such a port.
+	if rank := string(JSON(Object{"rank": Rank(query.Parse("lobby", query.Options{Phase: 7}))})); strings.Contains(rank, "locations") {
+		t.Errorf("a port's description makes a device come first: %s", rank)
+	}
+	q := query.Parse("", query.Options{Phase: 7})
+	facets, issues := query.ParseFacets("port.speed,port.duplex", 10, query.Options{Phase: 7})
+	aggs, err := Facets(q, facets, Options{Now: now})
+	if err != nil || len(issues) > 0 {
+		t.Fatal(issues, err)
+	}
+	r, err := x.search(Object{"query": Object{"match_all": Object{}}, "size": 0, "aggs": aggs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string][]Bucket{
+		"port.speed": {{"10", 1}, {"100", 1}, {"1000", 1}, {"2500", 1}, {"10000", 1}}, "port.duplex": {{"full", 3}, {"half", 1}},
+	} {
+		if got, err := Buckets(r.Aggregations[name]); err != nil || !cmp.Equal(want, got) {
+			t.Errorf("%s: %v, %v, want %v", name, got, err, want)
+		}
+	}
+}
+
 // A facet on services counts those that say the word. If none does, the devices are only called so, and all of theirs count.
 func TestIntegrationFacetsOfABareWord(t *testing.T) {
 	t.Parallel()

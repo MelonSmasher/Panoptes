@@ -229,6 +229,7 @@ p.result__also.quiet .pivot {
 .result__about {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 0 var(--space-3);
 }
 

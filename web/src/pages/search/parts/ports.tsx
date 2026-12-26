@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { called } from "../../../parts/words";
+import { called, speed } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
-import type { Attached, Move, PortRef, SwitchOnPort, SwitchPort } from "../data/network";
+import type { Attached, Location, Move, PortRef, SwitchOnPort, SwitchPort } from "../data/network";
 import type { Named } from "../data/types";
 import { searchPath, termFor } from "../query/build";
 import { Point } from "./accessPoints";
@@ -30,6 +30,21 @@ export function Port({ at: { device, port } }: { at: PortRef }) {
       <Link className="pivot" to={`/device/${encodeURIComponent(device.id)}/network`}>
         <Untrusted text={called(device, "switch")} />
       </Link>
+    </>
+  );
+}
+
+/**
+ * How the port runs that a device is plugged into: "1 Gbit/s, full duplex". What hardly any port does today stands out from that,
+ * and leads to the others that do.
+ */
+export function Runs({ of: { bitsPerSecond, duplex } }: { of: Pick<Location, "bitsPerSecond" | "duplex"> }) {
+  const slow = bitsPerSecond && bitsPerSecond <= 10e6;
+  return (
+    <>
+      {bitsPerSecond && (slow ? <span className="odd"><Pivot filter="port.speed" value={String(Math.floor(bitsPerSecond / 1e6))} /></span> : speed(bitsPerSecond))}
+      {bitsPerSecond && duplex && ", "}
+      {duplex && (duplex === "half" ? <span className="odd"><Pivot filter="port.duplex" value="half" label="half duplex" /></span> : "full duplex")}
     </>
   );
 }

@@ -203,6 +203,8 @@ const (
 	// Who made it, and its model, as in Hit.maker and Hit.model.
 	FoundWord_PLACE_MAKER FoundWord_Place = 4
 	FoundWord_PLACE_MODEL FoundWord_Place = 5
+	// What an administrator has written on the switch port that it's on.
+	FoundWord_PLACE_PORT FoundWord_Place = 6
 )
 
 // Enum value maps for FoundWord_Place.
@@ -214,6 +216,7 @@ var (
 		3: "PLACE_MAC",
 		4: "PLACE_MAKER",
 		5: "PLACE_MODEL",
+		6: "PLACE_PORT",
 	}
 	FoundWord_Place_value = map[string]int32{
 		"PLACE_UNSPECIFIED": 0,
@@ -222,6 +225,7 @@ var (
 		"PLACE_MAC":         3,
 		"PLACE_MAKER":       4,
 		"PLACE_MODEL":       5,
+		"PLACE_PORT":        6,
 	}
 )
 
@@ -2279,7 +2283,7 @@ func (x *HitFact) GetValueProbably() bool {
 type FoundWord struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Place FoundWord_Place        `protobuf:"varint,1,opt,name=place,proto3,enum=panoptes.api.v1.FoundWord_Place" json:"place,omitempty"`
-	// The name, the MAC address, who made it, the model, or a part of the note. It can be any text at all.
+	// The name, the MAC address, who made it, the model, what's written on the port, or a part of the note. It can be any text at all.
 	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	// The word in it. Unset if it's there in other letters.
 	Mark          *TextRange `protobuf:"bytes,3,opt,name=mark,proto3" json:"mark,omitempty"`
@@ -3863,11 +3867,11 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\x03key\x18\x04 \x01(\tR\x03key\x12\x18\n" +
 	"\aversion\x18\x05 \x01(\tR\aversion\x12\x18\n" +
 	"\aproduct\x18\x06 \x01(\bR\aproduct\x12%\n" +
-	"\x0evalue_probably\x18\a \x01(\bR\rvalueProbably\"\xf8\x01\n" +
+	"\x0evalue_probably\x18\a \x01(\bR\rvalueProbably\"\x88\x02\n" +
 	"\tFoundWord\x126\n" +
 	"\x05place\x18\x01 \x01(\x0e2 .panoptes.api.v1.FoundWord.PlaceR\x05place\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12.\n" +
-	"\x04mark\x18\x03 \x01(\v2\x1a.panoptes.api.v1.TextRangeR\x04mark\"o\n" +
+	"\x04mark\x18\x03 \x01(\v2\x1a.panoptes.api.v1.TextRangeR\x04mark\"\x7f\n" +
 	"\x05Place\x12\x15\n" +
 	"\x11PLACE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -3876,7 +3880,9 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"PLACE_NOTE\x10\x02\x12\r\n" +
 	"\tPLACE_MAC\x10\x03\x12\x0f\n" +
 	"\vPLACE_MAKER\x10\x04\x12\x0f\n" +
-	"\vPLACE_MODEL\x10\x05\"\xa4\x03\n" +
+	"\vPLACE_MODEL\x10\x05\x12\x0e\n" +
+	"\n" +
+	"PLACE_PORT\x10\x06\"\xa4\x03\n" +
 	"\x12AskedVulnerability\x12\x15\n" +
 	"\x06cve_id\x18\x01 \x01(\tR\x05cveId\x12\x1a\n" +
 	"\bseverity\x18\x02 \x01(\tR\bseverity\x12\x1c\n" +

@@ -448,6 +448,37 @@ func TestSwitchedOff(t *testing.T) {
 	}
 }
 
+// Some switches have no second clock. If the first one seems to have started 497 days later, it has only started over.
+func TestSameStart(t *testing.T) {
+	t.Parallel()
+	read := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	clock := func(up time.Duration, engine *uint32) Clock {
+		return ReadClock(&envelopev1.SnmpInterfacesRows{UpTime: proto.Uint32(uint32(up / tick)), EngineTime: engine}, read, read)
+	}
+	seconds := func(d time.Duration) *uint32 { return proto.Uint32(uint32(d / time.Second)) }
+	up := 3 * time.Hour
+	for name, tt := range map[string]struct {
+		clock  Clock
+		before time.Time
+		want   bool
+	}{
+		"the same":                          {clock(up, nil), read.Add(-up), true},
+		"a clock that's a little off":       {clock(up, nil), read.Add(-up - time.Minute), true},
+		"a restart":                         {clock(up, nil), read.Add(-100 * 24 * time.Hour), false},
+		"the counter has started over":      {clock(up, nil), read.Add(-up - wrap - 30*time.Minute), true},
+		"twice":                             {clock(up, nil), read.Add(-up - 2*wrap + 2*time.Hour), true},
+		"a day later than that":             {clock(up, nil), read.Add(-up - wrap - 24*time.Hour), false},
+		"another clock says it's a restart": {clock(up, seconds(up)), read.Add(-up - wrap), false},
+		"another clock has noticed it":      {clock(up, seconds(up+wrap)), read.Add(-up - wrap), true},
+		"never read before":                 {clock(up, nil), time.Time{}, false},
+		"it doesn't say":                    {Clock{}, read, false},
+	} {
+		if got := tt.clock.SameStart(tt.before); got != tt.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
 // A clock that has started over still tells how long ago something was at least.
 func TestClockThatStartsOver(t *testing.T) {
 	t.Parallel()

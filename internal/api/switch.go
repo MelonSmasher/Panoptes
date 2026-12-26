@@ -15,6 +15,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/classify"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity/called"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/ingest/topology"
 )
 
@@ -35,19 +36,22 @@ const radio = "71"
 
 // locationsSQL returns where a device is and was, newest first. A location goes by MAC address, and
 // that's whose device it is now where the switch is.
-const locationsSQL = `
+var locationsSQL = `
 		WITH l AS (
-			SELECT mac, vlan, infrastructure_device_id, switch_device_id, port, since, NULL::timestamptz AS ended_at, last_seen, current, exact FROM locations
+			SELECT org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, NULL::timestamptz AS ended_at, last_seen, current, exact FROM locations
 				WHERE org_id = $1 AND mac = ANY (ARRAY(SELECT mac FROM device_macs WHERE org_id = $1 AND device_id = $2))
-			UNION ALL SELECT mac, vlan, infrastructure_device_id, switch_device_id, port, since, ended_at, last_seen, false, exact FROM location_history
+			UNION ALL SELECT org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, ended_at, last_seen, false, exact FROM location_history
 				WHERE org_id = $1 AND mac = ANY (ARRAY(SELECT mac FROM device_macs WHERE org_id = $1 AND device_id = $2)) AND end_reason <> 'infrastructure')
 		SELECT l.mac::text, l.vlan, coalesce(v.name, ''), l.infrastructure_device_id, l.switch_device_id, CASE WHEN l.switch_device_id = '' THEN '' ELSE coalesce(i.name, l.infrastructure_device_id) END, l.port, l.since, l.ended_at,
 			CASE WHEN l.current THEN greatest(l.last_seen, s.forwarding_at) ELSE l.last_seen END, l.current, coalesce(p.if_type = ` + radio + `, false), l.ended_at IS NOT NULL AND NOT coalesce(l.exact, true),
-			CASE WHEN l.ended_at IS NULL THEN coalesce(is_access_point($1, l.infrastructure_device_id), false) ELSE false END
+			CASE WHEN l.ended_at IS NULL THEN coalesce(is_access_point($1, l.infrastructure_device_id), false) ELSE false END,
+			CASE WHEN ` + inventory.SeenSinceUp("l", "r") + ` THEN coalesce(r.speed, 0) ELSE 0 END::text, CASE WHEN ` + inventory.SeenSinceUp("l", "r") + ` THEN coalesce(r.duplex, '') ELSE '' END, coalesce(r.description, '')
 		FROM l LEFT JOIN infrastructure_devices i ON i.org_id = $1 AND i.infrastructure_device_id = l.infrastructure_device_id
 		LEFT JOIN infrastructure_state s ON s.org_id = $1 AND s.infrastructure_device_id = l.infrastructure_device_id
 		LEFT JOIN infrastructure_vlans v ON v.org_id = $1 AND v.infrastructure_device_id = l.infrastructure_device_id AND v.vlan = l.vlan
 		LEFT JOIN infrastructure_interfaces p ON p.org_id = $1 AND p.infrastructure_device_id = l.infrastructure_device_id AND p.name = l.port
+		-- Nobody needs that of where it was before, and there can be thousands of those.
+		LEFT JOIN LATERAL (SELECT * FROM (` + inventory.PortRuns("l") + `) runs WHERE l.ended_at IS NULL) r ON true
 		WHERE i.address_space_id IS NULL OR EXISTS (SELECT 1 FROM device_macs m WHERE m.org_id = $1 AND m.mac = l.mac AND m.device_id = $2 AND (m.address_space_id = i.address_space_id
 			OR m.address_space_id = '' AND NOT EXISTS (SELECT 1 FROM device_macs o WHERE o.org_id = $1 AND o.mac = l.mac AND o.address_space_id = i.address_space_id)))
 		ORDER BY l.ended_at DESC NULLS FIRST, l.since DESC, l.mac, l.vlan LIMIT $3`
@@ -59,15 +63,18 @@ func (s *Server) locations(ctx context.Context, orgID string, d *apiv1.Device) e
 		return fmt.Errorf("reading locations: %w", err)
 	}
 	on := map[string]map[string][]*apiv1.Device_Location{} // the ones that last, by switch and port
-	var mac, vlanName, polledID, switchID, switchName, port string
+	var mac, vlanName, polledID, switchID, switchName, port, speed, duplex, description string
 	var vlan uint32
 	var since, last time.Time
 	var ended *time.Time
 	var current, onRadio, wasBehind, onAccessPoint bool
-	if _, err := pgx.ForEachRow(rows, []any{&mac, &vlan, &vlanName, &polledID, &switchID, &switchName, &port, &since, &ended, &last, &current, &onRadio, &wasBehind, &onAccessPoint}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&mac, &vlan, &vlanName, &polledID, &switchID, &switchName, &port, &since, &ended, &last, &current, &onRadio, &wasBehind, &onAccessPoint, &speed, &duplex, &description}, func() error {
 		l := &apiv1.Device_Location{
 			Port: portRef(switchID, switchName, port), VlanName: vlanName, Mac: mac, From: timestamp(&since), To: timestamp(ended), LastSeenAt: timestamp(&last), Current: current,
-			OnAccessPoint: onAccessPoint, OnRadio: onAccessPoint && onRadio,
+			OnAccessPoint: onAccessPoint, OnRadio: onAccessPoint && onRadio, Duplex: duplex, PortDescription: description,
+		}
+		if _, err := fmt.Sscan(speed, &l.SpeedBps); err != nil {
+			return fmt.Errorf("the speed of a port: %w", err)
 		}
 		l.Port.SomewhereBehind = wasBehind
 		if vlan != 0 {
@@ -120,6 +127,9 @@ func (s *Server) locations(ctx context.Context, orgID string, d *apiv1.Device) e
 				l.Port.SomewhereBehind = where.somewhereBehind(d.GetDeviceId(), socketOf(l.GetPort()), there)
 				l.Port.Crowded = l.GetPort().GetSomewhereBehind() && there.crowded
 				l.Port.NothingBetween = l.GetPort().GetSomewhereBehind() && !there.leadsOn
+				if l.GetBehind() != nil || l.GetSeveralOnPort() || l.GetOnAccessPoint() || l.GetPort().GetSomewhereBehind() || there.somewhereBehind(d.GetDeviceId()) {
+					l.SpeedBps, l.Duplex, l.PortDescription = 0, "", "" // that's about whatever is in between
+				}
 				if l.GetBehind().GetAccessPoint() || l.GetSeveralOnPort() || l.GetOnAccessPoint() {
 					l.WifiNames = wifi[vlanAt{l.GetPort().GetDevice().GetId(), l.GetVlan()}]
 				}

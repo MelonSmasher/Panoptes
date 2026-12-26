@@ -475,3 +475,58 @@
 > -reverse_proxy:yes
   {0: -reverse_proxy is "yes"}
 
+# How the port that a device is on runs, and what's written on it.
+
+> port.speed:100
+  {0: +locations#0.location.0[locations.port.speed is 100]}
+
+> port.speed:<1000
+  {0: +locations#0.location.0[locations.port.speed {"lt": 1000}]}
+
+> port.speed:100M,1G,2.5G,10g
+  {0: +locations#0.location.0[locations.port.speed in [100, 1000, 2500, 10000]]}
+
+> port.speed:>=2.5G,<10G
+  {0: +locations#0.location.0[locations.port.speed {"gte": 2500, "lt": 10000}]}
+
+> port.duplex:half
+  {0: +locations#0.location.0[locations.port.duplex is "half"]}
+
+> port.duplex:HALF switch:core-1 port.speed:10
+  {0: +locations#0.location.0[{+locations.port.duplex is "half" +(locations.switch.name is "core-1" OR locations.switch.id is "core-1") +locations.port.speed is 10}]}
+
+> port.speed:100 port.speed:1000
+  {0: +locations#0.location.0[locations.port.speed is 100] +locations#0.location.1[locations.port.speed is 1000]}
+
+> port.speed:100 -port.duplex:full
+  {0: +locations#0.location.0[{+locations.port.speed is 100 -locations.port.duplex is "full"}]}
+
+> port.description:lobby vlan:30
+  {0: +locations#0.location.0[{+(locations.port.description.words has "lobby" OR locations.port.description.starts begins with "lobby" OR locations.port.description.inside begins with "lobby") +locations.vlan is 30}]}
+
+> port.description:"room 2.114"
+  {0: +locations#0.location.0[locations.port.description.words has "room 2.114"]}
+
+# For how long gear has been running. The number is days, and a date would read the wrong way round.
+
+> uptime:>365
+  {0: +snmp.started_at {"lt": "2025-12-10T12:00:00.000Z"}}
+
+> uptime:<7
+  {0: +snmp.started_at {"gt": "2026-12-03T12:00:00.000Z"}}
+
+> uptime:>=2w uptime:<90d
+  {0: +snmp.started_at {"lte": "2026-11-26T12:00:00.000Z"} +snmp.started_at {"gt": "2026-09-11T12:00:00.000Z"}}
+
+# A bare word looks at what's written on the port as well, but not next to a filter that's about services alone.
+
+> lobby
+  {0: |(hostname.words has "lobby" OR hostname.starts begins with "lobby" OR hostname.inside begins with "lobby") |(note has "lobby" OR note begins with "lobby") |(tag_words has "lobby" OR tag_words begins with "lobby") |locations[(locations.port.description.words has "lobby" OR locations.port.description.starts begins with "lobby" OR locations.port.description.inside begins with "lobby")] |services#0.word0.service.0[services.data has "lobby"]}
+
+> lobby switch:core-1
+  {0: +((hostname.words has "lobby" OR hostname.starts begins with "lobby" OR hostname.inside begins with "lobby") OR (note has "lobby" OR note begins with "lobby") OR (tag_words has "lobby" OR tag_words begins with "lobby") OR locations[(locations.port.description.words has "lobby" OR locations.port.description.starts begins with "lobby" OR locations.port.description.inside begins with "lobby")] OR services#0.word0.service.0[services.data has "lobby"]) +locations#0.location.0[(locations.switch.name is "core-1" OR locations.switch.id is "core-1")]}
+
+> lobby port:22
+  {0: +((hostname.words has "lobby" OR hostname.starts begins with "lobby" OR hostname.inside begins with "lobby") OR (note has "lobby" OR note begins with "lobby") OR (tag_words has "lobby" OR tag_words begins with "lobby") OR locations[(locations.port.description.words has "lobby" OR locations.port.description.starts begins with "lobby" OR locations.port.description.inside begins with "lobby")]) +services#0.service.0[services.port is 22]}
+  {1: +services#1.service.0[{+services.data has "lobby" +services.port is 22}]}
+

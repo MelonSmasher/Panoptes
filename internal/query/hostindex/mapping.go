@@ -64,8 +64,8 @@ const (
 	// search tells spellings apart, and show the most common one of the former.
 	rawPath, foldedPath = "raw", "folded"
 
-	// These are below what a device is called. wordsPath has all of its words, startsPath what words begin
-	// with, and insidePath what's in them, from minInside characters. The last two leave the domain out:
+	// These are below what a device is called, and what's written on its switch port. wordsPath has all of its words, startsPath what words begin
+	// with, and insidePath what's in them, from minInside characters. For names, the last two leave the domain out:
 	// nearly all devices of a network are in the same one, so a part of it would find them all.
 	wordsPath, startsPath, insidePath = "words", "starts", "inside"
 	// minInside is less than what a search takes today, so that this can change without a new index.
@@ -150,6 +150,11 @@ func analysis() Object {
 			"starts_asked": Object{"type": "custom", "char_filter": []string{"separators"}, "tokenizer": "standard", "filter": []string{"split", "lowercase"}},
 			"inside": Object{"type": "custom", "char_filter": []string{"any_domain", "separators"}, "tokenizer": "standard",
 				"filter": []string{"lowercase", "reverse", "beginnings", "reverse"}},
+			// The same for what isn't a name: the 114 in "2.114" is no domain.
+			"text_starts": Object{"type": "custom", "char_filter": []string{"separators"}, "tokenizer": "standard",
+				"filter": []string{"split_and_keep", "flatten_graph", "lowercase"}},
+			"text_inside": Object{"type": "custom", "char_filter": []string{"separators"}, "tokenizer": "standard",
+				"filter": []string{"lowercase", "reverse", "beginnings", "reverse"}},
 			"whole": Object{"type": "custom", "tokenizer": "keyword", "filter": []string{"lowercase"}},
 		},
 		"normalizer": Object{
@@ -172,6 +177,13 @@ func properties(reg *query.Registry, phase int) Object {
 	for _, f := range reg.Fields(phase) {
 		if f.Type == query.Everything {
 			put(root, allPath, Object{"type": "text", "analyzer": "words", "norms": false})
+		}
+		if f.Type == query.Part && f.Group != nil {
+			put(root, f.IndexPath(), Object{"type": "text", "analyzer": "words", "norms": false, "copy_to": allPath, "fields": Object{
+				wordsPath:  Object{"type": "text", "analyzer": "words", "norms": false},
+				startsPath: Object{"type": "text", "analyzer": "text_starts", "search_analyzer": "starts_asked", "norms": false},
+				insidePath: Object{"type": "text", "analyzer": "text_inside", "search_analyzer": "whole", "norms": false, "index_options": "docs"},
+			}})
 		}
 		if !f.IsStored() {
 			continue

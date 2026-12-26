@@ -72,6 +72,11 @@ func TestIntegrationExport(t *testing.T) {
 		searchable("acme", "nas", 0, func(d *indexer.Device) {
 			d.Note = "secret words" // a note can only be searched for
 			d.Names, d.Tags, d.Site = []indexer.Name{{Name: "nas", Source: "user"}, {Name: "@nas", Source: "mdns"}}, []string{"a", "b"}, &indexer.Ref{ID: "s-1", Name: "Main Street"}
+			on := func(port string, runs *indexer.PortRuns) indexer.Location {
+				return indexer.Location{Switch: indexer.SwitchPort{ID: "sw", Name: "core", Port: port}, Port: runs, Since: noon}
+			}
+			d.Locations = []indexer.Location{on("1", &indexer.PortRuns{Speed: 100, Duplex: "half", Description: "=Lab"}), on("2", &indexer.PortRuns{Speed: 1000, Duplex: "half"}), on("3", nil)}
+			d.SNMP.StartedAt = noon.Add(-48 * time.Hour)
 			d.Bindings, d.Services = []indexer.Binding{has(lan, "192.0.2.7", true), has(lab, "192.0.2.7", true)}, []indexer.Service{ssh, web}
 		}),
 		searchable("acme", "tv", time.Hour, func(d *indexer.Device) {
@@ -93,8 +98,8 @@ func TestIntegrationExport(t *testing.T) {
 	}
 	want := [][]string{
 		deviceColumns,
-		{"nas", "nas", "active", "Main Street", "192.0.2.7", "", "", "a, b", "22/tcp, 80/tcp", at(1000 * time.Hour), at(0), "", "", "", "nas"},
-		{"tv", "'-1+1", "active", "", "", "", "Example, Inc.", "", "", at(1000 * time.Hour), at(time.Hour), "", "", "", "'-1+1"},
+		{"nas", "nas", "active", "Main Street", "192.0.2.7", "", "", "a, b", "22/tcp, 80/tcp", at(1000 * time.Hour), at(0), "", "", "", "nas", "100, 1000", "half", "'=Lab", at(48 * time.Hour)},
+		{"tv", "'-1+1", "active", "", "", "", "Example, Inc.", "", "", at(1000 * time.Hour), at(time.Hour), "", "", "", "'-1+1", "", "", "", ""},
 	}
 	if got := rows("", "device"); !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("the devices are\n%q\nwant\n%q", got, want)

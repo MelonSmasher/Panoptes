@@ -442,6 +442,13 @@ message Device {
     // What people call the Wi-Fi of the VLAN at that site, if there's an access point on the port. It's their word, and
     // it only means something if the device is on Wi-Fi. If there are several, nobody knows which one it's on.
     repeated string wifi_names = 14;
+    // How the port runs, and what an administrator has written on it. They're only there for a device that's plugged in there
+    // itself, and not for one that's connected through something else, nor for where it was before. The first two are 0 and
+    // empty if something else is connected to the port by now, or nothing.
+    uint64 speed_bps = 16;
+    // half or full. Empty if the switch doesn't say.
+    string duplex = 17;
+    string port_description = 18;
     // What power it gets there. Unset if it gets none, or if somebody else on the port can be the one who does.
     PortPower power = 19;
   }

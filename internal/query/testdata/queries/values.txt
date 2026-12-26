@@ -257,3 +257,39 @@ reverse_proxy:yes
 reverse_proxy:traefik,haproxy device.type:firewall
 -reverse_proxy:yes
 reverse_proxy:nginx
+
+# How the port that a device is on runs, and what's written on it.
+@phase 4
+port.speed:100
+port.speed:<1000
+port.speed:100M,1G,2.5G,10g
+port.speed:>=2.5G,<10G
+port.duplex:half
+port.duplex:HALF switch:core-1 port.speed:10
+port.speed:100 port.speed:1000
+port.speed:100 -port.duplex:full
+port.description:lobby vlan:30
+port.description:"room 2.114"
+port.speed:fast
+port.speed:0
+port.speed:1.5
+port.speed:-100
+port.speed:1e3
+port.speed:G
+port.duplex:auto
+
+# For how long gear has been running. The number is days, and a date would read the wrong way round.
+@phase 4
+uptime:>365
+uptime:<7
+uptime:>=2w uptime:<90d
+uptime:30
+uptime:>2026-01-01
+uptime:>-1
+
+# A bare word looks at what's written on the port as well, but not next to a filter that's about services alone.
+@phase 4
+lobby
+lobby switch:core-1
+@phase 5
+lobby port:22

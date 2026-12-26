@@ -129,6 +129,8 @@ func TestIndexPath(t *testing.T) {
 		"http.favicon.hash": "services.http.favicon.hash",
 		"ssl":               "services.ssl.text",
 		"switch.port":       "locations.switch.port",
+		"port.speed":        "locations.port.speed",
+		"uptime":            "snmp.started_at",
 		"vuln":              "services.vulns.id",
 		"vuln.kev":          "services.vulns.kev",
 	} {
@@ -197,6 +199,9 @@ func TestNewRegistryRejects(t *testing.T) {
 		"inside the value":         {data, field(func(*Field) {}), field(func(f *Field) { f.Name = "thing.part" })},
 		"store different things":   {data, field(func(*Field) {}), field(func(f *Field) { f.Name, f.Path, f.Type = "other", "thing", Words })},
 		"has to be the device's":   {data, field(func(f *Field) { f.Admins, f.Group = true, Service })},
+		"in days":                  {data, field(func(f *Field) { f.Days = true })},
+		"or as a speed":            {data, field(func(f *Field) { f.Type, f.Max, f.Speed = Float, 1, true })},
+		"a bare word can't look":   {data, field(func(f *Field) { f.Group, f.InPlain, f.Phase = Location, true, 4 })},
 		"in thing":                 {data, field(func(f *Field) { f.Type = Bool }), field(func(f *Field) { f.Name, f.Path, f.Type, f.Within = "other", "thing", Bool, time.Hour })},
 	} {
 		if _, err := NewRegistry(fields, nil); err == nil || !strings.Contains(err.Error(), want) {
@@ -227,6 +232,15 @@ func TestNewIsOnlyAFilter(t *testing.T) {
 	f := Default().Lookup("new")
 	if f == nil || f.Type != Bool || f.Within != 24*time.Hour || f.CanFacet() {
 		t.Errorf("new is %+v", f)
+	}
+}
+
+// For how many days something has been running isn't in the index, so nobody has counted that. Dates would only say it
+// the other way round.
+func TestUptimeIsOnlyAFilter(t *testing.T) {
+	t.Parallel()
+	if f := Default().Lookup("uptime"); f == nil || !f.Days || f.CanFacet() {
+		t.Errorf("uptime is %+v", f)
 	}
 }
 

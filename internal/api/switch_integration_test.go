@@ -65,6 +65,20 @@ func TestIntegrationDeviceLocations(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.switches()
+	// Whoever had the port before its link came up isn't on it any more. Of the last two of these, one is behind an access point, and one
+	// behind a switch that nobody reads.
+	f.exec(`UPDATE infrastructure_interfaces SET speed_bps = 100000000, duplex = 'half', alias = 'Room 2.114' WHERE org_id = 'acme' AND name = '0/1'`)
+	f.exec(`INSERT INTO port_states (org_id, infrastructure_device_id, port, status, link, link_by, link_basis, first_read) VALUES ('acme', 'edge', '0/3', 'up', 'up', $1, '', $1)`, noon)
+	f.device("acme", "guest", "active")
+	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '00:00:5e:00:53:31', 'guest')`)
+	f.exec(`INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, alias, oper_status, speed_bps, duplex) VALUES ('acme', 'edge', '0/4', 4, 6, true, 'Hall', 'up', 1000000000, 'full')`)
+	f.exec(`INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, capabilities, first_seen, last_seen, current) VALUES
+		('acme', 'edge', '0/4', 'lldp', 'z', '1', 'ap-hall', '{wlan_access_point}', $1, $1, true)`, noon)
+	f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES ('acme', '00:00:5e:00:53:31', 30, 'edge', 'edge-dev', '0/4', $1, $1, true)`, noon)
+	f.device("acme", "bench", "active")
+	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '00:00:5e:00:53:32', 'bench')`)
+	f.exec(`INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, alias, oper_status, speed_bps, duplex, leads_on) VALUES ('acme', 'edge', '0/5', 5, 6, true, 'Workshop', 'up', 1000000000, 'full', true)`)
+	f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current, exact) VALUES ('acme', '00:00:5e:00:53:32', 30, 'edge', 'edge-dev', '0/5', $1, $1, true, true)`, noon)
 	b := f.as("acme-member")
 	port := func(id, name, port string) *apiv1.PortRef {
 		return &apiv1.PortRef{Device: &apiv1.Named{Id: id, Name: name}, Port: port}
@@ -76,9 +90,11 @@ func TestIntegrationDeviceLocations(t *testing.T) {
 	here := port("edge-dev", "acme edge", "0/1")
 	want := map[string][]*apiv1.Device_Location{
 		"pc": {
-			{Port: here, Vlan: proto.Uint32(30), VlanName: "acme", Mac: "00:00:5e:00:53:01", From: at(time.Hour), LastSeenAt: at(0), Current: true, Neighbors: []*apiv1.Neighbor{phone}},
+			{Port: here, Vlan: proto.Uint32(30), VlanName: "acme", Mac: "00:00:5e:00:53:01", From: at(time.Hour), LastSeenAt: at(0), Current: true, Neighbors: []*apiv1.Neighbor{phone},
+				SpeedBps: 100_000_000, Duplex: "half", PortDescription: "Room 2.114"},
 			// The address is its own where the switch is, although it's another device's elsewhere.
-			{Port: here, Vlan: proto.Uint32(40), Mac: "00:00:5e:00:53:03", From: at(time.Hour), LastSeenAt: at(0), Current: true, Neighbors: []*apiv1.Neighbor{phone}},
+			{Port: here, Vlan: proto.Uint32(40), Mac: "00:00:5e:00:53:03", From: at(time.Hour), LastSeenAt: at(0), Current: true, Neighbors: []*apiv1.Neighbor{phone},
+				SpeedBps: 100_000_000, Duplex: "half", PortDescription: "Room 2.114"},
 			{Port: port("core-dev", "acme core", "0/7"), Vlan: proto.Uint32(30), Mac: "00:00:5e:00:53:01", From: at(5 * time.Hour), To: at(time.Hour), LastSeenAt: at(2 * time.Hour)},
 			{Port: port("edge-dev", "attic", "0/9"), Vlan: proto.Uint32(30), Mac: "00:00:5e:00:53:01", From: at(5 * time.Hour), To: at(2 * time.Hour), LastSeenAt: at(5 * time.Hour)},
 		},
@@ -86,6 +102,13 @@ func TestIntegrationDeviceLocations(t *testing.T) {
 			{Port: port("edge-dev", "acme edge", "lag1"), Mac: "00:00:5e:00:53:02", From: at(time.Hour), LastSeenAt: at(time.Hour),
 				Neighbors: []*apiv1.Neighbor{{Protocol: "cdp", Name: "nas", Port: "eth0", LastSeenAt: at(0)}}},
 		},
+		"guest": {
+			{Port: port("edge-dev", "acme edge", "0/4"), Vlan: proto.Uint32(30), VlanName: "acme", Mac: "00:00:5e:00:53:31", From: at(0), LastSeenAt: at(0), Current: true,
+				Neighbors: []*apiv1.Neighbor{{Protocol: "lldp", Name: "ap-hall", Capabilities: []string{"wlan_access_point"}, Port: "1", LastSeenAt: at(0)}},
+				Behind:    &apiv1.Behind{Device: &apiv1.Named{Name: "ap-hall"}, AccessPoint: true, NotRead: true}},
+		},
+		// It was plugged in there before the switch was.
+		"bench":    {{Port: port("edge-dev", "acme edge", "0/5"), Vlan: proto.Uint32(30), VlanName: "acme", Mac: "00:00:5e:00:53:32", From: at(0), LastSeenAt: at(0), Current: true}},
 		"edge-dev": nil,
 	}
 	for id, locations := range want {

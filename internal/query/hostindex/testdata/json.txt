@@ -171,6 +171,13 @@
             {"match_phrase": {"model": "\"}}],\"must_not\":[{"}},
             {
               "nested": {
+                "path": "locations",
+                "query": {"match_phrase": {"locations.port.description.words": "\"}}],\"must_not\":[{"}},
+                "score_mode": "none"
+              }
+            },
+            {
+              "nested": {
                 "inner_hits": {"_source": false, "name": "0.word0.service.0", "size": 100},
                 "path": "services",
                 "query": {
@@ -237,6 +244,21 @@
                     "bool": {
                       "minimum_should_match": 1,
                       "should": [{"match_phrase": {"model": "ssh"}}, {"prefix": {"model": "ssh"}}]
+                    }
+                  },
+                  {
+                    "nested": {
+                      "path": "locations",
+                      "query": {
+                        "bool": {
+                          "minimum_should_match": 1,
+                          "should": [
+                            {"match_phrase": {"locations.port.description.words": "ssh"}},
+                            {"prefix": {"locations.port.description.starts": "ssh"}}
+                          ]
+                        }
+                      },
+                      "score_mode": "none"
                     }
                   }
                 ]

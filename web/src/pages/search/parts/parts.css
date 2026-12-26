@@ -11,6 +11,12 @@ p .pivot:not(.mono) {
   font-weight: var(--strong);
 }
 
+/* Something that isn't wrong, and that hardly anything else is. */
+.odd {
+  color: var(--ink);
+  font-weight: var(--strong);
+}
+
 .page-line {
   display: flex;
   flex-wrap: wrap;

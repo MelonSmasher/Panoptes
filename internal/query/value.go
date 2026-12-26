@@ -2,6 +2,7 @@ package query
 
 import (
 	"fmt"
+	"math"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -19,6 +20,9 @@ func parseValue(f *Field, s string) (Value, error) {
 	}
 	switch f.Type {
 	case Int:
+		if f.Speed {
+			return parseSpeed(f, s)
+		}
 		n, err := strconv.ParseInt(s, 10, 64)
 		if err != nil || float64(n) < f.Min || float64(n) > f.Max {
 			return Value{}, fmt.Errorf("%s: takes a number from %s to %s, not %q",
@@ -54,6 +58,9 @@ func parseValue(f *Field, s string) (Value, error) {
 		}
 		return Value{Str: mac}, nil
 	case Time:
+		if f.Days {
+			return parseDays(f, s)
+		}
 		m, ok := parseMoment(s)
 		if !ok {
 			return Value{}, fmt.Errorf("%s: takes a date such as >2026-12-01 or an age such as <7d, not %q", f.Name, brief(s))
@@ -84,6 +91,35 @@ func parseValue(f *Field, s string) (Value, error) {
 		}
 		return Value{Str: s}, nil
 	}
+}
+
+// parseSpeed reads a speed in Mbit/s, which can also be written as people say it: 100M or 2.5G.
+func parseSpeed(f *Field, s string) (Value, error) {
+	digits, unit := s, 1.0
+	switch s[len(s)-1] {
+	case 'M', 'm':
+		digits = s[:len(s)-1]
+	case 'G', 'g':
+		digits, unit = s[:len(s)-1], 1000
+	}
+	x, err := strconv.ParseFloat(digits, 64)
+	x = math.Round(x*unit*1000) / 1000 // 2.3G isn't quite 2300 otherwise
+	if strings.Trim(digits, "0123456789.") != "" || err != nil || x != math.Trunc(x) || x < f.Min || x > f.Max {
+		return Value{}, fmt.Errorf("%s: takes a speed in Mbit/s such as 100, or one such as 2.5G, not %q", f.Name, brief(s))
+	}
+	return Value{Int: int64(x)}, nil
+}
+
+// parseDays reads for how many days something has lasted. Another unit works as well, such as 2w.
+func parseDays(f *Field, s string) (Value, error) {
+	if strings.Trim(s, "0123456789") == "" {
+		s += "d"
+	}
+	m, ok := parseMoment(s)
+	if !ok || !m.IsAge() {
+		return Value{}, fmt.Errorf("%s: takes a number of days such as >365, not %q", f.Name, brief(s))
+	}
+	return Value{Time: m}, nil
 }
 
 func number(x float64) string { return strconv.FormatFloat(x, 'f', -1, 64) }

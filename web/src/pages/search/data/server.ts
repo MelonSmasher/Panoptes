@@ -367,7 +367,7 @@ const logo = (name?: string) => (name ? `/api/v1/logos/${encodeURIComponent(name
 
 const short = ({ value, several, probably }: HitFact | Device_Fact) => ({ value, several, probably });
 
-const foundIn: Partial<Record<FoundWord_Place, t.FoundWord["place"]>> = { [FoundWord_Place.NAME]: "name", [FoundWord_Place.NOTE]: "note", [FoundWord_Place.MAC]: "mac", [FoundWord_Place.MAKER]: "maker", [FoundWord_Place.MODEL]: "model" };
+const foundIn: Partial<Record<FoundWord_Place, t.FoundWord["place"]>> = { [FoundWord_Place.NAME]: "name", [FoundWord_Place.NOTE]: "note", [FoundWord_Place.MAC]: "mac", [FoundWord_Place.MAKER]: "maker", [FoundWord_Place.MODEL]: "model", [FoundWord_Place.PORT]: "port" };
 
 function hit(from: ApiHit): t.Hit {
   const { vendors, probableVendors, randomized, hasVuln, worstVulnerability: worst, macs, tags, ruleTags, addressCount, serviceCount } = from;

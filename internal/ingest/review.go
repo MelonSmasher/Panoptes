@@ -42,7 +42,7 @@ func (i *Ingest) reviewAll(ctx context.Context, org string, now time.Time) error
 		s.renamed = true // devices can have been taken away, and their addresses with them
 		for _, step := range []func(context.Context) error{
 			func(ctx context.Context) error { return claimAddresses(ctx, tx, org, now) },
-			s.release, s.endLocations, s.rewire, s.findUnsure, s.relocate, s.announce, s.rename,
+			s.release, s.forgetStarts, s.endLocations, s.rewire, s.findUnsure, s.relocate, s.announce, s.rename,
 			func(ctx context.Context) error { return s.noticeSilence(ctx, i.cfg.Freshness) },
 		} {
 			if err := step(ctx); err != nil {
@@ -119,6 +119,24 @@ func (s *switches) endLocations(ctx context.Context) error {
 	rows, _ := s.Query(ctx, `SELECT DISTINCT m.device_id FROM device_macs m JOIN devices d USING (org_id, device_id)
 		WHERE m.org_id = $1 AND m.mac = ANY($2::macaddr[]) AND d.status IN ('active', 'stale')`, s.org, macs)
 	return s.touchAll(rows)
+}
+
+// forgetStarts has gear that's out of service not running since anything any more: nobody reads it, so nobody knows. Once it's
+// read again, it says so itself.
+func (s *switches) forgetStarts(ctx context.Context) error {
+	rows, _ := s.Query(ctx, `UPDATE infrastructure_state t SET started_at = NULL FROM infrastructure_devices d
+		WHERE t.org_id = $1 AND t.started_at IS NOT NULL AND d.org_id = $1 AND d.infrastructure_device_id = t.infrastructure_device_id AND d.out_of_service_at IS NOT NULL
+		RETURNING coalesce(d.device_id, '')`, s.org)
+	list, err := pgx.CollectRows(rows, pgx.RowTo[identity.DeviceID])
+	if err != nil {
+		return fmt.Errorf("ingest: forgetting when devices out of service started: %w", err)
+	}
+	for _, id := range list {
+		if id != "" {
+			s.Touch(id)
+		}
+	}
+	return nil
 }
 
 // findUnsure adds the hosts that several switches have on ports where hosts are plugged in.

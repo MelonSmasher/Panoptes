@@ -626,7 +626,9 @@ func (p *parser) build(f *Field, start int, negated bool, values []rawValue) *no
 	for _, v := range values {
 		val, err := parseValue(f, v.text)
 		if err == nil && f.Type == Time && v.op == Equal && val.Time.IsAge() {
-			err = fmt.Errorf("%s: needs < or > before an age, such as <%s", f.Name, val.Time)
+			if err = fmt.Errorf("%s: needs < or > before an age, such as <%s", f.Name, val.Time); f.Days {
+				err = fmt.Errorf("%s: needs < or > before the days, such as >%s", f.Name, val.Time)
+			}
 		}
 		if err != nil {
 			p.fail(CodeBadValue, v.span.Start, v.span.End, "", "%s", err)

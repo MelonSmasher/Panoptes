@@ -5282,6 +5282,13 @@ type Device_Location struct {
 	// What people call the Wi-Fi of the VLAN at that site, if there's an access point on the port. It's their word, and
 	// it only means something if the device is on Wi-Fi. If there are several, nobody knows which one it's on.
 	WifiNames []string `protobuf:"bytes,14,rep,name=wifi_names,json=wifiNames,proto3" json:"wifi_names,omitempty"`
+	// How the port runs, and what an administrator has written on it. They're only there for a device that's plugged in there
+	// itself, and not for one that's connected through something else, nor for where it was before. The first two are 0 and
+	// empty if something else is connected to the port by now, or nothing.
+	SpeedBps uint64 `protobuf:"varint,16,opt,name=speed_bps,json=speedBps,proto3" json:"speed_bps,omitempty"`
+	// half or full. Empty if the switch doesn't say.
+	Duplex          string `protobuf:"bytes,17,opt,name=duplex,proto3" json:"duplex,omitempty"`
+	PortDescription string `protobuf:"bytes,18,opt,name=port_description,json=portDescription,proto3" json:"port_description,omitempty"`
 	// What power it gets there. Unset if it gets none, or if somebody else on the port can be the one who does.
 	Power         *PortPower `protobuf:"bytes,19,opt,name=power,proto3" json:"power,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -5414,6 +5421,27 @@ func (x *Device_Location) GetWifiNames() []string {
 		return x.WifiNames
 	}
 	return nil
+}
+
+func (x *Device_Location) GetSpeedBps() uint64 {
+	if x != nil {
+		return x.SpeedBps
+	}
+	return 0
+}
+
+func (x *Device_Location) GetDuplex() string {
+	if x != nil {
+		return x.Duplex
+	}
+	return ""
+}
+
+func (x *Device_Location) GetPortDescription() string {
+	if x != nil {
+		return x.PortDescription
+	}
+	return ""
 }
 
 func (x *Device_Location) GetPower() *PortPower {
@@ -8568,7 +8596,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12-\n" +
 	"\x04days\x18\x02 \x03(\x0e2\x19.panoptes.api.v1.DayStateR\x04days\"D\n" +
 	"\x11GetDeviceResponse\x12/\n" +
-	"\x06device\x18\x01 \x01(\v2\x17.panoptes.api.v1.DeviceR\x06device\"\xab,\n" +
+	"\x06device\x18\x01 \x01(\v2\x17.panoptes.api.v1.DeviceR\x06device\"\x8b-\n" +
 	"\x06Device\x12;\n" +
 	"\breadings\x18) \x03(\v2\x1f.panoptes.api.v1.Device.ReadingR\breadings\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x12\n" +
@@ -8700,7 +8728,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\rsupport_ended\x18\x0f \x01(\bR\fsupportEnded\x12#\n" +
 	"\rregular_ended\x18\x10 \x01(\bR\fregularEnded\x12!\n" +
 	"\fall_editions\x18\x11 \x01(\bR\vallEditions\x12%\n" +
-	"\x0evalue_probably\x18\x12 \x01(\bR\rvalueProbably\x1a\xe3\x04\n" +
+	"\x0evalue_probably\x18\x12 \x01(\bR\rvalueProbably\x1a\xc3\x05\n" +
 	"\bLocation\x12,\n" +
 	"\x04port\x18\x01 \x01(\v2\x18.panoptes.api.v1.PortRefR\x04port\x12\x17\n" +
 	"\x04vlan\x18\x02 \x01(\rH\x00R\x04vlan\x88\x01\x01\x12\x1b\n" +
@@ -8718,7 +8746,10 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x0fon_access_point\x18\f \x01(\bR\ronAccessPoint\x12\x19\n" +
 	"\bon_radio\x18\r \x01(\bR\aonRadio\x12\x1d\n" +
 	"\n" +
-	"wifi_names\x18\x0e \x03(\tR\twifiNames\x120\n" +
+	"wifi_names\x18\x0e \x03(\tR\twifiNames\x12\x1b\n" +
+	"\tspeed_bps\x18\x10 \x01(\x04R\bspeedBps\x12\x16\n" +
+	"\x06duplex\x18\x11 \x01(\tR\x06duplex\x12)\n" +
+	"\x10port_description\x18\x12 \x01(\tR\x0fportDescription\x120\n" +
 	"\x05power\x18\x13 \x01(\v2\x1a.panoptes.api.v1.PortPowerR\x05powerB\a\n" +
 	"\x05_vlan\x1a\xe9\x01\n" +
 	"\x03Mac\x12\x10\n" +

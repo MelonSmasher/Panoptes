@@ -16,7 +16,7 @@ describe("a device that's plugged in", () => {
   test("says on which port, and where it was before", async () => {
     renderSearch("/device/dev_02/network");
     const here = (await screen.findByRole("heading", { name: "Where it's plugged in" })).closest("section")!;
-    expect(here.textContent).toMatch(/On port Gi1\/0\/2 of sw-office, in VLAN 10 \(clients\), with 00:00:5e:00:53:02/);
+    expect(here.textContent).toMatch(/On port Gi1\/0\/2 of sw-office \(storage rack\), at 1 Gbit\/s, full duplex, in VLAN 10 \(clients\), with 00:00:5e:00:53:02/);
     expect(within(here).getByRole("link", { name: "Gi1/0/2" }).getAttribute("href")).toBe("/?q=switch%3Adev_sw_office+switch.port%3AGi1%2F0%2F2");
     expect(within(here).getByRole("link", { name: "sw-office" }).getAttribute("href")).toBe("/device/dev_sw_office/network");
     expect(within(screen.getByRole("table", { name: "Where it was before" })).getByRole("link", { name: "Gi1/0/40" })).toBeTruthy();
@@ -79,7 +79,7 @@ describe("a device that's plugged in", () => {
     const sample = createSampleApi();
     const device = await sample.device("dev_02");
     const behind: Behind = { device: { id: "ap", name: "ap-hall" }, type: "WAP", silent: true, accessPoint: true };
-    const show = (path: string, more: Partial<Location> = {}) => renderSearch(`/device/dev_02${path}`, { device: async () => ({ ...device, locations: [{ ...device.locations[0]!, behind, ...more }] }) });
+    const show = (path: string, more: Partial<Location> = {}) => renderSearch(`/device/dev_02${path}`, { device: async () => ({ ...device, locations: [{ ...device.locations[0]!, bitsPerSecond: undefined, duplex: undefined, written: undefined, behind, ...more }] }) });
     show("/network");
     const here = (await screen.findByRole("heading", { name: "Where it's connected" })).closest("section")!;
     expect(here.textContent).toMatch(/Connected through ap-hall, which is on port Gi1\/0\/2 of sw-office, in VLAN 10 \(clients\), with 00:00:5e:00:53:02/);
@@ -205,7 +205,7 @@ describe("a switch", () => {
 
     await user.click(button);
     const details = screen.getByRole("region", { name: "Port Gi1/0/2" });
-    expect(details.textContent).toContain("Up, at 1 Gbit/s");
+    expect(details.textContent).toContain("Up, at 1 Gbit/s, full duplex");
     expect(details.textContent).toContain("10 (clients)");
     expect(within(details).getByRole("link", { name: "tank" }).getAttribute("href")).toBe("/device/dev_02");
     await user.click(button);

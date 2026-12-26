@@ -75,6 +75,10 @@ type move struct {
 	left    []topology.Change
 	// differs says that what the search index shows of it has changed.
 	differs bool
+	// flipped are the places where a switch has it again, or hasn't any more, with when it had it there last before that.
+	flipped []topology.Location
+	// settled says that it's known differently now whether it's plugged in there, or only somewhere behind.
+	settled bool
 	// changes is what of it is worth an event, and runs is where any switch has had it.
 	changes []topology.Change
 	runs    []topology.Run
@@ -176,6 +180,16 @@ func decide(mac identity.MAC, stored []located, found []topology.Location, runs 
 	}
 	slices.SortFunc(m.now, func(a, b located) int { return cmp.Compare(a.VLAN, b.VLAN) })
 	m.differs = !slices.EqualFunc(stored, m.now, func(a, b located) bool { return a.VLAN == b.VLAN && a.Place == b.Place })
+	if !m.differs {
+		for i, n := range m.now {
+			switch {
+			case n.Current && !stored[i].Current:
+				m.flipped = append(m.flipped, stored[i].Location)
+			case !n.Current && stored[i].Current:
+				m.flipped = append(m.flipped, n.Location)
+			}
+		}
+	}
 	if len(found) > 0 {
 		m.changes = topology.Changes(before, found)
 	}
@@ -275,6 +289,10 @@ func (s *switches) relocate(ctx context.Context) error {
 		if err := s.settleExact(ctx, &x); err != nil {
 			return err
 		}
+		x.settled = slices.ContainsFunc(x.now, func(n located) bool {
+			o := knownAt(was, n.Location)
+			return o != nil && (o.Exact == nil || *o.Exact) != n.exact()
+		})
 		if len(x.was)+len(x.now) > 0 {
 			s.moves = append(s.moves, x)
 		}
@@ -776,7 +794,58 @@ func (s *switches) announce(ctx context.Context) error {
 	if err := s.announceNewcomers(ctx, newcomers); err != nil {
 		return err
 	}
+	if err := s.touchFlipped(ctx); err != nil {
+		return err
+	}
 	return s.touchRelabeled(ctx)
+}
+
+// touchFlipped has the devices indexed again for which it has changed whether they're connected to their port right now, see
+// inventory.SeenSinceUp: those that a switch has there for the first time since its link came up, and those that it hasn't had
+// there since. Many others come and go with every reading, because they say something so rarely. For them, nothing changes.
+// The same goes for those of which it's known differently now whether they're plugged in there at all.
+func (s *switches) touchFlipped(ctx context.Context) error {
+	var macs, devices, ports, settled []string
+	var last []time.Time
+	for _, m := range s.moves {
+		if m.settled {
+			settled = append(settled, m.mac.String())
+		}
+		for _, l := range m.flipped {
+			macs, devices, ports, last = append(macs, m.mac.String()), append(devices, l.Device), append(ports, l.Port), append(last, l.Last)
+		}
+	}
+	if len(macs) > 0 {
+		rows, _ := s.Query(ctx, `
+			WITH f AS (SELECT $1::text AS org_id, * FROM unnest($2::macaddr[], $3::text[], $4::text[], $5::timestamptz[]) AS f (mac, infrastructure_device_id, port, last)),
+			at AS MATERIALIZED (SELECT p.*, r.up_by FROM (SELECT DISTINCT org_id, infrastructure_device_id, port FROM f) p CROSS JOIN LATERAL (`+inventory.PortRuns("p")+`) r)
+			SELECT DISTINCT m.device_id FROM f JOIN at USING (org_id, infrastructure_device_id, port) JOIN device_macs m ON m.org_id = $1 AND m.mac = f.mac
+			WHERE f.last < at.up_by`, s.org, macs, devices, ports, last)
+		if err := s.touchAll(rows); err != nil {
+			return err
+		}
+	}
+	if len(settled) > 0 {
+		rows, _ := s.Query(ctx, `SELECT DISTINCT device_id FROM device_macs WHERE org_id = $1 AND mac = ANY ($2::macaddr[])`, s.org, settled)
+		if err := s.touchAll(rows); err != nil {
+			return err
+		}
+	}
+	if len(s.relinked) == 0 {
+		return nil
+	}
+	// The link has come up again, so whoever was only there before that may be unplugged now.
+	devices, ports = nil, nil
+	var from, until []time.Time
+	for _, r := range s.relinked {
+		at := s.wiring.Place(r.Device, r.Port)
+		devices, ports, from, until = append(devices, at.Device), append(ports, at.Port), append(from, r.was), append(until, r.is)
+	}
+	rows, _ := s.Query(ctx, `SELECT DISTINCT m.device_id FROM unnest($2::text[], $3::text[], $4::timestamptz[], $5::timestamptz[]) AS r (device, port, was, now)
+		JOIN locations l ON l.org_id = $1 AND l.infrastructure_device_id = r.device AND l.port = r.port AND NOT l.current
+			AND l.last_seen >= least(r.was, r.now) AND l.last_seen < greatest(r.was, r.now)
+		JOIN device_macs m ON m.org_id = $1 AND m.mac = l.mac`, s.org, devices, ports, from, until)
+	return s.touchAll(rows)
 }
 
 // placeOf is a place of a host for an event, with whether it's only somewhere behind it. list is where that's noted.
@@ -1024,7 +1093,7 @@ func (s *switches) announceNewcomers(ctx context.Context, list []newcomer) error
 	return nil
 }
 
-// touchRelabeled has the devices indexed again that are on a port with other neighbors.
+// touchRelabeled has the devices indexed again that are on a port with other neighbors, or on one that runs differently.
 func (s *switches) touchRelabeled(ctx context.Context) error {
 	places := map[topology.Place]bool{}
 	for p := range s.relabeled {

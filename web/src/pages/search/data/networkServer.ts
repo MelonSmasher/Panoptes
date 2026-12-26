@@ -22,6 +22,8 @@ const maybeDate = (at?: Timestamp): Date | undefined => at && timestampDate(at);
 const named = (from?: ApiNamed): Named => ({ id: from?.id ?? "", name: from?.name ?? "" });
 export const portRef = (from?: ApiPort): t.PortRef | undefined => from && { device: named(from.device), port: from.port, ...(from.somewhereBehind && { somewhereBehind: true }), ...(from.crowded && { crowded: true }), ...(from.nothingBetween && { nothingBetween: true }) };
 
+const duplex = (mode: string): t.Duplex | undefined => (mode === "half" || mode === "full" ? mode : undefined);
+
 const neighbor = ({ protocol, name, description, capabilities, port: theirs, mac, ips, device, known, med }: ApiNeighbor): t.Neighbor => ({
   protocol,
   name,
@@ -50,6 +52,9 @@ export const location = (from: Device_Location): t.Location => ({
   onAccessPoint: from.onAccessPoint,
   onRadio: from.onRadio,
   wifiNames: from.wifiNames,
+  bitsPerSecond: Number(from.speedBps) || undefined,
+  duplex: duplex(from.duplex),
+  written: from.portDescription || undefined,
   power: portPower(from.power),
 });
 
@@ -108,6 +113,7 @@ export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
   contact: from.contact,
   portsRead: maybeDate(from.portsReadAt),
   hostsRead: maybeDate(from.hostsReadAt),
+  started: maybeDate(from.startedAt),
   spanningTree: from.spanningTree && {
     root: from.spanningTree.root && named(from.spanningTree.root),
     isRoot: from.spanningTree.isRoot,
@@ -129,6 +135,7 @@ export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
     admin: p.adminStatus,
     status: p.status,
     bitsPerSecond: Number(p.speedBps),
+    duplex: duplex(p.duplex),
     pvid: p.pvid,
     tagged: p.taggedVlans,
     untagged: p.untaggedVlans,

@@ -398,7 +398,7 @@ export interface Hit {
 
 /** A name, a MAC address or a part of a note, with the word that was found in it. */
 export interface FoundWord {
-  place: "name" | "note" | "mac" | "maker" | "model";
+  place: "name" | "note" | "mac" | "maker" | "model" | "port";
   text: string;
   mark?: TextRange;
 }

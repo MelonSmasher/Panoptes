@@ -16,6 +16,7 @@ export const sidebar = [
   { filter: "vendor", title: "Vendors" },
   { filter: "switch", title: "Switches" },
   { filter: "ap", title: "Access points" },
+  { filter: "port.speed", title: "Switch port speeds" },
   { filter: "port", title: "Ports" },
   { filter: "product", title: "Products" },
   { filter: "os", title: "Operating systems" },

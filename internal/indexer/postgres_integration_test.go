@@ -518,7 +518,7 @@ func TestIntegrationPostgresReadsLocations(t *testing.T) {
 	got := map[string][]Location{}
 	for _, d := range devices {
 		got[d.DeviceID] = Project(d).Locations
-		if snmp := (SNMP{"core-1", "Example Switch 8", "rack 4", "acme"}); (d.DeviceID == "switch") != (d.SNMP == snmp) {
+		if snmp := (SNMP{"core-1", "Example Switch 8", "rack 4", "acme", time.Time{}}); (d.DeviceID == "switch") != (d.SNMP == snmp) {
 			t.Errorf("%s says %+v", d.DeviceID, d.SNMP)
 		}
 		if names := Project(d).Hostnames; d.DeviceID == "switch" && !slices.Equal(names, []string{"acme core", "core-1"}) {
@@ -527,6 +527,111 @@ func TestIntegrationPostgresReadsLocations(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got, sameDevice); diff != "" {
 		t.Errorf("the locations (-want +got):\n%s", diff)
+	}
+}
+
+// How a port runs is about whoever is connected to it right now, and is plugged in there itself.
+func TestIntegrationPostgresReadsHowPortsRun(t *testing.T) {
+	t.Parallel()
+	pool := inventory(t)
+	const org = "acme"
+	device(t, pool, org, "switch", "infrastructure", "active")
+	device(t, pool, org, "ap-read", "infrastructure", "active")
+	exec(t, pool, `INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, device_id) VALUES
+		($1, 'sw1', 'core', '192.0.2.1', 'hq', 'lan', 'switch'), ($1, 'ap1', 'loft', '192.0.2.2', 'hq', 'lan', 'ap-read')`, org)
+	exec(t, pool, `INSERT INTO infrastructure_state (org_id, infrastructure_device_id, system_name, answered_at, started_at, carries) VALUES ($1, 'sw1', 'core-1', $2, $3, '{}'), ($1, 'ap1', 'loft', $2, NULL, '{}')`, org, noon, noon.AddDate(-2, 0, 0))
+	exec(t, pool, `INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, lag, oper_status, speed_bps, duplex, alias) VALUES
+		($1, 'sw1', 'plain', 1, 6, true, NULL, 'up', 100000000, 'half', 'Room 2.114'), ($1, 'sw1', 'waits', 2, 6, true, NULL, 'dormant', 2500000000, 'unknown', ''),
+		($1, 'sw1', 'down', 3, 6, true, NULL, 'down', 1000000000, 'full', 'Copy room'), ($1, 'sw1', 'reused', 4, 6, true, NULL, 'up', 10000000, 'full', ''),
+		($1, 'sw1', 'lag', 5, 161, false, NULL, 'up', 0, '', ''), ($1, 'sw1', 'm1', 6, 6, true, 'lag', 'up', 1000000000, 'full', 'backup b'), ($1, 'sw1', 'm2', 7, 6, true, 'lag', 'up', 1000000000, 'half', 'backup a'),
+		($1, 'sw1', 'm3', 8, 6, true, 'lag', 'down', 1000000000, '', 'backup a'), ($1, 'sw1', 'slow', 9, 6, true, NULL, 'up', 64000, '', ''),
+		($1, 'sw1', 'point', 10, 6, true, NULL, 'up', 1000000000, 'full', 'Hall'), ($1, 'sw1', 'several', 11, 6, true, NULL, 'up', 1000000000, 'full', 'Attic'), ($1, 'sw1', 'phone', 12, 6, true, NULL, 'up', 100000000, 'full', 'Desk'),
+		($1, 'sw1', 'shelf', 13, 6, true, NULL, 'up', 1000000000, 'full', 'Workshop'), ($1, 'sw1', 'crowd', 14, 6, true, NULL, 'up', 1000000000, 'full', 'Lab')`, org)
+	exec(t, pool, `UPDATE infrastructure_interfaces SET leads_on = name IN ('shelf', 'crowd') WHERE org_id = $1`, org)
+	exec(t, pool, `INSERT INTO port_states (org_id, infrastructure_device_id, port, status, link, link_by, link_basis, first_read)
+		SELECT org_id, infrastructure_device_id, name, oper_status, CASE oper_status WHEN 'down' THEN 'down' ELSE 'up' END, $2, '', $2 FROM infrastructure_interfaces WHERE physical AND org_id = $1`, org, noon)
+	exec(t, pool, `INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, mac, capabilities, first_seen, last_seen, current) VALUES
+		($1, 'sw1', 'point', 'lldp', 'a', '1', 'ap-hall', '00:00:5e:00:53:20', '{wlan_access_point,bridge}', $2, $2, true),
+		($1, 'sw1', 'several', 'lldp', 'b', '1', 'ap-attic', NULL, '{wlan_access_point}', $2, $2, true), ($1, 'sw1', 'several', 'lldp', 'c', '1', 'plastic', NULL, '{bridge}', $2, $2, true),
+		($1, 'sw1', 'shelf', 'lldp', 'e', '1', 'shelf-1', '00:00:5e:00:53:21', '{bridge}', $2, $2, true),
+		($1, 'sw1', 'phone', 'lldp', 'd', '1', 'phone-20', NULL, '{telephone,bridge}', $2, $2, true)`, org, noon)
+	want := map[string]*PortRuns{
+		"plain": {100, "half", "Room 2.114"}, "waits": {2500, "", ""}, "down": {0, "", "Copy room"}, "lag": {2000, "half", "backup a, backup b"}, "slow": nil, "phone": {100, "full", "Desk"}, "several": nil,
+		// Whoever is behind an access point has another connection than its cable.
+		"point": nil, "ap-hall": {1000, "full", "Hall"},
+		// Somebody else has the port since.
+		"reused": {10, "full", ""}, "unplugged": nil, "quiet": {10, "full", ""},
+		// So has whoever is behind a switch that nobody reads, or was when they got there.
+		"shelf-1": {1000, "full", "Workshop"}, "shelf": nil, "crowd": nil, "was-behind": nil, "was-there": {100, "half", "Room 2.114"},
+	}
+	var keys []Key
+	n := 0
+	for _, x := range []struct {
+		id, port, mac string
+		seen          time.Time
+		current       bool
+		exact         any
+	}{
+		{id: "shelf-1", port: "shelf", mac: "00:00:5e:00:53:21"}, {id: "shelf"}, {id: "crowd", exact: true}, {id: "was-behind", port: "plain", exact: false}, {id: "was-there", port: "plain", exact: true},
+		{id: "ap-hall", port: "point", mac: "00:00:5e:00:53:20"}, {id: "unplugged", port: "reused", seen: noon.Add(-time.Minute)}, {id: "quiet", port: "reused", seen: noon},
+		{id: "plain"}, {id: "waits"}, {id: "down"}, {id: "lag"}, {id: "slow"}, {id: "phone"}, {id: "several"}, {id: "point"}, {id: "reused", current: true, seen: noon.Add(-time.Hour)},
+	} {
+		n++
+		if x.mac == "" {
+			x.mac = fmt.Sprintf("00:00:5e:00:53:%02x", 0x40+n)
+		}
+		if x.port == "" {
+			x.port = x.id
+		}
+		if x.seen.IsZero() {
+			x.seen = noon
+		}
+		device(t, pool, org, x.id, "mac", "active")
+		exec(t, pool, `INSERT INTO device_macs (org_id, mac, device_id) VALUES ($1, $2::text::macaddr, $3)`, org, x.mac, x.id)
+		exec(t, pool, `INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current, exact) VALUES ($1, $2::text::macaddr, 30, 'sw1', 'switch', $3, $4, $4, $5, $6)`,
+			org, x.mac, x.port, x.seen, x.current, x.exact)
+		keys = append(keys, Key{org, x.id})
+	}
+	for _, spaces := range [][]string{nil, {"lan"}} {
+		p := NewPostgres(dbtest.AppOf(pool))
+		devices, err := p.devices(t.Context(), append(keys, Key{org, "switch"}, Key{org, "ap-read"}), spaces)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]*PortRuns{}
+		for _, d := range devices {
+			switch doc := Project(d); {
+			case d.DeviceID == "switch":
+				if !doc.SNMP.StartedAt.Equal(noon.AddDate(-2, 0, 0)) {
+					t.Errorf("the switch has been running since %v", doc.SNMP.StartedAt)
+				}
+			case d.DeviceID == "ap-read":
+				if !doc.SNMP.StartedAt.IsZero() {
+					t.Errorf("one that doesn't say has been running since %v", doc.SNMP.StartedAt)
+				}
+			case len(doc.Locations) != 1:
+				t.Errorf("%s is at %+v", d.DeviceID, doc.Locations)
+			default:
+				got[d.DeviceID] = doc.Locations[0].Port
+			}
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("how the ports run, for %v (-want +got):\n%s", spaces, diff)
+		}
+	}
+}
+
+// Of two MAC addresses in one place, one can have been unplugged. The other one still says how the port runs.
+func TestTwoAddressesOnAPort(t *testing.T) {
+	t.Parallel()
+	at := func(since time.Time, runs *PortRuns) Location {
+		return Location{Switch: SwitchPort{"sw", "core", "0/1"}, Port: runs, Since: since}
+	}
+	written, runs := at(noon, &PortRuns{Description: "Hall"}), at(noon.Add(-time.Hour), &PortRuns{Speed: 100, Description: "Hall"})
+	for _, list := range [][]Location{{written, runs}, {runs, written}, {at(noon, nil), runs}} {
+		if got := Project(Device{Locations: list}).Locations; len(got) != 1 || got[0].Port != runs.Port {
+			t.Errorf("of %+v, the document has %+v", list, got)
+		}
 	}
 }
 

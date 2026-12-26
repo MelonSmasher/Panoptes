@@ -140,7 +140,7 @@ curl --fail -H "Authorization: Bearer $(cat ~/.panoptes-key)" \
   "rule_tags": ["self-signed"],
   "first_seen": "2026-03-01T09:12:00Z",
   "last_seen": "2026-12-23T16:40:00Z",
-  "switch_ports": [{"switch": {"id": "…", "name": "sw-office"}, "port": "Gi1/0/3", "vlan": 10}],
+  "switch_ports": [{"switch": {"id": "…", "name": "sw-office"}, "port": "Gi1/0/3", "vlan": 10, "speed": 1000, "duplex": "full", "description": "Room 2.114"}],
   "services": [{"port": 443, "transport": "tcp", "protocol": "http", "source": "active", "ip": "192.0.2.21"}],
   "incomplete": false
 }
@@ -151,6 +151,8 @@ curl --fail -H "Authorization: Bearer $(cat ~/.panoptes-key)" \
 - **`passed_on`** is true when a reverse proxy passed on the answer, and `yes` in the service CSV. A matching product or vulnerability can belong to the
   machine behind it. Panoptes leaves such answers out of the device's own `self.*` fields.
 - **`source` is `active`** if Panoptes connected to a service, and `passive` if the device only announced it.
+- **`speed` is in Mbit/s.** `speed`, `duplex` and `description` are there if the device is plugged into that port itself, and `running_since` for
+  switches, routers and access points that are read.
 - **What nobody knows isn't there,** but lists are, even if they're empty. The name of an address space or a switch can be empty.
 - **With the tick for vulnerabilities,** each service has them in `vulnerabilities`. They're known for its version, and nobody has tested whether they work. If `vulnerabilities_checked` is false, an empty list means nothing: it isn't known which software that is. The device has all of them together in `vulnerabilities`, too. If it's off or has moved, they go by its last complete scan.
 - **With the tick for notes,** there's `notes`.

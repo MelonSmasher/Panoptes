@@ -398,7 +398,8 @@ func endJSON(w io.Writer, _ *export) error {
 // ---------------------------------------------------------------- CSV
 
 var (
-	deviceColumns  = []string{"device_id", "name", "status", "site", "ip_addresses", "mac_addresses", "vendors", "tags", "open_ports", "first_seen", "last_seen", "incomplete", "rule_tags", "new", "hostname"}
+	deviceColumns = []string{"device_id", "name", "status", "site", "ip_addresses", "mac_addresses", "vendors", "tags", "open_ports", "first_seen", "last_seen", "incomplete", "rule_tags", "new", "hostname",
+		"port_speed", "port_duplex", "port_description", "running_since"}
 	serviceColumns = []string{
 		"device_id", "name", "site", "ip_address", "port", "transport", "protocol", "source", "product", "version",
 		"http_status", "http_title", "tls_names", "tls_expires", "banner", "first_seen", "last_seen", "incomplete", "hostname", "passed_on",
@@ -475,10 +476,35 @@ func deviceRow(h foundHit, now time.Time, incomplete bool) []string {
 	for _, p := range openPorts(d.Services) {
 		ports = append(ports, strconv.Itoa(p.port)+"/"+p.transport)
 	}
+	speeds, modes, descriptions, since := runsOn(d)
 	return []string{
 		d.DeviceID, h.name, d.Status, siteName(d.Site), several(addressesOf(d)), several(d.MACs), several(d.Vendors), several(d.Tags),
 		several(ports), when(d.FirstSeen), when(d.LastSeen), yes(incomplete), several(d.RuleTags), yes(d.IsNew(now)), hostname(d),
+		several(speeds), several(modes), several(descriptions), when(since),
 	}
+}
+
+// runsOn says how the switch ports run that a device is on, in Mbit/s, and what's written on them, each only once. since is
+// when the device itself started, if it's gear that's read.
+func runsOn(d indexer.Document) (speeds, modes, descriptions []string, since time.Time) {
+	add := func(list *[]string, value string) {
+		if value != "" && !slices.Contains(*list, value) {
+			*list = append(*list, value)
+		}
+	}
+	for _, l := range d.Locations {
+		if p := l.Port; p != nil {
+			if p.Speed > 0 {
+				add(&speeds, strconv.FormatInt(p.Speed, 10))
+			}
+			add(&modes, p.Duplex)
+			add(&descriptions, p.Description)
+		}
+	}
+	if d.SNMP != nil {
+		since = d.SNMP.StartedAt
+	}
+	return speeds, modes, descriptions, since
 }
 
 func serviceRow(h foundHit, s indexer.Service, incomplete bool) []string {

@@ -38,9 +38,15 @@ export interface Location {
   onRadio?: boolean;
   /** What somebody calls the Wi-Fi of its VLAN, if there's an access point on the port. */
   wifiNames?: string[];
+  /** How the port runs, and what's written on it. Only for a device that's plugged in there itself, and the first two only if it still is. */
+  bitsPerSecond?: number;
+  duplex?: Duplex;
+  written?: string;
   /** What power it gets there. Not set if it gets none, or if somebody else on the port can be the one who does. */
   power?: PortPower;
 }
+
+export type Duplex = "half" | "full";
 
 /** Another switch is on a port, or something else with many devices. */
 export interface SwitchOnPort {
@@ -175,6 +181,8 @@ export interface SwitchPorts {
   /** When the ports and what's plugged in were read. Not set if they never were. */
   portsRead?: Date;
   hostsRead?: Date;
+  /** When it started. Not set if it doesn't say. */
+  started?: Date;
   /** Spanning tree summary for this switch. Not set if it doesn't report spanning tree. */
   spanningTree?: SwitchSpanningTree;
   /** In the order that the device has them in. */
@@ -197,6 +205,8 @@ export interface SwitchPort {
   admin: string;
   status: string;
   bitsPerSecond: number;
+  /** Not set if the switch doesn't say. */
+  duplex?: Duplex;
   /** The VLAN of untagged frames. */
   pvid?: number;
   tagged: number[];

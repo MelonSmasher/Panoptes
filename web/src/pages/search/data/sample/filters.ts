@@ -91,6 +91,7 @@ export const filters: SampleFilter[] = [
   filter("device", "device.asset", "keyword", "IT-0042", "The asset ID that the device tells the switch it's plugged into, over LLDP-MED", one),
   filter("device", "has_ipv6", "bool", "true", "Whether the device has an IPv6 address", one),
   filter("device", "has_vuln", "bool", "true", "Whether a service's version has a known vulnerability that nobody has suppressed", one),
+  filter("device", "uptime", "time", ">365", "For how many days a switch, router or access point that's read has been running", { single: true, facet: false }),
   filter("device", "dhcp.hostname", "name", "laptop", "The name the device gave when it asked for an address"),
   filter("device", "dhcp.vendor_class", "words", "MSFT", "Words in the device's DHCP vendor class"),
   filter("device", "dhcp.fingerprint", "exact", "1,3,6,15", "The DHCP options the device asked for, in order"),
@@ -166,6 +167,9 @@ export const filters: SampleFilter[] = [
 
   filter("location", "switch", "ref", "core-1", "The switch the device is connected to", one),
   filter("location", "switch.port", "keyword", "Gi1/0/12", "The switch port the device is connected to", one),
+  filter("location", "port.speed", "int", "<1000", "How fast the device's switch port runs, in Mbit/s, or as in 100M and 2.5G", one),
+  filter("location", "port.duplex", "keyword", "half", "The duplex mode that the device's switch port runs in", { single: true, values: ["half", "full"] }),
+  filter("location", "port.description", "part", "lobby", "Part of what's written on the device's switch port, or whole words in quotes"),
   filter("location", "vlan", "int", "30", "The VLAN the device was seen in on that port", one),
   filter("location", "ap", "ref", "ap-lobby", "The access point the device is connected through, over Wi-Fi or by a cable", one),
   filter("location", "lldp.name", "name", "ap-3", "The system name announced over LLDP or CDP on that port"),

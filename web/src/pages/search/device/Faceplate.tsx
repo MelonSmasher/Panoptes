@@ -398,7 +398,7 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
       {trouble && <InTrouble trouble={trouble} />}
       <FactList
         facts={[
-          ["How it is", `${state(port)}${port.status === "up" && port.bitsPerSecond > 0 ? `, at ${speed(port.bitsPerSecond)}` : ""}`],
+          ["How it is", `${state(port)}${port.status === "up" && port.bitsPerSecond > 0 ? `, at ${speed(port.bitsPerSecond)}` : ""}${port.status === "up" && port.duplex ? `, ${port.duplex} duplex` : ""}`],
           ...(untagged.length + port.tagged.length > 0
             ? ([
                 [

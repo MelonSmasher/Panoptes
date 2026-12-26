@@ -182,6 +182,34 @@
               }
             }
           },
+          "port": {
+            "properties": {
+              "description": {
+                "analyzer": "words",
+                "copy_to": "all",
+                "fields": {
+                  "inside": {
+                    "analyzer": "text_inside",
+                    "index_options": "docs",
+                    "norms": false,
+                    "search_analyzer": "whole",
+                    "type": "text"
+                  },
+                  "starts": {
+                    "analyzer": "text_starts",
+                    "norms": false,
+                    "search_analyzer": "starts_asked",
+                    "type": "text"
+                  },
+                  "words": {"analyzer": "words", "norms": false, "type": "text"}
+                },
+                "norms": false,
+                "type": "text"
+              },
+              "duplex": {"type": "keyword"},
+              "speed": {"type": "integer"}
+            }
+          },
           "switch": {
             "properties": {
               "id": {"ignore_above": 1024, "normalizer": "lowercase", "type": "keyword"},
@@ -1149,7 +1177,8 @@
             "norms": false,
             "search_analyzer": "whole",
             "type": "text"
-          }
+          },
+          "started_at": {"type": "date"}
         }
       },
       "status": {"type": "keyword"},
@@ -1235,6 +1264,18 @@
         "starts_asked": {
           "char_filter": ["separators"],
           "filter": ["split", "lowercase"],
+          "tokenizer": "standard",
+          "type": "custom"
+        },
+        "text_inside": {
+          "char_filter": ["separators"],
+          "filter": ["lowercase", "reverse", "beginnings", "reverse"],
+          "tokenizer": "standard",
+          "type": "custom"
+        },
+        "text_starts": {
+          "char_filter": ["separators"],
+          "filter": ["split_and_keep", "flatten_graph", "lowercase"],
           "tokenizer": "standard",
           "type": "custom"
         },

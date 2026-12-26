@@ -72,8 +72,10 @@ type switches struct {
 	heard []heardThere
 	// moves are the changes of locations, to be announced once it's known whose they are.
 	moves []move
-	// relabeled are the ports with other neighbors than before. The index has their names.
+	// relabeled are the ports with other neighbors than before, or that run differently. The index has all of that.
 	relabeled map[topology.Place]bool
+	// relinked are the ports whose links have come up again since the last reading, or at another time than was thought.
+	relinked []relinked
 	// wiring is how it's all connected, owners has the devices' own addresses, and wireless
 	// says whether there's an access point at a place, for those that somebody has asked about.
 	wiring   *topology.Wiring
@@ -98,6 +100,12 @@ type switches struct {
 	neighborLinks map[string][]topology.Place
 	deviceMACs    map[string][]string
 	lapsed        map[topology.Place]bool
+}
+
+// relinked is a port that's up now as before, only that it was thought to be so since another time.
+type relinked struct {
+	topology.Place
+	was, is time.Time
 }
 
 // heardThere is a reading of a forwarding table, for the identity engine.
@@ -133,6 +141,8 @@ type polled struct {
 	states           *portlog.Reading
 	started, unitsAt time.Time
 	liar             bool
+	// indexedStart is the start that the search index has.
+	indexedStart time.Time
 	// engine is the SNMPv3 engine that answered the reading that's being worked in.
 	engine *envelopev1.SnmpEngine
 	// configVersion is the eye's config that it was read under.
@@ -840,9 +850,13 @@ func (s *switches) takeInterfaces(ctx context.Context, p *polled, header *envelo
 	}
 	for _, name := range names {
 		s.ports[topology.Place{Device: p.ID, Port: name}] = true
+		s.relabeled[topology.Place{Device: p.ID, Port: name}] = true // it can be gone, and what's written on it with it
 	}
-	if _, err := s.Exec(ctx, `
-		INSERT INTO infrastructure_interfaces AS o (org_id, infrastructure_device_id, name, if_index, description, alias, if_type, physical, mac,
+	// Of whoever is on a port, the index has how it runs, and what's written on it. Nearly always, that's as it was. So only
+	// what's really different counts, or every reading would have thousands of devices indexed again.
+	different, _ := s.Query(ctx, `
+		WITH old AS (SELECT * FROM infrastructure_interfaces WHERE org_id = $1 AND infrastructure_device_id = $2),
+		put AS (INSERT INTO infrastructure_interfaces AS o (org_id, infrastructure_device_id, name, if_index, description, alias, if_type, physical, mac,
 			admin_status, oper_status, speed_bps, mtu, lag, mlag_id, pvid, tagged_vlans, untagged_vlans, duplex)
 		SELECT $1::text, $2::text, name, if_index, description, alias, if_type, physical, mac,
 			admin_status, oper_status, speed_bps, mtu, lag, mlag_id, pvid, tagged_vlans, untagged_vlans, duplex
@@ -856,9 +870,17 @@ func (s *switches) takeInterfaces(ctx context.Context, p *polled, header *envelo
 		WHERE EXCLUDED.duplex NOT IN ('', o.duplex)
 			OR (o.if_index, o.description, o.alias, o.if_type, o.physical, o.mac, o.admin_status, o.oper_status, o.speed_bps, o.mtu, o.lag, o.mlag_id, o.pvid, o.tagged_vlans, o.untagged_vlans)
 			IS DISTINCT FROM (EXCLUDED.if_index, EXCLUDED.description, EXCLUDED.alias, EXCLUDED.if_type, EXCLUDED.physical, EXCLUDED.mac, EXCLUDED.admin_status,
-				EXCLUDED.oper_status, EXCLUDED.speed_bps, EXCLUDED.mtu, EXCLUDED.lag, EXCLUDED.mlag_id, EXCLUDED.pvid, EXCLUDED.tagged_vlans, EXCLUDED.untagged_vlans)`,
-		s.org, p.ID, doc); err != nil {
+				EXCLUDED.oper_status, EXCLUDED.speed_bps, EXCLUDED.mtu, EXCLUDED.lag, EXCLUDED.mlag_id, EXCLUDED.pvid, EXCLUDED.tagged_vlans, EXCLUDED.untagged_vlans)
+		RETURNING *)
+		SELECT unnest(array_remove(ARRAY[put.name, CASE WHEN old.lag IS DISTINCT FROM put.lag THEN old.lag END], NULL)) FROM put LEFT JOIN old USING (name)
+		-- The index has nothing about an access point's own ports, and how fast a radio is changes all the time.
+		WHERE NOT (SELECT coalesce(is_access_point($1, $2), false)) AND (put.alias, put.lag, `+runsAt("put")+`) IS DISTINCT FROM (old.alias, old.lag, `+runsAt("old")+`)`,
+		s.org, p.ID, doc)
+	if names, err = pgx.CollectRows(different, pgx.RowTo[string]); err != nil {
 		return fmt.Errorf("ingest: storing the interfaces: %w", err)
+	}
+	for _, name := range names {
+		s.relabeled[topology.Place{Device: p.ID, Port: name}] = true
 	}
 	if _, err := s.Exec(ctx, `WITH back AS (UPDATE port_states p SET led = NULL FROM port_states was WHERE p.org_id = $1 AND p.infrastructure_device_id = $2 AND p.led IS NOT NULL
 				AND (was.org_id, was.infrastructure_device_id, was.port) = (p.org_id, p.infrastructure_device_id, p.port)
@@ -915,6 +937,12 @@ func (s *switches) takeInterfaces(ctx context.Context, p *polled, header *envelo
 		}
 	}
 	return nil
+}
+
+// runsAt is the SQL for what the index has of how a port runs, see inventory.PortRuns: nothing while it's down, whatever the
+// switch says then.
+func runsAt(port string) string {
+	return `CASE WHEN ` + inventory.PortUp(port) + ` THEN trunc(` + port + `.speed_bps / 1000000) || replace(` + port + `.duplex, 'unknown', '') END`
 }
 
 // renamePorts takes along what's known about ports that go by another name now, such as after

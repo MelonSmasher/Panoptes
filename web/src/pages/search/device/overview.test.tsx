@@ -147,9 +147,43 @@ test("the first page shows the socket it's in, with a way to the switch", async 
   renderSearch("/device/dev_02");
   const plugged = await screen.findByRole("region", { name: "Plugged in at" });
   await within(plugged).findByText(/1 Gbit\/s/);
-  expect(plugged.textContent).toMatch(/sw-office Gi1\/0\/2VLAN 10 clients, 1 Gbit\/s, since /);
+  expect(plugged.textContent).toMatch(/sw-office Gi1\/0\/2storage rackVLAN 10 clients, 1 Gbit\/s, full duplex, since /);
+  // What's as everywhere leads nowhere, and what's written on the port finds it.
+  expect(within(plugged).queryByRole("link", { name: /bit\/s|duplex/ })).toBeNull();
+  expect(within(plugged).getByRole("link", { name: "storage rack" }).getAttribute("href")).toBe("/?q=port.description%3A%22storage+rack%22");
   expect(within(plugged).getByRole("link", { name: "sw-office" }).getAttribute("href")).toBe("/device/dev_sw_office/network");
   expect(plugged.querySelector("svg.face")).not.toBeNull();
+});
+
+test("a port that runs like hardly any other leads to those that do", async () => {
+  const at = { ...tank.locations[0]!, bitsPerSecond: 1e7, duplex: "half" as const, written: "" };
+  show({ locations: [at] });
+  const plugged = await screen.findByRole("region", { name: "Plugged in at" });
+  expect(plugged.textContent).toMatch(/VLAN 10 clients, 10 Mbit\/s, half duplex, since /);
+  expect(within(plugged).getByRole("link", { name: "10 Mbit/s" }).getAttribute("href")).toBe("/?q=port.speed%3A10");
+  expect(within(plugged).getByRole("link", { name: "half duplex" }).getAttribute("href")).toBe("/?q=port.duplex%3Ahalf");
+  cleanup();
+  // A switch needn't say all of it.
+  for (const [more, words] of [[{ duplex: undefined, bitsPerSecond: 1e8 }, "clients, 100 Mbit/s, since"], [{ bitsPerSecond: undefined }, "clients, half duplex, since"], [{ duplex: undefined, bitsPerSecond: undefined }, "clients, since"]] as const) {
+    show({ locations: [{ ...at, ...more }] });
+    expect((await screen.findByRole("region", { name: "Plugged in at" })).textContent).toContain(words);
+    cleanup();
+  }
+});
+
+test("a switch says for how long it's been running", async () => {
+  const sample = createSampleApi();
+  const running = async (started?: Date) => {
+    renderSearch("/device/dev_sw_office", { switchPorts: async (id) => ({ ...(await sample.switchPorts(id)), started }) });
+    const { textContent } = await screen.findByRole("region", { name: "Its ports" });
+    cleanup();
+    return textContent;
+  };
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+  expect(await running(ago(812 * 24 + 1))).toMatch(/in useRunning for 812 days, since \w+ \d+, \d{4}$/);
+  expect(await running(ago(25))).toMatch(/Running for 1 day, since /);
+  expect(await running(ago(3))).toMatch(/Started 3 hours ago$/);
+  expect(await running()).toMatch(/in use$/);
 });
 
 test("a switch shows its own ports there", async () => {

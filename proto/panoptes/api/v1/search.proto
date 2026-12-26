@@ -401,10 +401,12 @@ message FoundWord {
     // Who made it, and its model, as in Hit.maker and Hit.model.
     PLACE_MAKER = 4;
     PLACE_MODEL = 5;
+    // What an administrator has written on the switch port that it's on.
+    PLACE_PORT = 6;
   }
 
   Place place = 1;
-  // The name, the MAC address, who made it, the model, or a part of the note. It can be any text at all.
+  // The name, the MAC address, who made it, the model, what's written on the port, or a part of the note. It can be any text at all.
   string text = 2;
   // The word in it. Unset if it's there in other letters.
   TextRange mark = 3;

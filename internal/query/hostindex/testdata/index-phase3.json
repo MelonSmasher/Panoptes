@@ -364,6 +364,18 @@
           "tokenizer": "standard",
           "type": "custom"
         },
+        "text_inside": {
+          "char_filter": ["separators"],
+          "filter": ["lowercase", "reverse", "beginnings", "reverse"],
+          "tokenizer": "standard",
+          "type": "custom"
+        },
+        "text_starts": {
+          "char_filter": ["separators"],
+          "filter": ["split_and_keep", "flatten_graph", "lowercase"],
+          "tokenizer": "standard",
+          "type": "custom"
+        },
         "whole": {"filter": ["lowercase"], "tokenizer": "keyword", "type": "custom"},
         "words": {
           "char_filter": ["separators"],

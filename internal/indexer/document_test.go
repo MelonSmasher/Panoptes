@@ -63,9 +63,9 @@ func everything() Device {
 		},
 		Locations: []Location{
 			{Switch: SwitchPort{"sw-1", "core-1", "0/12"}, Since: noon},
-			{Switch: SwitchPort{"sw-1", "core-1", "0/2"}, VLAN: vlan(30), AP: &AccessPoint{"ap-1", "Lobby"}, LLDP: &LLDP{[]string{"phone-20"}, []string{"bridge", "telephone"}}, Since: noon},
+			{Switch: SwitchPort{"sw-1", "core-1", "0/2"}, VLAN: vlan(30), AP: &AccessPoint{"ap-1", "Lobby"}, LLDP: &LLDP{[]string{"phone-20"}, []string{"bridge", "telephone"}}, Port: &PortRuns{100, "half", "Lobby 2.114"}, Since: noon},
 		},
-		SNMP: SNMP{Name: "core-2", Description: "Example Switch 8", Location: "rack 4", Contact: "helpdesk"},
+		SNMP: SNMP{Name: "core-2", Description: "Example Switch 8", Location: "rack 4", Contact: "helpdesk", StartedAt: noon.AddDate(-2, 0, 0)},
 	}
 }
 
@@ -171,8 +171,8 @@ func TestDocumentHasEveryField(t *testing.T) {
 		"services.ssl.cert.subject.dn": true, "services.ssl.cert.issuer.dn": true, "services.ssl.cert.self_signed": true, "services.ssl.cert.expiring": true,
 		"services.ssl.cert.issued": true, "services.ssl.cert.expires": true, "services.ssl.only_agreed": true, "locations.since": true,
 		"services.self.reading.kind": true, "services.self.reading.name": true, "services.self.reading.value": true, "services.self.reading.some": true, "services.self.read_at": true,
-		// Searched, but not by a filter.
-		"org_id": true, "bindings.state": true, "rule_tags": true, "note": true,
+		// Searched, but not by a filter that has it for itself.
+		"locations.port.description": true, "org_id": true, "bindings.state": true, "rule_tags": true, "note": true,
 	}
 	for _, f := range query.Default().Fields(Phase + 1) {
 		if f.Phase > Phase || !f.IsStored() {
@@ -239,11 +239,11 @@ func TestProject(t *testing.T) {
   {"ip": "2001:db8::5", "aspace": {"id": "a-1", "name": "main"}, "state": "open",
    "first_seen": "2026-12-10T12:00:00Z", "last_seen": "2026-12-10T12:00:00Z"}
  ],
- "snmp": {"name": "core-2", "description": "Example Switch 8", "location": "rack 4", "contact": "helpdesk"},
+ "snmp": {"name": "core-2", "description": "Example Switch 8", "location": "rack 4", "contact": "helpdesk", "started_at": "2024-12-10T12:00:00Z"},
  "locations": [
   {"switch": {"id": "sw-1", "name": "core-1", "port": "0/12"}, "since": "2026-12-10T12:00:00Z"},
   {"switch": {"id": "sw-1", "name": "core-1", "port": "0/2"}, "vlan": 30, "ap": {"id": "ap-1", "name": "Lobby"}, "lldp": {"name": ["phone-20"], "capabilities": ["bridge", "telephone"]},
-   "since": "2026-12-10T12:00:00Z"}
+   "port": {"speed": 100, "duplex": "half", "description": "Lobby 2.114"}, "since": "2026-12-10T12:00:00Z"}
  ],
  "services": [
   {"port": 137, "transport": "udp", "protocol": "netbios", "source": "passive", "data": "PRINTER WORKGROUP",

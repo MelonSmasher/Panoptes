@@ -141,6 +141,8 @@ type Clock struct {
 	at    time.Time // when it was read. Zero: it wasn't
 	up    time.Duration
 	wraps int
+	// sure says that a second clock agrees with that. Without one, it can have started over any number of times.
+	sure bool
 }
 
 // ReadClock works out how long a switch has been running. Without a second clock that agrees with it, it
@@ -159,6 +161,7 @@ func ReadClock(rows *envelopev1.SnmpInterfacesRows, began, ended time.Time) Cloc
 		if (engine-c.up-n*wrap).Abs() < 5*slack && n > 0 {
 			c.wraps, c.up = int(n), c.up+n*wrap
 		}
+		c.sure = (engine - c.up).Abs() < 5*slack
 	}
 	return c
 }
@@ -169,6 +172,20 @@ func (c Clock) Started() time.Time {
 		return time.Time{}
 	}
 	return c.at.Add(-c.up)
+}
+
+// SameStart is whether a switch is still running since the start that was known before. Its clock doesn't go exactly like the
+// eye's. If it seems to have started 497 days later than that, or twice as many, that's the counter that has started over.
+func (c Clock) SameStart(before time.Time) bool {
+	if c.at.IsZero() || before.IsZero() {
+		return false
+	}
+	apart := c.Started().Sub(before)
+	if apart.Abs() <= slack {
+		return true
+	}
+	n := (apart + wrap/2) / wrap
+	return !c.sure && n > 0 && (apart-n*wrap).Abs() <= slack+n*wrap/drift
 }
 
 // claim is what a switch says about when a port has changed.

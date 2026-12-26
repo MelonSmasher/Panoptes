@@ -25,6 +25,7 @@ test("where a device is plugged in", () => {
     wifiNames: [],
     neighbors: [{ protocol: "lldp", name: "phone", description: "", capabilities: ["telephone"], port: "", mac: "", ips: [], device: port }],
   });
+  expect(location(create(Device_LocationSchema, { port, speedBps: 100_000_000n, duplex: "half", portDescription: "Room 2.114" }))).toMatchObject({ bitsPerSecond: 1e8, duplex: "half", written: "Room 2.114" });
   const phone = create(Device_LocationSchema, { port, neighbors: [{ med: { deviceClass: 3, maker: "Example", model: "EX 411", hardwareRevision: "1", firmwareRevision: "5.9.0", softwareRevision: "5.9.7", serialNumber: "X-77", assetId: "A-1", itsOwn: true } }] });
   expect(location(phone).neighbors[0]!.med).toEqual({ itsOwn: true, phone: true, maker: "Example", model: "EX 411", hardware: "1", firmware: "5.9.0", software: "5.9.7", serial: "X-77", asset: "A-1" });
   const loft = create(Device_LocationSchema, { port, wifiNames: ["Guests"], behind: { device: { name: "ap-loft" }, accessPoint: true, notRead: true, otherAccessPoints: [{ id: "b", name: "ap-barn" }] } });
@@ -40,19 +41,21 @@ test("a switch's ports", () => {
     create(GetSwitchResponseSchema, {
       systemName: "sw",
       portsReadAt: when,
+      startedAt: when,
       spanningTree: { root: { id: "r1", name: "sw-core" }, isRoot: false, rootMac: "02:00:5e:00:01:01", rootPriority: 4096, rootPort: "Gi2", topologyChangedAt: when, multipleTrees: true },
       vlans: [{ id: 30, name: "v" }],
       ports: [
-        { name: "Gi1", physical: true, adminStatus: "up", status: "up", speedBps: 1_000_000_000n, taggedVlans: [30], role: GetSwitchResponse_Role.EDGE, attached: [{ mac: "00:00:5e:00:53:01", current: true, lastSeenAt: when }], attachedCount: 9, errors: { count: 1240n, damaged: 1100n }, power: { state: "delivering", class: 0, milliwatts: 6200 }, spanningTree: { state: "blocking", since: when, rootPort: false } },
+        { name: "Gi1", physical: true, adminStatus: "up", status: "up", speedBps: 1_000_000_000n, duplex: "full", taggedVlans: [30], role: GetSwitchResponse_Role.EDGE, attached: [{ mac: "00:00:5e:00:53:01", current: true, lastSeenAt: when }], attachedCount: 9, errors: { count: 1240n, damaged: 1100n }, power: { state: "delivering", class: 0, milliwatts: 6200 }, spanningTree: { state: "blocking", since: when, rootPort: false } },
         { name: "Gi2", role: GetSwitchResponse_Role.UPLINK, roleReason: "neighbor", leadsTo: { id: "x", name: "sw-2" }, spanningTree: { state: "forwarding", since: when, rootPort: true } },
-        { name: "Gi3" },
+        { name: "Gi3", duplex: "unknown" },
       ],
       powerUnits: [{ unit: 2, usedWatts: 210, capacityWatts: 740 }],
     }),
   );
-  expect(answer).toMatchObject({ name: "sw", portsRead: at, vlans: [{ id: 30, name: "v" }], spanningTree: { root: { id: "r1", name: "sw-core" }, isRoot: false, rootMac: "02:00:5e:00:01:01", rootPriority: 4096, rootPort: "Gi2", topologyChanged: at, multipleTrees: true } });
+  expect(answer).toMatchObject({ name: "sw", portsRead: at, started: at, vlans: [{ id: 30, name: "v" }], spanningTree: { root: { id: "r1", name: "sw-core" }, isRoot: false, rootMac: "02:00:5e:00:01:01", rootPriority: 4096, rootPort: "Gi2", topologyChanged: at, multipleTrees: true } });
   expect(answer.hostsRead).toBeUndefined();
   expect(answer.ports.map((p) => p.role)).toEqual(["edge", "uplink", undefined]);
+  expect(answer.ports.map((p) => p.duplex)).toEqual(["full", undefined, undefined]);
   expect(answer.ports[0]).toMatchObject({ bitsPerSecond: 1e9, admin: "up", tagged: [30], attached: [{ device: { id: "", name: "" }, mac: "00:00:5e:00:53:01", current: true, lastSeen: at }], attachedCount: 9, spanningTree: { state: "blocking", since: at, rootPort: false } });
   expect(answer.ports[1]!.leadsTo).toEqual({ id: "x", name: "sw-2" });
   expect(answer.ports[0]).toMatchObject({ errors: { count: 1240, damaged: 1100 }, power: { state: "delivering", class: 0, milliwatts: 6200 } });

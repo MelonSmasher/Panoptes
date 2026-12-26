@@ -73,6 +73,8 @@ var hostFields = []*Field{
 		Doc: "Words in the location set on an SNMP-polled device"},
 	{Name: "snmp.contact", Keys: AnyKey, Type: Words, Phase: 4, Example: "helpdesk",
 		Doc: "Words in the contact set on an SNMP-polled device"},
+	{Name: "uptime", Keys: AnyKey, Type: Time, Phase: 4, Single: true, Path: "snmp.started_at", Days: true, Example: ">365",
+		Doc: "For how many days a switch, router or access point that's read has been running"},
 
 	{Name: "has_vuln", Keys: KeysWithVulns, Type: Bool, Phase: 6, Single: true, Example: "true",
 		Doc: "Whether any service has a vulnerability that isn't suppressed"},

@@ -117,27 +117,30 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
       const dock = { itsOwn: false, maker: "Corvid", model: "Dock 14", hardware: "", firmware: "1.0.4", software: "", serial: "CD14-0098-2210", asset: "" };
       const onDock = host.name === "ws-larch" ? [{ protocol: "lldp", name: "", description: "", capabilities: [], port: "", mac, ips: [], device: undefined, known: { id: host.id, name: host.name }, med: dock }] : [];
       const neighbors = phone ? [{ protocol: "lldp", name: host.name!, description: "", capabilities: phone, port: "eth0", mac, ips: [], device: undefined, known: { id: host.id, name: host.name! }, med }] : onDock;
+      // The scale in the hall is so old that it only takes turns with the switch, and the telephones are on 100 Mbit/s.
+      const runs = i === 4 ? ({ bitsPerSecond: 1e7, duplex: "half" } as const) : host.name?.startsWith("phone-") ? ({ bitsPerSecond: 1e8, duplex: "full" } as const) : ({ bitsPerSecond: 1e9, duplex: "full" } as const);
+      const written = host.name === "tank" ? "storage rack" : i % 3 === 1 ? `Room ${1 + (i % 4)}.${10 + i}, jack ${i % 2 ? "A" : "B"}` : "";
       // Access points and telephones get their power from the switch.
       const power = phone && current ? { state: "delivering", class: med ? 2 : 4, milliwatts: med ? 3100 + i * 100 : 11_400 } : undefined;
-      const here: Location = { at, vlan: plan.vlan, vlanName: plan.vlanName, mac, from: host.name === "tank" ? ago(20 * day) : host.firstSeen, lastSeen: host.remembered ?? host.lastSeen, current, neighbors, power };
+      const here: Location = { ...(current ? runs : {}), written: written || undefined, at, vlan: plan.vlan, vlanName: plan.vlanName, mac, from: host.name === "tank" ? ago(20 * day) : host.firstSeen, lastSeen: host.remembered ?? host.lastSeen, current, neighbors, power };
       host.locations.push(here);
       if (host.name === "tank") {
         const before = { ...at, port: "Gi1/0/40" };
-        host.locations.push({ ...here, at: before, power: undefined, from: host.firstSeen, to: ago(20 * day), lastSeen: ago(20 * day), current: false });
+        host.locations.push({ ...here, at: before, power: undefined, from: host.firstSeen, to: ago(20 * day), lastSeen: ago(20 * day), current: false, bitsPerSecond: undefined, duplex: undefined, written: undefined });
         const entry = { kind: "moved" as const, at: ago(20 * day), move: { from: before, fromVlan: plan.vlan, to: at, toVlan: plan.vlan, roamed: false } };
         host.timeline.splice(host.timeline.findIndex((e) => e.at < entry.at), 0, entry);
       }
       const behind = host === lobby ? guests : [];
       if (phone?.includes("wlan_access_point")) host.accessPoint = true;
-      for (const guest of behind) guest.locations.push({ ...here, power: undefined, vlan: 50, vlanName: "guests", wifiNames: ["Guests", "Guests 5 GHz"], mac: guest.macs[0]!.mac, from: guest.firstSeen, lastSeen: guest.lastSeen, neighbors, behind: { device: { id: host.id, name: host.name! }, type: "WAP", silent: false, accessPoint: true, notRead: true, others: [] } });
+      for (const guest of behind) guest.locations.push({ ...here, power: undefined, bitsPerSecond: undefined, duplex: undefined, written: undefined, vlan: 50, vlanName: "guests", wifiNames: ["Guests", "Guests 5 GHz"], mac: guest.macs[0]!.mac, from: guest.firstSeen, lastSeen: guest.lastSeen, neighbors, behind: { device: { id: host.id, name: host.name! }, type: "WAP", silent: false, accessPoint: true, notRead: true, others: [] } });
       const attached = [host, ...behind].map((d) => ({ device: { id: d.id, name: d.name ?? d.bindings[0]?.ip ?? "" }, mac: d.macs[0]!.mac, vlan: d === host ? plan.vlan : 50, current: d !== host || current, lastSeen: d.lastSeen }));
       return port(name, {
         status: current ? "up" : "down",
-        bitsPerSecond: 1e9,
+        ...runs,
         lag: host.name?.startsWith("gw-") ? "lag1" : "",
         // Its Wi-Fi for guests is in another one.
         tagged: phone?.includes("wlan_access_point") ? [50] : [],
-        alias: host.name === "tank" ? "storage rack" : "",
+        alias: written,
         neighbors,
         attached,
         attachedCount: attached.filter((a) => a.current).length,
@@ -164,6 +167,7 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
       contact: "",
       portsRead: ago(9 * minute),
       hostsRead: ago(3 * minute),
+      started: ago((plan.other === 1 ? 812 : 9) * day),
       spanningTree: {
         root: { id: "dev_sw_office", name: "sw-office" },
         isRoot: plan.site === "Office",

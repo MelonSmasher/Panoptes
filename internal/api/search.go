@@ -602,6 +602,18 @@ func foundWords(d indexer.Document, places []hostindex.Place) []*apiv1.FoundWord
 				add(place, values[i], last)
 			}
 		case query.Part:
+			if p.Field.Group == query.Location {
+				for _, l := range d.Locations {
+					if l.Port == nil {
+						continue
+					}
+					if _, _, ok := foldedIn(l.Port.Description, last); ok {
+						add(apiv1.FoundWord_PLACE_PORT, l.Port.Description, last)
+						break
+					}
+				}
+				continue
+			}
 			if p.Field.IndexPath() == "note" {
 				add(apiv1.FoundWord_PLACE_NOTE, around(d.Note, last, aroundWord), last)
 				continue

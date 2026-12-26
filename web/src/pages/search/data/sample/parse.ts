@@ -369,6 +369,11 @@ function addressFilter(word: string): SampleFilter | undefined {
 function readValue(filter: SampleFilter, value: string, compared: boolean): string | { wants: string } {
   switch (filter.type) {
     case "int": {
+      if (filter.name === "port.speed") {
+        const [, size, unit] = /^([\d.]+)([mg]?)$/i.exec(value) ?? [];
+        const n = Math.round(Number(size) * (unit?.toLowerCase() === "g" ? 1000 : 1) * 1000) / 1000;
+        return Number.isInteger(n) && n >= 1 && n <= 1e7 ? String(n) : { wants: "takes a speed in Mbit/s such as 100, or one such as 2.5G" };
+      }
       const [least, most] = filter.name === "port" ? [0, 65535] : [-(2 ** 31), 2 ** 31 - 1]; // hashes use all of it
       const n = /^[-+]?\d+$/.test(value) ? Number(value) : NaN;
       return n >= least && n <= most ? String(n) : { wants: `takes a number from ${least} to ${most}` };
@@ -382,6 +387,7 @@ function readValue(filter: SampleFilter, value: string, compared: boolean): stri
     case "mac":
       return parseMacPart(value) ?? { wants: "takes a MAC address such as 00:00:5e:00:53:01, or two or more of its pairs such as 53:01" };
     case "time":
+      if (filter.name === "uptime") return (/^\d+[mhdw]?$/.test(value) && readTime(value.replace(/\d$/, "$&d"), compared)) || { wants: "takes a number of days such as >365" };
       return readTime(value, compared) ?? { wants: "takes a date such as >2026-12-01 or an age such as <7d" };
     case "name":
       return value.replace(/^[.\s]+|[.\s]+$/g, "") || { wants: "takes a name" };

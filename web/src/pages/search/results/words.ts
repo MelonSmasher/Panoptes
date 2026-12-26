@@ -1,6 +1,6 @@
 import type { ParsedQuery, Term } from "../data/types";
 import { elsewhere } from "../parts/affected";
-import { devicesOf } from "../parts/names";
+import { devicesOf, nameFor } from "../parts/names";
 import { systemName } from "../parts/systems";
 import { protocolName } from "../parts/protocols";
 import { hypervisors } from "../parts/virtual";
@@ -29,6 +29,9 @@ const phrases: Record<string, (value: string) => string> = {
   switch: (v) => `on ${v}`,
   ap: (v) => `connected through ${v}`,
   "switch.port": (v) => `on port ${v}`,
+  "port.speed": (v) => `on a switch port at ${nameFor("port.speed", v)}`,
+  "port.duplex": (v) => `on a switch port in ${v} duplex`,
+  "port.description": (v) => `with ${v} written on their switch port`,
   vlan: (v) => `in VLAN ${v}`,
   net: (v) => `in ${v}`,
   aspace: (v) => `in ${v}`,
@@ -76,7 +79,7 @@ const verbs: Record<string, string> = { are: "is", speak: "speaks", "likely have
 const ofOne = (said: string) => said
   .replace(/^that are or probably are reverse proxies\b/, "that is or probably is a reverse proxy")
   .replace(/^that aren't known to be reverse proxies$/, "that isn't known to be a reverse proxy")
-  .replace(/^that are or probably are virtual machines\b/, "that is or probably is a virtual machine").replace(/^that aren't known to be virtual machines$/, "that isn't known to be a virtual machine").replace(/^that (are|speak|likely have)\b/, (_, verb: string) => `that ${verbs[verb]}`).replace(/ in their (name|notes)$/, " in its $1");
+  .replace(/^that are or probably are virtual machines\b/, "that is or probably is a virtual machine").replace(/^that aren't known to be virtual machines$/, "that isn't known to be a virtual machine").replace(/^that (are|speak|likely have)\b/, (_, verb: string) => `that ${verbs[verb]}`).replace(/ (in|on) their (name|notes|switch port)$/, " $1 its $2");
 
 /**
  * What a query finds, after its number: "devices with port 3389 open". Only for queries that a few

@@ -13,7 +13,7 @@ import type { Device, Named } from "../data/types";
 import { howSure, Point, SawItThere } from "../parts/accessPoints";
 import { At } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
-import { Port } from "../parts/ports";
+import { Port, Runs } from "../parts/ports";
 import { WaitingAddresses } from "../parts/WaitingAddresses";
 import { ConnectedDevices } from "./Connected";
 import { Faceplate } from "./Faceplate";
@@ -121,6 +121,17 @@ function Here({ location: l }: { location: Location }) {
           <>
             {l.current ? "On port" : "Last on port"}
             {port}
+            {l.written && (
+              <>
+                {" "}
+                (<Pivot filter="port.description" value={l.written} />)
+              </>
+            )}
+          </>
+        )}
+        {(l.bitsPerSecond || l.duplex) && (
+          <>
+            , at <Runs of={l} />
           </>
         )}
         {l.vlan !== undefined && (

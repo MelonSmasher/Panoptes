@@ -23,7 +23,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 24
+const projection = 25
 
 // How much of a device goes into its document. A device can announce as many names and
 // services as it likes, and past a limit OpenSearch would refuse the whole document: then a
@@ -218,6 +218,8 @@ type SNMP struct {
 	Description string `json:"description,omitempty"`
 	Location    string `json:"location,omitempty"`
 	Contact     string `json:"contact,omitempty"`
+	// StartedAt is when it did, or the part of it that answers SNMP. It's zero if it doesn't say.
+	StartedAt time.Time `json:"started_at,omitzero"`
 }
 
 // Location is a switch port that the device is plugged into, or was the last time that it was
@@ -231,8 +233,19 @@ type Location struct {
 	AP *AccessPoint `json:"ap,omitempty"`
 	// LLDP is who announces themselves on the port. That can be the device, or a phone or an access
 	// point that it's connected through.
-	LLDP  *LLDP     `json:"lldp,omitempty"`
+	LLDP *LLDP `json:"lldp,omitempty"`
+	// Port is how the port runs and what's written on it. It's nil if nothing is known about that, and for a device that isn't
+	// plugged in there itself, but connected through something else.
+	Port  *PortRuns `json:"port,omitempty"`
 	Since time.Time `json:"since,omitzero"`
+}
+
+// PortRuns is how a port runs, as long as something is connected to it, and what an administrator has written on it.
+type PortRuns struct {
+	// Speed is in Mbit/s, and Duplex half or full.
+	Speed       int64  `json:"speed,omitempty"`
+	Duplex      string `json:"duplex,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 // AccessPoint is what a device is connected through. ID is the access point's as a device, or empty if it isn't polled.
@@ -473,8 +486,17 @@ func (d Device) locations() (list []Location, cut bool) {
 	list = slices.Clone(d.Locations)
 	slices.SortFunc(list, func(a, b Location) int { return cmp.Or(b.Since.Compare(a.Since), compare(a, b)) })
 	list, cut = first(list, maxLocations)
-	slices.SortFunc(list, compare)
-	// Two MAC addresses of a device can be in one place.
+	// Two MAC addresses of a device can be in one place, and one of them can have been unplugged since. Then the other one says
+	// how the port runs.
+	runs := func(l Location) int {
+		if l.Port == nil || l.Port.Speed == 0 && l.Port.Duplex == "" {
+			return 1
+		}
+		return 0
+	}
+	slices.SortFunc(list, func(a, b Location) int {
+		return cmp.Or(compare(a, b), cmp.Compare(runs(a), runs(b)), b.Since.Compare(a.Since))
+	})
 	return slices.CompactFunc(list, func(a, b Location) bool { return compare(a, b) == 0 }), cut
 }
 

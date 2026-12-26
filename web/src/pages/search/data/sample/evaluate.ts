@@ -44,6 +44,12 @@ export function valuesOf(filter: SampleFilter, device: SampleDevice, on?: Part):
         return on.behind?.accessPoint ? [on.behind.device.name] : [];
       case "lldp.name":
         return on.neighbors.map((n) => n.name);
+      case "port.speed":
+        return on.bitsPerSecond ? [String(Math.floor(on.bitsPerSecond / 1e6))] : [];
+      case "port.duplex":
+        return on.duplex ? [on.duplex] : [];
+      case "port.description":
+        return on.written ? [on.written] : [];
       default:
         return on.neighbors.flatMap((n) => n.capabilities);
     }
@@ -191,7 +197,7 @@ function hasPart(filter: SampleFilter, have: string, want: string): boolean {
   if (want.startsWith('"')) return findWords(have, want.slice(1)).length > 0;
   if (findWords(have, want).length > 0) return true;
   // Letters and digits are words of their own, and a name's domain says nothing about the device.
-  const [least, inside] = filter.name === "name" ? [2, 4] : [3, Infinity];
+  const [least, inside] = filter.name === "name" || filter.name === "port.description" ? [2, 4] : [3, Infinity];
   const text = filter.name === "name" && !/\s/.test(have) ? have.split(".")[0]! : have;
   const wanted = words(want).map((w) => w[0]);
   const last = wanted.at(-1)!;
@@ -270,6 +276,9 @@ function foundIn(word: string, device: SampleDevice): FoundWord[] {
     const text = valuesOf(lookup(place)!, device, undefined).find((value) => hasPart(notes, value, word)); // it's found like a note
     if (text) all.push({ place, text, mark: mark(text) });
   }
+  const port = lookup("port.description")!;
+  const text = device.locations.find((l) => !l.to && l.written && hasPart(port, l.written, word))?.written;
+  if (text) all.push({ place: "port", text, mark: mark(text) });
   return all;
 }
 

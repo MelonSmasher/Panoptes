@@ -1,4 +1,4 @@
-import { called } from "../../../parts/words";
+import { called, speed } from "../../../parts/words";
 import type { Hit } from "../data/types";
 import { systemName } from "./systems";
 import { proxies } from "./reverseProxy";
@@ -50,7 +50,10 @@ export function devicesOf(type: string, n: number): string | undefined {
 }
 
 /** What to call a value of a filter in a list of them. The query and the server go on with the value itself. */
-export const nameFor = (filter: string, value: string): string => (filter === "device.type" ? kindName(value) : filter === "status" ? (statuses[value] ?? value) : filter === "os" || filter === "os.probably" ? systemName(value) : filter === "virtual" ? (virtual[value] ?? hypervisors[value] ?? value) : filter === "reverse_proxy" ? (reverseProxy[value] ?? proxies[value] ?? value) : value);
+export const nameFor = (filter: string, value: string): string => (filter === "device.type" ? kindName(value) : filter === "status" ? (statuses[value] ?? value) : filter === "os" || filter === "os.probably" ? systemName(value) : filter === "virtual" ? (virtual[value] ?? hypervisors[value] ?? value) : filter === "reverse_proxy" ? (reverseProxy[value] ?? proxies[value] ?? value) : filter === "port.speed" ? speedName(value) : value);
+
+/** The search has speeds in Mbit/s. */
+const speedName = (value: string) => (/^\d+$/.test(value) ? speed(Number(value) * 1e6) : value);
 
 const virtual: Record<string, string> = { yes: "virtual machine, or probably one", no: "not known to be one" };
 const reverseProxy: Record<string, string> = { yes: "reverse proxy, or probably one", no: "not known to be one" };
