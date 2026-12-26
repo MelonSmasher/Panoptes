@@ -1,4 +1,12 @@
 # Static checks only. Never invoke the installer or the scheduled action.
+#
+# All checks of the sender with made-up events, from the top of the repository. They don't try Windows' own filter of events, its trust in
+# certificates or Windows PowerShell:
+#
+#   docker run --rm --network none --memory 750m --cpus 2 \
+#     -v "$PWD/tools:/tools:ro" -v "$PWD/docs:/docs:ro" -e POWERSHELL_TELEMETRY_OPTOUT=1 \
+#     mcr.microsoft.com/powershell@sha256:62300a213a9293916333df2b014cd3a8f22fb0b0b65f2bb446aaf436bcf8c868 \
+#     pwsh -NoProfile -NonInteractive -Command '& /tools/nps/Test-TaskFiles.ps1; & /tools/nps/Test-PanoptesSignIns.ps1; . /tools/nps/Test-NetworkSignIns.ps1; & /tools/nps/Test-Authority.ps1; & /tools/nps/Test-Delivery.ps1'
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 foreach ($name in 'Install-NetworkSignInsTask.ps1', 'Run-NetworkSignInsTask.ps1') {

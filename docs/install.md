@@ -9,7 +9,7 @@ central host's own address.
 |---|---|---|
 | System | x86-64 Linux | x86-64 Linux with systemd |
 | Free memory | 6 GB | 512 MB for an eye, 1 GB for a worker |
-| Free disk | 20 GB for 500 devices | 2 GB |
+| Free disk | 20 GB for 500 devices, 100 GB for 5,000 | 2 GB |
 | Software | Docker Engine 28, Docker Compose 2.24, Git, OpenSSL | Docker Engine 28, Docker Compose 2.24, nftables |
 | Open ports | 8443 for browsers, 8444 and 4222 for eyes and workers | |
 
