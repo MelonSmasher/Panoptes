@@ -62,6 +62,8 @@ const (
 	UserServiceTurnAwayProcedure = "/panoptes.api.v1.UserService/TurnAway"
 	// UserServiceEnableUserProcedure is the fully-qualified name of the UserService's EnableUser RPC.
 	UserServiceEnableUserProcedure = "/panoptes.api.v1.UserService/EnableUser"
+	// UserServiceRemoveUserProcedure is the fully-qualified name of the UserService's RemoveUser RPC.
+	UserServiceRemoveUserProcedure = "/panoptes.api.v1.UserService/RemoveUser"
 	// LookupKeyServiceListLookupKeysProcedure is the fully-qualified name of the LookupKeyService's
 	// ListLookupKeys RPC.
 	LookupKeyServiceListLookupKeysProcedure = "/panoptes.api.v1.LookupKeyService/ListLookupKeys"
@@ -116,6 +118,12 @@ type UserServiceClient interface {
 	// EnableUser lets a disabled user sign in again, the way that they did before. It's
 	// ALREADY_EXISTS if somebody else has the name by now.
 	EnableUser(context.Context, *connect.Request[v1.EnableUserRequest]) (*connect.Response[v1.EnableUserResponse], error)
+	// RemoveUser takes a disabled user off the list for good, and revokes all that
+	// ListUserAccess returns. The saved searches that only they could see are deleted.
+	// Whatever else they did stays, and says that it was them. Their username is free
+	// again. If a directory or a provider lets them sign in, they're somebody new here.
+	// It's FAILED_PRECONDITION for the owner, and for somebody who isn't disabled.
+	RemoveUser(context.Context, *connect.Request[v1.RemoveUserRequest]) (*connect.Response[v1.RemoveUserResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the panoptes.api.v1.UserService service. By default,
@@ -195,6 +203,12 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("EnableUser")),
 			connect.WithClientOptions(opts...),
 		),
+		removeUser: connect.NewClient[v1.RemoveUserRequest, v1.RemoveUserResponse](
+			httpClient,
+			baseURL+UserServiceRemoveUserProcedure,
+			connect.WithSchema(userServiceMethods.ByName("RemoveUser")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -211,6 +225,7 @@ type userServiceClient struct {
 	letIn          *connect.Client[v1.LetInRequest, v1.LetInResponse]
 	turnAway       *connect.Client[v1.TurnAwayRequest, v1.TurnAwayResponse]
 	enableUser     *connect.Client[v1.EnableUserRequest, v1.EnableUserResponse]
+	removeUser     *connect.Client[v1.RemoveUserRequest, v1.RemoveUserResponse]
 }
 
 // ListUsers calls panoptes.api.v1.UserService.ListUsers.
@@ -268,6 +283,11 @@ func (c *userServiceClient) EnableUser(ctx context.Context, req *connect.Request
 	return c.enableUser.CallUnary(ctx, req)
 }
 
+// RemoveUser calls panoptes.api.v1.UserService.RemoveUser.
+func (c *userServiceClient) RemoveUser(ctx context.Context, req *connect.Request[v1.RemoveUserRequest]) (*connect.Response[v1.RemoveUserResponse], error) {
+	return c.removeUser.CallUnary(ctx, req)
+}
+
 // UserServiceHandler is an implementation of the panoptes.api.v1.UserService service.
 type UserServiceHandler interface {
 	ListUsers(context.Context, *connect.Request[v1.ListUsersRequest]) (*connect.Response[v1.ListUsersResponse], error)
@@ -299,6 +319,12 @@ type UserServiceHandler interface {
 	// EnableUser lets a disabled user sign in again, the way that they did before. It's
 	// ALREADY_EXISTS if somebody else has the name by now.
 	EnableUser(context.Context, *connect.Request[v1.EnableUserRequest]) (*connect.Response[v1.EnableUserResponse], error)
+	// RemoveUser takes a disabled user off the list for good, and revokes all that
+	// ListUserAccess returns. The saved searches that only they could see are deleted.
+	// Whatever else they did stays, and says that it was them. Their username is free
+	// again. If a directory or a provider lets them sign in, they're somebody new here.
+	// It's FAILED_PRECONDITION for the owner, and for somebody who isn't disabled.
+	RemoveUser(context.Context, *connect.Request[v1.RemoveUserRequest]) (*connect.Response[v1.RemoveUserResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -374,6 +400,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("EnableUser")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceRemoveUserHandler := connect.NewUnaryHandler(
+		UserServiceRemoveUserProcedure,
+		svc.RemoveUser,
+		connect.WithSchema(userServiceMethods.ByName("RemoveUser")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/panoptes.api.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceListUsersProcedure:
@@ -398,6 +430,8 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServiceTurnAwayHandler.ServeHTTP(w, r)
 		case UserServiceEnableUserProcedure:
 			userServiceEnableUserHandler.ServeHTTP(w, r)
+		case UserServiceRemoveUserProcedure:
+			userServiceRemoveUserHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -449,6 +483,10 @@ func (UnimplementedUserServiceHandler) TurnAway(context.Context, *connect.Reques
 
 func (UnimplementedUserServiceHandler) EnableUser(context.Context, *connect.Request[v1.EnableUserRequest]) (*connect.Response[v1.EnableUserResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.UserService.EnableUser is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) RemoveUser(context.Context, *connect.Request[v1.RemoveUserRequest]) (*connect.Response[v1.RemoveUserResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.UserService.RemoveUser is not implemented"))
 }
 
 // LookupKeyServiceClient is a client for the panoptes.api.v1.LookupKeyService service.

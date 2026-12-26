@@ -733,6 +733,11 @@ export interface Virtual extends Fact {
   onProbably: boolean;
 }
 
+export interface ReverseProxy extends Fact {
+  /** The server's word for the software, "other" if nobody knows, or "no". Empty if there are several. */
+  key: string;
+}
+
 /** What's known about a device besides its type. Whatever isn't known isn't set. */
 export interface Facts {
   maker?: Fact;
@@ -745,6 +750,8 @@ export interface Facts {
   system?: System;
   /** Set if it's a virtual machine, or if somebody has said that it's none. The value is what it runs on. */
   virtual?: Virtual;
+  /** Set if it answers for others, or if somebody has said that it doesn't. The value is the software. */
+  reverseProxy?: ReverseProxy;
   /** As in a result. */
   logo?: string;
 }
@@ -774,6 +781,8 @@ export interface DeviceEdits {
   system: string;
   /** What it runs on, "other", or "no" if it's no virtual machine. */
   virtual: string;
+  /** With what it answers for others, "other", or "no" if it doesn't. */
+  reverseProxy: string;
 }
 
 export type DeviceChanges = Partial<DeviceEdits> & { disk?: { token: string; hidden: boolean } };

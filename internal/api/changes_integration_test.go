@@ -110,6 +110,7 @@ var changesToTry = map[string]string{
 	"UserService/RemoveLink":    `{"userId": "linked", "newPassword": "another password"}`,
 	"UserService/DisableUser":   `{"userId": "acme-member"}`,
 	"UserService/EnableUser":    `{"userId": "former"}`,
+	"UserService/RemoveUser":    `{"userId": "leaver"}`,
 
 	"LookupKeyService/CreateLookupKey": `{"name": "Firewall", "addressSpaceIds": ["lan"]}`,
 	"LookupKeyService/RevokeLookupKey": `{"keyId": "{key}"}`,
@@ -233,7 +234,7 @@ func newStage(t *testing.T, edit ...func(*Config)) *stage {
 	f.exec(`UPDATE organizations SET whole_blocks = true WHERE org_id = 'acme'`)
 	f.exec(`SELECT note_worker_blocks(nkey, true) FROM worker_keys WHERE org_id = 'acme' AND worker_id = 'w-lan' AND revoked_at IS NULL`)
 	f.exec(`INSERT INTO deletion_settings (org_id, by_hand, set_at) VALUES ('acme', true, $1)`, noon)
-	f.exec(`INSERT INTO users (org_id, user_id, username, role, password_hash, disabled_at) SELECT org_id, 'former', 'former', 'member', password_hash, now() FROM users WHERE user_id = 'acme-member'`)
+	f.exec(`INSERT INTO users (org_id, user_id, username, role, password_hash, disabled_at) SELECT org_id, n, n, 'member', password_hash, now() FROM users, unnest(ARRAY['former', 'leaver']) n WHERE user_id = 'acme-member'`)
 	f.linked("acme", "linked", "linked", "https://login.example.com/realms/acme", "sub-1")
 	f.exec(`INSERT INTO users (org_id, user_id, username, role, password_hash) SELECT org_id, 'second', 'second', 'admin', password_hash FROM users WHERE user_id = 'acme-admin'`)
 	f.device("acme", "dev", "active")

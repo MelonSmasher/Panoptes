@@ -5,6 +5,10 @@
 package proxies
 
 import (
+	"maps"
+	"net/http"
+	"net/netip"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -33,6 +37,8 @@ type Proxy struct {
 	Level Level
 	// Own says that it's a page of the proxy's own, such as its dashboard. So it's the device's.
 	Own bool
+	// Sign is how it's known: see Why and Seen. It's empty if the software only could.
+	Sign string
 }
 
 // Behind reports whether what the port says is surely about something behind it. That can be on another machine, or on this one.
@@ -64,59 +70,183 @@ var viaCaddy = regexp.MustCompile(`(?i)(?:^|,)\s*[1-9][0-9]*(?:\.[0-9]+)? caddy\
 var varnishIDs = regexp.MustCompile(`^[0-9]+( [0-9]+)?$`)
 var kongTime = regexp.MustCompile(`^[0-9]+$`)
 
-// Of returns who passes something on at a port. Each sign has an answer of the real program in testdata, except for the
-// certificate of Kubernetes' ingress, which is from its source code.
+// sign is something that only somebody who passes requests on leaves, or shows.
+type sign struct {
+	key   string
+	level Level
+	own   bool
+	// seen is what there is to see, and why says why that's a sign. Each explanation names the program before giving the evidence.
+	seen, why string
+}
+
+// signs has them by a name that never changes. Each has an answer of the real program in testdata, except for the certificate of
+// Kubernetes' ingress, which is from its source code.
+var signs = map[string]sign{
+	"traefik-certificate": {"traefik", Surely, false, `certificate "TRAEFIK DEFAULT CERT"`, "Traefik answered with its default certificate."},
+	"ingress-certificate": {"ingress-nginx", Surely, false, `certificate "Kubernetes Ingress Controller Fake Certificate"`, "Ingress NGINX answered with its default certificate."},
+	"varnish-header":      {"varnish", Surely, false, `header "X-Varnish"`, "Varnish marked the answer with a request number."},
+	// What Kong answers itself has X-Kong-Response-Latency.
+	"kong-header": {"kong", Surely, false, `header "X-Kong-Upstream-Latency"`, "Kong reported how long it waited for another program to answer."},
+	"caddy-via":   {"caddy", Surely, false, `"Caddy" in the Via header`, "Caddy put its name on the answer it passed on."},
+	// Before 2.10, it put its own name in front of the other one's.
+	"caddy-first": {"caddy", Surely, false, `header "Server: Caddy", and another one after it`, "Caddy listed itself before the server that answered."},
+	// VMware has it in front of the pages of vCenter and ESXi, so it's no reason to call a device a reverse proxy.
+	"envoy-header": {"envoy", Probably, false, `header "X-Envoy-Upstream-Service-Time"`, "Envoy reported how long another service took to answer."},
+
+	"haproxy-statistics": {"haproxy", Surely, true, `title "Statistics Report for HAProxy"`, "HAProxy's own statistics page answers here."},
+	"haproxy-no-server":  {"haproxy", Surely, true, `text "No server is available to handle this request."`, "HAProxy had no server available to answer the request."},
+	"traefik-dashboard":  {"traefik", Surely, true, `"Traefik" in the page title`, "Traefik's own dashboard answers here."},
+	"npm-default-site":   {"nginx-proxy-manager", Surely, true, `title "Default Site" and text "You've successfully started the Nginx Proxy Manager."`, "Nginx Proxy Manager showed its default page for an unknown name."},
+
+	// It takes two ports: see HalfOf.
+	TidyTraefik: {"traefik", Probably, true, `a short HTTPS redirect on port 80 and "404 page not found" on port 443`,
+		"The redirect to HTTPS and the missing page look like Traefik's. Other programs can give the same answers."},
+}
+
+// TidyTraefik is the sign of a Traefik with a certificate of its owner's and no dashboard. It's on two ports of an address.
+const TidyTraefik = "traefik-by-two-ports"
+
+// Known returns the proxy that a sign is of.
+func Known(name string) Proxy {
+	s := signs[name]
+	return Proxy{s.key, s.level, s.own, name}
+}
+
+// Seen returns what there is to see of a sign, and Why what follows from that. Both are empty if there's no such sign.
+func Seen(name string) string { return signs[name].seen }
+
+// Why is explained with Seen.
+func Why(name string) string { return signs[name].why }
+
+// names are what people call them, by their keys. Envoy isn't here: see above.
+var names = map[string]string{
+	"caddy": "Caddy", "haproxy": "HAProxy", "ingress-nginx": "Ingress NGINX", "kong": "Kong", "nginx-proxy-manager": "Nginx Proxy Manager", "traefik": "Traefik", "varnish": "Varnish",
+}
+
+// Keys returns those of the proxies that a device can be known for, in alphabetical order.
+func Keys() []string { return slices.Sorted(maps.Keys(names)) }
+
+// Name returns what people call a proxy, or "" for a key that isn't in Keys.
+func Name(key string) string { return names[key] }
+
+// Of returns which proxy, if any, passed on the answer.
 func Of(s *enrichv1.Service) Proxy {
-	if s.GetProtocol() == "http" { // SIP has a header called Via, too
-		if p := page(s); p != (Proxy{}) {
-			return p
-		}
-		if p := sign(headersOf(s.GetData()), s.GetSsl().GetCert().GetSubjectCn()); p != (Proxy{}) {
-			// The banner came from the first answer, the page from the last. They can have different owners.
-			if p.Level == Surely && len(s.GetHttp().GetRedirects()) != 0 {
-				p.Level = Probably
+	p, _ := Inspect(s)
+	return p
+}
+
+// Inspect also lists each independent sign for the device fact. A page can belong to another proxy behind this one.
+func Inspect(s *enrichv1.Service) (Proxy, []Proxy) {
+	if s.GetProtocol() == "http" {
+		all := added(headersOf(s.GetData()), s.GetSsl().GetCert().GetSubjectCn())
+		// The banner came from the first answer, the page from the last. They can have different owners.
+		if len(s.GetHttp().GetRedirects()) != 0 {
+			for i := range all {
+				all[i].Level = Probably
 			}
-			return p
+		}
+		if name := page(s); name != "" {
+			own := Known(name)
+			all = append(all, own)
+			for _, p := range all {
+				if p.Key != own.Key && p.Level == Surely {
+					return p, all
+				}
+			}
+			return own, all
+		}
+		if len(all) != 0 {
+			return all[0], all
 		}
 	}
 	for _, said := range []string{s.GetProduct(), s.GetHttp().GetServer()} {
 		if name := can.FindString(said); name != "" {
-			return Proxy{Key: strings.ToLower(name), Level: Can}
+			return Proxy{Key: strings.ToLower(name), Level: Can}, nil
 		}
 	}
-	return Proxy{}
+	return Proxy{}, nil
 }
 
-// page recognizes the pages that proxies have themselves.
-func page(s *enrichv1.Service) Proxy {
+const noServer = `<html><body><h1>503 Service Unavailable</h1>
+No server is available to handle this request.
+</body></html>`
+
+// page returns the sign if it's a page that a proxy has itself.
+func page(s *enrichv1.Service) string {
 	switch h := s.GetHttp(); {
-	case strings.HasPrefix(h.GetTitle(), "Statistics Report for HAProxy"),
-		h.GetStatus() == 503 && strings.Contains(h.GetHtml(), "No server is available to handle this request."):
-		return Proxy{"haproxy", Surely, true}
-	case slices.ContainsFunc(s.GetAbout(), func(a *enrichv1.About) bool { return a.GetRule() == "traefik" }):
-		return Proxy{"traefik", Surely, true}
+	case h.GetTitle() == "Statistics Report for HAProxy":
+		return "haproxy-statistics"
+	case h.GetStatus() == http.StatusServiceUnavailable && strings.TrimSpace(strings.ReplaceAll(h.GetHtml(), "\r\n", "\n")) == noServer:
+		return "haproxy-no-server"
+	case (h.GetTitle() == "Traefik" || h.GetTitle() == "Traefik Proxy") && slices.ContainsFunc(s.GetAbout(), func(a *enrichv1.About) bool { return a.GetRule() == "traefik" }):
+		return "traefik-dashboard"
+	case h.GetTitle() == "Default Site" && strings.Contains(h.GetHtml(), "You've successfully started the Nginx Proxy Manager."):
+		return "npm-default-site"
 	}
-	return Proxy{}
+	return ""
 }
 
-// sign looks for what a proxy adds to an answer that it passes on, and for the certificate that some make up.
-func sign(h headers, certificate string) Proxy {
-	switch servers := h["server"]; {
-	case certificate == "TRAEFIK DEFAULT CERT":
-		return Proxy{Key: "traefik", Level: Surely}
-	case certificate == "Kubernetes Ingress Controller Fake Certificate":
-		return Proxy{Key: "ingress-nginx", Level: Surely}
-	case slices.ContainsFunc(h["x-varnish"], varnishIDs.MatchString):
-		return Proxy{Key: "varnish", Level: Surely}
-	case slices.ContainsFunc(h["x-kong-upstream-latency"], kongTime.MatchString): // what it answers itself has X-Kong-Response-Latency
-		return Proxy{Key: "kong", Level: Surely}
-	case slices.ContainsFunc(h["via"], viaCaddy.MatchString),
-		len(servers) > 1 && servers[0] == "Caddy": // before 2.10, it put its own name in front of the other one's
-		return Proxy{Key: "caddy", Level: Surely}
-	case h.has("x-envoy-upstream-service-time"): // VMware has it in front of the pages of vCenter and ESXi
-		return Proxy{Key: "envoy", Level: Probably}
+// added lists the certificate and headers left by proxies in front of the page.
+func added(h headers, certificate string) []Proxy {
+	var all []Proxy
+	add := func(name string) { all = append(all, Known(name)) }
+	switch certificate {
+	case "TRAEFIK DEFAULT CERT":
+		add("traefik-certificate")
+	case "Kubernetes Ingress Controller Fake Certificate":
+		add("ingress-certificate")
 	}
-	return Proxy{}
+	if slices.ContainsFunc(h["x-varnish"], varnishIDs.MatchString) {
+		add("varnish-header")
+	}
+	if slices.ContainsFunc(h["x-kong-upstream-latency"], kongTime.MatchString) {
+		add("kong-header")
+	}
+	if slices.ContainsFunc(h["via"], viaCaddy.MatchString) {
+		add("caddy-via")
+	} else if servers := h["server"]; len(servers) > 1 && servers[0] == "Caddy" {
+		add("caddy-first")
+	}
+	if h.has("x-envoy-upstream-service-time") {
+		add("envoy-header")
+	}
+	return all
+}
+
+// Half is what one of two ports says that only make a sign together.
+type Half int
+
+const (
+	// Neither of them.
+	Neither Half = iota
+	// Redirects is a redirect to HTTPS with nothing but its name as the page. Go's own has a link there.
+	Redirects
+	// KnowsNoName is how programs in Go answer if there's nothing for a request, over HTTPS and without a word about who they are.
+	KnowsNoName
+)
+
+// HalfOf returns which half of TidyTraefik a port has.
+func HalfOf(s *enrichv1.Service, ip string) Half {
+	if s.GetTransport() != enrichv1.Transport_TRANSPORT_TCP || s.GetProtocol() != "http" || (s.GetPort() != 80 && s.GetPort() != 443) || headersOf(s.GetData()).has("server") {
+		return Neither
+	}
+	h := s.GetHttp()
+	switch text := strings.TrimSpace(h.GetHtml()); {
+	case s.GetPort() == 80 && s.GetSsl() == nil && (h.GetStatus() == http.StatusMovedPermanently && text == "Moved Permanently" || h.GetStatus() == http.StatusFound && text == "Found"):
+		u, err := url.Parse(h.GetLocation())
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" && u.Port() != "443" {
+			return Neither
+		}
+		if dst, err := netip.ParseAddr(u.Hostname()); err == nil {
+			if here, err := netip.ParseAddr(ip); err != nil || dst.Unmap() != here.Unmap() {
+				return Neither
+			}
+		}
+		return Redirects
+	case s.GetPort() == 443 && s.GetSsl() != nil && h.GetStatus() == http.StatusNotFound && text == "404 page not found":
+		return KnowsNoName
+	}
+	return Neither
 }
 
 // headers are those of an answer, by their names in lower case.

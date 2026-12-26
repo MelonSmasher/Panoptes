@@ -750,7 +750,7 @@ message SwitchUnread {
 // Gear in a management network needs a person: it isn't read by itself, or it's read and something is odd about it.
 message GearQuestion {
   string management_network_id = 1;
-  // Such as 192.0.2.0/24. Never empty.
+  // The network, or the site name for retired devices. Never empty.
   string network = 2;
   // waits: it's surely gear, and somebody has to say that it may be read. refused: it has turned down the network's logins,
   // or doesn't answer once it gets one, as a host does that only acts like a switch. unclear: it may be a device that's
@@ -760,6 +760,7 @@ message GearQuestion {
   // many devices have turned down a login, so it isn't tried on new ones for now. displaced: for an hour, other hardware has
   // answered where gear was read, and it hasn't turned up elsewhere. changed: somebody has changed the network so that a login
   // can go somewhere new, so nothing new is read there before somebody has pressed again. A reader takes another one like waits.
+  // retired: Panoptes took the listed gear out of service together at this site.
   string cause = 3;
   // The first 10 that it's about, and how many there are. None for paused.
   repeated Gear gear = 4;
@@ -767,6 +768,8 @@ message GearQuestion {
   // Why, and what somebody can do about it, each in words that end without a period. why is empty if each has its own.
   string why = 6;
   string help = 7;
+  // The site of an automatic retirement.
+  string site_id = 8;
 
   message Gear {
     string address = 1;

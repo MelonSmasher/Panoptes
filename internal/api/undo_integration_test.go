@@ -813,6 +813,22 @@ func TestIntegrationUndoneMergeWithoutARecord(t *testing.T) {
 // whatever they did to the whole meanwhile. What they changed since stays with the one that stayed.
 func TestIntegrationUndoneMergeKeepsCorrections(t *testing.T) {
 	t.Parallel()
+	t.Run("choosing the inherited answer again", func(t *testing.T) {
+		t.Parallel()
+		x := newTwoCards(t)
+		choose := func(id, key string) {
+			x.clock.advance(time.Second)
+			call(t, x.admin.devices().UpdateDevice, &apiv1.UpdateDeviceRequest{DeviceId: id, ReverseProxy: proto.String(key)})
+		}
+		choose(x.radio, "no")
+		x.merged()
+		choose(x.cable, "caddy")
+		choose(x.cable, "no")
+		x.undo()
+		for _, id := range []string{x.cable, x.radio} {
+			x.want(id, x.list(`SELECT value FROM device_fact_choices_now WHERE org_id = 'acme' AND device_id = $1 AND fact = 'reverse_proxy'`, id), "no")
+		}
+	})
 	for name, tc := range map[string]struct {
 		first, meanwhile *apiv1.UpdateDeviceRequest // about the one that stays
 		record           string                     // what happens to what was written down when they were merged

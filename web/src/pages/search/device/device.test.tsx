@@ -92,6 +92,24 @@ test("a user can say that it's a virtual machine, or that it's none", async () =
   await waitFor(() => expect(type.textContent).not.toContain("irtual machine"));
 });
 
+test("a user can say that it's a reverse proxy, or that it's none", async () => {
+  const user = userEvent.setup();
+  renderSearch(tank);
+  await user.click(await screen.findByText("Correct what it is"));
+  const choice = await screen.findByLabelText("Reverse proxy", { selector: "select" });
+  expect([...choice.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+    "What Panoptes finds", "No", "With Caddy", "With HAProxy", "With Ingress NGINX", "With Kong", "With Nginx Proxy Manager", "With Traefik", "With Varnish", "Yes, with something else",
+  ]);
+  const said = () => screen.queryByText("Works as", { selector: "dt" })?.nextElementSibling?.textContent;
+  expect(said()).toBeUndefined();
+  await user.selectOptions(choice, "With HAProxy");
+  await waitFor(() => expect(said()).toBe("Reverse proxy, HAProxyIt passes requests on, to other machines or to other programs on this one. Somebody here has said so."));
+  await user.selectOptions(choice, "No");
+  await waitFor(() => expect(said()).toBe("Somebody here has said that it's no reverse proxy."));
+  await user.selectOptions(choice, "What Panoptes finds");
+  await waitFor(() => expect(said()).toBeUndefined());
+});
+
 test.each([
   [1, false],
   [0.9, false],

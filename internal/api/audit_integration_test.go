@@ -123,6 +123,7 @@ var rowsOfChanges = map[string]string{
 	"UserService/TurnAway":                                  `user.turned_away user waits-too "robin" {"provider": "https://login.example.com"}`,
 	"SessionService/ConfirmLink":                            `user.linked user acme-admin "acme-admin" {"provider": "https://login.example.com"}`,
 	"UserService/RemoveLink":                                `user.link_removed user linked "linked" {"provider": "https://login.example.com"}`,
+	"UserService/RemoveUser":                                `user.removed user leaver "leaver" {}`,
 	"UserService/DisableUser":                               `user.disabled user acme-member "acme-member" {}`,
 	"EyeService/RevokeEnrollmentToken":                      `enrollment_token.revoked enrollment_token {token} "" {}`,
 	"EyeService/RevokeEye":                                  `eye.revoked eye east "Orient" {}`,
@@ -218,6 +219,7 @@ var inTheLog = []string{
 	"SignInDraftSettings.name", "LdapSettings.domain", "LdapSettings.ca", // that can only be a certificate, which is public
 	"EmailSettings.host", "InfrastructureSettings.name", "InfrastructureSettings.address", "CreateSnmpLoginRequest.name", "UpdateSnmpLoginRequest.name", "PutSnmpLoginsTogetherRequest.name", "RangeSettings.cidr", "RangeSettings.Attached.interface", "RangeSettings.Routed.anchor",
 	// These can only be one of a few.
+	"UpdateDeviceRequest.reverse_proxy",                               // with what it answers for others, or that it doesn't; anything else is refused
 	"UpdateDeviceRequest.virtual",                                     // what it runs on, or that it is none; anything else is refused
 	"UpdateDeviceRequest.Disk.token",                                  // of a disk that the device has; anything else is refused
 	"AllowDhcpServerRequest.server", "RemoveDhcpServerRequest.server", // an address, or hexadecimal digits

@@ -453,10 +453,13 @@ func evidence(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.De
 	var found []byte
 	var at time.Time
 	var c clue
+	seen := halves{}
 	_, err = pgx.ForEachRow(rows, []any{&found, &at, &c.Space, &c.IP, &c.Transport, &c.Port}, func() error {
 		s := &enrichv1.Service{}
 		if proto.Unmarshal(found, s) == nil {
-			addService(&e, s, classify.Origin{Clue: c.String(), At: at})
+			from := classify.Origin{Clue: c.String(), At: at}
+			signs := addService(&e, s, from)
+			addProxy(&e, seen, signs, proxies.HalfOf(s, c.IP), c, from)
 		}
 		return nil
 	})
@@ -633,8 +636,8 @@ func announcements(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identi
 var serviceType = regexp.MustCompile(`^_[A-Za-z0-9-]+\._(tcp|udp)$`)
 
 // addService takes in what a worker found on a port.
-func addService(e *classify.Evidence, s *enrichv1.Service, from classify.Origin) {
-	proxy := proxies.Of(s)
+func addService(e *classify.Evidence, s *enrichv1.Service, from classify.Origin) []proxies.Proxy {
+	proxy, signs := proxies.Inspect(s)
 	out := classify.Service{
 		Port: int(s.GetPort()), UDP: s.GetTransport() == enrichv1.Transport_TRANSPORT_UDP, Protocol: s.GetProtocol(), Product: s.GetProduct(), OS: s.GetOs(),
 		Title: s.GetHttp().GetTitle(), Server: s.GetHttp().GetServer(), Cert: s.GetSsl().GetCert().GetSubject(), Issuer: s.GetSsl().GetCert().GetIssuer(), Text: s.GetData(), Behind: proxy.Behind(), Origin: from,
@@ -679,4 +682,5 @@ func addService(e *classify.Evidence, s *enrichv1.Service, from classify.Origin)
 			}
 		}
 	}
+	return signs
 }

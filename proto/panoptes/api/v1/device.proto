@@ -362,6 +362,9 @@ message Device {
     // Set if it's a virtual machine, or if somebody says that it's none. The value is what it runs on, such as VMware, and
     // empty if nobody knows. probably says that it's not certain that it's one, whatever it runs on.
     Fact virtual = 8;
+    // Set if it answers for others, or if somebody says that it doesn't. The value is the software, such as Traefik, and empty if
+    // nobody knows. It can be several.
+    Fact reverse_proxy = 9;
   }
 
   // Fact is what a device said about itself, so it can be anything, and may only be shown as text.
@@ -380,7 +383,8 @@ message Device {
     repeated Reason reasons = 5;
 
     // The rest is only for system. The key never changes, unlike the name: cisco-ios. virtual has one too: a value of the filter
-    // virtual, "other" if nobody knows on what, or "no" if somebody says that it's no virtual machine.
+    // virtual, "other" if nobody knows on what, or "no" if somebody says that it's no virtual machine. The same goes for
+    // reverse_proxy, where it's empty if there are several.
     string key = 6;
     // Such as 12 for Debian. Some builds of Windows are two releases, and then it has both: "11 24H2 or Server 2025".
     string version = 7;
@@ -830,6 +834,8 @@ message Edits {
   string system = 8;
   // What it runs on, as in Facts.virtual.key.
   string virtual = 9;
+  // The software that it answers for others with, as in Facts.reverse_proxy.key.
+  string reverse_proxy = 11;
 }
 
 message GetDocumentRequest {
@@ -1097,6 +1103,8 @@ message UpdateDeviceRequest {
   Disk disk = 10;
   // A value of the filter virtual, "other" for a virtual machine on something else, or "no" if it's none. Not "yes".
   optional string virtual = 11;
+  // A value of the filter reverse_proxy, "other" for one that isn't there, or "no" if it's none. Not "yes".
+  optional string reverse_proxy = 15;
 
   message Tags {
     repeated string tags = 1;

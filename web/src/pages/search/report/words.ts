@@ -47,6 +47,7 @@ const words: Record<string, string> = {
   "switch.port": "port on the switch",
   "vendor.probably": "who probably made them",
   virtual: "whether they're virtual machines",
+  reverse_proxy: "whether they work as reverse proxies",
   vlan: "VLAN",
   vuln: "vulnerability",
   "vuln.kev": "whether a vulnerability is exploited elsewhere",

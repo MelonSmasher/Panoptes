@@ -1,6 +1,7 @@
 import { called } from "../../../parts/words";
 import type { Hit } from "../data/types";
 import { systemName } from "./systems";
+import { proxies } from "./reverseProxy";
 import { hypervisors } from "./virtual";
 
 /**
@@ -49,9 +50,10 @@ export function devicesOf(type: string, n: number): string | undefined {
 }
 
 /** What to call a value of a filter in a list of them. The query and the server go on with the value itself. */
-export const nameFor = (filter: string, value: string): string => (filter === "device.type" ? kindName(value) : filter === "status" ? (statuses[value] ?? value) : filter === "os" || filter === "os.probably" ? systemName(value) : filter === "virtual" ? (virtual[value] ?? hypervisors[value] ?? value) : value);
+export const nameFor = (filter: string, value: string): string => (filter === "device.type" ? kindName(value) : filter === "status" ? (statuses[value] ?? value) : filter === "os" || filter === "os.probably" ? systemName(value) : filter === "virtual" ? (virtual[value] ?? hypervisors[value] ?? value) : filter === "reverse_proxy" ? (reverseProxy[value] ?? proxies[value] ?? value) : value);
 
 const virtual: Record<string, string> = { yes: "virtual machine, or probably one", no: "not known to be one" };
+const reverseProxy: Record<string, string> = { yes: "reverse proxy, or probably one", no: "not known to be one" };
 
 const statuses: Record<string, string> = { active: "here, as far as known", stale: "not seen lately", provisional: "known only by address", retired: "hidden" };
 

@@ -15,6 +15,7 @@ import (
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/classify"
 	"github.com/melonsmasher/panoptes/internal/classify/devices"
+	reverse "github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/indexer"
 	"github.com/melonsmasher/panoptes/internal/query"
@@ -67,7 +68,7 @@ func (s *Server) facts(ctx context.Context, orgID, id string) (*apiv1.Device_Fac
 			if name == classify.OS {
 				says = classify.SystemName(says)
 			}
-			f.Reasons = append(f.Reasons, &apiv1.Device_Reason{Rule: r.Rule, Type: says, Because: r.Because, Overruled: r.Overruled, Why: whyRules()[r.Rule]})
+			f.Reasons = append(f.Reasons, &apiv1.Device_Reason{Rule: r.Rule, Type: says, Because: r.Because, Overruled: r.Overruled, Why: cmp.Or(whyRules()[r.Rule], reverse.Why(r.Rule))})
 		}
 		switch name {
 		case classify.Maker:
@@ -99,6 +100,12 @@ func (s *Server) facts(ctx context.Context, orgID, id string) (*apiv1.Device_Fac
 		case classify.Virtual:
 			f.Key, f.Value, f.ValueProbably = value, classify.HypervisorName(value), version == classify.HypervisorProbably
 			out.Virtual = f
+		case classify.ReverseProxy:
+			f.Key, f.Value = value, reverse.Name(value)
+			for i, key := range f.GetSeveral() {
+				f.Several[i] = reverse.Name(key)
+			}
+			out.ReverseProxy = f
 		}
 		return nil
 	})
@@ -183,6 +190,12 @@ func nameOfFact(fact, value string) string {
 	switch {
 	case fact == classify.OS:
 		return classify.SystemName(value)
+	case fact == classify.ReverseProxy && value == classify.NoProxy:
+		return "no reverse proxy"
+	case fact == classify.ReverseProxy && reverse.Name(value) != "":
+		return "reverse proxy with " + reverse.Name(value)
+	case fact == classify.ReverseProxy && value != "":
+		return "reverse proxy"
 	case fact != classify.Virtual || value == "":
 		return value
 	case value == classify.NotVirtual:

@@ -140,6 +140,14 @@ func (n *Notifier) aboutGear(ev *eventsv1.GearQuestion, what *alert.Event) {
 		title = gearTitles["waits"]
 	}
 	what.Title = alert.Say(title+"the network ", alert.From(ev.GetNetwork()))
+	if ev.GetCause() == "retired" {
+		devices := fmt.Sprintf("%d devices", ev.GetTotal())
+		if ev.GetTotal() == 1 {
+			devices = "one device"
+		}
+		what.Site = &alert.Ref{ID: ev.GetSiteId(), Name: ev.GetNetwork()}
+		what.Title = alert.Say("Panoptes took ", devices, " out of service ", alert.From(ev.GetWhy()), " at ", alert.From(ev.GetNetwork()))
+	}
 	gear := []map[string]any{}
 	for _, g := range ev.GetGear() {
 		value := []any{alert.From(g.GetAddress())}
@@ -155,13 +163,20 @@ func (n *Notifier) aboutGear(ev *eventsv1.GearQuestion, what *alert.Event) {
 	if more := int(ev.GetTotal()) - len(ev.GetGear()); more > 0 && len(ev.GetGear()) > 0 {
 		what.Facts = append(what.Facts, alert.Fact{Label: "And", Value: alert.Say(fmt.Sprintf("%d more", more))})
 	}
-	if ev.GetWhy() != "" {
+	if ev.GetWhy() != "" && ev.GetCause() != "retired" {
 		what.Facts = append(what.Facts, alert.Fact{Label: "Why", Value: alert.Say(alert.From(ev.GetWhy()))}) // it can name a device
 	}
-	what.Facts = append(what.Facts, alert.Fact{Label: "What to do", Value: alert.Say(ev.GetHelp())})
+	if ev.GetCause() != "retired" {
+		what.Facts = append(what.Facts, alert.Fact{Label: "What to do", Value: alert.Say(ev.GetHelp())})
+	}
 	what.Details["state"], what.Details["network"], what.Details["cause"], what.Details["gear"], what.Details["total"] = "gear_question", ev.GetNetwork(), ev.GetCause(), gear, ev.GetTotal()
 	if n.cfg.PublicURL != "" {
-		what.URL = n.cfg.PublicURL + "/settings/switches?gear=" + url.QueryEscape(ev.GetManagementNetworkId())
+		what.URL = n.cfg.PublicURL + "/settings/switches"
+		if ev.GetCause() == "retired" {
+			what.URL += "/out-of-service"
+		} else if ev.GetManagementNetworkId() != "" {
+			what.URL += "?gear=" + url.QueryEscape(ev.GetManagementNetworkId())
+		}
 	}
 }
 

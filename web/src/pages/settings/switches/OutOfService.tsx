@@ -73,6 +73,7 @@ function OutEntry({ one }: { one: Switch }) {
         { name: "Delete", panel: (close) => <DeleteSwitch one={one} close={close} /> },
       ]}
     >
+      <p>{one.retiredAfterDays ? `Panoptes took it out of service after ${one.retiredAfterDays} days without a sign.` : "A person took it out of service."}</p>
       <p>{outSince && <>Out of service for <Ago date={outSince} words={forHowLong(outSince)} /></>}</p>
       <p>
         It was at <Pivot filter="ip" value={settings.address} />

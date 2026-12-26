@@ -17,6 +17,7 @@ import type { NewSuppression, Suppression, SuppressionReason, Vulnerability, Vul
 import { Ago, At } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
 import { hasData, Sources } from "../parts/Sources";
+import { WhatToUpdate } from "./WhatToUpdate";
 import "./vulnerabilities.css";
 
 /** How many of a list are there from the start. Old software can have hundreds. */
@@ -79,6 +80,7 @@ export function Vulnerabilities({ id }: { id: string }) {
         ) : (
           <p className="device__about">These go by the versions that its services give. Nobody has tested them.</p>
         )}
+        <WhatToUpdate updates={data.updates ?? []} />
         {likely.length > 0 && <List title="Likely" vulnerabilities={likely} {...props} />}
         {possible.length > 0 && (
           <List

@@ -96,7 +96,7 @@ services:
     tmpfs:
       # Two trains at once take up to 4 GB.
       - /var/lib/postgresql:size=10g,uid=999,gid=999,mode=0700
-    cpuset: "${PANOPTES_SVC_CPUSET:-16-19}"
+    cpuset: "${PANOPTES_TRAIN_PG_CPUSET:-${PANOPTES_SVC_CPUSET:-16-19}}"
     cpu_shares: ${PANOPTES_SVC_SHARES:-512}
     mem_limit: 14g
     healthcheck:

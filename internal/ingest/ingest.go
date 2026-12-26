@@ -156,7 +156,7 @@ func (i *Ingest) receive(ctx context.Context) error {
 				i.take(ctx, msgs)
 				// Do not count central downtime or a backlog as device silence.
 				now := i.cfg.Now()
-				if now.Sub(last) >= 15*time.Second {
+				if now.Sub(last) >= 15*time.Second || last.After(now.Add(time.Minute)) {
 					last = now
 					copy(marks[1:], marks[:])
 					marks[0] = sample
@@ -164,8 +164,8 @@ func (i *Ingest) receive(ctx context.Context) error {
 					ok := e == nil && caughtUp(info, marks[:], now)
 					window.check(now, ok)
 					if ok {
-						_, e = i.pool.Exec(ctx, `INSERT INTO single_caught_up(singleton,since,seen) VALUES(true,$1,$2)
-       ON CONFLICT(singleton) DO UPDATE SET seen=excluded.seen,since=CASE WHEN single_caught_up.seen<excluded.seen-interval '1 minute' THEN excluded.seen ELSE greatest(single_caught_up.since,excluded.since) END`, window.since, now)
+						_, e = i.pool.Exec(ctx, `INSERT INTO single_caught_up(singleton,since,seen,drained_at) VALUES(true,$1,$2,$3)
+       ON CONFLICT(singleton) DO UPDATE SET seen=excluded.seen,drained_at=excluded.drained_at,since=CASE WHEN single_caught_up.seen<excluded.seen-interval '1 minute' OR single_caught_up.seen>now()+interval '1 minute' THEN excluded.seen ELSE greatest(single_caught_up.since,excluded.since) END WHERE single_caught_up.seen<=excluded.seen OR single_caught_up.seen>now()+interval '1 minute'`, window.since, now, drainedThrough(info, marks[:], now))
 						if e != nil {
 							i.log.WarnContext(ctx, "couldn't record when observations caught up", "error", e)
 						}
@@ -447,6 +447,25 @@ type observationMark struct {
 	at       time.Time
 }
 
+// drainedThrough is a lower bound on the time through which every
+// observation was acknowledged. A recent observation alone is not a
+// guarantee that a later reading has also been processed.
+func drainedThrough(info *jetstream.ConsumerInfo, marks []observationMark, now time.Time) *time.Time {
+	if info.NumPending == 0 && info.NumAckPending == 0 {
+		return &now
+	}
+	var through time.Time
+	for _, m := range marks {
+		if m.sequence > 0 && m.sequence <= info.AckFloor.Stream && !m.at.After(now) && m.at.After(through) {
+			through = m.at
+		}
+	}
+	if through.IsZero() {
+		return nil
+	}
+	return &through
+}
+
 func caughtUp(info *jetstream.ConsumerInfo, marks []observationMark, now time.Time) bool {
 	if info.NumPending == 0 && info.NumAckPending == 0 {
 		return true
@@ -463,7 +482,7 @@ func caughtUp(info *jetstream.ConsumerInfo, marks []observationMark, now time.Ti
 type observationWindow struct{ since, good time.Time }
 
 func (w *observationWindow) check(now time.Time, ok bool) {
-	if now.Sub(w.good) >= time.Minute {
+	if now.Sub(w.good) >= time.Minute || w.good.After(now.Add(time.Minute)) {
 		w.since = time.Time{}
 	}
 	if ok {

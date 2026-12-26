@@ -1,0 +1,8 @@
+Traefik 3.8.3 with a certificate of its owner's and a redirect to HTTPS, on port 80
+
+HTTP/1.1 301 Moved Permanently
+Location: https://proxy.example.com/
+Date: Fri, 25 Dec 2026 23:12:03 GMT
+Content-Length: 17
+
+Moved Permanently

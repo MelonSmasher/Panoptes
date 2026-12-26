@@ -41,6 +41,42 @@ test("what counts comes apart from what's only possible, and from what's suppres
   expect(screen.getByRole("link", { name: "Vulnerabilities 3" })).toBeDefined();
 });
 
+test("says first what to update, in one line for each piece of software", async () => {
+  const update = { product: "nginx", version: "1.24.0", atLeast: "1.25.3", later: false, vulnerabilities: 289, exploited: 2, critical: 13, unrepaired: 0, ports: [80, 443, 8443] };
+  renderSearch(at, {
+    vulnerabilities: async () => ({
+      found: [cve("CVE-2999-1")],
+      suppressions: [],
+      updates: [
+        update,
+        { ...update, product: "ISC BIND", version: "9.20.17", atLeast: "9.20.29", later: true, vulnerabilities: 1, exploited: 1, critical: 1, ports: [53] },
+        { ...update, product: "Boa", version: "0.94", atLeast: undefined, vulnerabilities: 2, exploited: 0, critical: 0, ports: [81], oldestCounted: "0.95.1" },
+        { ...update, product: "Exim", version: "4.90", atLeast: "4.98", vulnerabilities: 5, exploited: 1, unrepaired: 1, ports: [25] },
+      ],
+    }),
+  });
+  const part = await list(/^What to update$/);
+  expect(within(part).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    "Update nginx 1.24.0 to at least 1.25.3", "Update ISC BIND 9.20.17 to a version after 9.20.29", "There's no known repair for Boa 0.94", "Update Exim 4.90 to at least 4.98",
+  ]);
+  const [nginx, bind, boa, exim] = within(part).getAllByRole("listitem").map((li) => li.textContent);
+  expect(nginx).toContain("2 of its vulnerabilities are known to be exploited elsewhere.That ends all 289 of its likely vulnerabilities, 13 of them critical. It's on ports 80, 443 and 8443.");
+  expect(bind).toContain("It has one that's known to be exploited elsewhere.That ends its only likely vulnerability, which is critical. It's on port 53.");
+  expect(boa).toContain("It has 2 likely vulnerabilities. It's on port 81.The maker only looks at versions from 0.95.1 on");
+  expect(boa).not.toContain("exploited");
+  expect(exim).toContain("One of its vulnerabilities is known to be exploited elsewhere.");
+  expect(exim).toContain("That ends 4 of its 5 likely vulnerabilities. No repair is known for the other one, which attackers use.");
+  expect(part.textContent).toMatch(/What's part of a device comes with its maker's next firmware\.$/);
+  // It comes before the list.
+  expect(part.compareDocumentPosition(await list(/^Likely \(1\)/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("doesn't say what to update if nothing is likely", async () => {
+  renderSearch(at, { vulnerabilities: async () => ({ found: [cve("CVE-2999-1", { matches: [service({ likely: false })] })], suppressions: [], updates: [] }) });
+  await list(/^Possible/);
+  expect(screen.queryByRole("region", { name: "What to update" })).toBeNull();
+});
+
 test("a link to one of them leads there, also in a list that's cut", async () => {
   renderSearch(`${at}#CVE-2999-40`, showing(Array.from({ length: 40 }, (_, i) => cve(`CVE-2999-${i + 1}`))));
   const mark = await screen.findByText("This is the one that you came for.");

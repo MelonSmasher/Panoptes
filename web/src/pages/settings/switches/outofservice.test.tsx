@@ -216,3 +216,10 @@ test.each([
   const panel = within(one).getByRole("group", { name: `Delete ${name}` });
   expect(panel.querySelector("p")!.textContent).toBe(says);
 });
+
+test("the list says who took each switch out of service", async () => {
+  const [old, attic] = await createSampleSettings().outOfService();
+  renderSettings(out, { api: { outOfService: async () => [{ ...old!, retiredAfterDays: 14 }, attic!] } });
+  expect((await row(old!.settings.name)).textContent).toContain("Panoptes took it out of service after 14 days without a sign.");
+  expect((await row(attic!.settings.name)).textContent).toContain("A person took it out of service.");
+});

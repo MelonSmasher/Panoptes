@@ -115,6 +115,11 @@ func (s vulnerabilityService) ListDeviceVulnerabilities(ctx context.Context, req
 		all, matches = slices.DeleteFunc(all, func(v *standing) bool { return v.ID != one }), math.MaxInt32
 	} else {
 		all, resp.NextCursor = page(all, after)
+		if after == nil {
+			if resp.Repairs, err = s.repairs(ctx, orgID, id, resp.GetSuppressions()); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if resp.Vulnerabilities, err = s.described(ctx, orgID, id, all, matches, resp.GetSuppressions()); err != nil {
 		return nil, err
@@ -127,6 +132,47 @@ const (
 	maxVulnerabilities = 100
 	maxMatches         = 10
 )
+
+// maxRepairs is for how many pieces of software an answer says what to update.
+const maxRepairs = 10
+
+// repairs returns what to update on a device, the worst first.
+func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, suppressions []*apiv1.Suppression) ([]*apiv1.VulnerabilityRepair, error) {
+	cves, ports := suppressedOf(suppressions)
+	rows, _ := s.pool.Query(ctx, `
+		SELECT m.cpe, s.os, min(s.product), min(s.version), count(DISTINCT m.cve_id COLLATE "C"), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE k.cve_id IS NOT NULL),
+			count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE c.severity = 'critical'), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE m.caveats <> '{}'),
+			array_agg(DISTINCT m.port ORDER BY m.port)
+		FROM `+matched+` AND m.confidence = 'likely'
+		JOIN active_services s ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port) = (m.org_id, m.address_space_id, m.ip, m.transport, m.port)
+		JOIN vuln_cves c ON c.cve_id = m.cve_id LEFT JOIN vuln_kev k ON k.cve_id = m.cve_id
+		WHERE NOT `+hidden+` GROUP BY m.cpe, s.os ORDER BY 6 DESC, 7 DESC, 5 DESC, 1, 2 LIMIT $5`, orgID, id, cves, ports, maxRepairs)
+	type software struct {
+		cpe, os string
+		repair  *apiv1.VulnerabilityRepair
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (software, error) {
+		x := software{repair: &apiv1.VulnerabilityRepair{}}
+		return x, row.Scan(&x.cpe, &x.os, &x.repair.Product, &x.repair.Version, &x.repair.Vulnerabilities, &x.repair.Exploited, &x.repair.Critical, &x.repair.Unrepaired, &x.repair.Ports)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing what to update: %w", err)
+	}
+	var out []*apiv1.VulnerabilityRepair
+	for _, x := range list {
+		if x.repair.GetUnrepaired() == x.repair.GetVulnerabilities() {
+			out = append(out, x.repair)
+			continue
+		}
+		r, err := vulns.RepairOf(ctx, s.pool, x.cpe, x.os)
+		if err != nil {
+			return nil, err
+		}
+		x.repair.AtLeast, x.repair.Later, x.repair.OldestCounted = r.Version, r.Later, r.Counted
+		out = append(out, x.repair)
+	}
+	return out, nil
+}
 
 // standing is what decides where a vulnerability comes in a device's list.
 type standing struct {
@@ -217,10 +263,16 @@ func parseStanding(cursor string) (*standing, error) {
 // compares the CVEs by their bytes. By the rules of a language, that takes many times as long.
 func matchesOf(condition string) string {
 	return `
-	SELECT m.address_space_id, m.ip, m.transport, m.port, m.cve_id COLLATE "C" AS cve_id, m.confidence, m.cve_id IN (SELECT cve FROM unnest($3::text[], $4::integer[]) AS x (cve, port) WHERE port = 0)
-		OR (m.cve_id, m.port) IN (SELECT cve, port FROM unnest($3::text[], $4::integer[]) AS x (cve, port)) AS hidden
-	FROM (` + vulns.ServicesOf + `) o JOIN vuln_matches m ON m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port) = (o.address_space_id, o.ip, o.transport, o.port) AND ` + condition
+	SELECT m.address_space_id, m.ip, m.transport, m.port, m.cve_id COLLATE "C" AS cve_id, m.confidence, ` + hidden + ` AS hidden
+	FROM ` + matched + ` AND ` + condition
 }
+
+// matched are the matches m of a device, and hidden is a condition: that somebody has suppressed one of them.
+const (
+	matched = `(` + vulns.ServicesOf + `) o JOIN vuln_matches m ON m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port) = (o.address_space_id, o.ip, o.transport, o.port)`
+	hidden  = `(m.cve_id IN (SELECT cve FROM unnest($3::text[], $4::integer[]) AS x (cve, port) WHERE port = 0)
+		OR (m.cve_id, m.port) IN (SELECT cve, port FROM unnest($3::text[], $4::integer[]) AS x (cve, port)))`
+)
 
 // suppressedOf returns the last two of these.
 func suppressedOf(suppressions []*apiv1.Suppression) (cves []string, ports []int32) {

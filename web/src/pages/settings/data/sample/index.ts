@@ -319,6 +319,11 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
       user.disabled = false;
       return structuredClone(user);
     },
+    async removeUser(id) {
+      if (!find(users, id).disabled) throw refuse("disable the account first", Code.FailedPrecondition);
+      takeBack(id, madeBy(id).map((a) => a.id));
+      users.splice(users.findIndex((u) => u.id === id), 1);
+    },
 
     keys: async () => structuredClone(keys),
     async createKey({ name, spaces: ids, perMinute, extras }) {

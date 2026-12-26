@@ -88,7 +88,7 @@ const clock = new Intl.DateTimeFormat("en", { timeStyle: "short" });
 /** These are red in the log of all devices too. */
 const urgent = new Set<TimelineEntry["kind"]>(["address_contested", "exploited"]);
 
-const editNames: Record<string, string> = { known: "whether it belongs here", type: "what kind of device it is", ownership: "whose it is", person: "who has it" };
+const editNames: Record<string, string> = { reverse_proxy: "whether it works as a reverse proxy", known: "whether it belongs here", type: "what kind of device it is", ownership: "whose it is", person: "who has it" };
 
 /** What devices say by themselves. Everything else was found by probing their ports. */
 const announced = new Set(["mdns", "upnp", "netbios"]);

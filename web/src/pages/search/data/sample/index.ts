@@ -17,6 +17,7 @@ import { sampleDays, sampleOccupancy } from "./occupancy";
 import { connectedTo, plugIn } from "./switches";
 import { sampleWaiting } from "./waiting";
 import { askedOf, sampleVulnerabilities, vulnerabilitiesOf, worstOf } from "./vulnerabilities";
+import { proxies } from "../../parts/reverseProxy";
 import { hypervisors, isVirtual } from "../../parts/virtual";
 
 const timelinePage = 12;
@@ -204,7 +205,7 @@ export function createSampleApi(now = Date.now(), empty = false, full = false, e
 const sampleSystems = [["android", "Android"], ["debian", "Debian"], ["linux", "Linux"], ["macos", "macOS"], ["windows", "Windows"]];
 
 /** Puts what somebody says in place of what the rules say. Once it's taken back, the server's rules look at the device again. */
-function correct(device: SampleDevice, { maker, model, system, virtual }: DeviceChanges): void {
+function correct(device: SampleDevice, { maker, model, system, virtual, reverseProxy }: DeviceChanges): void {
   const said = (value: string): Fact => ({ value, several: [], probably: false, from: "person", reasons: [] });
   const facts = (device.worked ??= device.facts);
   const next = { ...device.facts };
@@ -215,6 +216,7 @@ function correct(device: SampleDevice, { maker, model, system, virtual }: Device
     next.system = key ? { ...said(name!), key, version: "", builtOn: "", builtOnVersion: "", product: false } : facts.system;
   }
   if (virtual !== undefined) next.virtual = virtual ? { ...said(hypervisors[virtual] ?? ""), key: virtual, onProbably: false, reasons: facts.virtual?.reasons ?? [] } : facts.virtual;
+  if (reverseProxy !== undefined) next.reverseProxy = reverseProxy ? { ...said(proxies[reverseProxy] ?? ""), key: reverseProxy, reasons: facts.reverseProxy?.reasons ?? [] } : facts.reverseProxy;
   device.facts = next;
 }
 

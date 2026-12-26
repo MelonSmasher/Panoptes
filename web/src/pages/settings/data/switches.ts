@@ -273,6 +273,7 @@ function device(from?: InfrastructureDevice): t.Switch {
     macMismatch: from.macMismatch,
     added: from.createdAt ? timestampDate(from.createdAt) : new Date(0),
     displaced: from.displacedAt && timestampDate(from.displacedAt),
+    retiredAfterDays: from.retiredAfterDays || undefined,
     outSince: from.outOfServiceAt && timestampDate(from.outOfServiceAt),
   };
 }

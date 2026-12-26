@@ -550,7 +550,7 @@ questions:
   # that's sign enough: what a printer announces over mDNS leads to the same port. A print server
   # has no printer at the address that's asked for, and says so.
   - id: ipp-printer
-    revision: 1
+    revision: 2
     name: Printer
     about: device
     code: ipp

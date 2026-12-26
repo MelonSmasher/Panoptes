@@ -464,3 +464,14 @@
 > -virtual:yes
   {0: -virtual is "yes"}
 
+# Reverse proxies.
+
+> reverse_proxy:yes
+  {0: +reverse_proxy is "yes"}
+
+> reverse_proxy:traefik,haproxy device.type:firewall
+  {0: +reverse_proxy in ["traefik", "haproxy"] +device.type is "firewall"}
+
+> -reverse_proxy:yes
+  {0: -reverse_proxy is "yes"}
+

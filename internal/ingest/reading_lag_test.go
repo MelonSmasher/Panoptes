@@ -42,3 +42,22 @@ func TestReadingCheckGap(t *testing.T) {
 		t.Fatal("no samples for over a minute", window)
 	}
 }
+
+func TestRetirementWaitsForAReadingInFlight(t *testing.T) {
+	now := time.Now()
+	info := &jetstream.ConsumerInfo{NumAckPending: 1}
+	info.AckFloor.Stream = 9
+	marks := []observationMark{{9, now.Add(-30 * time.Second)}, {10, now.Add(-25 * time.Second)}}
+	if !caughtUp(info, marks, now) {
+		t.Fatal("the normal lag check should allow this")
+	}
+	empty := now.Add(-20 * time.Second)
+	if at := drainedThrough(info, marks, now); at == nil || !at.Before(empty) {
+		t.Fatal("the empty outbox overtook a successful reading", at)
+	}
+	info.NumAckPending = 0
+	info.AckFloor.Stream = 10
+	if at := drainedThrough(info, marks, now); at == nil || at.Before(empty) {
+		t.Fatal("the acknowledged reading still blocks the check", at)
+	}
+}

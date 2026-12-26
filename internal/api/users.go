@@ -42,7 +42,7 @@ func scanUser(row pgx.Row) (*apiv1.User, error) {
 // ListUsers implements the service.
 func (s userService) ListUsers(ctx context.Context, _ *connect.Request[apiv1.ListUsersRequest]) (*connect.Response[apiv1.ListUsersResponse], error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT `+userColumns+` FROM users WHERE org_id = $1 ORDER BY disabled_at IS NOT NULL, lower(username), user_id`, caller(ctx).orgID)
+		SELECT `+userColumns+` FROM users WHERE org_id = $1 AND removed_at IS NULL ORDER BY disabled_at IS NOT NULL, lower(username), user_id`, caller(ctx).orgID)
 	if err != nil {
 		return nil, fmt.Errorf("listing users: %w", err)
 	}
@@ -138,7 +138,7 @@ func other(ctx context.Context, tx pgx.Tx, orgID, userID string) (*user, error) 
 // anyOther is other for somebody who may be disabled. shutOut means that the provider did that.
 func anyOther(ctx context.Context, tx pgx.Tx, orgID, userID string) (u *user, disabled, shutOut bool, err error) {
 	u = &user{orgID: orgID, id: userID}
-	err = tx.QueryRow(ctx, `SELECT username, role, owner, coalesce(link_issuer, ''), disabled_at IS NOT NULL, `+shutOutByProvider+` FROM users WHERE org_id = $1 AND user_id = $2`, orgID, userID).
+	err = tx.QueryRow(ctx, `SELECT username, role, owner, coalesce(link_issuer, ''), disabled_at IS NOT NULL, `+shutOutByProvider+` FROM users WHERE org_id = $1 AND user_id = $2 AND removed_at IS NULL`, orgID, userID).
 		Scan(&u.name, &u.role, &u.owner, &u.issuer, &disabled, &shutOut)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -392,7 +392,7 @@ func (s userService) EnableUser(ctx context.Context, req *connect.Request[apiv1.
 	who, id := caller(ctx), req.Msg.GetUserId()
 	var u *apiv1.User
 	err := s.writeUsers(ctx, id, func(tx pgx.Tx) (err error) {
-		if u, err = scanUser(tx.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE org_id = $1 AND user_id = $2`, who.orgID, id)); err != nil {
+		if u, err = scanUser(tx.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE org_id = $1 AND user_id = $2 AND removed_at IS NULL`, who.orgID, id)); err != nil {
 			return err
 		}
 		if !u.GetDisabled() {
@@ -422,4 +422,57 @@ func (s userService) EnableUser(ctx context.Context, req *connect.Request[apiv1.
 	}
 	s.log.InfoContext(ctx, "enabled a user", "user", id, "by", who.id)
 	return connect.NewResponse(&apiv1.EnableUserResponse{User: u}), nil
+}
+
+// removedName is what the name of somebody ends with who was removed. No username can have a space, so nobody else is called that.
+const removedName = " (removed)"
+
+// RemoveUser implements the service.
+func (s userService) RemoveUser(ctx context.Context, req *connect.Request[apiv1.RemoveUserRequest]) (*connect.Response[apiv1.RemoveUserResponse], error) {
+	who, id := caller(ctx), req.Msg.GetUserId()
+	err := s.writeUsers(ctx, id, func(tx pgx.Tx) error {
+		u, disabled, _, err := anyOther(ctx, tx, who.orgID, id)
+		if err != nil {
+			return err
+		}
+		if !disabled {
+			return refuse(connect.CodeFailedPrecondition, "%s can still sign in; disable the account first", u.name)
+		}
+		// A row for each, and all of them count as the one change below: there can be thousands.
+		part := func(ctx context.Context, tx pgx.Tx, r logged) error {
+			return s.writeLogged(ctx, tx, who.orgID, "user", who.id, ctx.Value(progressKey{}).(*inProgress).client, r)
+		}
+		// Nobody who's disabled makes any more, so this comes to an end.
+		left, err := userAccess(ctx, tx, who.orgID, id)
+		for err == nil && len(left) > 0 {
+			var ids []string
+			for _, a := range left[:min(len(left), maxRevoked)] {
+				ids = append(ids, a.GetId())
+			}
+			left, err = s.revokeWith(ctx, tx, who.orgID, id, ids, part)
+		}
+		if err != nil {
+			return err
+		}
+		if err := forgetAnswers(ctx, tx, who.orgID, id); err != nil {
+			return err
+		}
+		if err := endSessions(ctx, tx, who.orgID, id); err != nil {
+			return err
+		}
+		// Nobody else could ever see these, and no alert rule goes by one.
+		if _, err := tx.Exec(ctx, `DELETE FROM saved_searches WHERE org_id = $1 AND owner_id = $2 AND NOT shared`, who.orgID, id); err != nil {
+			return fmt.Errorf("deleting the searches of a user: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE users SET removed_at = $3, username = username || $4, password_hash = NULL, link_issuer = NULL, link_subject = NULL, linked_at = NULL, shut_out_at = NULL,
+				role_by = 'hand', role_group = NULL WHERE org_id = $1 AND user_id = $2`, who.orgID, id, s.now(), removedName); err != nil {
+			return fmt.Errorf("removing a user: %w", err)
+		}
+		return s.record(ctx, tx, logged{"user.removed", id, u.name, nil})
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.log.InfoContext(ctx, "removed a user", "user", id, "by", who.id)
+	return connect.NewResponse(&apiv1.RemoveUserResponse{}), nil
 }

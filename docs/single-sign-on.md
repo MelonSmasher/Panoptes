@@ -177,7 +177,17 @@ In Panoptes, enter the groups as they're called in Keycloak.
 
 ## When somebody leaves
 
-**Disable them in Panoptes too,** under Settings, People. That works at once, and shows which keys they've made.
+**Disable them in Panoptes too,** under Settings, People. That works at once, and shows which keys they've made. Whoever is
+linked to the provider can't come back while they're disabled here, whatever it says. Somebody with a password here isn't linked: take them out of
+the group there too.
+
+**The keys of servers that report something to Panoptes,** such as [network sign-ins](network-signins.md), aren't on that list, and go on working. The
+[log of changes](operations.md#the-log-of-changes) says who made each of them, for two years. Look there before you remove somebody, because you can't choose them there afterwards.
+
+**Removing them takes them off the list for good,** and revokes their keys. The searches that they saved only for themselves are deleted, and shared
+ones stay. Their username is free again, and the log still says what they did, with "(removed)" behind their name. But then Panoptes doesn't know them any more: if the provider still
+lets them sign in, they wait as somebody new, and if they're still in a group that gives a role here, they come straight back. Take them out
+of that group first, or leave them disabled.
 
 If you only shut them out at the provider, they can't sign in any more. But whoever is signed in already stays so for up to 12 hours, **and their keys go on working,** because the provider doesn't tell Panoptes.
 

@@ -137,7 +137,7 @@ func (w eventsWanted) sql(limit int) (before, from string, args []any) {
 	}
 	others := with(` AND ev.device_id IS NULL AND (
 		ev.type <> 'rule.matched' AND EXISTS (SELECT 1 FROM eyes e WHERE e.org_id = $1 AND e.site_id = ANY (` + sites + `) AND position(convert_to(e.eye_id, 'UTF8') IN ev.event) > 0)
-		OR ev.type = 'rule.matched' AND EXISTS (SELECT 1 FROM unnest(` + sites + `::text[]) w (id) WHERE position(convert_to(w.id, 'UTF8') IN ev.event) > 0))`)
+		OR ev.type IN ('rule.matched','gear.question') AND EXISTS (SELECT 1 FROM unnest(` + sites + `::text[]) w (id) WHERE position(convert_to(w.id, 'UTF8') IN ev.event) > 0))`)
 	return before, "FROM (SELECT * FROM (" + theirs + ") a UNION ALL SELECT * FROM (" + others + ") b) ev", args
 }
 
@@ -504,6 +504,9 @@ func (l *eventLog) describe(e *apiv1.Event, ev *eventsv1.Event) {
 		e.Detail = &apiv1.Event_Unread_{Unread: &apiv1.Event_Unread{Switch: &apiv1.Named{Id: d.SwitchReadAgain.GetInfrastructureDeviceId(), Name: d.SwitchReadAgain.GetName()}}}
 	case *eventsv1.Event_GearQuestion:
 		q := d.GearQuestion
+		if q.GetSiteId() != "" {
+			l.placed = append(l.placed, placed{e, q.GetSiteId()})
+		}
 		about := &apiv1.Event_GearQuestion{ManagementNetworkId: q.GetManagementNetworkId(), Network: q.GetNetwork(), Cause: q.GetCause(), Total: q.GetTotal(), Why: q.GetWhy(), Help: q.GetHelp()}
 		for _, g := range q.GetGear() {
 			about.Gear = append(about.Gear, &apiv1.Event_GearQuestion_Gear{Address: g.GetAddress(), Name: g.GetName(), Why: g.GetWhy()})

@@ -58,13 +58,15 @@ export function KindOfDevice({ kind, chosen, line, virtual }: { kind: Kind; chos
 }
 
 /** The rules that fitted, each with what it says, why it's right, and what it saw. */
-export function Reasons({ reasons }: Pick<Kind, "reasons">) {
+export function Reasons({ reasons, namesInText = false }: Pick<Kind, "reasons"> & { namesInText?: boolean }) {
   return (
     <ul className="kind__reasons">
       {reasons.map((r, i) => (
         <li key={i}>
-          <Untrusted text={r.type} />
-          {r.overruled && " (ruled out by another sign)"}: {r.why && <Untrusted text={r.why} />} Seen: <Untrusted text={r.because.join(", ")} />
+          {(!namesInText || !r.why || r.overruled) && (
+            <><Untrusted text={r.type} />{r.overruled && " (ruled out by another sign)"}: </>
+          )}
+          {r.why && <Untrusted text={r.why} />} Seen: <Untrusted text={r.because.join(", ")} />
         </li>
       ))}
     </ul>

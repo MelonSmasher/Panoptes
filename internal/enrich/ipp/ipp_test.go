@@ -109,6 +109,48 @@ func TestAnswers(t *testing.T) {
 	}
 }
 
+// The lists are as these printers gave them, by reports of their owners that are public.
+func TestWhichFirmware(t *testing.T) {
+	t.Parallel()
+	list := func(s string) []string { return strings.Split(s, ",") }
+	for name, tt := range map[string]struct{ names, versions, want string }{
+		"a Sharp MX-3071, first":             {"ICU-MAIN,IPP,JPEG,PDF,URF", "04.50.Zd.00,2.0,1.02,1.7,1.4", "04.50.Zd.00"},
+		"a Sharp MX-C357F, last":             {"IPP,JPEG,PDF,URF,FirmwareVersion", "2.0,1.02,1.7,1.4,CXTZJ.076.081", "CXTZJ.076.081"},
+		"a Sharp MX-3060V, not at all":       {"IPP,JPEG,PDF,URF", "2.0,1.02,1.7,1.4", ""},
+		"an Epson ET-4750":                   {"Firmware", "10.58.LU12J7", "10.58.LU12J7"},
+		"the same one's fax":                 {"Main,Network", "LU12J7,10.58", "LU12J7"},
+		"a Canon TS6100, after the model":    {"TS6100 series", "1.100", "1.100"},
+		"only the version of its IPP":        {"IPP", "03.05", ""},
+		"a Canon":                            {"Main Controller", "13.01", "13.01"},
+		"no names, and one version":          {"", "2.7.1", "2.7.1"},
+		"no names, and several":              {"", "ZH2603181659:F3B3,1.05", "ZH2603181659:F3B3"},
+		"names that nobody knows":            {"Alpha,Beta", "1.1,2.2", "1.1"},
+		"one that says more than the others": {"Alpha,Main,Firmware", "1.1,2.2,3.3", "3.3"},
+		"its own is empty":                   {"Firmware,Alpha", ",2.2", ""},
+		"more names than versions":           {"Firmware,IPP", "3.3", ""},
+		"more versions than names":           {"Firmware", "3.3,2.0", ""},
+		"nothing":                            {"Firmware", "", ""},
+	} {
+		attributes := []attribute{{tagText, "printer-make-and-model", []string{"Example Laser 7"}}}
+		if tt.names != "" {
+			attributes = append(attributes, attribute{tagName, "printer-firmware-name", list(tt.names)})
+		}
+		p, err := Read(answer(0, append(attributes, attribute{tagText, "printer-firmware-string-version", list(tt.versions)})...))
+		if err != nil || p.Firmware != tt.want {
+			t.Errorf("%s: the firmware is %q, want %q (%v)", name, p.Firmware, tt.want, err)
+		}
+	}
+	// In the first answer of that Epson, the second name has another kind of text.
+	p, err := Read(answer(0, attribute{tagText, "printer-make-and-model", []string{"Example Laser 7"}}, attribute{tagName, "printer-firmware-name", []string{"Main"}},
+		attribute{tagText, "", []string{"Network"}}, attribute{tagInteger, "printer-firmware-string-version", []string{number(7)}}, attribute{tagText, "", []string{"10.58"}}))
+	if err != nil || p.Firmware != "" {
+		t.Errorf("a number for a version, and then the network card's: %q, %v", p.Firmware, err)
+	}
+	if !strings.Contains(string(Question(netip.MustParseAddrPort("192.0.2.7:631"), false)), "printer-firmware-name") {
+		t.Error("it doesn't ask for the names")
+	}
+}
+
 // It asks for reading, and for nothing that would print.
 func TestTheQuestion(t *testing.T) {
 	t.Parallel()

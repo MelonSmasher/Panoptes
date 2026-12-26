@@ -151,3 +151,9 @@ test("an empty log explains what goes into it", async () => {
   renderSettings("/settings/changes", { api: { changes: async () => ({ entries: [], actions: [] }) } });
   await screen.findByText(/The first entry appears once/);
 });
+
+test("whether it's a reverse proxy is in the log in words, too", () => {
+  const words = (before: string, after: string) => detailWords({ name: "reverse_proxy", kind: "became", before, after });
+  expect(words("", "reverse proxy with Traefik")).toBe("said to be a reverse proxy with Traefik");
+  expect(words("reverse proxy with Traefik", "no reverse proxy")).toBe("said to be no reverse proxy, and before that a reverse proxy with Traefik");
+});

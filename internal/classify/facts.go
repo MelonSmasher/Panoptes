@@ -160,6 +160,7 @@ func facts(m matcher, all []said, typ string) ([]Fact, time.Time) {
 	add(m.pick(Asset, rest, nil, nil, false))
 	add(runs)
 	add(chosen(m, Virtual, virtual(all, runs)))
+	add(chosen(m, ReverseProxy, reverseProxy(m.Proxies, m.Gateway || slices.Contains(passesOn, typ))))
 	return out, again
 }
 
@@ -193,6 +194,8 @@ func ParseChoice(fact, v string) (string, bool) {
 		return v, systems[v].name != ""
 	case Virtual:
 		return v, canBeVirtual(v)
+	case ReverseProxy:
+		return v, canBeProxy(v)
 	case Maker:
 		if v = fits(v); v != "" {
 			v = makerTyped(v)

@@ -193,7 +193,7 @@ type logged struct {
 
 // auditActions are all actions there are, in the order to show them.
 var auditActions = []string{
-	"user.signed_in", "user.sign_in_failed", "user.confirmation_failed", "user.set_up", "user.created", "user.role_changed", "user.password_reset", "user.password_changed", "user.signed_out_everywhere", "user.let_in", "user.turned_away", "user.linked", "user.link_removed", "user.disabled", "user.enabled", "user.made_owner", "user.shut_out", "user.keys_resumed",
+	"user.signed_in", "user.sign_in_failed", "user.confirmation_failed", "user.set_up", "user.created", "user.role_changed", "user.password_reset", "user.password_changed", "user.signed_out_everywhere", "user.let_in", "user.turned_away", "user.linked", "user.link_removed", "user.disabled", "user.enabled", "user.removed", "user.made_owner", "user.shut_out", "user.keys_resumed",
 	"export.made",
 	"lookup_key.created", "lookup_key.revoked",
 	"device.changed", "device.scan_requested", "device.scan_all_ports_requested", "device.all_ports_allowed", "device.scan_cancelled", "device.scans_changed", "device.port_own", "device.port_not_own", "device.vnc_pictures_on", "device.vnc_pictures_off", "device.camera_pictures_on", "device.camera_pictures_off", "camera_pictures.on", "camera_pictures.off", "device.vulnerability_suppressed", "device.vulnerability_unsuppressed",

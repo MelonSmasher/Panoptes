@@ -1,5 +1,6 @@
 import type { Filter, FilterType, Subject } from "../types";
 import { systems } from "../../parts/systems";
+import { proxies } from "../../parts/reverseProxy";
 import { hypervisors } from "../../parts/virtual";
 
 /** A filter as package query's registry has it, for the phase that brings the search. */
@@ -78,6 +79,7 @@ export const filters: SampleFilter[] = [
   filter("device", "os", "keyword", "linux", "What the device runs, or a family of systems that it belongs to: linux finds Debian too. service.os: is what one of its services says", { values: Object.keys(systems).toSorted() }),
   filter("device", "os.probably", "keyword", "windows", "What the device probably runs. os: leaves these out", { values: Object.keys(systems).toSorted() }),
   filter("device", "virtual", "keyword", "yes", "Whether the device is a virtual machine: yes, no, or what it runs on, such as vmware. It finds those that only probably are one too, because often only their MAC address says so", { values: ["yes", "no", ...Object.keys(hypervisors)] }),
+  filter("device", "reverse_proxy", "keyword", "yes", "Whether the device answers for others: yes, no, or with what, such as traefik. It finds those that only probably do, too. no: nothing shows it, and some leave no sign, such as nginx", { values: ["yes", "no", ...Object.keys(proxies)] }),
   filter("device", "maker", "words", "synology", "Words in who made the device. vendor: is who has its MAC address, which can be the maker of its network card. Bare words search it too"),
   filter("device", "maker.probably", "words", "synology", "Words in who probably made the device. maker: leaves these out"),
   filter("device", "model", "words", "raspberry", "Words in the device's model. Bare words search it too"),

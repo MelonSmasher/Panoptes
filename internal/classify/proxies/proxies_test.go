@@ -31,7 +31,13 @@ func recorded(t *testing.T, name string) *enrichv1.Service {
 		t.Fatalf("%s: %v", name, err)
 	}
 	_ = resp.Body.Close()
-	s := &enrichv1.Service{Protocol: "http", Data: head, Http: &enrichv1.Http{Status: uint32(resp.StatusCode), Html: body}} //nolint:gosec // three digits
+	s := &enrichv1.Service{Transport: enrichv1.Transport_TRANSPORT_TCP, Protocol: "http", Data: head, Http: &enrichv1.Http{Status: uint32(resp.StatusCode), Html: body}} //nolint:gosec // three digits
+	if name == "traefik-tidy-80" {
+		s.Port = 80
+	}
+	if to := resp.Header.Get("Location"); to != "" {
+		s.Http.Location = &to
+	}
 	if server := resp.Header.Get("Server"); server != "" {
 		s.Http.Server = &server
 	}
@@ -39,7 +45,7 @@ func recorded(t *testing.T, name string) *enrichv1.Service {
 		s.Http.Title = &m[1]
 	}
 	if _, cn, ok := strings.Cut(from, "Certificate: "); ok {
-		s.Ssl = &enrichv1.Ssl{Cert: &enrichv1.Certificate{SubjectCn: cn}}
+		s.Port, s.Ssl = 443, &enrichv1.Ssl{Cert: &enrichv1.Certificate{SubjectCn: cn}}
 	}
 	s.About = about.Default().Page(&about.Page{Title: s.GetHttp().GetTitle(), HTML: body, Header: resp.Header})
 	return s
@@ -48,21 +54,25 @@ func recorded(t *testing.T, name string) *enrichv1.Service {
 func TestRecorded(t *testing.T) {
 	t.Parallel()
 	want := map[string]Proxy{
-		"varnish":            {"varnish", Surely, false},
-		"kong":               {"kong", Surely, false},
-		"caddy":              {"caddy", Surely, false},
-		"caddy-before-2.10":  {"caddy", Surely, false},
-		"traefik":            {"traefik", Surely, false},
-		"envoy":              {"envoy", Probably, false},
-		"nginx":              {"nginx", Can, false},
-		"caddy-alone":        {"caddy", Can, false},
-		"traefik-dashboard":  {"traefik", Surely, true},
-		"haproxy-statistics": {"haproxy", Surely, true},
-		"haproxy-no-server":  {"haproxy", Surely, true},
+		"varnish":             {"varnish", Surely, false, "varnish-header"},
+		"kong":                {"kong", Surely, false, "kong-header"},
+		"caddy":               {"caddy", Surely, false, "caddy-via"},
+		"caddy-before-2.10":   {"caddy", Surely, false, "caddy-first"},
+		"traefik":             {"traefik", Surely, false, "traefik-certificate"},
+		"envoy":               {"envoy", Probably, false, "envoy-header"},
+		"nginx":               {"nginx", Can, false, ""},
+		"caddy-alone":         {"caddy", Can, false, ""},
+		"traefik-dashboard":   {"traefik", Surely, true, "traefik-dashboard"},
+		"haproxy-statistics":  {"haproxy", Surely, true, "haproxy-statistics"},
+		"haproxy-no-server":   {"haproxy", Surely, true, "haproxy-no-server"},
+		"nginx-proxy-manager": {"nginx-proxy-manager", Surely, true, "npm-default-site"},
 		// These pass on just the same, and nothing shows it.
 		"haproxy":             {},
 		"traefik-without-tls": {},
 		"apache":              {},
+		// It takes both.
+		"traefik-tidy-80":  {},
+		"traefik-tidy-443": {},
 	}
 	files, err := filepath.Glob(filepath.Join("testdata", "*.txt"))
 	if err != nil || len(files) != len(want) {
@@ -88,23 +98,23 @@ func TestSigns(t *testing.T) {
 		s    *enrichv1.Service
 		want Proxy
 	}{
-		"Kubernetes' ingress":                 {ingress, Proxy{"ingress-nginx", Surely, false}},
-		"several proxies in a row":            {page("Via: 1.1 cache.example (Apache/2.4.72), 2.0 Caddy"), Proxy{"caddy", Surely, false}},
+		"Kubernetes' ingress":                 {ingress, Known("ingress-certificate")},
+		"several proxies in a row":            {page("Via: 1.1 cache.example (Apache/2.4.72), 2.0 Caddy"), Known("caddy-via")},
 		"Caddy serving PHP":                   {page("Via: 0.0 Caddy"), Proxy{}},
-		"two Varnish IDs":                     {page("X-Varnish: 123 456"), Proxy{"varnish", Surely, false}},
+		"two Varnish IDs":                     {page("X-Varnish: 123 456"), Known("varnish-header")},
 		"empty Varnish":                       {page("X-Varnish:"), Proxy{}},
 		"wrong Varnish":                       {page("X-Varnish: 2 no"), Proxy{}},
 		"empty Kong":                          {page("X-Kong-Upstream-Latency: "), Proxy{}},
 		"wrong Kong":                          {page("X-Kong-Upstream-Latency: 2 ms"), Proxy{}},
-		"zero milliseconds":                   {page("X-Kong-Upstream-Latency: 0"), Proxy{"kong", Surely, false}},
+		"zero milliseconds":                   {page("X-Kong-Upstream-Latency: 0"), Known("kong-header")},
 		"Squid, on the way there":             {page("Via: 1.1 cache.example (squid/6.6)"), Proxy{}},
 		"a proxy that nobody knows":           {page("Via: 1.1 caddy.example"), Proxy{}},
 		"two names of Apache's":               {page("Server: Apache\nServer: Caddy"), Proxy{}},
 		"a page that's about Varnish":         {page("X-Powered-By: X-Varnish: no"), Proxy{}},
 		"a telephone system's Via":            {sip, Proxy{}},
-		"nginx that says it only by itself":   {&enrichv1.Service{Product: "nginx"}, Proxy{"nginx", Can, false}},
-		"Envoy under Istio's name":            {&enrichv1.Service{Protocol: "http", Http: &enrichv1.Http{Server: ptr("istio-envoy")}}, Proxy{"envoy", Can, false}},
-		"Jenkins behind an nginx of its own":  {&enrichv1.Service{Protocol: "http", Product: "Jenkins", Http: &enrichv1.Http{Server: ptr("nginx/1.31.11")}}, Proxy{"nginx", Can, false}},
+		"nginx that says it only by itself":   {&enrichv1.Service{Product: "nginx"}, Proxy{Key: "nginx", Level: Can}},
+		"Envoy under Istio's name":            {&enrichv1.Service{Protocol: "http", Http: &enrichv1.Http{Server: ptr("istio-envoy")}}, Proxy{Key: "envoy", Level: Can}},
+		"Jenkins behind an nginx of its own":  {&enrichv1.Service{Protocol: "http", Product: "Jenkins", Http: &enrichv1.Http{Server: ptr("nginx/1.31.11")}}, Proxy{Key: "nginx", Level: Can}},
 		"nothing that anybody could tell yet": {&enrichv1.Service{}, Proxy{}},
 	} {
 		if got := Of(tc.s); got != tc.want {
@@ -137,18 +147,102 @@ func TestPassedOn(t *testing.T) {
 	const nginx, jenkins = "cpe:2.3:a:f5:nginx:1.31.11:*:*:*:*:*:*:*", "cpe:2.3:a:jenkins:jenkins:2.541:*:*:*:*:*:*:*"
 	const openresty = "cpe:2.3:a:openresty:openresty:1.21.4.1:*:*:*:*:*:*:*"
 	both := []string{nginx, jenkins}
-	if got := (Proxy{"ingress-nginx", Surely, false}).PassedOn([]string{openresty, jenkins}); !slices.Equal(got, []string{jenkins}) {
+	if got := (Known("ingress-certificate")).PassedOn([]string{openresty, jenkins}); !slices.Equal(got, []string{jenkins}) {
 		t.Errorf("the ingress passed on %q", got)
 	}
 	for _, tc := range []struct {
 		p    Proxy
 		want []string
 	}{
-		{Proxy{"traefik", Surely, false}, both}, {Proxy{"ingress-nginx", Surely, false}, []string{jenkins}},
-		{Proxy{"traefik", Surely, true}, nil}, {Proxy{"envoy", Probably, false}, nil}, {Proxy{"nginx", Can, false}, nil}, {Proxy{}, nil},
+		{Proxy{Key: "traefik", Level: Surely}, both}, {Proxy{Key: "ingress-nginx", Level: Surely}, []string{jenkins}},
+		{Proxy{Key: "traefik", Level: Surely, Own: true}, nil}, {Proxy{Key: "envoy", Level: Probably}, nil}, {Proxy{Key: "nginx", Level: Can}, nil}, {Proxy{}, nil},
 	} {
 		if got := tc.p.PassedOn(both); !slices.Equal(got, tc.want) {
 			t.Errorf("%+v passes on %q, want %q", tc.p, got, tc.want)
 		}
+	}
+}
+
+func TestProxyPages(t *testing.T) {
+	t.Parallel()
+	for name, sample := range map[string]string{"haproxy-statistics": "Statistics Report for HAProxy users", "haproxy-no-server": "No server is available to handle this request.", "nginx-proxy-manager": "Read about Nginx Proxy Manager", "traefik-dashboard": "A different page"} {
+		s := recorded(t, name)
+		if name == "haproxy-statistics" || name == "traefik-dashboard" {
+			s.Http.Title = &sample
+		} else {
+			s.Http.Html = sample
+		}
+		if p := Of(s); p.Level == Surely {
+			t.Errorf("%s from %q", name, sample)
+		}
+	}
+	page := recorded(t, "haproxy-statistics")
+	page.Data += "\nVia: 1.1 Caddy\nX-Kong-Upstream-Latency: 3"
+	p, all := Inspect(page)
+	if !p.Behind() || !slices.Equal(all, []Proxy{Known("kong-header"), Known("caddy-via"), Known("haproxy-statistics")}) {
+		t.Errorf("got %+v and %+v", p, all)
+	}
+	dashboard := recorded(t, "traefik-dashboard")
+	dashboard.Ssl = recorded(t, "traefik").Ssl
+	if p := Of(dashboard); !p.Own {
+		t.Errorf("the proxy's own dashboard: %+v", p)
+	}
+}
+
+func TestTidyTraefik(t *testing.T) {
+	t.Parallel()
+	redirect, unknown := recorded(t, "traefik-tidy-80"), recorded(t, "traefik-tidy-443")
+	const ip = "192.0.2.10"
+	if a, b := HalfOf(redirect, ip), HalfOf(unknown, ip); a != Redirects || b != KnowsNoName {
+		t.Errorf("the two ports are %d and %d", a, b)
+	}
+	for name, edit := range map[string]func(*enrichv1.Service){
+		"plaintext": func(s *enrichv1.Service) { s.Ssl = nil },
+		"status":    func(s *enrichv1.Service) { s.Http.Status = 200 },
+		"body":      func(s *enrichv1.Service) { s.Http.Html = "Another 404" },
+		"udp":       func(s *enrichv1.Service) { s.Transport = enrichv1.Transport_TRANSPORT_UDP },
+	} {
+		s := recorded(t, "traefik-tidy-443")
+		edit(s)
+		if got := HalfOf(s, ip); got != Neither {
+			t.Errorf("%s counted as %d", name, got)
+		}
+	}
+	redirect.Http.Status, redirect.Http.Html = 302, "Found"
+	for loc, want := range map[string]Half{"https://192.0.2.10:443/": Redirects, "https://proxy.example/": Redirects, "https://192.0.2.20/": Neither, "https://proxy.example:8443/": Neither, "https://": Neither} {
+		redirect.Http.Location = &loc
+		if got := HalfOf(redirect, ip); got != want {
+			t.Errorf("%s: %d, want %d", loc, got, want)
+		}
+	}
+	redirect.Http.Location, redirect.Transport = ptr("https://proxy.example/"), enrichv1.Transport_TRANSPORT_UDP
+	if HalfOf(redirect, ip) != Neither {
+		t.Error("counted a redirect over UDP")
+	}
+	// Go's own redirect has a link on its page, and Caddy says who it is.
+	linked, caddy, other := recorded(t, "traefik-tidy-80"), recorded(t, "traefik-tidy-80"), recorded(t, "traefik-tidy-443")
+	linked.Http.Html = `<a href="https://proxy.example.com/">Moved Permanently</a>.`
+	caddy.Data += "\nServer: Caddy"
+	other.Port = 8443
+	for name, s := range map[string]*enrichv1.Service{"Go's own redirect": linked, "Caddy": caddy, "another port": other, "Traefik without TLS": recorded(t, "traefik-without-tls")} {
+		if got := HalfOf(s, ip); got != Neither {
+			t.Errorf("%s is half of it: %d", name, got)
+		}
+	}
+}
+
+// People read these, and a stored fact has the sign's name.
+func TestEverySignIsExplained(t *testing.T) {
+	t.Parallel()
+	for name, s := range signs {
+		if !strings.Contains(s.why, Name(s.key)) || s.seen == "" || !strings.HasSuffix(s.why, ".") || Known(name).Level < Probably {
+			t.Errorf("%s: %+v", name, s)
+		}
+		if Name(s.key) == "" && s.key != "envoy" {
+			t.Errorf("nobody knows what %s is called", s.key)
+		}
+	}
+	if Name("envoy") != "" || Name("other") != "" || !slices.IsSorted(Keys()) || len(Keys()) != len(names) {
+		t.Errorf("the keys are %q", Keys())
 	}
 }

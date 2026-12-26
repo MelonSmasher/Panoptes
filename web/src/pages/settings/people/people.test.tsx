@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { Role } from "../../../auth/auth";
 import { fakeAuth } from "../../../test/render";
 import { createSampleSettings } from "../data/sample";
+import type { UserAccess } from "../data/types";
 import { renderSettings } from "../testing";
 
 const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
@@ -406,4 +407,49 @@ test("somebody who's disabled can have a password instead of their link, and sta
   await user.click(screen.getByRole("button", { name: "Give them this password" }));
   await screen.findByText(/^ash stays disabled\. Once somebody enables them/);
   expect(removeLink).toHaveBeenCalledWith("user_ash", "correct horse battery");
+});
+
+test("somebody who's disabled can be removed, and it says before what goes with them", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  await sample.disableUser("user_ash", []);
+  const removeUser = vi.fn(sample.removeUser);
+  renderSettings("/settings/people", { api: { ...sample, removeUser } });
+  expect(within(await row("robin")).queryByRole("button", { name: /^Remove/ })).toBeNull();
+  await user.click(await screen.findByRole("button", { name: "Remove ash" }));
+  const goes = (await screen.findByText("These keys and tokens stop working for good:")).nextElementSibling!;
+  expect(goes.textContent).toContain("Lookup key Log enrichment");
+  expect(goes.children.length).toBe(3);
+  expect(screen.queryByText(/They can come back/)).toBeNull();
+  expect(removeUser).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Remove the user" }));
+  await screen.findByText("ash is removed. Revoked with them: 3 keys and tokens.");
+  expect(removeUser).toHaveBeenCalledWith("user_ash");
+  expect(screen.queryByRole("heading", { name: "ash" })).toBeNull();
+});
+
+test("nobody can be removed before it says what stops working", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  await sample.disableUser("user_ash", []);
+  let answer = (_: UserAccess[]) => {};
+  const userAccess = vi.fn(() => new Promise<UserAccess[]>((resolve) => (answer = resolve)));
+  renderSettings("/settings/people", { api: { ...sample, userAccess } });
+  await user.click(await screen.findByRole("button", { name: "Remove ash" }));
+  const remove = await screen.findByRole<HTMLButtonElement>("button", { name: "Remove the user" });
+  expect(remove.disabled).toBe(true);
+  await waitFor(() => expect(userAccess).toHaveBeenCalled());
+  answer([]);
+  await waitFor(() => expect(remove.disabled).toBe(false));
+  await user.click(remove);
+  await screen.findByText("ash is removed.");
+});
+
+test("removing somebody who's linked says that they can come back", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  await sample.disableUser("user_kit", []);
+  renderSettings("/settings/people", { api: sample });
+  await user.click(await screen.findByRole("button", { name: "Remove kit@example.com" }));
+  expect((await screen.findByText(/They can come back/)).textContent).toMatch(/^They can come back as long as .+ lets them sign in\.$/);
 });

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -48,7 +49,8 @@ const (
 
 // wanted is all that's asked for. Without it, a printer sends some hundred attributes.
 var wanted = []string{
-	"printer-make-and-model", "printer-device-id", "printer-serial-number", "printer-firmware-string-version", "printer-impressions-completed",
+	"printer-make-and-model", "printer-device-id", "printer-serial-number", "printer-firmware-name", "printer-firmware-string-version",
+	"printer-impressions-completed",
 	"printer-supply", "printer-supply-description", "marker-names", "marker-types", "marker-levels",
 }
 
@@ -135,7 +137,7 @@ func Read(b []byte) (*Printer, error) {
 	id := deviceID(first("printer-device-id"))
 	p := &Printer{
 		Maker: id.get("MFG", "MANUFACTURER"), Model: id.get("MDL", "MODEL"), Serial: id.get("SN", "SERN", "SERIALNUMBER"),
-		Firmware: first("printer-firmware-string-version"),
+		Firmware: firmware(attributes["printer-firmware-name"], attributes["printer-firmware-string-version"]),
 	}
 	if s := first("printer-serial-number"); s != "" {
 		p.Serial = s
@@ -155,6 +157,51 @@ func Read(b []byte) (*Printer, error) {
 		p.Supplies = markers(attributes["marker-names"], attributes["marker-types"], attributes["marker-levels"])
 	}
 	return p, nil
+}
+
+// By PWG 5100.13, 6.6.5 and 6.6.7, a printer lists the parts of its firmware by name, and the versions in a list next to it, in the
+// same order. It doesn't say which part is the printer's own. Those that real ones have are in here: a Sharp MX-3071 has it first,
+// under ICU-MAIN, an MX-C357F has it last, under FirmwareVersion, and an MX-3060V hasn't got it at all.
+var (
+	// printersOwn are names of the part that people mean by a printer's firmware, the plainest first.
+	printersOwn = []string{"firmware", "firmwareversion", "main", "maincontroller", "icumain"}
+	// ofParts are names of what else is in the list: what it reads, and its network card.
+	ofParts = []string{"ipp", "ippserver", "jpeg", "pdf", "pdfinterpreter", "urf", "network"}
+)
+
+// firmware returns the version of the printer's own firmware, or nothing if only others are there.
+func firmware(names, versions []value) string {
+	text := func(v value) string {
+		if v.tag == tagInteger {
+			return ""
+		}
+		return strings.TrimSpace(string(v.b))
+	}
+	switch {
+	case len(versions) == 0:
+		return ""
+	case len(names) == 0:
+		return text(versions[0]) // most printers have only one, and don't say what it's of
+	case len(names) != len(versions):
+		return "" // nobody knows which is which
+	}
+	best, found := "", len(printersOwn)+1
+	for i, v := range versions {
+		name := strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				return unicode.ToLower(r)
+			}
+			return -1
+		}, text(names[i]))
+		rank := slices.Index(printersOwn, name)
+		if rank < 0 {
+			rank = len(printersOwn) // many call it after the model
+		}
+		if !slices.Contains(ofParts, name) && rank < found {
+			best, found = text(v), rank // also if it's empty: then it doesn't say, and no other part's version is the printer's
+		}
+	}
+	return best
 }
 
 type value struct {

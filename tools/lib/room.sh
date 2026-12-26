@@ -16,8 +16,11 @@
 #   PANOPTES_E2E_STACKS   how many end-to-end stacks may be up at once (default 2)
 #   PANOPTES_ROOM         "off" starts everything right away. That's for the self-test, which
 #                         waits once, before all of it.
-MEM_START=${PANOPTES_MEM_START:-12} MEM_CONTAINER=${PANOPTES_MEM_CONTAINER:-8} MEM_SECOND=${PANOPTES_MEM_SECOND:-25} MEM_ALERT=${PANOPTES_MEM_ALERT:-6}
-DISK_START=${PANOPTES_DISK_START:-50} DISK_ALERT=${PANOPTES_DISK_ALERT:-100} DISK_NOTICE=${PANOPTES_DISK_NOTICE:-175}
+room_settings() {
+	MEM_START=${PANOPTES_MEM_START:-12} MEM_CONTAINER=${PANOPTES_MEM_CONTAINER:-8} MEM_SECOND=${PANOPTES_MEM_SECOND:-25} MEM_ALERT=${PANOPTES_MEM_ALERT:-6}
+	DISK_START=${PANOPTES_DISK_START:-50} DISK_ALERT=${PANOPTES_DISK_ALERT:-100} DISK_NOTICE=${PANOPTES_DISK_NOTICE:-175}
+}
+room_settings
 E2E_STACKS=${PANOPTES_E2E_STACKS:-2}
 ROOM=${PANOPTES_ROOM:-on}
 ROOM_FREE=${PANOPTES_ROOM_FREE:-} # a file with both numbers, for the self-test
@@ -116,11 +119,24 @@ room_look() {
 	((EPOCHSECONDS - at >= 60)) || TRAIN_NOW=$gb
 }
 
+# memory_pressed: sets WHY, and is true while programs wait for memory for much of the time. Whatever the numbers say, more of them would make
+# it worse for all then, the owner's too. The last 10 seconds show it early. A train goes on.
+memory_pressed() {
+	local line="" most=${PANOPTES_MEM_PRESSURE_MOST:-10}
+	WHY=""
+	[[ -z ${PANOPTES_ROOM_FIRST:-} ]] || return 1
+	{ read -r line <"${PANOPTES_MEM_PRESSURE:-/proc/pressure/memory}"; } 2>/dev/null || true
+	[[ $line =~ ^some\ avg10=([0-9]+)[.0-9]*\ avg60=([0-9]+) ]] && ((BASH_REMATCH[1] >= most || BASH_REMATCH[2] >= most)) || return 1
+	WHY="programs on this machine wait for memory ${BASH_REMATCH[2]}% of the last minute, and ${BASH_REMATCH[1]}% of the last 10 seconds"
+}
+
 # short_now GB: room_short after a room_look. It sets WHY, and is true if there's too little.
 short_now() {
 	WHY=""
 	[[ $ROOM != off ]] || return 1
-	if ((MEM_NOW < $1)); then
+	if memory_pressed; then
+		: # it has set WHY
+	elif ((MEM_NOW < $1)); then
 		WHY="only $MEM_NOW GB of memory are available, and it takes $1"
 	elif ((MEM_NOW - TRAIN_NOW < $1)); then
 		WHY="only $MEM_NOW GB of memory are available, the train may still need $TRAIN_NOW of them, and it takes $1"
@@ -169,6 +185,7 @@ take_room() {
 	(
 		flock 8
 		why=$(room_short "$@")
+		[[ -n $why ]] || ! memory_pressed || why=$WHY
 		if [[ -z $why ]]; then
 			read -r mem _ < <(room_free)
 			if ((mem < 2 * MEM_START && $(date +%s) - $(stat -c %Y "$ROOM_DIR/started" 2>/dev/null || echo 0) < ROOM_PAUSE)); then
@@ -218,7 +235,8 @@ await_room() {
 	[[ -z ${ROOM_TAKEN:-} ]] || return 0
 	local need=${3:-$MEM_START}
 	# A run that has its turn has been let in with all that belongs to it. Its services are small, so it only takes what always stays free.
-	[[ -z ${TURN_CLASS:-} ]] || need=${MEM_FREE:-6}
+	# Without a turn, it's a command that isn't a test, and what it starts is as small.
+	if [[ -n ${TURN_CLASS:-} ]]; then need=${MEM_FREE:-6}; elif ${THREAD_SET:-false} && [[ -z ${3:-} ]]; then need=$MEM_CONTAINER; fi
 	await "$1" "${2:-0}" take_room "$need" || return 1
 	if ${THREAD_SET:-false}; then ROOM_TAKEN=1; fi
 }

@@ -38,6 +38,12 @@ service UserService {
   // EnableUser lets a disabled user sign in again, the way that they did before. It's
   // ALREADY_EXISTS if somebody else has the name by now.
   rpc EnableUser(EnableUserRequest) returns (EnableUserResponse);
+  // RemoveUser takes a disabled user off the list for good, and revokes all that
+  // ListUserAccess returns. The saved searches that only they could see are deleted.
+  // Whatever else they did stays, and says that it was them. Their username is free
+  // again. If a directory or a provider lets them sign in, they're somebody new here.
+  // It's FAILED_PRECONDITION for the owner, and for somebody who isn't disabled.
+  rpc RemoveUser(RemoveUserRequest) returns (RemoveUserResponse);
 }
 
 message User {
@@ -219,6 +225,12 @@ message EnableUserRequest {
 message EnableUserResponse {
   User user = 1;
 }
+
+message RemoveUserRequest {
+  string user_id = 1;
+}
+
+message RemoveUserResponse {}
 
 // LookupKeyService manages the keys that programs ask the lookup API with, at
 // /api/v1/lookup. All of it takes an administrator.

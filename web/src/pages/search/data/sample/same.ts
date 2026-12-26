@@ -105,7 +105,7 @@ export function sampleSame(devices: SampleDevice[], byId: (id: string) => Sample
     const [mine, rest] = [d.bindings.filter((b) => own(b.ip)), d.bindings.filter((b) => !own(b.ip))];
     return {
       left: { ...d, macs: d.macs.filter((m) => !macs.includes(m)), bindings: rest },
-      made: { ...d, id: `${d.id}_part${last + 1}`, macs, bindings: mine, services: [], locations: [], timeline: [], polled: false, edits: { name: "", tags: [], notes: "", known: false, type: "", maker: "", model: "", system: "", virtual: "" } },
+      made: { ...d, id: `${d.id}_part${last + 1}`, macs, bindings: mine, services: [], locations: [], timeline: [], polled: false, edits: { name: "", tags: [], notes: "", known: false, type: "", maker: "", model: "", system: "", virtual: "", reverseProxy: "" } },
     };
   }
 

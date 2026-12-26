@@ -10,6 +10,7 @@ import { contains, hasMac, parseAddress, parseMacPart, parseNetwork } from "./ne
 import { vulnerabilitiesOf, vulnerabilityValues, type Known } from "./vulnerabilities";
 import { findsVisitors, type SampleAlternative, type SampleObject, type SampleTerm } from "./parse";
 import { withFamilies } from "../../parts/systems";
+import { keysOf } from "../../parts/reverseProxy";
 import { isVirtual } from "../../parts/virtual";
 
 /** What a term can be about, apart from the device itself. */
@@ -110,6 +111,10 @@ export function valuesOf(filter: SampleFilter, device: SampleDevice, on?: Part):
     case "virtual": {
       const { virtual } = device.facts;
       return !isVirtual(virtual) ? ["no"] : virtual.key === "other" ? ["yes"] : ["yes", virtual.key];
+    }
+    case "reverse_proxy": {
+      const { reverseProxy } = device.facts;
+      return !reverseProxy || reverseProxy.key === "no" ? ["no"] : ["yes", ...keysOf(reverseProxy)];
     }
     case "maker":
     case "model":

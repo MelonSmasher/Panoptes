@@ -210,6 +210,7 @@ func setup(env *roles.Env, version, revision string) (roles.RunFunc, error) {
 			finisher := &server.Finisher{Configs: *configs, Pool: cfg.Pool, Log: env.Log, Consumers: cfg.Consumers}
 			group.Go(func() error { finisher.Run(ctx); return nil })
 			group.Go(func() error { srv.keepTending(ctx); return nil })
+			group.Go(func() error { srv.checkSilentGear(ctx); return nil })
 			group.Go(func() error { return cfg.Consumers.Run(ctx) })
 		}
 		defer srv.unfinished.Wait()

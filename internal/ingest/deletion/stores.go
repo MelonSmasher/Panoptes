@@ -288,6 +288,7 @@ var Stores = append([]Store{
 	stays("infrastructure_devices", ofGear, "device_id", "infrastructure_device_id", "address"),
 	stays("infrastructure_silent_days", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_contact", ofGear, "infrastructure_device_id"),
+	stays("infrastructure_sweep_replies", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_unanswered_days", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_addresses", ofGear, "infrastructure_device_id", "ip"),
 	stays("infrastructure_default_routes", ofGear, "infrastructure_device_id", "next_hop"),

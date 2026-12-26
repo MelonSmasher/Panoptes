@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/melonsmasher/panoptes/internal/classify"
+	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/ingest/single"
 	"github.com/melonsmasher/panoptes/internal/query/hostindex"
 	"github.com/melonsmasher/panoptes/internal/results/arrivals"
@@ -22,7 +23,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 20
+const projection = 21
 
 // How much of a device goes into its document. A device can announce as many names and
 // services as it likes, and past a limit OpenSearch would refuse the whole document: then a
@@ -75,8 +76,11 @@ type Document struct {
 	// Virtual is "yes" and the hypervisor, if that's known, for a virtual machine, also if that's only probable. For
 	// anything else it's "no".
 	Virtual []string `json:"virtual,omitempty"`
-	MACs    []string `json:"mac,omitempty"`
-	Vendors []string `json:"vendor,omitempty"`
+	// ReverseProxy is "yes" and the software, if that's known, for a device that answers for others, also if that's only
+	// probable. For anything else it's "no".
+	ReverseProxy []string `json:"reverse_proxy,omitempty"`
+	MACs         []string `json:"mac,omitempty"`
+	Vendors      []string `json:"vendor,omitempty"`
 	// ProbableVendors aren't certain, and never have one that's in Vendors as well.
 	ProbableVendors []string `json:"probable_vendor,omitempty"`
 	// Hostnames has every name once, the primary one first.
@@ -135,7 +139,7 @@ type Kind struct {
 
 // known puts what's known about the device where searches look for it.
 func (d *Document) known() {
-	d.Virtual = []string{classify.NotVirtual}
+	d.Virtual, d.ReverseProxy = []string{classify.NotVirtual}, []string{classify.NoProxy}
 	for _, f := range d.Facts {
 		values, probably := f.Several, f.Probably
 		if f.Value != "" {
@@ -160,6 +164,10 @@ func (d *Document) known() {
 				if classify.HypervisorName(f.Value) != "" {
 					d.Virtual = append(d.Virtual, f.Value)
 				}
+			}
+		case classify.ReverseProxy:
+			if f.Value != classify.NoProxy {
+				d.ReverseProxy = append([]string{"yes"}, slices.DeleteFunc(slices.Clone(values), func(v string) bool { return proxies.Name(v) == "" })...)
 			}
 		case classify.Model:
 			in(&d.Model, &d.ProbableModel, values)

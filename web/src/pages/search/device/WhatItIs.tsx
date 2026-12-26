@@ -14,6 +14,7 @@ import { allOf, saidOf } from "../parts/said";
 import { Symbol } from "../parts/Symbol";
 import { KindOfDevice, Reasons } from "./KindOfDevice";
 import { Maker, PartBy, partsBy, probableMakers, registeredTo } from "./Maker";
+import { WorksAs } from "./WorksAs";
 
 /** Who its MAC addresses are registered to, unless that's its maker. It's often who made its network card, so it goes with the address. */
 export const cardsOf = ({ macs, facts: { maker } }: Device): string[] => registeredTo(macs).filter((name) => !maker || !isMaker(name, maker.value));
@@ -62,6 +63,11 @@ export function WhatItIs({ device }: { device: Device }) {
           </div>
         </div>
       </Row>
+      {device.facts.reverseProxy && (
+        <Row name="Works as">
+          <WorksAs proxy={device.facts.reverseProxy} />
+        </Row>
+      )}
       {firmware && (
         <Row name="Firmware">
           <Value of={firmware} />

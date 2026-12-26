@@ -221,6 +221,7 @@ var calls = map[string]rule{
 	apiv1connect.UserServiceResetPasswordProcedure:  {least: admins, changes: true, asks: "giving somebody a password"},
 	apiv1connect.UserServiceDisableUserProcedure:    {least: admins, changes: true},
 	apiv1connect.UserServiceEnableUserProcedure:     {least: admins, changes: true, asks: "letting somebody in again"},
+	apiv1connect.UserServiceRemoveUserProcedure:     {least: admins, changes: true, asks: "removing a user for good"},
 
 	apiv1connect.LookupKeyServiceListLookupKeysProcedure:  {least: admins},
 	apiv1connect.LookupKeyServiceCreateLookupKeyProcedure: {least: admins, changes: true, asks: "making a lookup key"},

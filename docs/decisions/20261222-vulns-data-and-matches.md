@@ -60,6 +60,12 @@ the result.
   ssh-agent. What was found on the port is sshd, so a CVE that's only about the others is possible, with the caveat
   `client`. The start of its text tells: `match/words.go` has how OpenSSH, Dropbear and Oracle write it, and a few that were
   read one by one. What doesn't fit counts as the server's. If only the text of a CVE changes later, nothing is compared again.
+- **What to do is one line for each piece of software:** "Update X to at least Y." Y isn't the highest version in the
+  list, but the lowest one that no record about the product is sure about, so that nobody updates and finds the next
+  list. `match.RepairOf` asks the matcher itself, once for each version that a record names, so everything that holds for
+  a match holds here. It's worked out when somebody opens the page. If the records of a branch all begin after this version,
+  the maker doesn't look at it any more, and the page says so: an SQL Server without the last service pack would
+  look healthier than one with it.
 - **Many servers don't say who built them.** If another service of the device names a system that comes with
   its own software, or Apache httpd says "Linux" of any kind, this one counts as that system's too. It may miss
   an alert for something that somebody installed by hand. The other way around, everything on every Rocky

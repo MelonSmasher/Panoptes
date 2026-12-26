@@ -148,6 +148,32 @@ test("the condition goes with the guessed firmware", async () => {
   expect((await screen.findByText("If this is the release, support ends in September 2026, according to endoflife.date.")).closest("dd")?.textContent).toContain("17.9.4a");
 });
 
+test("a reverse proxy stays what it is, and says what it does next to that", async () => {
+  const reasons = [{ rule: "traefik-certificate", type: "Traefik", because: ['certificate "TRAEFIK DEFAULT CERT"', 'port "443/tcp"'], overruled: false, why: "Traefik answered with its default certificate." }];
+  const passes = "It passes requests on, to other machines or to other programs on this one.";
+  show({ reverseProxy: { ...fact("Traefik", { from: "ports", reasons }), key: "traefik" } }, { kind: kind("general purpose"), macs: [] });
+  expect(await said()).toEqual(["Type: computer", `Works as: Reverse proxy, Traefik${passes}WhyTraefik answered with its default certificate. Seen: certificate "TRAEFIK DEFAULT CERT", port "443/tcp"`]);
+  expect(screen.getByRole("link", { name: "Reverse proxy" }).getAttribute("href")).toBe("/?q=reverse_proxy%3Ayes");
+  expect(screen.getByRole("link", { name: "Traefik" }).getAttribute("href")).toBe("/?q=reverse_proxy%3Atraefik");
+});
+
+test.each([
+  ["several", { several: ["HAProxy", "Traefik"] }, "", "Reverse proxy, HAProxy and Traefik"],
+  ["one that's only probable", { value: "Traefik", probably: true }, "traefik", "Probably a reverse proxy, Traefik"],
+  ["one that nobody knows", { value: "" }, "other", "Reverse proxy"],
+])("%s", async (_, more, key, words) => {
+  show({ reverseProxy: { ...fact("", more), key } }, { kind: kind("firewall"), macs: [] });
+  expect(await said()).toEqual(["Type: firewall", `Works as: ${words}It ${"probably" in more && more.probably ? "appears to pass" : "passes"} requests on, to other machines or to other programs on this one.`]);
+});
+
+test.each(["no", "caddy"])("a choice of %s keeps the original evidence separate", async (key) => {
+  const reasons = [{ rule: "traefik-certificate", type: "Traefik", because: ["certificate"], overruled: false, why: "Traefik answered with its default certificate." }];
+  show({ reverseProxy: { ...fact(key === "no" ? "" : "Caddy", { from: "person", reasons }), key } }, { kind: kind("general purpose"), macs: [] });
+  const row = (await said()).find((line) => line.startsWith("Works as:"));
+  expect(row).toContain("What Panoptes foundTraefik answered");
+  expect(row).toContain(key === "no" ? "Panoptes still finds signs of one" : "Reverse proxy, Caddy");
+});
+
 const report = (method: string) => ({ method, eye: { id: "east", name: "east" }, firstSeen: new Date(), lastSeen: new Date() });
 const scanned = (last?: Partial<LastScan>): Scans => ({
   settings: { off: false, everyHours: 0, allPorts: false },

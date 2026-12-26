@@ -547,6 +547,8 @@ message InfrastructureDevice {
   // same. message says which. It goes on by itself once it's found, so there's no eye to choose. An update that names one is
   // FAILED_PRECONDITION, unless it also says at which address the device is now.
   google.protobuf.Timestamp displaced_at = 25;
+  // Positive only when Panoptes took this device out of service automatically.
+  uint32 retired_after_days = 44;
 
   message ClaimedMac {
     string interface = 1;

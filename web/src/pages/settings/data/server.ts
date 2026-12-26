@@ -92,6 +92,9 @@ export function serverApi(transport: Transport): t.SettingsApi {
     setUserRole: async (userId, role, revokeIds) => (await users.setUserRole({ userId, role: apiRoles[role], revokeIds })).left.map(access),
     disableUser: async (userId, revokeIds) => (await users.disableUser({ userId, revokeIds })).left.map(access),
     enableUser: async (userId) => user(needed((await users.enableUser({ userId })).user)),
+    async removeUser(userId) {
+      await users.removeUser({ userId });
+    },
     async changes({ user, kind, action, object, from, until }, cursor, signal) {
       const page = await log.listAuditEntries(
         { userId: user, kind, actions: action ? [action] : [], objectId: object, from: from && timestampFromDate(from), until: until && timestampFromDate(until), cursor },

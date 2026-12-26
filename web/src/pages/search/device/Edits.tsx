@@ -10,6 +10,7 @@ import { deviceQuery, filtersQuery, systemsQuery } from "../data/queries";
 import type { Device, DeviceChanges } from "../data/types";
 import { kindName } from "../parts/names";
 import { Pivot } from "../parts/Pivot";
+import { proxies } from "../parts/reverseProxy";
 import { hypervisors } from "../parts/virtual";
 
 /** What people say about the device. Whoever may change it can do so in place. */
@@ -91,7 +92,7 @@ function Editable({ device }: { device: Device }) {
   const save = (changes: DeviceChanges) => change.mutateAsync(changes);
   // It stays as it was once somebody has chosen a type, or the fields would close under their hands.
   const [unknown] = useState(device.kind.type === "");
-  const { name, tags, notes, known, type, maker, model, system, virtual } = device.edits;
+  const { name, tags, notes, known, type, maker, model, system, virtual, reverseProxy } = device.edits;
   return (
     <section className="edits" id="notes" aria-labelledby="edits-title">
       <h2 id="edits-title">Notes on it</h2>
@@ -116,6 +117,7 @@ function Editable({ device }: { device: Device }) {
           <KindChoice type={type} busy={change.isPending} onChange={(next) => change.mutate({ type: next })} />
           <SystemChoice system={system} busy={change.isPending} onChange={(next) => change.mutate({ system: next })} />
           <VirtualChoice virtual={virtual} busy={change.isPending} onChange={(next) => change.mutate({ virtual: next })} />
+          <ProxyChoice proxy={reverseProxy} busy={change.isPending} onChange={(next) => change.mutate({ reverseProxy: next })} />
         </div>
       </details>
       {change.error && (
@@ -251,6 +253,28 @@ function VirtualChoice({ virtual, busy, onChange }: { virtual: string; busy: boo
           </option>
         ))}
         <option value="other">Yes, but not known on what</option>
+      </select>
+    </div>
+  );
+}
+
+function ProxyChoice({ proxy, busy, onChange }: { proxy: string; busy: boolean; onChange(proxy: string): void }) {
+  const id = useId();
+  const { data: filters } = useQuery(filtersQuery(useSearchApi()));
+  const known = (filters?.find((f) => f.name === "reverse_proxy")?.values ?? []).filter((v) => v !== "yes" && v !== "no");
+  if (known.length === 0) return null; // as above
+  return (
+    <div className="edits__form">
+      <label htmlFor={id}>Reverse proxy</label>
+      <select id={id} className="input" value={proxy} disabled={busy} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{rules}</option>
+        <option value="no">No</option>
+        {known.map((v) => (
+          <option key={v} value={v}>
+            With {visible(proxies[v] ?? v)}
+          </option>
+        ))}
+        <option value="other">Yes, with something else</option>
       </select>
     </div>
   );

@@ -866,6 +866,40 @@ func TestIntegrationExploitedAndLikely(t *testing.T) {
 	w.want("one that's exploited, likely and new", w.drain(), "d1 vuln.epss false CVE-2024-0003", "d1 vuln.kev false CVE-2024-0003", "d1 vuln.new false CVE-2024-0003")
 }
 
+// A score can fall and rise again while nobody knows whether it matters here. Once that's known, it's news.
+func TestIntegrationAScoreThatFallsWhilePossible(t *testing.T) {
+	t.Parallel()
+	const cve = "CVE-2024-0001"
+	w := newWorld(t)
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	c := w.record(cve, "server", "2.0", "high")
+	c.Configurations[0].Operator = "AND"
+	c.Configurations[0].Nodes = append(c.Configurations[0].Nodes, match.Node{Operator: "OR", Criteria: []match.Criterion{{Criteria: "cpe:2.3:o:microsoft:windows:-:*:*:*:*:*:*:*"}}})
+	w.load(c)
+	score := func(s float32, want ...string) {
+		t.Helper()
+		w.step(24 * time.Hour)
+		w.epss(map[string]float32{cve: s})
+		w.want(fmt.Sprintf("a score of %v", s), w.drain(), want...)
+	}
+	score(0.8)
+	w.serve("192.0.2.1", 80, w.long(), "Windows", "server:1.4")
+	w.want("on Windows", w.drain(), "d1 vuln.epss false "+cve, "d1 vuln.new false "+cve)
+	w.serve("192.0.2.1", 80, w.long(), "", "server:1.4")
+	w.want("nobody knows what it runs on", w.drain())
+	score(0.45) // not calm yet
+	score(0.8)
+	w.serve("192.0.2.1", 80, w.long(), "Windows", "server:1.4")
+	w.want("it was never calm", w.drain())
+	w.serve("192.0.2.1", 80, w.long(), "", "server:1.4")
+	w.want("again nobody knows", w.drain())
+	score(0.1)
+	score(0.8)
+	w.serve("192.0.2.1", 80, w.long(), "Windows", "server:1.4")
+	w.want("it has fallen and risen", w.drain(), "d1 vuln.epss false "+cve)
+}
+
 // Nobody has named a version that repairs it. That alone is a reason for doubt, until attackers use it.
 func TestIntegrationExploitedWithoutRepair(t *testing.T) {
 	t.Parallel()

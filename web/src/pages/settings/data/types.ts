@@ -36,6 +36,8 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   disableUser(id: string, revoke: string[]): Promise<UserAccess[]>;
   /** Lets a disabled user in again, with the password from before. */
   enableUser(id: string): Promise<User>;
+  /** Takes a disabled user off the list for good, and revokes all that they made. */
+  removeUser(id: string): Promise<void>;
 
   /** What was done, the newest first. */
   changes(filter: ChangeFilter, cursor?: string, signal?: AbortSignal): Promise<ChangePage>;
@@ -854,6 +856,7 @@ export interface Switch {
   displaced?: Date;
   /** Since when it's out of service. */
   outSince?: Date;
+  retiredAfterDays?: number;
 }
 
 /** Two switches side by side, in the order that they were asked for. */

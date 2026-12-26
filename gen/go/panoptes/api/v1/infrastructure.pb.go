@@ -1980,9 +1980,11 @@ type InfrastructureDevice struct {
 	// Since when it's read by nobody, because other hardware answers at its address, or it isn't clear whether it's still the
 	// same. message says which. It goes on by itself once it's found, so there's no eye to choose. An update that names one is
 	// FAILED_PRECONDITION, unless it also says at which address the device is now.
-	DisplacedAt   *timestamppb.Timestamp `protobuf:"bytes,25,opt,name=displaced_at,json=displacedAt,proto3" json:"displaced_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DisplacedAt *timestamppb.Timestamp `protobuf:"bytes,25,opt,name=displaced_at,json=displacedAt,proto3" json:"displaced_at,omitempty"`
+	// Positive only when Panoptes took this device out of service automatically.
+	RetiredAfterDays uint32 `protobuf:"varint,44,opt,name=retired_after_days,json=retiredAfterDays,proto3" json:"retired_after_days,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *InfrastructureDevice) Reset() {
@@ -2153,6 +2155,13 @@ func (x *InfrastructureDevice) GetDisplacedAt() *timestamppb.Timestamp {
 		return x.DisplacedAt
 	}
 	return nil
+}
+
+func (x *InfrastructureDevice) GetRetiredAfterDays() uint32 {
+	if x != nil {
+		return x.RetiredAfterDays
+	}
+	return 0
 }
 
 type ListInfrastructureDevicesRequest struct {
@@ -5578,8 +5587,7 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"ByVrfEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x06\n" +
-	"\x04kind\"\xfe\n" +
-	"\n" +
+	"\x04kind\"\xac\v\n" +
 	"\x14InfrastructureDevice\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12C\n" +
 	"\bsettings\x18\x02 \x01(\v2'.panoptes.api.v1.InfrastructureSettingsR\bsettings\x12*\n" +
@@ -5606,7 +5614,8 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\vcurrent_mac\x18\x12 \x01(\tR\n" +
 	"currentMac\x12!\n" +
 	"\fmac_mismatch\x18\x13 \x01(\bR\vmacMismatch\x12=\n" +
-	"\fdisplaced_at\x18\x19 \x01(\v2\x1a.google.protobuf.TimestampR\vdisplacedAt\x1a\x84\x01\n" +
+	"\fdisplaced_at\x18\x19 \x01(\v2\x1a.google.protobuf.TimestampR\vdisplacedAt\x12,\n" +
+	"\x12retired_after_days\x18, \x01(\rR\x10retiredAfterDays\x1a\x84\x01\n" +
 	"\n" +
 	"ClaimedMac\x12\x1c\n" +
 	"\tinterface\x18\x01 \x01(\tR\tinterface\x12\x10\n" +

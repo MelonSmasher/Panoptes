@@ -77,14 +77,18 @@ const lately = 30 * time.Minute
 // NoteSigns writes down when there was last a sign of each device in service that hasn't been read just now, and starts the
 // days again for those of which there was one since.
 func NoteSigns(ctx context.Context, tx pgx.Tx, orgID string, now time.Time) error {
+	return noteSigns(ctx, tx, orgID, now, nil)
+}
+
+func noteSigns(ctx context.Context, tx pgx.Tx, orgID string, now time.Time, only []string) error {
 	// Lock parents before contacts, and contacts before days. Only a new sign can end a run of silence.
 	// Include recently read devices that still have days, even though they need no search for MAC addresses.
 	// Take a new statement snapshot after waiting for a concurrent sweep. Its days must be
 	// visible to the deletion even if no newer sign ever comes in.
 	rows, _ := tx.Query(ctx, `SELECT d.infrastructure_device_id FROM infrastructure_devices d LEFT JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
-		WHERE d.org_id = $1 AND d.out_of_service_at IS NULL AND (t.answered_at IS NULL OR t.answered_at <= $2::timestamptz - $3::interval
-			OR d.displaced_at IS NOT NULL OR EXISTS (SELECT 1 FROM infrastructure_silent_days u WHERE u.org_id = $1 AND u.infrastructure_device_id = d.infrastructure_device_id))
-		ORDER BY d.infrastructure_device_id COLLATE "C" FOR NO KEY UPDATE OF d`, orgID, now, lately)
+		WHERE d.org_id = $1 AND ($4::text[] IS NULL OR d.infrastructure_device_id=ANY($4)) AND d.out_of_service_at IS NULL AND (t.answered_at IS NULL OR t.answered_at <= $2::timestamptz - $3::interval
+			OR d.displaced_at IS NOT NULL OR d.retirement_question IS NOT NULL OR EXISTS (SELECT 1 FROM infrastructure_silent_days u WHERE u.org_id = $1 AND u.infrastructure_device_id = d.infrastructure_device_id))
+		ORDER BY d.infrastructure_device_id COLLATE "C" FOR NO KEY UPDATE OF d`, orgID, now, lately, only)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return fmt.Errorf("silence: locking devices before checking for signs: %w", err)
@@ -172,19 +176,42 @@ func near(eye, ip string) string {
 	return `set_masklen(d.address, ` + localBits(eye) + `)::cidr >>= ` + ip
 }
 
+// LocalDevice describes a device that a sweep can check. A displaced
+// device has no poller, so the final decision also checks who may look.
+type LocalDevice struct {
+	ID                             string
+	Address                        netip.Addr
+	Prefix                         netip.Prefix
+	Displaced, SaveSweep, Assigned bool
+	PreviousMiss                   string
+	RepliedTo                      []string
+}
+
 // Local returns each device's prefix and the addresses this eye has actually read at their current assignment.
-func Local(ctx context.Context, q db.Querier, org, eye, space string, network netip.Prefix) (map[string]netip.Prefix, map[netip.Addr]bool, error) {
-	rows, _ := q.Query(ctx, `SELECT d.infrastructure_device_id, d.address, `+localBits("d.poller_eye_id")+`, t.read_here_at IS NOT NULL
-		FROM infrastructure_devices d LEFT JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
-		WHERE d.org_id = $1 AND d.poller_eye_id = $2 AND d.address_space_id = $3 AND d.address <<= $4 AND `+inventory.InService("d"), org, eye, space, network)
-	local, known := map[string]netip.Prefix{}, map[netip.Addr]bool{}
-	var id string
-	var ip netip.Addr
+func Local(ctx context.Context, q db.Querier, org, eye, space string, network netip.Prefix, attached bool) ([]LocalDevice, map[netip.Addr]bool, error) {
+	rows, _ := q.Query(ctx, `SELECT d.infrastructure_device_id, d.address, `+localBits("$2")+`, t.read_here_at IS NOT NULL, d.displaced_at IS NOT NULL, g.gear_silent_weeks>0, coalesce(d.poller_eye_id=$2,false),
+        coalesce(CASE WHEN c.sweep_since IS NOT NULL AND NOT c.sweep_answered THEN c.sweep_eye_id END,''),
+        CASE WHEN g.gear_silent_weeks>0 THEN ARRAY(
+            SELECT a.eye_id FROM infrastructure_sweep_replies a
+            WHERE a.org_id=$1 AND a.infrastructure_device_id=d.infrastructure_device_id AND (a.probe=-1)=$5
+            AND (a.latest BETWEEN t.answered_at-interval '26 hours' AND t.answered_at+interval '2 hours'
+                OR a.while_read BETWEEN t.answered_at-interval '26 hours' AND t.answered_at+interval '2 hours')
+        ) END
+		FROM infrastructure_devices d LEFT JOIN infrastructure_contact c USING (org_id,infrastructure_device_id) JOIN organizations g USING (org_id) LEFT JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
+		WHERE d.org_id = $1 AND d.address_space_id = $3 AND d.address <<= $4 AND d.out_of_service_at IS NULL AND
+			(d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL OR d.poller_eye_id IS NULL AND d.displaced_at IS NOT NULL AND d.other_at IS NOT NULL
+				AND g.gear_silent_weeks>0)`, org, eye, space, network, attached)
+	var local []LocalDevice
+	known := map[netip.Addr]bool{}
+	var d LocalDevice
 	var bits int
 	var read bool
-	if _, err := pgx.ForEachRow(rows, []any{&id, &ip, &bits, &read}, func() error {
-		local[id] = netip.PrefixFrom(ip, bits).Masked()
-		known[ip] = read
+	if _, err := pgx.ForEachRow(rows, []any{&d.ID, &d.Address, &bits, &read, &d.Displaced, &d.SaveSweep, &d.Assigned, &d.PreviousMiss, &d.RepliedTo}, func() error {
+		d.Prefix = netip.PrefixFrom(d.Address, bits).Masked()
+		local = append(local, d)
+		if read && d.Assigned {
+			known[d.Address] = true
+		}
 		return nil
 	}); err != nil {
 		return nil, nil, fmt.Errorf("silence: looking up the local networks: %w", err)

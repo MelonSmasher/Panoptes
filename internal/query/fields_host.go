@@ -2,6 +2,7 @@ package query
 
 import (
 	"github.com/melonsmasher/panoptes/internal/classify"
+	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/results/arrivals"
 )
 
@@ -81,6 +82,8 @@ var hostFields = []*Field{
 		Doc: "What the device probably runs. os: leaves these out"},
 	{Name: "virtual", Keys: AnyKey, Type: Keyword, Phase: 6, Example: "yes", Values: append([]string{"yes", "no"}, classify.Hypervisors()...),
 		Doc: "Whether the device is a virtual machine: yes, no, or what it runs on, such as vmware. It finds those that only probably are one too, because often only their MAC address says so"},
+	{Name: "reverse_proxy", Keys: AnyKey, Type: Keyword, Phase: 6, Example: "yes", Values: append([]string{"yes", "no"}, proxies.Keys()...),
+		Doc: "Whether the device answers for others: yes, no, or with what, such as traefik. It finds those that only probably do, too. no: nothing shows it, and some leave no sign, such as nginx"},
 	{Name: "maker", Keys: AnyKey, Type: Words, Phase: 6, InPlain: true, Example: "synology",
 		Doc: "Words in who made the device. vendor: is who has its MAC address, which can be the maker of its network card. Bare words search it too"},
 	{Name: "maker.probably", Keys: AnyKey, Type: Words, Phase: 6, Path: "maker_probably", Example: "synology",

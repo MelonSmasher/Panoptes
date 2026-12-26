@@ -8,6 +8,7 @@ import (
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	"github.com/melonsmasher/panoptes/internal/classify"
+	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 )
 
 // addService appends without sorting on every call; evidence() sorts e.MDNS once after the loop.
@@ -66,5 +67,24 @@ func TestAnswersThroughAProxy(t *testing.T) {
 		if len(e.Answers) != tc.answers || len(e.Answers) > 0 && e.Answers[0].Proxied != tc.proxied || e.Services[0].Behind != tc.behinds {
 			t.Errorf("%s: %+v, and what's on the port is behind it: %t", name, e.Answers, e.Services[0].Behind)
 		}
+	}
+}
+
+func TestTidyTraefikNeedsTheSameAddress(t *testing.T) {
+	t.Parallel()
+	var e classify.Evidence
+	seen := halves{}
+	for _, c := range []clue{{Space: "lan", IP: "192.0.2.1", Transport: "tcp"}, {Space: "guest", IP: "192.0.2.2", Transport: "tcp"}} {
+		addProxy(&e, seen, nil, proxies.Redirects, c, classify.Origin{})
+	}
+	c := clue{Space: "lan", IP: "192.0.2.2", Port: 443, Transport: "tcp"}
+	addProxy(&e, seen, nil, proxies.KnowsNoName, c, classify.Origin{})
+	if len(e.Proxies) != 0 {
+		t.Fatalf("two different addresses gave %v", e.Proxies)
+	}
+	c.Port = 80
+	addProxy(&e, seen, nil, proxies.Redirects, c, classify.Origin{})
+	if len(e.Proxies) != 1 || e.Proxies[0].Sign != proxies.TidyTraefik {
+		t.Errorf("the same address gave %v", e.Proxies)
 	}
 }

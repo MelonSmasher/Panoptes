@@ -21,6 +21,7 @@ const actions: Record<string, [sentence: string, short: string]> = {
   "user.keys_resumed": ["Had the keys of {} go on", "Keys went on"],
   "user.disabled": ["Disabled the user {}", "Disabled"],
   "user.enabled": ["Enabled the user {}", "Enabled"],
+  "user.removed": ["Removed the user {}", "Removed"],
   "user.made_owner": ["Made {} the owner", "Another owner"],
   "export.made": ["Downloaded what a search found", "Downloaded"],
   "lookup_key.created": ["Made the lookup key {}", "Made"],
@@ -260,8 +261,8 @@ const amounts: Record<string, string> = { deliveries: "delivery", devices: "devi
 
 const valueOf = (name: string, value: string) => (name === "role" ? (roleNames[value as Role] ?? value) : plain(value) === value || !/^[a-z_]+$/.test(value) ? value : plain(value));
 
-/** Whether it's a virtual machine. The log has that in words, such as "virtual machine on VMware" or "no virtual machine". */
-function virtualWords(before: string, after: string): string {
+/** Whether it's a virtual machine or a reverse proxy. The log has that in words, such as "virtual machine on VMware" or "no reverse proxy". */
+function saidToBe(before: string, after: string): string {
   const a = (what: string) => (what.startsWith("no ") ? what : `a ${what}`);
   if (!after) return `no longer said to be ${a(before)}`;
   return `said to be ${a(after)}${before && `, and before that ${a(before)}`}`;
@@ -274,7 +275,7 @@ export function detailWords(detail: ChangeDetail): string {
     case "is":
       return amounts[detail.name] ? `${detail.value} ${detail.value === "1" ? amounts[detail.name] : name}` : `${name} ${valueOf(detail.name, detail.value)}`;
     case "became": {
-      if (detail.name === "virtual") return virtualWords(detail.before, detail.after);
+      if (detail.name === "virtual" || detail.name === "reverse_proxy") return saidToBe(detail.before, detail.after);
       const [before, after] = [detail.before, detail.after].map((v) => v && valueOf(detail.name, v));
       if (!before) return `${name} ${after}, which it didn't have`;
       return after ? `${name} from ${before} to ${after}` : `${name} ${before} is gone`;

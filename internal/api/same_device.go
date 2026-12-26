@@ -1157,11 +1157,22 @@ func (s *Server) unmerge(ctx context.Context, tx *inventory.Tx, from string, d *
 	if err != nil {
 		return nil, err
 	}
-	return shared, errors.Join(s.say(ctx, tx, from, is.said(), d.Said.without(is.said())), s.say(ctx, tx, d.Other, back.said(), d.Said.Other))
+	// A person may have deliberately chosen the same value again after the merge.
+	// Compare the surviving device's own choices, not the ones it inherited.
+	want := d.Said.without(is.said())
+	rows, _ := tx.Query(ctx, `SELECT fact FROM device_fact_choices WHERE org_id = $1 AND device_id = $2 AND chosen_at > $3 AND NOT set_aside`, orgID, from, d.At)
+	var fact string
+	if _, err := pgx.ForEachRow(rows, []any{&fact}, func() error {
+		want.Facts[fact] = is.facts[fact]
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return shared, errors.Join(s.say(ctx, tx, from, is.said(), want), s.say(ctx, tx, d.Other, back.said(), d.Said.Other))
 }
 
 // chosenFacts are those that people can correct.
-var chosenFacts = []string{classify.Maker, classify.Model, classify.OS, classify.Virtual}
+var chosenFacts = []string{classify.Maker, classify.Model, classify.OS, classify.Virtual, classify.ReverseProxy}
 
 // without is what people say about the device that stayed, once the other one isn't a part of it any more.
 // What they've changed since then stays.

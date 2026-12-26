@@ -1,0 +1,10 @@
+The same, on port 443
+Certificate: proxy.example.com
+
+HTTP/1.1 404 Not Found
+Content-Type: text/plain; charset=utf-8
+X-Content-Type-Options: nosniff
+Date: Fri, 25 Dec 2026 23:12:03 GMT
+Content-Length: 19
+
+404 page not found

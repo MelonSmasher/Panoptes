@@ -6,7 +6,7 @@ const hour = 60 * minute;
 const day = 24 * hour;
 
 const actions = [
-  "user.signed_in", "user.sign_in_failed", "user.set_up", "user.created", "user.role_changed", "user.password_reset", "user.password_changed", "user.confirmation_failed", "user.signed_out_everywhere", "user.let_in", "user.turned_away", "user.linked", "user.link_removed", "user.disabled", "user.enabled", "user.made_owner", "user.shut_out", "user.keys_resumed",
+  "user.signed_in", "user.sign_in_failed", "user.set_up", "user.created", "user.role_changed", "user.password_reset", "user.password_changed", "user.confirmation_failed", "user.signed_out_everywhere", "user.let_in", "user.turned_away", "user.linked", "user.link_removed", "user.disabled", "user.enabled", "user.removed", "user.made_owner", "user.shut_out", "user.keys_resumed",
   "export.made", "lookup_key.created", "lookup_key.revoked", "device.changed", "device.scan_requested", "device.scan_all_ports_requested", "device.all_ports_allowed", "device.scan_cancelled", "device.scans_changed", "device.port_own", "device.port_not_own", "device.vnc_pictures_on", "device.vnc_pictures_off", "device.camera_pictures_on", "device.camera_pictures_off", "camera_pictures.on", "camera_pictures.off", "device.vulnerability_suppressed", "device.vulnerability_unsuppressed", "device.merged", "device.split", "device.kept_apart", "device.decision_undone", "device.deleted",
   "devices.tagged", "devices.untagged", "devices.known", "devices.not_known", "devices.change_undone",
   "device.tag_declined", "device.tag_allowed", "tag_rule.created", "tag_rule.changed", "tag_rule.deleted",

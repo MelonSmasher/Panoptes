@@ -166,7 +166,13 @@ func (r Run) canMiss(b *identity.Binding, answer *Answer, finds []string) bool {
 		return false
 	}
 	return answer != nil && slices.ContainsFunc(b.Sources, func(s identity.Source) bool { return s.Method == r.Method }) &&
-		(answer.Probe == ProbeICMP || slices.Contains(r.TCPPorts, uint16(answer.Probe)))
+		RepeatsProbe(answer.Probe, r.TCPPorts)
+}
+
+// RepeatsProbe reports whether an IP sweep repeats the probe that
+// previously got an answer. ICMP is always tried before any TCP ports.
+func RepeatsProbe[T ~uint16 | ~int32](probe Probe, ports []T) bool {
+	return probe == ProbeICMP || slices.Contains(ports, T(probe))
 }
 
 // runs are runs by where they looked. There can be a hundred thousand of them, because something hasn't been

@@ -138,7 +138,7 @@ After that:
   say that beforehand.
 - **A device that was only there after the backup, and was deleted since, can come back** if an eye still sends what it saw then. Eyes
   keep that for up to a week if they can't reach Panoptes.
-- **Everybody has to sign in again.** Whoever was shut out here since the backup isn't any more, and neither is their key
+- **Everybody has to sign in again.** Whoever was shut out or removed here since the backup isn't any more, and neither is their key
   revoked. So look through the users.
 - **Old devices aren't deleted by themselves any more**, whatever the backup had. It doesn't know what you've tagged since, or whether
   you've turned that off. Look through Settings, Old devices, and [turn it on again](#deleting-devices).
@@ -597,6 +597,7 @@ says which role you would have.
 Whoever is disabled there, has expired or is gone is out after two answers in a row, so within about half an hour. Their
 sessions end, and **their keys and enrollment tokens pause**: a program that uses one gets nothing meanwhile. They come back by
 signing in, once the directory lets them. To keep somebody out for good, disable them here too.
+Removing them here doesn't do that: whoever the directory still lets in comes back as somebody new.
 
 **If somebody's password is changed in the directory,** or an administrator there has them choose another one, their sessions
 here end with the next question.
@@ -642,8 +643,8 @@ token for an eye or a worker, a key for lookups or scripts, a server that report
 alerts go, allowing pictures of screens or cameras, linking your own account to a provider, how people sign in, deleting a device,
 a login for network gear and where it may go, and deciding which device has a switch's address. For these, it isn't enough to be signed in, because a session can be stolen or left open.
 If you haven't signed in within the last ten minutes, the page asks for your password first. Nobody is
-exempt, not even the owner. Whatever only takes something away, such as shutting somebody out, never asks. Deleting
-a server that reports sign-ins does, because all of its records go with it.
+exempt, not even the owner. Whatever only takes something away, such as shutting somebody out, doesn't ask, with
+two exceptions that can't be undone: deleting a server that reports sign-ins or leases, with all that it reported, and removing a user.
 It counts for the browser that you've done it in, and for no other one.
 
 Whoever signs in with a directory enters their password from there. Whoever signs in through a provider does that again there. If the page then says that the provider doesn't

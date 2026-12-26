@@ -251,3 +251,9 @@ virtual:yes
 virtual:vmware,proxmox os:linux
 -virtual:yes
 virtual:toaster
+
+# Reverse proxies.
+reverse_proxy:yes
+reverse_proxy:traefik,haproxy device.type:firewall
+-reverse_proxy:yes
+reverse_proxy:nginx

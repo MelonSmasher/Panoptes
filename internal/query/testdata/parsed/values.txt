@@ -812,3 +812,20 @@
 > virtual:toaster
   error 8-15 bad_value: virtual: is one of yes, no, bhyve, hyper-v, kvm, nutanix, parallels, proxmox, virtualbox, vmware, xen, not "toaster"
 
+# Reverse proxies.
+
+> reverse_proxy:yes
+  = reverse_proxy:yes
+  device[reverse_proxy:yes]
+
+> reverse_proxy:traefik,haproxy device.type:firewall
+  = reverse_proxy:traefik,haproxy device.type:firewall
+  device[reverse_proxy:traefik,haproxy device.type:firewall]
+
+> -reverse_proxy:yes
+  = -reverse_proxy:yes
+  device[-reverse_proxy:yes]
+
+> reverse_proxy:nginx
+  error 14-19 bad_value: reverse_proxy: is one of yes, no, caddy, haproxy, ingress-nginx, kong, nginx-proxy-manager, traefik, varnish, not "nginx"
+

@@ -149,6 +149,11 @@ function virtualOn(key: string, by: "address" | "card", readAt: Date): Facts["vi
   return { value: hypervisors[key]!, key, several: [], onProbably: false, ...(by === "card" ? { probably: false, from: "itself", readAt, reasons: [card, address] } : { probably: true, from: "address", reasons: [address] }) };
 }
 
+function haproxy(readAt: Date): Facts["reverseProxy"] {
+  const reasons = [{ rule: "haproxy-statistics", type: "HAProxy", because: ['title "Statistics Report for HAProxy"', 'port "8404/tcp"'], overruled: false, why: "HAProxy's own statistics page answers here." }];
+  return { value: "HAProxy", key: "haproxy", several: [], probably: false, from: "ports", readAt, reasons };
+}
+
 interface Saying {
   maker?: string;
   model?: string;
@@ -206,6 +211,8 @@ interface Blueprint {
   partOnly?: boolean;
   /** What it runs on. Its address says so, or a network card as well. */
   virtual?: [on: string, by: "address" | "card"];
+  /** It passes requests on, and one of its ports shows that. */
+  proxy?: boolean;
 }
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -469,11 +476,11 @@ function build(plan: Blueprint, index: number, now: number): SampleDevice {
     visitorSince: visitor ? ago(Math.min(plan.first, visitorsMarked)) : undefined,
     remembered: plan.remembered === undefined ? undefined : ago(plan.remembered),
     deletable: true,
-    edits: { name: "", tags: plan.tags ?? [], notes: plan.notes ?? "", known: plan.known ?? false, type: "", maker: "", model: "", system: "", virtual: "" },
+    edits: { name: "", tags: plan.tags ?? [], notes: plan.notes ?? "", known: plan.known ?? false, type: "", maker: "", model: "", system: "", virtual: "", reverseProxy: "" },
     ruleTags: [...ruleTagsOf(services, now), ...given.map((g) => g.tag)].toSorted(),
     automaticTags: given,
     kind: kindOf(services, plan.dhcp),
-    facts: { ...(plan.says ? says(ago(plan.last), ...plan.says) : runs(services, plan.dhcp, ago(plan.last), plan.name === "ws-maple")), virtual: plan.virtual && virtualOn(...plan.virtual, ago(plan.last)) },
+    facts: { ...(plan.says ? says(ago(plan.last), ...plan.says) : runs(services, plan.dhcp, ago(plan.last), plan.name === "ws-maple")), virtual: plan.virtual && virtualOn(...plan.virtual, ago(plan.last)), reverseProxy: plan.proxy ? haproxy(ago(plan.last)) : undefined },
     macs: status === "provisional" ? [] : [{ mac, vendor: plan.vendor, partBy: plan.partOnly ? plan.vendor : undefined, probably: plan.probably, randomized: plan.randomized ?? false, reports: [report("arp_sweep")] }],
     bindings,
     hostnames,
@@ -510,8 +517,8 @@ function crowd(): Blueprint[] {
   };
   const points = Array.from({ length: 12 }, (_, i): Blueprint => ({ name: `ap-floor-${i + 1}`, vendor: "Northgate Networks", place: "office", host: 206 + i, tags: ["network"], known: true, first: 300 * day, last: minute, dhcp: { vendorClass: "northgate-ap", fingerprint: "1,3,6,12,15,43" } }));
   const servers = Array.from({ length: 60 }, (_, i): Blueprint => ({
-    name: `srv-${["app", "db", "web", "queue", "build"][i % 5]}-${String(1 + Math.floor(i / 5)).padStart(2, "0")}`, vendor: "Corvid Systems", place: "office", host: 140 + i, tags: ["server"], virtual: i % 3 === 0 ? ["proxmox", "address"] : undefined, known: i % 11 !== 0, first: age(i), ...seen(i), dhcp: linux,
-    answers: [openssh(`srv-${i}`, i % 4 === 0 ? "9.2p1" : "9.6p1", "", "Debian"), ...(i % 5 === 2 ? [web(443, { title: "Intranet", product: "nginx", version: i % 2 ? "1.26.1" : "1.24.0", cpe: "f5:nginx", tls: signed(`srv-${i}`, 10 + i * 9) })] : [])],
+    name: `srv-${["app", "db", "web", "queue", "build"][i % 5]}-${String(1 + Math.floor(i / 5)).padStart(2, "0")}`, vendor: "Corvid Systems", place: "office", host: 140 + i, tags: ["server"], virtual: i % 3 === 0 ? ["proxmox", "address"] : undefined, proxy: i === 2, known: i % 11 !== 0, first: age(i), ...seen(i), dhcp: linux,
+    answers: [openssh(`srv-${i}`, i % 4 === 0 ? "9.2p1" : "9.6p1", "", "Debian"), ...(i % 5 === 2 ? [web(443, { title: "Intranet", product: "nginx", version: i % 2 ? "1.26.1" : "1.24.0", cpe: "f5:nginx", tls: signed(`srv-${i}`, 10 + i * 9) })] : []), ...(i === 2 ? [web(8404, { title: "Statistics Report for HAProxy" })] : [])],
   }));
   const elsewhere = branches.flatMap(({ site }, b) =>
     Array.from({ length: 24 + ((b * 29) % 90) }, (_, i): Blueprint => {

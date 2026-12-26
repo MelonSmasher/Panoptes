@@ -2,7 +2,7 @@
 
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Hit, Service } from "../types";
-import type { DeviceVulnerabilities, Severity, Suppression, Vulnerability, VulnerabilityApi } from "../vulnerabilities";
+import type { DeviceVulnerabilities, Severity, Suppression, Update, Vulnerability, VulnerabilityApi } from "../vulnerabilities";
 import type { SampleDevice } from "./devices";
 
 export interface Known {
@@ -97,6 +97,29 @@ export function vulnerabilityValues(filter: string, v: Known): string[] {
   }
 }
 
+/** What the server works out from the records: which version ends them all. */
+function updatesOf(found: Vulnerability[]): Update[] {
+  const open = found.flatMap((v) => v.matches.filter((m) => m.likely && !m.suppressedBy).map((m) => ({ v, m })));
+  return [...Map.groupBy(open, ({ m }) => `${m.product} ${m.version}`).values()]
+    .map((list) => {
+      const { product, version } = list[0]!.m;
+      const own = [...new Set(list.map(({ v }) => v))];
+      const ends = all.filter((k) => own.some((v) => v.id === k.id)).map((k) => k.before);
+      return {
+        product,
+        version,
+        atLeast: ends.sort((a, b) => b.localeCompare(a, "en", { numeric: true }))[0],
+        later: false,
+        vulnerabilities: own.length,
+        exploited: own.filter((v) => v.exploited).length,
+        critical: own.filter((v) => v.severity === "critical").length,
+        unrepaired: 0,
+        ports: [...new Set(list.map(({ m }) => m.port))].sort((a, b) => a - b),
+      };
+    })
+    .sort((a, b) => b.exploited - a.exploited || b.critical - a.critical || b.vulnerabilities - a.vulnerabilities);
+}
+
 export function sampleVulnerabilities(find: (id: string) => SampleDevice, now: number, empty: boolean): VulnerabilityApi {
   const suppressions = new Map<string, Suppression[]>();
   let last = 0;
@@ -136,7 +159,7 @@ export function sampleVulnerabilities(find: (id: string) => SampleDevice, now: n
         }));
         return [{ id, severity, score, epss, exploited, description, published: new Date(now - 40 * 86_400_000), matches }];
       });
-      return { found, suppressions: structuredClone(chosen) };
+      return { found, suppressions: structuredClone(chosen), updates: updatesOf(found) };
     },
     async suppress({ deviceId, ...suppression }) {
       const chosen = suppressions.get(find(deviceId).id) ?? [];

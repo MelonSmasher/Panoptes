@@ -164,7 +164,7 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
       firstSeen: report.firstSeen,
       lastSeen: report.lastSeen,
       deletable: true,
-      edits: { name: "", tags: ["network"], notes: "", known: true, type: "", maker: "", model: "", system: "", virtual: "" },
+      edits: { name: "", tags: ["network"], notes: "", known: true, type: "", maker: "", model: "", system: "", virtual: "", reverseProxy: "" },
       ruleTags: [],
       automaticTags: [],
       unwatchedBy: [],

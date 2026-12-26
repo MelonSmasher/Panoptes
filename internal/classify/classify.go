@@ -111,6 +111,8 @@ type Evidence struct {
 	Services []Service
 	// Answers are what it said when it was asked who it is.
 	Answers []Answer
+	// Proxies are signs that it answers for others, each once.
+	Proxies []Proxy
 	// Neighbors is how it introduces itself to the switch that it's plugged into.
 	Neighbors []Neighbor
 	// MED is what it tells that switch over LLDP-MED, the last that was heard. It's one or none: with two versions of its

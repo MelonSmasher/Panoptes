@@ -37,7 +37,7 @@ test("viewers see it, and can't say it", async () => {
   expect(within(await bar()).queryByRole("button")).toBeNull();
 });
 
-test.each([["known", { edits: { name: "", tags: [], notes: "", known: true, type: "", maker: "", model: "", system: "", virtual: "" } }], ["old", { isNew: false }], ["not ours", { notOurs: true }]])("nobody is asked about one that's %s", async (_, more) => {
+test.each([["known", { edits: { name: "", tags: [], notes: "", known: true, type: "", maker: "", model: "", system: "", virtual: "", reverseProxy: "" } }], ["old", { isNew: false }], ["not ours", { notOurs: true }]])("nobody is asked about one that's %s", async (_, more) => {
   const device = await createSampleApi().device(hits[0]!.id);
   renderSearch(at, { device: async () => ({ ...device, ...more }) });
   await screen.findByRole("heading", { level: 1, name: "198.51.100.219" });

@@ -514,13 +514,13 @@ const system = (from: Device_Fact): t.System => {
   return { ...fact(from), key, version, builtOn, builtOnVersion, product, support };
 };
 
-function facts({ maker, model, firmware, serialNumber: serial, assetId: asset, system: runs, virtual, logo: name }: Partial<Device_Facts>): t.Facts {
-  return { maker: maker && fact(maker), model: model && fact(model), firmware: firmware && fact(firmware), serial: serial && fact(serial), asset: asset && fact(asset), system: runs && system(runs), virtual: virtual && { ...fact(virtual), key: virtual.key, onProbably: virtual.valueProbably }, logo: logo(name) };
+function facts({ maker, model, firmware, serialNumber: serial, assetId: asset, system: runs, virtual, reverseProxy, logo: name }: Partial<Device_Facts>): t.Facts {
+  return { maker: maker && fact(maker), model: model && fact(model), firmware: firmware && fact(firmware), serial: serial && fact(serial), asset: asset && fact(asset), system: runs && system(runs), virtual: virtual && { ...fact(virtual), key: virtual.key, onProbably: virtual.valueProbably }, reverseProxy: reverseProxy && { ...fact(reverseProxy), key: reverseProxy.key }, logo: logo(name) };
 }
 
 function device(from?: ApiDevice): t.Device {
   if (!from) throw new Error("the server's answer has no device in it");
-  const { name = "", tags = [], notes = "", known = false, type = "", maker = "", model = "", system: runs = "", virtual = "" } = from.edits ?? {};
+  const { name = "", tags = [], notes = "", known = false, type = "", maker = "", model = "", system: runs = "", virtual = "", reverseProxy = "" } = from.edits ?? {};
   const { type: counts = "", workedOut = "", confidence = 0, reasons = [] } = from.kind ?? {};
   return {
     id: from.deviceId,
@@ -536,7 +536,7 @@ function device(from?: ApiDevice): t.Device {
     hidden: maybeDate(from.hiddenAt),
     deletable: from.deletable,
     isNew: from.isNew,
-    edits: { name, tags, notes, known, type, maker, model, system: runs, virtual },
+    edits: { name, tags, notes, known, type, maker, model, system: runs, virtual, reverseProxy },
     ruleTags: from.ruleTags,
     automaticTags: from.automaticTags.map(({ tag, tagRuleId, query, since, declined, missed }) => ({ tag, ruleId: tagRuleId, query, since: date(since), declined, missed: missed ? durationMs(missed) : 0 })),
     unwatchedBy: from.unwatchedBy.map(named),

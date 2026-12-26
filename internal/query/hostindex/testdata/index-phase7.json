@@ -314,6 +314,7 @@
           "volume": {"type": "double"}
         }
       },
+      "reverse_proxy": {"type": "keyword"},
       "rule_tags": {"copy_to": ["tag", "all"], "doc_values": false, "index": false, "type": "keyword"},
       "serial_number": {
         "copy_to": "all",

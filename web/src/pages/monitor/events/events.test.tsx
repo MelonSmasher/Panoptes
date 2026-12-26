@@ -32,6 +32,14 @@ async function rows() {
   return within(today).getAllByRole("listitem").map((li) => `${li.querySelector(".log__who")!.textContent}: ${li.querySelector("p")!.textContent!.trim()}`);
 }
 
+test("one line gives the site and the total when several switches retire together", async () => {
+  const { api } = showing([
+    { type: "gear.question", site: { id: "shop", name: "Workshop" }, detail: { kind: "gear", network: "Workshop", cause: "retired", gear: [{ address: "192.0.2.45", name: "North", why: "" }], total: 12, why: "after 14 days without a sign", help: "" } },
+  ]);
+  renderMonitor("/monitor/events", { api });
+  expect(await rows()).toEqual(["Network gear: Panoptes took 12 devices out of service after 14 days without a sign"]);
+});
+
 test("/monitor leads to the events", async () => {
   const app = renderMonitor("/monitor");
   await screen.findByRole("heading", { level: 1, name: /events? since midnight$/ });
@@ -544,4 +552,13 @@ test("hostile names are only text", async () => {
   expect(document.querySelector("main img")).toBeNull();
   expect(document.body.textContent).not.toContain("\u202e");
   expect(within(screen.getByRole("main")).getAllByText("<img src=x onerror=alert(1)>").length).toBeGreaterThan(4);
+});
+
+test("one line names a single switch that retired", async () => {
+  const { api } = showing([
+    { type: "gear.question", site: { id: "shop", name: "Workshop" }, detail: { kind: "gear", network: "Workshop", cause: "retired", gear: [{ address: "192.0.2.45", name: "North", why: "" }], total: 1, why: "after 14 days without a sign", help: "" } },
+  ]);
+  renderMonitor("/monitor/events", { api });
+  expect(await rows()).toEqual(["North: Panoptes took it out of service after 14 days without a sign"]);
+  expect(screen.getByRole("link", { name: "out of service" }).getAttribute("href")).toBe("/settings/switches/out-of-service");
 });

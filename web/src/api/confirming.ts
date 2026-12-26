@@ -50,6 +50,7 @@ const calls: Record<string, [why: string, act: string, then: string]> = {
   ResetPassword: [account, "Reset the password", "the password is reset"],
   RemoveLink: [account, "Give them this password", "they have this password"],
   EnableUser: [account, "Enable the account", "the account is enabled"],
+  RemoveUser: ["Nobody can bring a removed user back", "Remove the user", "the user is removed"],
   ConfirmLink: ["Whoever is that at the provider gets into your account from then on, and your password is gone", "Link my account", "your account is linked"],
   CreateSignInDraft: [directory, "Save the draft", "the draft is saved"],
   UpdateSignInDraft: [directory, "Save the draft", "the draft is saved"],

@@ -890,6 +890,12 @@ func (v *visit) tell(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Once a score is calm again, it can be news again. That also holds while the match is only possible, or suppressed.
+	if _, err := v.Exec(ctx, `
+		UPDATE vuln_device_cves d SET epss_high = false WHERE d.org_id = $1 AND d.device_id = $2 AND d.epss_high
+			AND NOT EXISTS (SELECT 1 FROM vuln_epss e WHERE e.cve_id = d.cve_id AND e.score >= $3::real)`, v.org, v.id, v.engine.cfg.Alarm*calm); err != nil {
+		return fmt.Errorf("noting which scores have fallen: %w", err)
+	}
 	rows, _ := v.Query(ctx, `
 		SELECT c.cve_id, c.severity, c.cvss, e.score, k.cve_id IS NOT NULL, coalesce(v.told_new, false), coalesce(v.told_kev, false), coalesce(v.epss_high, false)
 		FROM vuln_cves c LEFT JOIN vuln_epss e USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)
@@ -936,11 +942,8 @@ func (v *visit) tell(ctx context.Context) error {
 			fresh[why], k.toldNew, k.change = append(fresh[why], k), true, true
 		}
 		alarm := v.engine.cfg.Alarm
-		switch {
-		case !k.passedOn && k.epss != nil && *k.epss >= alarm && !k.high:
+		if !k.passedOn && k.epss != nil && *k.epss >= alarm && !k.high {
 			likely[why], k.high, k.change = append(likely[why], k), true, true
-		case k.high && (k.epss == nil || *k.epss < alarm*calm):
-			k.high, k.change = false, true
 		}
 		// A previous warning about a forwarded answer did not say the device itself was affected.
 		if k.kev && !k.resetOnly && (!k.toldKEV || firstDirect) {

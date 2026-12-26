@@ -76,6 +76,11 @@ func (s userService) ListUserAccess(ctx context.Context, req *connect.Request[ap
 // revokeAccess revokes some of what a user has made, with a row in the log for each. What has been used up
 // or revoked in the meantime is fine. It returns what's left, some of which nobody could have seen before.
 func (s *Server) revokeAccess(ctx context.Context, tx pgx.Tx, orgID, userID string, ids []string) (left []*apiv1.UserAccess, err error) {
+	return s.revokeWith(ctx, tx, orgID, userID, ids, s.record)
+}
+
+// revokeWith is revokeAccess with another way to write a row in the log.
+func (s *Server) revokeWith(ctx context.Context, tx pgx.Tx, orgID, userID string, ids []string, record func(context.Context, pgx.Tx, logged) error) (left []*apiv1.UserAccess, err error) {
 	if len(ids) > maxRevoked {
 		return nil, refuse(connect.CodeInvalidArgument, "up to %d keys and tokens can be revoked at once", maxRevoked)
 	}
@@ -104,7 +109,7 @@ func (s *Server) revokeAccess(ctx context.Context, tx pgx.Tx, orgID, userID stri
 				return nil, fmt.Errorf("revoking what a user has made: %w", err)
 			}
 			for _, t := range revoked {
-				if err := s.record(ctx, tx, logged{one.action, t.ID, t.Name, nil}); err != nil {
+				if err := record(ctx, tx, logged{one.action, t.ID, t.Name, nil}); err != nil {
 					return nil, err
 				}
 			}

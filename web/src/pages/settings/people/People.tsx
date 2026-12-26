@@ -64,6 +64,7 @@ function Person({ user }: { user: User }) {
                 done(canAgain(user));
               },
             },
+        { name: "Remove", panel: (close) => <Remove user={user} close={close} /> },
         // Their provider can't go while they're linked to it.
         ...(user.link ? [{ name: "Give a password", panel: (close: () => void) => <GivePassword user={user} close={close} /> }] : []),
       ]
@@ -525,6 +526,49 @@ function Disable({ user, close }: { user: User; close: () => void }) {
         again.
       </p>
       <WhatTheyMade user={user} revoke={revoke} onChange={setRevoke} />
+    </Form>
+  );
+}
+
+function Remove({ user, close }: { user: User; close: () => void }) {
+  const api = useSettingsApi();
+  const { directories } = useSession();
+  const remove = useChange((api, id: string) => api.removeUser(id));
+  const done = useDone();
+  // It says what stops working before anybody says yes.
+  const made = useQuery(accessQuery(api, user.id));
+  return (
+    <Form
+      action="Remove the user"
+      busyAction="Removing them…"
+      danger
+      disabled={!made.data}
+      onCancel={close}
+      submit={async () => {
+        const gone = made.data?.length ?? 0;
+        await remove(user.id);
+        done(`${user.username} is removed.${gone > 0 ? ` Revoked with them: ${counted(gone, "key or token", "keys and tokens")}.` : ""}`);
+        close();
+      }}
+    >
+      <p><Untrusted text={user.username} /> goes off this list for good.</p>
+      {user.link && <p>They can come back as long as <Untrusted text={placeOf(user.link.issuer, directories)} /> lets them sign in.</p>}
+      <Loaded query={accessQuery(api, user.id)} what="what they made">
+        {(access) =>
+          access.length > 0 && (
+            <>
+              <p className="entry__alarm">These keys and tokens stop working for good:</p>
+              <ul>
+                {access.map((one) => (
+                  <li key={one.id}>
+                    <Untrusted text={capital(nameOf(one))} />. <Used one={one} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )
+        }
+      </Loaded>
     </Form>
   );
 }

@@ -527,7 +527,7 @@ func (s infrastructureService) noKey(err error) error {
 func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Querier, orgID, id string, out bool) ([]*apiv1.InfrastructureDevice, error) {
 	minutes := func(column string) string { return `coalesce(extract(epoch FROM i.` + column + `) / 60, 0)::int` }
 	rows, err := q.Query(ctx, `
-		SELECT d.infrastructure_device_id, d.name, d.address, d.site_id, s.name, d.address_space_id, a.name, e.eye_id, e.name, coalesce(d.device_id, ''), d.created_at, d.out_of_service_at, d.displaced_at, d.other_at IS NOT NULL, coalesce(i.withheld, ''),
+		SELECT d.infrastructure_device_id, d.name, d.address, d.site_id, s.name, d.address_space_id, a.name, e.eye_id, e.name, coalesce(d.device_id, ''), d.created_at, d.out_of_service_at, coalesce(d.retired_after,0), d.displaced_at, d.other_at IS NOT NULL, coalesce(i.withheld, ''),
 			EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id AND h.engine_id IS NOT NULL),
 			coalesce(array(SELECT m::text FROM unnest(i.approved_macs) m), '{}'),
 			coalesce((
@@ -539,7 +539,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 			(family(d.address) = 4 AND EXISTS (SELECT 1 FROM ranges r
 				WHERE r.org_id = d.org_id AND r.address_space_id = d.address_space_id AND r.kind = 'attached' AND r.cidr >>= d.address)),
 			i.version, coalesce(i.username, ''), coalesce(i.auth_protocol, ''), coalesce(i.priv_protocol, ''), l.login_id, l.name,
-			coalesce(i.port, $3), coalesce(i.profile, 'auto'), `+minutes(`topology_every`)+`, `+minutes(`fdb_every`)+`, `+minutes(`neighbors_every`)+`, coalesce(i.careful_neighbors, '')
+			coalesce(i.port, $3), coalesce(i.profile, 'auto'), `+minutes(`topology_every`)+`, `+minutes(`fdb_every`)+`, `+minutes(`neighbors_every`)+`, coalesce(i.careful_neighbors, ''), coalesce(CASE WHEN d.retirement_waiting_since IS NULL THEN d.retirement_question END,'')
 		FROM infrastructure_devices d
 		JOIN sites s ON s.org_id = d.org_id AND s.site_id = d.site_id
 		JOIN address_spaces a ON a.org_id = d.org_id AND a.address_space_id = d.address_space_id
@@ -552,6 +552,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		return nil, fmt.Errorf("listing devices: %w", err)
 	}
 	byID, pollers := map[string]*apiv1.InfrastructureDevice{}, map[string]bool{}
+	warningsByID := map[string]string{}
 	keptBack, others := map[string]mayuse.Reason{}, map[string]bool{}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.InfrastructureDevice, error) {
 		set := &apiv1.InfrastructureSettings{}
@@ -563,10 +564,11 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		var other bool
 		var withheld mayuse.Reason
 		var attachedSpace bool
+		var question string
 		a := &apiv1.InfrastructureDevice_Access{}
-		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &displacedAt, &other, &withheld, &d.AnsweredV3,
+		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &d.RetiredAfterDays, &displacedAt, &other, &withheld, &d.AnsweredV3,
 			&d.ApprovedMacs, &d.CurrentMac, &attachedSpace,
-			&version, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes, &set.CarefulNeighbors); err != nil {
+			&version, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes, &set.CarefulNeighbors, &question); err != nil {
 			return nil, err
 		}
 		d.OutOfServiceAt = timestamp(outAt)
@@ -591,6 +593,9 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 					d.Warnings = append(d.Warnings, "Nobody sees this device's MAC address, so the login goes to whoever has this address.")
 				}
 			}
+		}
+		if question != "" {
+			warningsByID[d.GetInfrastructureDeviceId()] = question
 		}
 		byID[d.GetInfrastructureDeviceId()], keptBack[d.GetInfrastructureDeviceId()] = d, withheld
 		return d, nil
@@ -656,6 +661,11 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 			d.State, d.Message = apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "It isn't clear whether it's still the one that answers at its address, so nothing that's read there is kept. If it is, save its settings as they are. Otherwise, enter the address that it has now."
 			if others[d.GetInfrastructureDeviceId()] {
 				d.Message = "Other hardware answers at its address, so nothing that's read there is kept. Enter the address that it has now, or take it out of service."
+			}
+		}
+		if q, ok := warningsByID[d.GetInfrastructureDeviceId()]; ok {
+			if words := retirementWarning(q); words != "" {
+				d.Warnings = append(d.Warnings, words)
 			}
 		}
 	}

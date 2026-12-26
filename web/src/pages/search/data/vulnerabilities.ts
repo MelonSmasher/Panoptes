@@ -40,6 +40,27 @@ export interface DeviceVulnerabilities {
   suppressions: Suppression[];
   /** Every port with a likely one that's being exploited. Not set if the matches have all of them. */
   exploitedPorts?: number[];
+  /** What to update, the worst first. Not set if the server doesn't say. */
+  updates?: Update[];
+}
+
+/** Which version of some software has none of the vulnerabilities that are likely now. */
+export interface Update {
+  product: string;
+  version: string;
+  /** The lowest one that has nothing likely. Not set if none is known. */
+  atLeast?: string;
+  /** That one still has some itself, so it has to be one after it. */
+  later: boolean;
+  /** How many likely ones it has now, how many of them are known to be exploited, and how many are critical. */
+  vulnerabilities: number;
+  exploited: number;
+  critical: number;
+  /** How many of them no version ends. */
+  unrepaired: number;
+  ports: number[];
+  /** The oldest version that the maker still looks at, if this one is older. */
+  oldestCounted?: string;
 }
 
 export type Severity = "critical" | "high" | "medium" | "low" | "unknown";

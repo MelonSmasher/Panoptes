@@ -165,7 +165,35 @@ func TestIntegrationCorrectingFacts(t *testing.T) {
 	if err := f.pool.QueryRow(t.Context(), `SELECT details::text FROM audit_log WHERE action = 'device.changed' ORDER BY at DESC, entry_id DESC LIMIT 1`).Scan(&log); err != nil || log != `{"virtual": ["virtual machine on VMware", "no virtual machine"]}` {
 		t.Errorf("the log says %s, %v", log, err)
 	}
-	for _, r := range []*apiv1.UpdateDeviceRequest{{Virtual: proto.String("yes")}, {System: proto.String("toaster")}, {Maker: proto.String("a\nb")}, {Model: proto.String(strings.Repeat("x", 65))}} {
+	// And so can what it answers for others with. If the rules find several, all of them have a name.
+	f.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, several, confidence, probably, clue, rule, reasons) VALUES ('acme', 'box', 'reverse_proxy', '', '{haproxy,traefik}', 0.95, false, '', 'traefik-certificate',
+		'[{"rule": "traefik-certificate", "says": "Traefik", "strength": 0.95, "because": ["x"]}]')`)
+	if d, err := b.device("box"); err != nil || !slices.Equal(d.GetFacts().GetReverseProxy().GetSeveral(), []string{"HAProxy", "Traefik"}) || d.GetFacts().GetReverseProxy().GetReasons()[0].GetWhy() == "" {
+		t.Errorf("it's %v, %v", d.GetFacts().GetReverseProxy(), err)
+	}
+	d = update(&apiv1.UpdateDeviceRequest{ReverseProxy: proto.String("caddy")})
+	if p := d.GetFacts().GetReverseProxy(); p.GetKey() != "caddy" || p.GetValue() != "Caddy" || len(p.GetSeveral()) > 0 || p.GetSource() != "user" || d.GetEdits().GetReverseProxy() != "caddy" {
+		t.Errorf("somebody says that it's Caddy, and it's %v", p)
+	}
+	if err := f.pool.QueryRow(t.Context(), `SELECT details::text FROM audit_log WHERE action = 'device.changed' ORDER BY at DESC, entry_id DESC LIMIT 1`).Scan(&log); err != nil ||
+		log != `{"reverse_proxy": ["reverse proxy with HAProxy, reverse proxy with Traefik", "reverse proxy with Caddy"]}` {
+		t.Errorf("the log says %s, %v", log, err)
+	}
+	d = update(&apiv1.UpdateDeviceRequest{ReverseProxy: proto.String("no")})
+	if p := d.GetFacts().GetReverseProxy(); p.GetKey() != "no" || p.GetSource() != "user" || d.GetEdits().GetReverseProxy() != "no" {
+		t.Errorf("the correction is %v", p)
+	}
+	const latest = `SELECT details::text FROM audit_log WHERE action = 'device.changed' ORDER BY at DESC, entry_id DESC LIMIT 1`
+	if err := f.pool.QueryRow(t.Context(), latest).Scan(&log); err != nil || log != `{"reverse_proxy": ["reverse proxy with Caddy", "no reverse proxy"]}` {
+		t.Errorf("the correction says %s, %v", log, err)
+	}
+	update(&apiv1.UpdateDeviceRequest{ReverseProxy: proto.String("")})
+	f.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', 'box', 'reverse_proxy', 'traefik', 0.7, true, '', 'traefik-by-two-ports', '[]')`)
+	update(&apiv1.UpdateDeviceRequest{ReverseProxy: proto.String("traefik")})
+	if err := f.pool.QueryRow(t.Context(), latest).Scan(&log); err != nil || log != `{"reverse_proxy": ["Panoptes found a reverse proxy with Traefik", "reverse proxy with Traefik"]}` {
+		t.Errorf("the confirmation says %s, %v", log, err)
+	}
+	for _, r := range []*apiv1.UpdateDeviceRequest{{Virtual: proto.String("yes")}, {ReverseProxy: proto.String("envoy")}, {System: proto.String("toaster")}, {Maker: proto.String("a\nb")}, {Model: proto.String(strings.Repeat("x", 65))}} {
 		r.DeviceId = "box"
 		if _, err := b.devices().UpdateDevice(t.Context(), connect.NewRequest(r)); connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("%v: %v", r, err)

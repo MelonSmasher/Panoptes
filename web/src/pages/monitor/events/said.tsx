@@ -36,6 +36,7 @@ export function Device({ of: device }: { of: Named }) {
 const Pieces = ({ of }: { of: Piece[] }) => of.map((piece, i) => (typeof piece === "string" ? <Fragment key={i}>{piece}</Fragment> : <Device key={i} of={piece} />));
 
 const editNames: Record<string, string> = {
+  reverse_proxy: "whether it works as a reverse proxy",
   name: "its name",
   tags: "its tags",
   notes: "its notes",
@@ -258,6 +259,13 @@ export function said({ type, device, site, detail }: Event): Said {
         ),
       };
     case "gear": {
+      if (detail.cause === "retired") {
+        const one = detail.total === 1 && detail.gear[0];
+        return {
+          who: one ? <Untrusted text={one.name || one.address} /> : site ? "Network gear" : <Untrusted text={detail.network} />,
+          what: <>Panoptes took {one ? "it" : counted(detail.total, "device")} <Link to="/settings/switches/out-of-service">out of service</Link> <Untrusted text={detail.why} /></>,
+        };
+      }
       const [first] = detail.gear;
       const why = detail.why || first?.why;
       return {

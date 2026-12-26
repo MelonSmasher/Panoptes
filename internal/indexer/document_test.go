@@ -205,7 +205,7 @@ func TestProject(t *testing.T) {
  "version": 7,
  "status": "active",
  "randomized": true,
- "known": true, "visitor": true, "virtual": ["no"],
+ "known": true, "visitor": true, "virtual": ["no"], "reverse_proxy": ["no"],
  "has_ipv6": true,
  "has_vuln": true, "worst_vuln": {"id": "CVE-2024-0002", "kev": true, "severity": "critical"},
  "device": {"type": "printer"},
@@ -537,5 +537,24 @@ func TestProjectWhatItIs(t *testing.T) {
 	two := Project(Device{OrgID: "acme", DeviceID: "d", Facts: []Fact{{Fact: "os", Several: []string{"macos", "windows"}}}})
 	if !same(two, Document{ProbableOS: []string{"macos", "apple", "windows"}}) {
 		t.Errorf("one that says two things: %v %v", two.OS, two.ProbableOS)
+	}
+}
+
+// The same goes for one that answers for others. With several programs, each of them finds it.
+func TestProjectReverseProxies(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		facts []Fact
+		want  []string
+	}{
+		{nil, []string{"no"}},
+		{[]Fact{{Fact: "reverse_proxy", Value: "no"}}, []string{"no"}},
+		{[]Fact{{Fact: "reverse_proxy", Value: "other"}}, []string{"yes"}},
+		{[]Fact{{Fact: "reverse_proxy", Value: "traefik", Probably: true}}, []string{"yes", "traefik"}},
+		{[]Fact{{Fact: "reverse_proxy", Several: []string{"haproxy", "traefik"}}}, []string{"yes", "haproxy", "traefik"}},
+	} {
+		if got := Project(Device{OrgID: "acme", DeviceID: "d", Facts: tc.facts}).ReverseProxy; !slices.Equal(got, tc.want) {
+			t.Errorf("%v: %v, want %v", tc.facts, got, tc.want)
+		}
 	}
 }

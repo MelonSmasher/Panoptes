@@ -1550,6 +1550,86 @@ func (x *EnableUserResponse) GetUser() *User {
 	return nil
 }
 
+type RemoveUserRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveUserRequest) Reset() {
+	*x = RemoveUserRequest{}
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveUserRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveUserRequest) ProtoMessage() {}
+
+func (x *RemoveUserRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveUserRequest.ProtoReflect.Descriptor instead.
+func (*RemoveUserRequest) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *RemoveUserRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type RemoveUserResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveUserResponse) Reset() {
+	*x = RemoveUserResponse{}
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveUserResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveUserResponse) ProtoMessage() {}
+
+func (x *RemoveUserResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveUserResponse.ProtoReflect.Descriptor instead.
+func (*RemoveUserResponse) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{26}
+}
+
 type LookupKey struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	KeyId string                 `protobuf:"bytes,1,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
@@ -1573,7 +1653,7 @@ type LookupKey struct {
 
 func (x *LookupKey) Reset() {
 	*x = LookupKey{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[25]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1585,7 +1665,7 @@ func (x *LookupKey) String() string {
 func (*LookupKey) ProtoMessage() {}
 
 func (x *LookupKey) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[25]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1598,7 +1678,7 @@ func (x *LookupKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LookupKey.ProtoReflect.Descriptor instead.
 func (*LookupKey) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{25}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *LookupKey) GetKeyId() string {
@@ -1672,7 +1752,7 @@ type ListLookupKeysRequest struct {
 
 func (x *ListLookupKeysRequest) Reset() {
 	*x = ListLookupKeysRequest{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[26]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1684,7 +1764,7 @@ func (x *ListLookupKeysRequest) String() string {
 func (*ListLookupKeysRequest) ProtoMessage() {}
 
 func (x *ListLookupKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[26]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1697,7 +1777,7 @@ func (x *ListLookupKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLookupKeysRequest.ProtoReflect.Descriptor instead.
 func (*ListLookupKeysRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{26}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{28}
 }
 
 type ListLookupKeysResponse struct {
@@ -1709,7 +1789,7 @@ type ListLookupKeysResponse struct {
 
 func (x *ListLookupKeysResponse) Reset() {
 	*x = ListLookupKeysResponse{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[27]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1721,7 +1801,7 @@ func (x *ListLookupKeysResponse) String() string {
 func (*ListLookupKeysResponse) ProtoMessage() {}
 
 func (x *ListLookupKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[27]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1734,7 +1814,7 @@ func (x *ListLookupKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLookupKeysResponse.ProtoReflect.Descriptor instead.
 func (*ListLookupKeysResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{27}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListLookupKeysResponse) GetKeys() []*LookupKey {
@@ -1760,7 +1840,7 @@ type CreateLookupKeyRequest struct {
 
 func (x *CreateLookupKeyRequest) Reset() {
 	*x = CreateLookupKeyRequest{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[28]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1772,7 +1852,7 @@ func (x *CreateLookupKeyRequest) String() string {
 func (*CreateLookupKeyRequest) ProtoMessage() {}
 
 func (x *CreateLookupKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[28]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1785,7 +1865,7 @@ func (x *CreateLookupKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateLookupKeyRequest.ProtoReflect.Descriptor instead.
 func (*CreateLookupKeyRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{28}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CreateLookupKeyRequest) GetName() string {
@@ -1827,7 +1907,7 @@ type CreateLookupKeyResponse struct {
 
 func (x *CreateLookupKeyResponse) Reset() {
 	*x = CreateLookupKeyResponse{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[29]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1839,7 +1919,7 @@ func (x *CreateLookupKeyResponse) String() string {
 func (*CreateLookupKeyResponse) ProtoMessage() {}
 
 func (x *CreateLookupKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[29]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1852,7 +1932,7 @@ func (x *CreateLookupKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateLookupKeyResponse.ProtoReflect.Descriptor instead.
 func (*CreateLookupKeyResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{29}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CreateLookupKeyResponse) GetKey() *LookupKey {
@@ -1878,7 +1958,7 @@ type RevokeLookupKeyRequest struct {
 
 func (x *RevokeLookupKeyRequest) Reset() {
 	*x = RevokeLookupKeyRequest{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[30]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1890,7 +1970,7 @@ func (x *RevokeLookupKeyRequest) String() string {
 func (*RevokeLookupKeyRequest) ProtoMessage() {}
 
 func (x *RevokeLookupKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[30]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1903,7 +1983,7 @@ func (x *RevokeLookupKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeLookupKeyRequest.ProtoReflect.Descriptor instead.
 func (*RevokeLookupKeyRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{30}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RevokeLookupKeyRequest) GetKeyId() string {
@@ -1921,7 +2001,7 @@ type RevokeLookupKeyResponse struct {
 
 func (x *RevokeLookupKeyResponse) Reset() {
 	*x = RevokeLookupKeyResponse{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[31]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1933,7 +2013,7 @@ func (x *RevokeLookupKeyResponse) String() string {
 func (*RevokeLookupKeyResponse) ProtoMessage() {}
 
 func (x *RevokeLookupKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[31]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1946,7 +2026,7 @@ func (x *RevokeLookupKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeLookupKeyResponse.ProtoReflect.Descriptor instead.
 func (*RevokeLookupKeyResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{31}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{33}
 }
 
 // ScriptKey is a key that reads what a viewer can search, in all address spaces, and can't change anything. It never
@@ -1975,7 +2055,7 @@ type ScriptKey struct {
 
 func (x *ScriptKey) Reset() {
 	*x = ScriptKey{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[32]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1987,7 +2067,7 @@ func (x *ScriptKey) String() string {
 func (*ScriptKey) ProtoMessage() {}
 
 func (x *ScriptKey) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[32]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2000,7 +2080,7 @@ func (x *ScriptKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScriptKey.ProtoReflect.Descriptor instead.
 func (*ScriptKey) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{32}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ScriptKey) GetKeyId() string {
@@ -2088,7 +2168,7 @@ type ListScriptKeysRequest struct {
 
 func (x *ListScriptKeysRequest) Reset() {
 	*x = ListScriptKeysRequest{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[33]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2100,7 +2180,7 @@ func (x *ListScriptKeysRequest) String() string {
 func (*ListScriptKeysRequest) ProtoMessage() {}
 
 func (x *ListScriptKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[33]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2113,7 +2193,7 @@ func (x *ListScriptKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListScriptKeysRequest.ProtoReflect.Descriptor instead.
 func (*ListScriptKeysRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{33}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{35}
 }
 
 type ListScriptKeysResponse struct {
@@ -2125,7 +2205,7 @@ type ListScriptKeysResponse struct {
 
 func (x *ListScriptKeysResponse) Reset() {
 	*x = ListScriptKeysResponse{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[34]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2137,7 +2217,7 @@ func (x *ListScriptKeysResponse) String() string {
 func (*ListScriptKeysResponse) ProtoMessage() {}
 
 func (x *ListScriptKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[34]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2150,7 +2230,7 @@ func (x *ListScriptKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListScriptKeysResponse.ProtoReflect.Descriptor instead.
 func (*ListScriptKeysResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{34}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListScriptKeysResponse) GetKeys() []*ScriptKey {
@@ -2174,7 +2254,7 @@ type CreateScriptKeyRequest struct {
 
 func (x *CreateScriptKeyRequest) Reset() {
 	*x = CreateScriptKeyRequest{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[35]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2186,7 +2266,7 @@ func (x *CreateScriptKeyRequest) String() string {
 func (*CreateScriptKeyRequest) ProtoMessage() {}
 
 func (x *CreateScriptKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[35]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2199,7 +2279,7 @@ func (x *CreateScriptKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateScriptKeyRequest.ProtoReflect.Descriptor instead.
 func (*CreateScriptKeyRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{35}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CreateScriptKeyRequest) GetName() string {
@@ -2241,7 +2321,7 @@ type CreateScriptKeyResponse struct {
 
 func (x *CreateScriptKeyResponse) Reset() {
 	*x = CreateScriptKeyResponse{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[36]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2253,7 +2333,7 @@ func (x *CreateScriptKeyResponse) String() string {
 func (*CreateScriptKeyResponse) ProtoMessage() {}
 
 func (x *CreateScriptKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[36]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2266,7 +2346,7 @@ func (x *CreateScriptKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateScriptKeyResponse.ProtoReflect.Descriptor instead.
 func (*CreateScriptKeyResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{36}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *CreateScriptKeyResponse) GetKey() *ScriptKey {
@@ -2292,7 +2372,7 @@ type RevokeScriptKeyRequest struct {
 
 func (x *RevokeScriptKeyRequest) Reset() {
 	*x = RevokeScriptKeyRequest{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[37]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2304,7 +2384,7 @@ func (x *RevokeScriptKeyRequest) String() string {
 func (*RevokeScriptKeyRequest) ProtoMessage() {}
 
 func (x *RevokeScriptKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[37]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2317,7 +2397,7 @@ func (x *RevokeScriptKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeScriptKeyRequest.ProtoReflect.Descriptor instead.
 func (*RevokeScriptKeyRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{37}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RevokeScriptKeyRequest) GetKeyId() string {
@@ -2335,7 +2415,7 @@ type RevokeScriptKeyResponse struct {
 
 func (x *RevokeScriptKeyResponse) Reset() {
 	*x = RevokeScriptKeyResponse{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[38]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2347,7 +2427,7 @@ func (x *RevokeScriptKeyResponse) String() string {
 func (*RevokeScriptKeyResponse) ProtoMessage() {}
 
 func (x *RevokeScriptKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[38]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2360,7 +2440,7 @@ func (x *RevokeScriptKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeScriptKeyResponse.ProtoReflect.Descriptor instead.
 func (*RevokeScriptKeyResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{38}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{40}
 }
 
 type WakeScriptKeyRequest struct {
@@ -2372,7 +2452,7 @@ type WakeScriptKeyRequest struct {
 
 func (x *WakeScriptKeyRequest) Reset() {
 	*x = WakeScriptKeyRequest{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[39]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2384,7 +2464,7 @@ func (x *WakeScriptKeyRequest) String() string {
 func (*WakeScriptKeyRequest) ProtoMessage() {}
 
 func (x *WakeScriptKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[39]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2397,7 +2477,7 @@ func (x *WakeScriptKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WakeScriptKeyRequest.ProtoReflect.Descriptor instead.
 func (*WakeScriptKeyRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{39}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *WakeScriptKeyRequest) GetKeyId() string {
@@ -2416,7 +2496,7 @@ type WakeScriptKeyResponse struct {
 
 func (x *WakeScriptKeyResponse) Reset() {
 	*x = WakeScriptKeyResponse{}
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[40]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2428,7 +2508,7 @@ func (x *WakeScriptKeyResponse) String() string {
 func (*WakeScriptKeyResponse) ProtoMessage() {}
 
 func (x *WakeScriptKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_admin_proto_msgTypes[40]
+	mi := &file_panoptes_api_v1_admin_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2441,7 +2521,7 @@ func (x *WakeScriptKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WakeScriptKeyResponse.ProtoReflect.Descriptor instead.
 func (*WakeScriptKeyResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{40}
+	return file_panoptes_api_v1_admin_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *WakeScriptKeyResponse) GetKey() *ScriptKey {
@@ -2562,7 +2642,10 @@ const file_panoptes_api_v1_admin_proto_rawDesc = "" +
 	"\x11EnableUserRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"?\n" +
 	"\x12EnableUserResponse\x12)\n" +
-	"\x04user\x18\x01 \x01(\v2\x15.panoptes.api.v1.UserR\x04user\"\x96\x03\n" +
+	"\x04user\x18\x01 \x01(\v2\x15.panoptes.api.v1.UserR\x04user\",\n" +
+	"\x11RemoveUserRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x14\n" +
+	"\x12RemoveUserResponse\"\x96\x03\n" +
 	"\tLookupKey\x12\x15\n" +
 	"\x06key_id\x18\x01 \x01(\tR\x05keyId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12=\n" +
@@ -2631,7 +2714,7 @@ const file_panoptes_api_v1_admin_proto_rawDesc = "" +
 	"\vLookupGroup\x12\x1c\n" +
 	"\x18LOOKUP_GROUP_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15LOOKUP_GROUP_SERVICES\x10\x01\x12 \n" +
-	"\x1cLOOKUP_GROUP_VULNERABILITIES\x10\x022\xd9\a\n" +
+	"\x1cLOOKUP_GROUP_VULNERABILITIES\x10\x022\xb0\b\n" +
 	"\vUserService\x12R\n" +
 	"\tListUsers\x12!.panoptes.api.v1.ListUsersRequest\x1a\".panoptes.api.v1.ListUsersResponse\x12U\n" +
 	"\n" +
@@ -2646,7 +2729,9 @@ const file_panoptes_api_v1_admin_proto_rawDesc = "" +
 	"\x05LetIn\x12\x1d.panoptes.api.v1.LetInRequest\x1a\x1e.panoptes.api.v1.LetInResponse\x12O\n" +
 	"\bTurnAway\x12 .panoptes.api.v1.TurnAwayRequest\x1a!.panoptes.api.v1.TurnAwayResponse\x12U\n" +
 	"\n" +
-	"EnableUser\x12\".panoptes.api.v1.EnableUserRequest\x1a#.panoptes.api.v1.EnableUserResponse2\xc1\x02\n" +
+	"EnableUser\x12\".panoptes.api.v1.EnableUserRequest\x1a#.panoptes.api.v1.EnableUserResponse\x12U\n" +
+	"\n" +
+	"RemoveUser\x12\".panoptes.api.v1.RemoveUserRequest\x1a#.panoptes.api.v1.RemoveUserResponse2\xc1\x02\n" +
 	"\x10LookupKeyService\x12a\n" +
 	"\x0eListLookupKeys\x12&.panoptes.api.v1.ListLookupKeysRequest\x1a'.panoptes.api.v1.ListLookupKeysResponse\x12d\n" +
 	"\x0fCreateLookupKey\x12'.panoptes.api.v1.CreateLookupKeyRequest\x1a(.panoptes.api.v1.CreateLookupKeyResponse\x12d\n" +
@@ -2672,7 +2757,7 @@ func file_panoptes_api_v1_admin_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_admin_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_panoptes_api_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
+var file_panoptes_api_v1_admin_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_panoptes_api_v1_admin_proto_goTypes = []any{
 	(LookupGroup)(0),                // 0: panoptes.api.v1.LookupGroup
 	(UserAccess_Kind)(0),            // 1: panoptes.api.v1.UserAccess.Kind
@@ -2701,73 +2786,75 @@ var file_panoptes_api_v1_admin_proto_goTypes = []any{
 	(*DisableUserResponse)(nil),     // 24: panoptes.api.v1.DisableUserResponse
 	(*EnableUserRequest)(nil),       // 25: panoptes.api.v1.EnableUserRequest
 	(*EnableUserResponse)(nil),      // 26: panoptes.api.v1.EnableUserResponse
-	(*LookupKey)(nil),               // 27: panoptes.api.v1.LookupKey
-	(*ListLookupKeysRequest)(nil),   // 28: panoptes.api.v1.ListLookupKeysRequest
-	(*ListLookupKeysResponse)(nil),  // 29: panoptes.api.v1.ListLookupKeysResponse
-	(*CreateLookupKeyRequest)(nil),  // 30: panoptes.api.v1.CreateLookupKeyRequest
-	(*CreateLookupKeyResponse)(nil), // 31: panoptes.api.v1.CreateLookupKeyResponse
-	(*RevokeLookupKeyRequest)(nil),  // 32: panoptes.api.v1.RevokeLookupKeyRequest
-	(*RevokeLookupKeyResponse)(nil), // 33: panoptes.api.v1.RevokeLookupKeyResponse
-	(*ScriptKey)(nil),               // 34: panoptes.api.v1.ScriptKey
-	(*ListScriptKeysRequest)(nil),   // 35: panoptes.api.v1.ListScriptKeysRequest
-	(*ListScriptKeysResponse)(nil),  // 36: panoptes.api.v1.ListScriptKeysResponse
-	(*CreateScriptKeyRequest)(nil),  // 37: panoptes.api.v1.CreateScriptKeyRequest
-	(*CreateScriptKeyResponse)(nil), // 38: panoptes.api.v1.CreateScriptKeyResponse
-	(*RevokeScriptKeyRequest)(nil),  // 39: panoptes.api.v1.RevokeScriptKeyRequest
-	(*RevokeScriptKeyResponse)(nil), // 40: panoptes.api.v1.RevokeScriptKeyResponse
-	(*WakeScriptKeyRequest)(nil),    // 41: panoptes.api.v1.WakeScriptKeyRequest
-	(*WakeScriptKeyResponse)(nil),   // 42: panoptes.api.v1.WakeScriptKeyResponse
-	(Role)(0),                       // 43: panoptes.api.v1.Role
-	(*timestamppb.Timestamp)(nil),   // 44: google.protobuf.Timestamp
-	(*Link)(nil),                    // 45: panoptes.api.v1.Link
-	(*Identity)(nil),                // 46: panoptes.api.v1.Identity
-	(*Named)(nil),                   // 47: panoptes.api.v1.Named
+	(*RemoveUserRequest)(nil),       // 27: panoptes.api.v1.RemoveUserRequest
+	(*RemoveUserResponse)(nil),      // 28: panoptes.api.v1.RemoveUserResponse
+	(*LookupKey)(nil),               // 29: panoptes.api.v1.LookupKey
+	(*ListLookupKeysRequest)(nil),   // 30: panoptes.api.v1.ListLookupKeysRequest
+	(*ListLookupKeysResponse)(nil),  // 31: panoptes.api.v1.ListLookupKeysResponse
+	(*CreateLookupKeyRequest)(nil),  // 32: panoptes.api.v1.CreateLookupKeyRequest
+	(*CreateLookupKeyResponse)(nil), // 33: panoptes.api.v1.CreateLookupKeyResponse
+	(*RevokeLookupKeyRequest)(nil),  // 34: panoptes.api.v1.RevokeLookupKeyRequest
+	(*RevokeLookupKeyResponse)(nil), // 35: panoptes.api.v1.RevokeLookupKeyResponse
+	(*ScriptKey)(nil),               // 36: panoptes.api.v1.ScriptKey
+	(*ListScriptKeysRequest)(nil),   // 37: panoptes.api.v1.ListScriptKeysRequest
+	(*ListScriptKeysResponse)(nil),  // 38: panoptes.api.v1.ListScriptKeysResponse
+	(*CreateScriptKeyRequest)(nil),  // 39: panoptes.api.v1.CreateScriptKeyRequest
+	(*CreateScriptKeyResponse)(nil), // 40: panoptes.api.v1.CreateScriptKeyResponse
+	(*RevokeScriptKeyRequest)(nil),  // 41: panoptes.api.v1.RevokeScriptKeyRequest
+	(*RevokeScriptKeyResponse)(nil), // 42: panoptes.api.v1.RevokeScriptKeyResponse
+	(*WakeScriptKeyRequest)(nil),    // 43: panoptes.api.v1.WakeScriptKeyRequest
+	(*WakeScriptKeyResponse)(nil),   // 44: panoptes.api.v1.WakeScriptKeyResponse
+	(Role)(0),                       // 45: panoptes.api.v1.Role
+	(*timestamppb.Timestamp)(nil),   // 46: google.protobuf.Timestamp
+	(*Link)(nil),                    // 47: panoptes.api.v1.Link
+	(*Identity)(nil),                // 48: panoptes.api.v1.Identity
+	(*Named)(nil),                   // 49: panoptes.api.v1.Named
 }
 var file_panoptes_api_v1_admin_proto_depIdxs = []int32{
-	43, // 0: panoptes.api.v1.User.role:type_name -> panoptes.api.v1.Role
-	44, // 1: panoptes.api.v1.User.created_at:type_name -> google.protobuf.Timestamp
-	44, // 2: panoptes.api.v1.User.last_signed_in_at:type_name -> google.protobuf.Timestamp
-	45, // 3: panoptes.api.v1.User.link:type_name -> panoptes.api.v1.Link
+	45, // 0: panoptes.api.v1.User.role:type_name -> panoptes.api.v1.Role
+	46, // 1: panoptes.api.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	46, // 2: panoptes.api.v1.User.last_signed_in_at:type_name -> google.protobuf.Timestamp
+	47, // 3: panoptes.api.v1.User.link:type_name -> panoptes.api.v1.Link
 	2,  // 4: panoptes.api.v1.ListUsersResponse.users:type_name -> panoptes.api.v1.User
 	5,  // 5: panoptes.api.v1.ListUsersResponse.waiting:type_name -> panoptes.api.v1.WaitingPerson
-	46, // 6: panoptes.api.v1.WaitingPerson.identity:type_name -> panoptes.api.v1.Identity
-	44, // 7: panoptes.api.v1.WaitingPerson.first_seen_at:type_name -> google.protobuf.Timestamp
-	44, // 8: panoptes.api.v1.WaitingPerson.last_seen_at:type_name -> google.protobuf.Timestamp
-	44, // 9: panoptes.api.v1.WaitingPerson.expires_at:type_name -> google.protobuf.Timestamp
-	43, // 10: panoptes.api.v1.LetInRequest.role:type_name -> panoptes.api.v1.Role
+	48, // 6: panoptes.api.v1.WaitingPerson.identity:type_name -> panoptes.api.v1.Identity
+	46, // 7: panoptes.api.v1.WaitingPerson.first_seen_at:type_name -> google.protobuf.Timestamp
+	46, // 8: panoptes.api.v1.WaitingPerson.last_seen_at:type_name -> google.protobuf.Timestamp
+	46, // 9: panoptes.api.v1.WaitingPerson.expires_at:type_name -> google.protobuf.Timestamp
+	45, // 10: panoptes.api.v1.LetInRequest.role:type_name -> panoptes.api.v1.Role
 	2,  // 11: panoptes.api.v1.LetInResponse.user:type_name -> panoptes.api.v1.User
-	43, // 12: panoptes.api.v1.CreateUserRequest.role:type_name -> panoptes.api.v1.Role
+	45, // 12: panoptes.api.v1.CreateUserRequest.role:type_name -> panoptes.api.v1.Role
 	2,  // 13: panoptes.api.v1.CreateUserResponse.user:type_name -> panoptes.api.v1.User
 	14, // 14: panoptes.api.v1.ListUserAccessResponse.access:type_name -> panoptes.api.v1.UserAccess
 	1,  // 15: panoptes.api.v1.UserAccess.kind:type_name -> panoptes.api.v1.UserAccess.Kind
-	44, // 16: panoptes.api.v1.UserAccess.created_at:type_name -> google.protobuf.Timestamp
-	44, // 17: panoptes.api.v1.UserAccess.last_used_at:type_name -> google.protobuf.Timestamp
-	44, // 18: panoptes.api.v1.UserAccess.expires_at:type_name -> google.protobuf.Timestamp
-	43, // 19: panoptes.api.v1.SetUserRoleRequest.role:type_name -> panoptes.api.v1.Role
-	43, // 20: panoptes.api.v1.GetRoleByGroupResponse.role:type_name -> panoptes.api.v1.Role
+	46, // 16: panoptes.api.v1.UserAccess.created_at:type_name -> google.protobuf.Timestamp
+	46, // 17: panoptes.api.v1.UserAccess.last_used_at:type_name -> google.protobuf.Timestamp
+	46, // 18: panoptes.api.v1.UserAccess.expires_at:type_name -> google.protobuf.Timestamp
+	45, // 19: panoptes.api.v1.SetUserRoleRequest.role:type_name -> panoptes.api.v1.Role
+	45, // 20: panoptes.api.v1.GetRoleByGroupResponse.role:type_name -> panoptes.api.v1.Role
 	2,  // 21: panoptes.api.v1.SetUserRoleResponse.user:type_name -> panoptes.api.v1.User
 	14, // 22: panoptes.api.v1.SetUserRoleResponse.left:type_name -> panoptes.api.v1.UserAccess
-	43, // 23: panoptes.api.v1.RemoveLinkRequest.role:type_name -> panoptes.api.v1.Role
+	45, // 23: panoptes.api.v1.RemoveLinkRequest.role:type_name -> panoptes.api.v1.Role
 	2,  // 24: panoptes.api.v1.RemoveLinkResponse.user:type_name -> panoptes.api.v1.User
 	14, // 25: panoptes.api.v1.DisableUserResponse.left:type_name -> panoptes.api.v1.UserAccess
 	2,  // 26: panoptes.api.v1.EnableUserResponse.user:type_name -> panoptes.api.v1.User
-	47, // 27: panoptes.api.v1.LookupKey.address_spaces:type_name -> panoptes.api.v1.Named
-	44, // 28: panoptes.api.v1.LookupKey.created_at:type_name -> google.protobuf.Timestamp
-	44, // 29: panoptes.api.v1.LookupKey.last_used_at:type_name -> google.protobuf.Timestamp
-	44, // 30: panoptes.api.v1.LookupKey.revoked_at:type_name -> google.protobuf.Timestamp
+	49, // 27: panoptes.api.v1.LookupKey.address_spaces:type_name -> panoptes.api.v1.Named
+	46, // 28: panoptes.api.v1.LookupKey.created_at:type_name -> google.protobuf.Timestamp
+	46, // 29: panoptes.api.v1.LookupKey.last_used_at:type_name -> google.protobuf.Timestamp
+	46, // 30: panoptes.api.v1.LookupKey.revoked_at:type_name -> google.protobuf.Timestamp
 	0,  // 31: panoptes.api.v1.LookupKey.groups:type_name -> panoptes.api.v1.LookupGroup
-	27, // 32: panoptes.api.v1.ListLookupKeysResponse.keys:type_name -> panoptes.api.v1.LookupKey
+	29, // 32: panoptes.api.v1.ListLookupKeysResponse.keys:type_name -> panoptes.api.v1.LookupKey
 	0,  // 33: panoptes.api.v1.CreateLookupKeyRequest.groups:type_name -> panoptes.api.v1.LookupGroup
-	27, // 34: panoptes.api.v1.CreateLookupKeyResponse.key:type_name -> panoptes.api.v1.LookupKey
-	44, // 35: panoptes.api.v1.ScriptKey.created_at:type_name -> google.protobuf.Timestamp
-	44, // 36: panoptes.api.v1.ScriptKey.last_used_at:type_name -> google.protobuf.Timestamp
-	44, // 37: panoptes.api.v1.ScriptKey.revoked_at:type_name -> google.protobuf.Timestamp
-	44, // 38: panoptes.api.v1.ScriptKey.expires_at:type_name -> google.protobuf.Timestamp
-	44, // 39: panoptes.api.v1.ScriptKey.sleeps_at:type_name -> google.protobuf.Timestamp
-	34, // 40: panoptes.api.v1.ListScriptKeysResponse.keys:type_name -> panoptes.api.v1.ScriptKey
-	44, // 41: panoptes.api.v1.CreateScriptKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
-	34, // 42: panoptes.api.v1.CreateScriptKeyResponse.key:type_name -> panoptes.api.v1.ScriptKey
-	34, // 43: panoptes.api.v1.WakeScriptKeyResponse.key:type_name -> panoptes.api.v1.ScriptKey
+	29, // 34: panoptes.api.v1.CreateLookupKeyResponse.key:type_name -> panoptes.api.v1.LookupKey
+	46, // 35: panoptes.api.v1.ScriptKey.created_at:type_name -> google.protobuf.Timestamp
+	46, // 36: panoptes.api.v1.ScriptKey.last_used_at:type_name -> google.protobuf.Timestamp
+	46, // 37: panoptes.api.v1.ScriptKey.revoked_at:type_name -> google.protobuf.Timestamp
+	46, // 38: panoptes.api.v1.ScriptKey.expires_at:type_name -> google.protobuf.Timestamp
+	46, // 39: panoptes.api.v1.ScriptKey.sleeps_at:type_name -> google.protobuf.Timestamp
+	36, // 40: panoptes.api.v1.ListScriptKeysResponse.keys:type_name -> panoptes.api.v1.ScriptKey
+	46, // 41: panoptes.api.v1.CreateScriptKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	36, // 42: panoptes.api.v1.CreateScriptKeyResponse.key:type_name -> panoptes.api.v1.ScriptKey
+	36, // 43: panoptes.api.v1.WakeScriptKeyResponse.key:type_name -> panoptes.api.v1.ScriptKey
 	3,  // 44: panoptes.api.v1.UserService.ListUsers:input_type -> panoptes.api.v1.ListUsersRequest
 	10, // 45: panoptes.api.v1.UserService.CreateUser:input_type -> panoptes.api.v1.CreateUserRequest
 	12, // 46: panoptes.api.v1.UserService.ListUserAccess:input_type -> panoptes.api.v1.ListUserAccessRequest
@@ -2779,33 +2866,35 @@ var file_panoptes_api_v1_admin_proto_depIdxs = []int32{
 	6,  // 52: panoptes.api.v1.UserService.LetIn:input_type -> panoptes.api.v1.LetInRequest
 	8,  // 53: panoptes.api.v1.UserService.TurnAway:input_type -> panoptes.api.v1.TurnAwayRequest
 	25, // 54: panoptes.api.v1.UserService.EnableUser:input_type -> panoptes.api.v1.EnableUserRequest
-	28, // 55: panoptes.api.v1.LookupKeyService.ListLookupKeys:input_type -> panoptes.api.v1.ListLookupKeysRequest
-	30, // 56: panoptes.api.v1.LookupKeyService.CreateLookupKey:input_type -> panoptes.api.v1.CreateLookupKeyRequest
-	32, // 57: panoptes.api.v1.LookupKeyService.RevokeLookupKey:input_type -> panoptes.api.v1.RevokeLookupKeyRequest
-	35, // 58: panoptes.api.v1.ScriptKeyService.ListScriptKeys:input_type -> panoptes.api.v1.ListScriptKeysRequest
-	37, // 59: panoptes.api.v1.ScriptKeyService.CreateScriptKey:input_type -> panoptes.api.v1.CreateScriptKeyRequest
-	39, // 60: panoptes.api.v1.ScriptKeyService.RevokeScriptKey:input_type -> panoptes.api.v1.RevokeScriptKeyRequest
-	41, // 61: panoptes.api.v1.ScriptKeyService.WakeScriptKey:input_type -> panoptes.api.v1.WakeScriptKeyRequest
-	4,  // 62: panoptes.api.v1.UserService.ListUsers:output_type -> panoptes.api.v1.ListUsersResponse
-	11, // 63: panoptes.api.v1.UserService.CreateUser:output_type -> panoptes.api.v1.CreateUserResponse
-	13, // 64: panoptes.api.v1.UserService.ListUserAccess:output_type -> panoptes.api.v1.ListUserAccessResponse
-	18, // 65: panoptes.api.v1.UserService.SetUserRole:output_type -> panoptes.api.v1.SetUserRoleResponse
-	17, // 66: panoptes.api.v1.UserService.GetRoleByGroup:output_type -> panoptes.api.v1.GetRoleByGroupResponse
-	20, // 67: panoptes.api.v1.UserService.ResetPassword:output_type -> panoptes.api.v1.ResetPasswordResponse
-	22, // 68: panoptes.api.v1.UserService.RemoveLink:output_type -> panoptes.api.v1.RemoveLinkResponse
-	24, // 69: panoptes.api.v1.UserService.DisableUser:output_type -> panoptes.api.v1.DisableUserResponse
-	7,  // 70: panoptes.api.v1.UserService.LetIn:output_type -> panoptes.api.v1.LetInResponse
-	9,  // 71: panoptes.api.v1.UserService.TurnAway:output_type -> panoptes.api.v1.TurnAwayResponse
-	26, // 72: panoptes.api.v1.UserService.EnableUser:output_type -> panoptes.api.v1.EnableUserResponse
-	29, // 73: panoptes.api.v1.LookupKeyService.ListLookupKeys:output_type -> panoptes.api.v1.ListLookupKeysResponse
-	31, // 74: panoptes.api.v1.LookupKeyService.CreateLookupKey:output_type -> panoptes.api.v1.CreateLookupKeyResponse
-	33, // 75: panoptes.api.v1.LookupKeyService.RevokeLookupKey:output_type -> panoptes.api.v1.RevokeLookupKeyResponse
-	36, // 76: panoptes.api.v1.ScriptKeyService.ListScriptKeys:output_type -> panoptes.api.v1.ListScriptKeysResponse
-	38, // 77: panoptes.api.v1.ScriptKeyService.CreateScriptKey:output_type -> panoptes.api.v1.CreateScriptKeyResponse
-	40, // 78: panoptes.api.v1.ScriptKeyService.RevokeScriptKey:output_type -> panoptes.api.v1.RevokeScriptKeyResponse
-	42, // 79: panoptes.api.v1.ScriptKeyService.WakeScriptKey:output_type -> panoptes.api.v1.WakeScriptKeyResponse
-	62, // [62:80] is the sub-list for method output_type
-	44, // [44:62] is the sub-list for method input_type
+	27, // 55: panoptes.api.v1.UserService.RemoveUser:input_type -> panoptes.api.v1.RemoveUserRequest
+	30, // 56: panoptes.api.v1.LookupKeyService.ListLookupKeys:input_type -> panoptes.api.v1.ListLookupKeysRequest
+	32, // 57: panoptes.api.v1.LookupKeyService.CreateLookupKey:input_type -> panoptes.api.v1.CreateLookupKeyRequest
+	34, // 58: panoptes.api.v1.LookupKeyService.RevokeLookupKey:input_type -> panoptes.api.v1.RevokeLookupKeyRequest
+	37, // 59: panoptes.api.v1.ScriptKeyService.ListScriptKeys:input_type -> panoptes.api.v1.ListScriptKeysRequest
+	39, // 60: panoptes.api.v1.ScriptKeyService.CreateScriptKey:input_type -> panoptes.api.v1.CreateScriptKeyRequest
+	41, // 61: panoptes.api.v1.ScriptKeyService.RevokeScriptKey:input_type -> panoptes.api.v1.RevokeScriptKeyRequest
+	43, // 62: panoptes.api.v1.ScriptKeyService.WakeScriptKey:input_type -> panoptes.api.v1.WakeScriptKeyRequest
+	4,  // 63: panoptes.api.v1.UserService.ListUsers:output_type -> panoptes.api.v1.ListUsersResponse
+	11, // 64: panoptes.api.v1.UserService.CreateUser:output_type -> panoptes.api.v1.CreateUserResponse
+	13, // 65: panoptes.api.v1.UserService.ListUserAccess:output_type -> panoptes.api.v1.ListUserAccessResponse
+	18, // 66: panoptes.api.v1.UserService.SetUserRole:output_type -> panoptes.api.v1.SetUserRoleResponse
+	17, // 67: panoptes.api.v1.UserService.GetRoleByGroup:output_type -> panoptes.api.v1.GetRoleByGroupResponse
+	20, // 68: panoptes.api.v1.UserService.ResetPassword:output_type -> panoptes.api.v1.ResetPasswordResponse
+	22, // 69: panoptes.api.v1.UserService.RemoveLink:output_type -> panoptes.api.v1.RemoveLinkResponse
+	24, // 70: panoptes.api.v1.UserService.DisableUser:output_type -> panoptes.api.v1.DisableUserResponse
+	7,  // 71: panoptes.api.v1.UserService.LetIn:output_type -> panoptes.api.v1.LetInResponse
+	9,  // 72: panoptes.api.v1.UserService.TurnAway:output_type -> panoptes.api.v1.TurnAwayResponse
+	26, // 73: panoptes.api.v1.UserService.EnableUser:output_type -> panoptes.api.v1.EnableUserResponse
+	28, // 74: panoptes.api.v1.UserService.RemoveUser:output_type -> panoptes.api.v1.RemoveUserResponse
+	31, // 75: panoptes.api.v1.LookupKeyService.ListLookupKeys:output_type -> panoptes.api.v1.ListLookupKeysResponse
+	33, // 76: panoptes.api.v1.LookupKeyService.CreateLookupKey:output_type -> panoptes.api.v1.CreateLookupKeyResponse
+	35, // 77: panoptes.api.v1.LookupKeyService.RevokeLookupKey:output_type -> panoptes.api.v1.RevokeLookupKeyResponse
+	38, // 78: panoptes.api.v1.ScriptKeyService.ListScriptKeys:output_type -> panoptes.api.v1.ListScriptKeysResponse
+	40, // 79: panoptes.api.v1.ScriptKeyService.CreateScriptKey:output_type -> panoptes.api.v1.CreateScriptKeyResponse
+	42, // 80: panoptes.api.v1.ScriptKeyService.RevokeScriptKey:output_type -> panoptes.api.v1.RevokeScriptKeyResponse
+	44, // 81: panoptes.api.v1.ScriptKeyService.WakeScriptKey:output_type -> panoptes.api.v1.WakeScriptKeyResponse
+	63, // [63:82] is the sub-list for method output_type
+	44, // [44:63] is the sub-list for method input_type
 	44, // [44:44] is the sub-list for extension type_name
 	44, // [44:44] is the sub-list for extension extendee
 	0,  // [0:44] is the sub-list for field type_name
@@ -2824,7 +2913,7 @@ func file_panoptes_api_v1_admin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_admin_proto_rawDesc), len(file_panoptes_api_v1_admin_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   41,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

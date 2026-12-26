@@ -1,0 +1,180 @@
+package match
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
+)
+
+// Record is what's known about a CVE, as far as it decides which versions have it.
+type Record struct {
+	Published   time.Time
+	NVD, Vendor []Configuration
+}
+
+// Repair says which version of some software somebody should have.
+type Repair struct {
+	// Version is the lowest one, from the one that's there upwards, that no record names. It's empty if there's none.
+	Version string
+	// Later says that this version still has something, and that it has to be one after it. Many vendors only name
+	// the last one that's affected.
+	Later bool
+	// Counted is the version at which the newest records of the same branch all begin, if that's newer than the one
+	// that's there. The maker has stopped looking at this one, so it can have more than anybody says.
+	Counted string
+}
+
+// enough is how many records in a row have to leave a version out before it counts as one that nobody looks at.
+const enough = 10
+
+// RepairOf finds the version that repairs everything which is likely for some software. name is its CPE name, as in
+// a Match, and os the system that its service names. records are all that there are about the product, not
+// only those that it has: a version that repairs these can have others.
+func RepairOf(name, os string, records []Record) Repair {
+	have, err := cpe.Parse(name)
+	if err != nil || !have.HasVersion() {
+		return Repair{}
+	}
+	p := have.Key()
+	type target struct {
+		version string
+		later   bool
+		order   cpe.Version
+	}
+	now := have.Full()
+	var targets []target
+	type weighed struct {
+		Record
+		last cpe.Version // the end of what it names
+	}
+	var about []weighed
+	for _, r := range records {
+		w := weighed{Record: r}
+		found := false
+		for _, c := range slices.Concat(About(name, r.NVD), About(name, r.Vendor)) {
+			found = true
+			t := target{version: c.EndExcluding}
+			if t.version == "" {
+				t.version, t.later = c.EndIncluding, true
+			}
+			if t.version == "" {
+				n, err := cpe.Parse(c.Criteria)
+				if _, some := n.VersionPrefix(); err != nil || !n.HasVersion() || some {
+					continue
+				}
+				n = n.Normalize()
+				t.version, t.later = n.Version, true
+				switch {
+				case patch.MatchString(n.Update):
+					t.version += n.Update // 9.9p1
+				case specific(n.Update):
+					t.version += "-" + n.Update
+				}
+			}
+			t.order = cpe.ParseVersion(p, t.version)
+			if t.order.Compare(w.last) > 0 {
+				w.last = t.order
+			}
+			if d := t.order.Compare(now); d > 0 || d == 0 && t.later {
+				targets = append(targets, t)
+			}
+		}
+		if found {
+			about = append(about, w)
+		}
+	}
+	// The records that go furthest come first, because most versions fail on one of these.
+	slices.SortStableFunc(about, func(a, b weighed) int { return b.last.Compare(a.last) })
+	slices.SortStableFunc(targets, func(a, b target) int {
+		if d := a.order.Compare(b.order); d != 0 || a.later == b.later {
+			return d
+		}
+		if a.later {
+			return 1
+		}
+		return -1
+	})
+	out := Repair{Counted: counted(have, records)}
+	for i, t := range targets {
+		if i > 0 && t.order.Compare(targets[i-1].order) == 0 && t.later == targets[i-1].later {
+			continue
+		}
+		version := t.version
+		switch {
+		case t.later && p.Canonical() == openSSH && !strings.Contains(version, "p"):
+			version += "a" // 10.6p1 comes after 10.6, and before 10.6.1
+		case t.later:
+			version += ".0.1" // it comes after that one, and before every other
+		}
+		with := have
+		with.Version, with.Update = version, cpe.Any
+		s := New(Service{CPEs: []string{with.String()}, OS: os})
+		at := slices.IndexFunc(about, func(r weighed) bool { return s.named(r.Record) })
+		if at < 0 {
+			out.Version, out.Later = t.version, t.later
+			break
+		}
+		// It probably names the next version, too. MySQL has 1,700 records, and hundreds of versions that they end with.
+		about[0], about[at] = about[at], about[0]
+	}
+	return out
+}
+
+// endless are the doubts that no newer version ends, because the record doesn't say in this version's own terms
+// where it ends.
+var endless = []Caveat{Update, Edition, Unspecific, EveryVersion, Branches, Unrepaired, OtherNumbers}
+
+// named reports whether a record means this version. Whoever updates wants to be rid of what's only possible as well:
+// what only matters on some systems, or in ssh and scp, or what the vendor and the NVD don't agree on. And if it takes
+// OpenSSH 10.6p2, nobody should stop at 10.6.
+func (s Software) named(r Record) bool {
+	m, ok := s.Weigh(r.NVD, r.Vendor)
+	if !ok || slices.Contains(m.Caveats, Conditional) && slices.Contains(m.Caveats, Disputed) {
+		return false // the NVD has ruled it out, and the vendor only says that something in some version has it
+	}
+	return !slices.ContainsFunc(m.Caveats, func(c Caveat) bool { return slices.Contains(endless, c) })
+}
+
+// counted returns the version at which the newest records about the branch of this one all begin, if this one is
+// older. If they began at different ones, that would just be when each mistake was made. Microsoft only looks at SQL
+// Server from the last service pack on, for example, and whoever doesn't have that would look healthier than the others.
+func counted(have cpe.Name, records []Record) string {
+	p := have.Key()
+	branch := p.Branch(have.Version)
+	if branch == "" {
+		return ""
+	}
+	recent := slices.Clone(records)
+	slices.SortStableFunc(recent, func(a, b Record) int { return b.Published.Compare(a.Published) })
+	all, now, n := "", have.Full(), 0
+	for _, r := range recent {
+		first, mine := "", false
+		for _, c := range slices.Concat(About(have.String(), r.NVD), About(have.String(), r.Vendor)) {
+			if p.Branch(c.EndIncluding+c.EndExcluding) != branch {
+				continue
+			}
+			mine = true
+			if c.StartIncluding == "" || cpe.ParseVersion(p, c.StartIncluding).Compare(now) <= 0 {
+				return "" // the version is still looked at
+			}
+			if first == "" || cpe.ParseVersion(p, c.StartIncluding).Compare(cpe.ParseVersion(p, first)) < 0 {
+				first = c.StartIncluding
+			}
+		}
+		if !mine {
+			continue
+		}
+		if all == "" {
+			all = first
+		}
+		if first != all {
+			return ""
+		}
+		if n++; n == enough {
+			return all
+		}
+	}
+	return ""
+}

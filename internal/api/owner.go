@@ -101,7 +101,7 @@ func (s *Server) ownerPassword(ctx context.Context, name string, in io.Reader, o
 
 // nextOwner finds who's to be the owner, and who is now.
 func (s *Server) nextOwner(ctx context.Context, name string) (next, before *person, err error) {
-	rows, _ := s.pool.Query(ctx, `SELECT `+personColumns+` ORDER BY u.org_id, u.disabled_at IS NOT NULL, u.user_id`)
+	rows, _ := s.pool.Query(ctx, `SELECT `+personColumns+` WHERE u.removed_at IS NULL ORDER BY u.org_id, u.disabled_at IS NOT NULL, u.user_id`)
 	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[person])
 	if err != nil {
 		return nil, nil, fmt.Errorf("looking for the owner: %w", err)

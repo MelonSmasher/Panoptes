@@ -186,6 +186,52 @@ func TestIntegrationDeviceVulnerabilities(t *testing.T) {
 	refused(t, "somebody else's device", f.as("other-admin").vulnerabilities().ListDeviceVulnerabilities, &apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d1"}, connect.CodeNotFound, "")
 }
 
+// Nobody repairs one vulnerability after the other. The answer says which version ends all of them.
+func TestIntegrationWhatToUpdate(t *testing.T) {
+	t.Parallel()
+	f, public := vulnerable(t)
+	api := f.as("acme-member").vulnerabilities()
+	ask := func(r *apiv1.ListDeviceVulnerabilitiesRequest) string {
+		t.Helper()
+		var out []string
+		for _, x := range call(t, api.ListDeviceVulnerabilities, r).GetRepairs() {
+			out = append(out, fmt.Sprintf("%s %s: %q %t, has %d with %d and %d on %v, counts from %q, and %d stay", x.GetProduct(), x.GetVersion(), x.GetAtLeast(), x.GetLater(),
+				x.GetVulnerabilities(), x.GetExploited(), x.GetCritical(), x.GetPorts(), x.GetOldestCounted(), x.GetUnrepaired()))
+		}
+		return strings.Join(out, "; ")
+	}
+	want := func(what, got, want string) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%s: %s, want %s", what, got, want)
+		}
+	}
+	d1 := &apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d1"}
+	want("nobody has named a repair", ask(d1), `Web 1.4: "" false, has 2 with 1 and 1 on [80 443], counts from "", and 0 stay`)
+
+	for cve, end := range map[string]string{"CVE-2024-0001": `"versionEndExcluding": "1.6"`, "CVE-2024-0002": `"versionEndIncluding": "1.9"`} {
+		if _, err := public.Exec(t.Context(), `UPDATE vuln_cves SET configurations = $2 WHERE cve_id = $1`, cve,
+			`[{"nodes": [{"cpeMatch": [{"vulnerable": true, "criteria": "cpe:2.3:a:example:server:*:*:*:*:*:*:*:*", `+end+`}]}]}]`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := public.Exec(t.Context(), `INSERT INTO vuln_cve_products (vendor, product, cve_id) VALUES ('example', 'server', 'CVE-2024-0001') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	want("both", ask(d1), `Web 1.4: "1.9" true, has 2 with 1 and 1 on [80 443], counts from "", and 0 stay`)
+	want("what's only possible", ask(&apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d2"}), "")
+	want("a request for one", ask(&apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d1", CveId: "CVE-2024-0001"}), "")
+
+	f.exec(`UPDATE vuln_matches SET caveats = '{unrepaired}' WHERE cve_id = 'CVE-2024-0002'`)
+	want("nobody has repaired the exploited one", ask(d1), `Web 1.4: "1.9" true, has 2 with 1 and 1 on [80 443], counts from "", and 1 stay`)
+	f.exec(`UPDATE vuln_matches SET caveats = '{}' WHERE cve_id = 'CVE-2024-0002'`)
+
+	call(t, api.SuppressVulnerability, &apiv1.SuppressVulnerabilityRequest{DeviceId: "d1", CveId: "CVE-2024-0002", Reason: accepted})
+	want("one is suppressed", ask(d1), `Web 1.4: "1.9" true, has 1 with 0 and 1 on [80 443], counts from "", and 0 stay`)
+	call(t, api.SuppressVulnerability, &apiv1.SuppressVulnerabilityRequest{DeviceId: "d1", CveId: "CVE-2024-0001", Reason: accepted})
+	want("all are", ask(d1), "")
+}
+
 // A device can have more than anybody wants in one answer. The first one says how many there are, and the others can
 // be asked for.
 func TestIntegrationDeviceWithManyVulnerabilities(t *testing.T) {

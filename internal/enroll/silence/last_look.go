@@ -29,6 +29,15 @@ const (
 	AddressAnswers     = "address_answers"
 )
 
+// A known device has taken the address. That explains a reply without
+// identifying the missing switch or authorizing its retirement.
+const anotherMAC = `EXISTS (SELECT 1 FROM bindings b JOIN device_macs m ON m.org_id=b.org_id AND m.mac=b.mac
+	WHERE b.org_id=d.org_id AND b.address_space_id=d.address_space_id AND b.ip=d.address AND b.closed_at IS NULL
+		AND (m.address_space_id=d.address_space_id OR m.address_space_id='' AND NOT EXISTS (
+			SELECT 1 FROM device_macs x WHERE x.org_id=b.org_id AND x.mac=b.mac AND x.address_space_id=d.address_space_id))
+		AND NOT b.contested AND m.device_id IS DISTINCT FROM d.device_id AND b.last_confirmed_alive>=c.there_at
+		AND EXISTS (SELECT 1 FROM devices k WHERE k.org_id=b.org_id AND k.device_id=m.device_id AND k.status='active'))`
+
 // LastLooks returns the devices worth checking after the configured number of
 // whole weeks. Call after NoteSigns, with the same trusted time. A gap adds no
 // days. A timeout at the start of an outage can still have a recent neighbor
@@ -40,10 +49,10 @@ const (
 // at the same site every day by that eye for a fortnight lets us check them individually again.
 func LastLooks(ctx context.Context, q db.Querier, org string, now time.Time) ([]LastLook, error) {
 	rows, _ := q.Query(ctx, `WITH readers AS MATERIALIZED (
-		SELECT d.infrastructure_device_id AS id, d.site_id, t.last_read_eye_id AS eye, t.answered_at,
+		SELECT d.infrastructure_device_id AS id, d.site_id,d.address_space_id,d.address,t.last_read_eye_id AS eye, d.poller_eye_id, t.answered_at,
 			greatest(t.answered_at, c.confirmed_at) AS seen, c.unanswered_at,
 			greatest(c.refused_at, c.maybe_at) AS doubtful,
-			greatest(c.other_at, CASE WHEN c.there_at IS NOT NULL AND NOT `+replaced+` AND NOT `+someoneElses+` THEN c.there_at END) AS occupied,
+			greatest(c.other_at, CASE WHEN c.there_at IS NOT NULL AND NOT `+replaced+` AND NOT `+someoneElses+` AND NOT `+anotherMAC+` THEN c.there_at END) AS occupied,
 			(SELECT min(at) FROM unnest(c.timeouts) x(at)) AS first_try,
 			s.withheld, s.withheld_since, g.gear_silent_weeks * 7 AS required,
 			d.out_of_service_at IS NULL AND d.split_into IS NULL AND (
@@ -70,14 +79,18 @@ func LastLooks(ctx context.Context, q db.Querier, org string, now time.Time) ([]
 			WHEN r.occupied > coalesce(history.last_day, r.seen + interval '2 hours')
 				THEN CASE WHEN least(r.first_try, history.first_day) <= $2 - interval '168 hours' THEN $6::text END
 			WHEN history.days >= r.required AND r.doubtful > history.last_day THEN NULL
-			WHEN history.days >= r.required AND r.grouped AND r.eye IS NOT NULL AND w.eye IS NULL THEN $4::text
-			WHEN history.days < r.required AND (history.last_day IS NULL OR history.last_day < $2 - interval '336 hours')
+			WHEN history.days >= r.required AND r.grouped AND r.eye IS NOT NULL AND w.eye IS NULL AND current_eye.eye IS NULL THEN $4::text
+			WHEN history.days>=r.required AND w.eye IS NULL AND current_eye.eye IS NULL AND NOT EXISTS (
+                SELECT FROM ranges a WHERE a.org_id=$1 AND a.eye_id IN (r.eye,r.poller_eye_id) AND a.site_id=r.site_id AND a.address_space_id=r.address_space_id
+                    AND a.kind='attached' AND a.cidr >>= r.address) THEN $5::text
+            WHEN history.days < r.required AND (history.last_day IS NULL OR history.last_day < $2 - interval '336 hours')
 				AND r.first_try <= $2 - interval '168 hours'
 				AND r.unanswered_at BETWEEN $2 - interval '26 hours' AND $2
 				AND (r.doubtful IS NULL OR r.doubtful < r.unanswered_at - interval '26 hours') THEN $5::text
 			WHEN history.days >= r.required THEN ''
 		END AS question
 	FROM readers r LEFT JOIN witnessed w USING (eye,site_id)
+	LEFT JOIN witnessed current_eye ON current_eye.eye=r.poller_eye_id AND current_eye.site_id=r.site_id
 	CROSS JOIN LATERAL (
 		SELECT count(*)::integer AS days, min(at) AS first_day, max(at) AS last_day FROM (
 			SELECT at, reason, lead(at) OVER (ORDER BY day) AS following FROM infrastructure_silent_days

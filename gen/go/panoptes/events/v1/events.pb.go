@@ -4657,7 +4657,7 @@ func (x *SwitchUnread) GetSince() *timestamppb.Timestamp {
 type GearQuestion struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	ManagementNetworkId string                 `protobuf:"bytes,1,opt,name=management_network_id,json=managementNetworkId,proto3" json:"management_network_id,omitempty"`
-	// Such as 192.0.2.0/24. Never empty.
+	// The network, or the site name for retired devices. Never empty.
 	Network string `protobuf:"bytes,2,opt,name=network,proto3" json:"network,omitempty"`
 	// waits: it's surely gear, and somebody has to say that it may be read. refused: it has turned down the network's logins,
 	// or doesn't answer once it gets one, as a host does that only acts like a switch. unclear: it may be a device that's
@@ -4667,13 +4667,16 @@ type GearQuestion struct {
 	// many devices have turned down a login, so it isn't tried on new ones for now. displaced: for an hour, other hardware has
 	// answered where gear was read, and it hasn't turned up elsewhere. changed: somebody has changed the network so that a login
 	// can go somewhere new, so nothing new is read there before somebody has pressed again. A reader takes another one like waits.
+	// retired: Panoptes took the listed gear out of service together at this site.
 	Cause string `protobuf:"bytes,3,opt,name=cause,proto3" json:"cause,omitempty"`
 	// The first 10 that it's about, and how many there are. None for paused.
 	Gear  []*GearQuestion_Gear `protobuf:"bytes,4,rep,name=gear,proto3" json:"gear,omitempty"`
 	Total uint32               `protobuf:"varint,5,opt,name=total,proto3" json:"total,omitempty"`
 	// Why, and what somebody can do about it, each in words that end without a period. why is empty if each has its own.
-	Why           string `protobuf:"bytes,6,opt,name=why,proto3" json:"why,omitempty"`
-	Help          string `protobuf:"bytes,7,opt,name=help,proto3" json:"help,omitempty"`
+	Why  string `protobuf:"bytes,6,opt,name=why,proto3" json:"why,omitempty"`
+	Help string `protobuf:"bytes,7,opt,name=help,proto3" json:"help,omitempty"`
+	// The site of an automatic retirement.
+	SiteId        string `protobuf:"bytes,8,opt,name=site_id,json=siteId,proto3" json:"site_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4753,6 +4756,13 @@ func (x *GearQuestion) GetWhy() string {
 func (x *GearQuestion) GetHelp() string {
 	if x != nil {
 		return x.Help
+	}
+	return ""
+}
+
+func (x *GearQuestion) GetSiteId() string {
+	if x != nil {
+		return x.SiteId
 	}
 	return ""
 }
@@ -6673,7 +6683,7 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\beye_name\x18\x04 \x01(\tR\aeyeName\x12\x10\n" +
 	"\x03why\x18\x05 \x01(\tR\x03why\x12\x12\n" +
 	"\x04help\x18\x06 \x01(\tR\x04help\x120\n" +
-	"\x05since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xb1\x02\n" +
+	"\x05since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xca\x02\n" +
 	"\fGearQuestion\x122\n" +
 	"\x15management_network_id\x18\x01 \x01(\tR\x13managementNetworkId\x12\x18\n" +
 	"\anetwork\x18\x02 \x01(\tR\anetwork\x12\x14\n" +
@@ -6681,7 +6691,8 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\x04gear\x18\x04 \x03(\v2%.panoptes.events.v1.GearQuestion.GearR\x04gear\x12\x14\n" +
 	"\x05total\x18\x05 \x01(\rR\x05total\x12\x10\n" +
 	"\x03why\x18\x06 \x01(\tR\x03why\x12\x12\n" +
-	"\x04help\x18\a \x01(\tR\x04help\x1aF\n" +
+	"\x04help\x18\a \x01(\tR\x04help\x12\x17\n" +
+	"\asite_id\x18\b \x01(\tR\x06siteId\x1aF\n" +
 	"\x04Gear\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x10\n" +

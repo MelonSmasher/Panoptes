@@ -194,6 +194,7 @@ func (s *Server) device(ctx context.Context, orgID, id string) (*apiv1.Device, e
 		return nil, err
 	}
 	d.Edits.Maker, d.Edits.Model, d.Edits.System, d.Edits.Virtual = said[classify.Maker], said[classify.Model], said[classify.OS], said[classify.Virtual]
+	d.Edits.ReverseProxy = said[classify.ReverseProxy]
 	if d.SearchGap, err = s.searchGap(ctx, orgID, id); err != nil {
 		return nil, err
 	}
@@ -529,7 +530,7 @@ type edit struct {
 	name, notes *string
 	known       *bool
 	kind        *string  // "": whatever the rules say
-	facts       []choice // the same for its maker, model, system and whether it's a virtual machine
+	facts       []choice // the same for its maker, model, system, and whether it's a virtual machine or a reverse proxy
 	tags        []string // sorted
 	setTags     bool
 }
@@ -573,6 +574,7 @@ func checkEdit(r *apiv1.UpdateDeviceRequest) (edit, error) {
 		{classify.Model, "model", r.Model, "a model is one line of up to 64 characters"},
 		{classify.OS, "system", r.System, "there's no such system"},
 		{classify.Virtual, "virtual", r.Virtual, "nothing like that runs virtual machines"},
+		{classify.ReverseProxy, "reverse_proxy", r.ReverseProxy, "there's no such reverse proxy"},
 	} {
 		if c.to == nil {
 			continue
@@ -697,6 +699,9 @@ func (s *Server) edit(ctx context.Context, tx pgx.Tx, who user, id string, e edi
 			}
 			fields = append(fields, c.field)
 			before[c.field], after[c.field] = shown[c.fact], nameOfFact(c.fact, c.value) // empty: whatever the rules say
+			if c.fact == classify.ReverseProxy && said[c.fact] == "" && before[c.field] == after[c.field] {
+				before[c.field] = "Panoptes found a " + shown[c.fact]
+			}
 		}
 	}
 	if len(fields) == 0 {
