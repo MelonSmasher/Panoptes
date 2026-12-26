@@ -50,7 +50,9 @@ type portsWanted struct {
 	mismatches   []int32
 	// freeSince is since when a port has to be free.
 	freeSince *time.Time
-	state     int32
+	// errorsSince, if it's set, is since when it has to have had errors.
+	errorsSince *time.Time
+	state       int32
 	// toldSince is since when a switch has to have told how its ports are, for that to be how they are now.
 	toldSince time.Time
 }
@@ -146,6 +148,13 @@ func (w portsWanted) sql(start, size int) (string, []any) {
 		from, once, onceInState = "listed", "once", "once_in_state"
 		listed = `
 	listed AS MATERIALIZED (SELECT *, ` + firstOf("") + ` AS once, ` + firstOf(", state") + ` AS once_in_state FROM fits),`
+	}
+	if w.errorsSince != nil {
+		joins += `
+		LEFT JOIN LATERAL (SELECT sum(x.errors) AS errors FROM port_errors x WHERE x.org_id = $1 AND x.infrastructure_device_id = i.infrastructure_device_id AND x.port = i.name
+			AND x.day >= ` + arg(w.errorsSince.Format(time.DateOnly)) + `::date) er ON true`
+		and("er.errors > 0")
+		since = "-er.errors"
 	}
 	if w.freeSince != nil {
 		joins += `
@@ -250,14 +259,18 @@ func (s *Server) portFilter(ctx context.Context, r *apiv1.ListPortsRequest) (w p
 	case len(r.GetText()) > maxPortText || len(r.GetNeighbor()) > maxPortText:
 		return w, refuse(connect.CodeInvalidArgument, "that text is too long")
 	}
-	var free *time.Time
+	var free, errorsSince *time.Time
+	if r.GetWithErrors() {
+		at := yesterday(s.now())
+		errorsSince = &at
+	}
 	if days := r.GetFreeDays(); days > 0 {
 		at := s.now().Add(-time.Duration(days) * 24 * time.Hour)
 		free = &at
 	}
 	return portsWanted{
 		orgID: orgID, siteID: r.GetSiteId(), polled: polled, text: stored(r.GetText()), vlan: int32(r.GetVlan()), neighbor: stored(r.GetNeighbor()), //nolint:gosec // it's checked above
-		mismatches: mismatches, freeSince: free, state: int32(r.GetState()), toldSince: s.now().Add(-portsOutdated),
+		mismatches: mismatches, freeSince: free, errorsSince: errorsSince, state: int32(r.GetState()), toldSince: s.now().Add(-portsOutdated),
 	}, nil
 }
 
@@ -385,10 +398,20 @@ func (s *Server) listPorts(ctx context.Context, q db.Querier, wanted portsWanted
 	if err != nil {
 		return nil, err
 	}
+	var all []onSwitch
 	for id, ports := range byPort {
 		for name, p := range ports {
 			p.Neighbors = neighbors[id][name]
+			all = append(all, onSwitch{id, name})
 		}
+	}
+	known, err := s.portHealth(ctx, wanted.orgID, all)
+	if err != nil {
+		return nil, err
+	}
+	for at, h := range known {
+		p := byPort[at.polled][at.port]
+		p.Errors, p.Power = h.errors, h.power
 	}
 	return resp, nil
 }
@@ -483,6 +506,7 @@ func (s portService) ListPortChanges(ctx context.Context, req *connect.Request[a
 var portColumns = []string{
 	"switch_id", "switch", "site", "port", "description", "alias", "state", "since_after", "since_by", "since_basis", "watched_since", "speed_bps", "duplex", "lag", "untagged_vlans", "tagged_vlans",
 	"neighbors", "other_switch", "other_port", "other_speed_bps", "other_duplex", "differ", "last_device_id", "last_device", "last_mac_address", "last_seen", "devices_now", "as_of", "pvid",
+	"errors_since_yesterday", "damaged_since_yesterday", "power_milliwatts", "power_class",
 }
 
 // lowerName is what an enum's value is called in a file, such as switched_off.
@@ -529,10 +553,21 @@ func portRow(x *apiv1.ListedPort) []string {
 		at(since.GetAfter(), since.GetAfter() != nil), at(since.GetBy(), since.GetBy() != nil), lowerName(since.GetBasis(), "BASIS_"), at(x.GetWatchedSince(), x.GetWatchedSince() != nil),
 		strconv.FormatUint(p.GetSpeedBps(), 10), p.GetDuplex(), p.GetLag(), numbers(p.GetUntaggedVlans()), numbers(p.GetTaggedVlans()), several(neighbors), "", "", "", "", several(differ),
 		host.GetDevice().GetId(), host.GetDevice().GetName(), host.GetMac(), at(host.GetLastSeenAt(), host.GetLastSeenAt() != nil),
-		strconv.FormatUint(uint64(p.GetAttachedCount()), 10), at(x.GetAsOf(), x.GetAsOf() != nil), "",
+		strconv.FormatUint(uint64(p.GetAttachedCount()), 10), at(x.GetAsOf(), x.GetAsOf() != nil), "", "", "", "", "",
 	}
+	last := len(row) - 5
 	if p.Pvid != nil {
-		row[len(row)-1] = strconv.FormatUint(uint64(p.GetPvid()), 10)
+		row[last] = strconv.FormatUint(uint64(p.GetPvid()), 10)
+	}
+	if e := p.GetErrors(); e != nil {
+		row[last+1], row[last+2] = strconv.FormatUint(e.GetCount(), 10), strconv.FormatUint(e.GetDamaged(), 10)
+	}
+	if w := p.GetPower(); w != nil {
+		for i, n := range []*uint32{w.Milliwatts, w.Class} {
+			if n != nil {
+				row[last+3+i] = strconv.FormatUint(uint64(*n), 10)
+			}
+		}
 	}
 	if o := x.GetOtherEnd(); o != nil {
 		row[17], row[18], row[19], row[20] = o.GetPort().GetDevice().GetName(), o.GetPort().GetPort(), strconv.FormatUint(o.GetSpeedBps(), 10), o.GetDuplex()
@@ -596,6 +631,7 @@ func portsInURL(r *http.Request) (*apiv1.ListPortsRequest, error) {
 			*to = uint32(n)
 		}
 	}
+	out.WithErrors = r.FormValue("with_errors") == "true"
 	if text := r.FormValue("state"); text != "" {
 		n, ok := apiv1.PortState_value["PORT_STATE_"+strings.ToUpper(text)]
 		if !ok {

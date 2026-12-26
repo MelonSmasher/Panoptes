@@ -197,6 +197,15 @@ func TestAliases(t *testing.T) {
 			t.Errorf("abbreviated has %v, which is called %v", p, p.Canonical())
 		}
 	}
+	// Each model of Meraki's firewalls has a name of its own at the NVD. Its access points and cameras run something else.
+	for p, want := range map[Product]Product{
+		{"cisco", "meraki_mx68_firmware"}: {"cisco", "meraki_mx_firmware"}, {"cisco", "meraki_z3_firmware"}: {"cisco", "meraki_mx_firmware"},
+		{"cisco", "meraki_mr_firmware"}: {"cisco", "meraki_mr_firmware"}, {"cisco", "meraki_mv_firmware"}: {"cisco", "meraki_mv_firmware"},
+	} {
+		if p.Canonical() != want {
+			t.Errorf("%v is called %v, want %v", p, p.Canonical(), want)
+		}
+	}
 	other := Product{"example", "server"}
 	if other.Canonical() != other || len(other.Aliases()) != 1 {
 		t.Errorf("a product with one name has %v", other.Aliases())

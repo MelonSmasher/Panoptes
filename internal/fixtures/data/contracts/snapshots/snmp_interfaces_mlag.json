@@ -67,6 +67,12 @@
           "name": "closet-2",
           "ip": "wAACgg=="
         }
+      ],
+      "powerPorts": [
+        {
+          "ifIndex": 1001,
+          "milliwatts": 4500
+        }
       ]
     }
   }

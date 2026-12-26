@@ -59,6 +59,7 @@ func TestDevicesInAPlan(t *testing.T) {
 	t.Parallel()
 	router := infra("router", "192.0.2.1")
 	router.Port, router.Profile, router.CarefulNeighbors = 1161, enrollv1.SnmpProfile_SNMP_PROFILE_CISCO_IOS, enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY
+	router.PortHealth = true
 	router.Vrfs = []*enrollv1.SnmpVrf{{Name: "guests", Context: "vrf-guests", Community: hush + " guests"}}
 	router.Schedules = []*enrollv1.Schedule{every(snmpFDB, 10*time.Minute), off(envelopev1.Method_METHOD_SNMP_CDP), {Method: snmpInterfaces}}
 	old := infra("old", "2001:db8::2")
@@ -127,6 +128,8 @@ func TestDevicesInAPlan(t *testing.T) {
 	for n, want := range []snmp.Careful{snmp.CarefulAnyway, snmp.CarefulNever, snmp.CarefulAuto, snmp.CarefulNever, snmp.CarefulAuto} {
 		if d := p.snmp.Devices[n]; d.Careful != want {
 			t.Errorf("%s is asked for the neighbors that can harm it as %v, want %v", d.ID, d.Careful, want)
+		} else if d.PortHealth != (n == 0) {
+			t.Errorf("%s is asked how its ports are doing: %v", d.ID, d.PortHealth)
 		}
 	}
 	if o := p.snmp.Devices[1]; o.Credentials.User != nil || !reflect.DeepEqual(o.Credentials.Community, snmp.NewSecret(hush)) {

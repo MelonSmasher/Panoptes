@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
+import { powerSaid } from "../../../parts/portHealth";
 import { Table } from "../../../parts/Table";
 import { called, list } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
@@ -96,6 +97,7 @@ function Vlan({ id, name }: { id: number; name: string }) {
 
 function Here({ location: l }: { location: Location }) {
   const sure = howSure(l);
+  const power = l.power && powerSaid(l.power);
   const port = (
     <>
       {" "}
@@ -130,6 +132,7 @@ function Here({ location: l }: { location: Location }) {
       </p>
       <p className="network__aside">
         Since <At date={l.from} />. <SawItThere location={l} />
+        {power && ` ${power}.`}
         {sure && (
           <>
             {" "}

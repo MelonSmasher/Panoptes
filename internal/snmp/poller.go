@@ -183,6 +183,7 @@ func (p *Poller) Apply(cfg Config) error {
 	}
 	p.stop(func(d *polled) bool {
 		next, ok := want[d.device.ID]
+		next.PortHealth = d.device.PortHealth // see below
 		return !ok || !reflect.DeepEqual(next, d.device)
 	})
 	p.mu.Lock()
@@ -201,6 +202,7 @@ func (p *Poller) Apply(cfg Config) error {
 	for id := range want {
 		p.devices[id].mu.Lock()
 		p.devices[id].quick.scanned, p.devices[id].quick.anchors = cfg.Scanned[id], cfg.Anchors[id]
+		p.devices[id].health.on.Store(want[id].PortHealth)
 		p.devices[id].mu.Unlock()
 	}
 	return nil
@@ -374,6 +376,9 @@ type polled struct {
 	learned time.Time
 	sentry  *sentry
 
+	// health is about its ports. Its on is for anybody.
+	health *portHealth
+
 	// turn is what its sessions take turns by.
 	turn chan struct{}
 
@@ -437,8 +442,9 @@ func (p *Poller) start(d Device, begin time.Time) *polled {
 	out := &polled{
 		poller: p, device: d, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1),
 		sentry: newSentry(p.opts.Guard), turn: make(chan struct{}, 1),
-		profile: d.Profile, begin: begin, jobs: map[envelopev1.Method]*job{},
+		profile: d.Profile, begin: begin, jobs: map[envelopev1.Method]*job{}, health: &portHealth{at: p.holds.healthAt(d.ID)},
 	}
+	out.health.on.Store(d.PortHealth)
 	// What the device is comes first, because the rest depends on it.
 	out.jobs[envelopev1.Method_METHOD_SNMP_SYSTEM] = out.newJob(envelopev1.Method_METHOD_SNMP_SYSTEM)
 	if d.Profile != ProfileAuto {
@@ -717,7 +723,7 @@ func (d *polled) readDue(ctx context.Context) {
 				d.couldNotOpen(m, err)
 				return
 			}
-			s.turn = d.turn
+			s.turn, s.health = d.turn, d.health
 			defer s.close()
 			if more > 0 {
 				s.tryMore(ctx, more)
@@ -889,7 +895,6 @@ func (d *polled) runJob(ctx context.Context, s *session, m envelopev1.Method) bo
 	defer cancel(nil)
 	limit := time.AfterFunc(maxRun, func() { cancel(context.DeadlineExceeded) })
 	defer limit.Stop()
-	waited := time.Duration(0)
 	s.budget, s.waited = d.poller.opts.budget(), 0
 	s.budget.grow = func(ctx context.Context) error {
 		// A large run waits for those of other devices. That's none of this one's time: it neither
@@ -900,8 +905,7 @@ func (d *polled) runJob(ctx context.Context, s *session, m envelopev1.Method) bo
 		}
 		began := time.Now()
 		defer func() {
-			waited = time.Since(began)
-			s.waited = waited
+			s.waited += time.Since(began)
 			limit.Reset(maxRun - began.Sub(started))
 		}()
 		select {
@@ -934,11 +938,14 @@ func (d *polled) runJob(ctx context.Context, s *session, m envelopev1.Method) bo
 		how = notDone
 	}
 	hold := d.poller.holds.end(d.device.ID, m, how)
+	if m == envelopev1.Method_METHOD_SNMP_INTERFACES && d.health.on.Load() {
+		d.poller.holds.askedHealth(d.device.ID, d.health.at)
+	}
 	again := errors.Is(err, errRestarted)
 	if again {
 		d.interfacesFirst(m)
 	} else {
-		d.finished(m, started, waited, chunks, s.again-before, err)
+		d.finished(m, started, s.waited, chunks, s.again-before, err)
 		d.wait(m, hold)
 	}
 	if m == envelopev1.Method_METHOD_SNMP_NEIGHBORS {
@@ -1003,7 +1010,7 @@ func (d *polled) sendCache(c *envelopev1.SnapshotChunk) bool {
 }
 
 // finished remembers how a run went, and works out when the method runs again. waited is how long the
-// run did nothing but wait for others, and repeated how many requests had to be sent again.
+// run did nothing but wait for others or leave the device alone, and repeated how many requests had to be sent again.
 func (d *polled) finished(m envelopev1.Method, started time.Time, waited time.Duration, chunks []*envelopev1.SnapshotChunk, repeated int, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

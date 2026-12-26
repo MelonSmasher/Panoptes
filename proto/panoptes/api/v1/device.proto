@@ -442,6 +442,8 @@ message Device {
     // What people call the Wi-Fi of the VLAN at that site, if there's an access point on the port. It's their word, and
     // it only means something if the device is on Wi-Fi. If there are several, nobody knows which one it's on.
     repeated string wifi_names = 14;
+    // What power it gets there. Unset if it gets none, or if somebody else on the port can be the one who does.
+    PortPower power = 19;
   }
 
   message Mac {
@@ -662,6 +664,29 @@ message Since {
   }
 }
 
+// PortErrors is how many frames went wrong on a port, on the way in and out.
+message PortErrors {
+  // How many since then, and how many of those arrived damaged, which is a cable's fault, or a plug's.
+  uint64 count = 1;
+  uint64 damaged = 2;
+  // When yesterday began, in UTC. If they've been counted for less than that, it's when that began.
+  google.protobuf.Timestamp since = 3;
+}
+
+// PortPower is what a port has to do with power over the cable.
+message PortPower {
+  // disabled, searching, which means that nobody there needs any, delivering, fault, test or other_fault. Empty if the switch only
+  // says how much it gives.
+  string state = 1;
+  // From 0 to 8. Only set while it gives power, and if the switch says so.
+  optional uint32 class = 2;
+  // What it gives. Unset if the switch doesn't say.
+  optional uint32 milliwatts = 3;
+  google.protobuf.Timestamp read_at = 4;
+  // What the device there asks for. Only set without milliwatts.
+  optional uint32 asks_milliwatts = 5;
+}
+
 message GetSwitchResponse {
   // The device, by the name that an administrator gave it.
   Named device = 1;
@@ -683,6 +708,18 @@ message GetSwitchResponse {
   google.protobuf.Timestamp started_at = 11;
   // What it's made of, by its own numbers. Empty if it doesn't say.
   repeated Unit units = 12;
+  // How much power it has to give over its cables. Empty if it has none, or doesn't say.
+  repeated PowerUnit power_units = 14;
+
+  // PowerUnit is one switch of a stack, or the only one.
+  message PowerUnit {
+    // Its number for it, which needn't be the same as in units.
+    uint32 unit = 1;
+    uint32 used_watts = 2;
+    uint32 capacity_watts = 3;
+    google.protobuf.Timestamp read_at = 4;
+  }
+
   // What it says about spanning tree. Unset if it doesn't report spanning tree.
   SpanningTree spanning_tree = 13;
 
@@ -784,6 +821,10 @@ message GetSwitchResponse {
     bool leads_on = 23;
     // As in PortRef.
     bool crowded = 22;
+    // Unset if the switch isn't asked, or doesn't count them, or if there's only one reading so far. Then nobody knows.
+    PortErrors errors = 24;
+    // Unset if the switch isn't asked, or if the port has no power to give.
+    PortPower power = 25;
   }
 
   enum Role {

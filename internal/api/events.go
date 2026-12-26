@@ -41,7 +41,7 @@ var eventTypes = []string{
 	"device.moved", "device.vlan_changed", "device.new_on_port",
 	"dhcp.rogue_server", "gateway.new", guessing, "dhcp.network_full", "dhcp.network_freed", "service.opened", "service.closed", "service.uncommon", "service.database_open", "service.cert_changed",
 	"service.cert_expiring", "service.hostkey_changed", "service.page_changed", "vuln.new", "vuln.kev", "vuln.epss", "rule.matched", "rule.failing", "rule.works_again", "device.conflict", "device.updated", "device.merged", "device.retired",
-	"eye.offline", "eye.online", "eye.unapproved", "eye.copied", "eye.overrun", "eye.last_watch", "eye.disagreement", "switch.claims_host", "switch.unread", "switch.read_again", "switch.on_port", "gear.question", "bus.filling", "bus.set_aside", "disk.filling", "disk.freed", "deletion.announced", "deletion.done",
+	"eye.offline", "eye.online", "eye.unapproved", "eye.copied", "eye.overrun", "eye.last_watch", "eye.disagreement", "switch.claims_host", "switch.unread", "switch.read_again", "switch.on_port", "gear.question", "switch.port_errors", "switch.power_short", "switch.power_refused", "bus.filling", "bus.set_aside", "disk.filling", "disk.freed", "deletion.announced", "deletion.done",
 	"bus.suspended", "bus.unguarded", "bus.guarded", "worker.unguarded", "worker.guarded",
 	"worker.shut_out", "range.rounds_stopped", "device.rounds_off",
 	"notification.failed",
@@ -540,6 +540,23 @@ func (l *eventLog) describe(e *apiv1.Event, ev *eventsv1.Event) {
 			mac = "" // the device was deleted
 		}
 		e.Detail = &apiv1.Event_SigninGuessing_{SigninGuessing: &apiv1.Event_SigninGuessing{Mac: mac, Names: g.GetNames(), Account: g.GetAccount(), Devices: g.GetDevices(), Nas: cmp.Or(g.GetNas(), g.GetNasAddress()), Wifi: g.GetWifi()}}
+	case *eventsv1.Event_SwitchPortErrors:
+		s := d.SwitchPortErrors
+		about := &apiv1.Event_PortErrors{Switch: &apiv1.Named{Id: s.GetInfrastructureDeviceId(), Name: s.GetName()}, Total: s.GetTotal()}
+		for _, p := range s.GetPorts() {
+			about.Ports = append(about.Ports, &apiv1.Event_PortErrors_Port{Port: p.GetPort(), Errors: p.GetErrors(), Damaged: p.GetDamaged(), Since: p.GetSince()})
+		}
+		e.Detail = &apiv1.Event_PortErrors_{PortErrors: about}
+	case *eventsv1.Event_SwitchPowerShort:
+		s := d.SwitchPowerShort
+		about := &apiv1.Event_PortPower{Switch: &apiv1.Named{Id: s.GetInfrastructureDeviceId(), Name: s.GetName()}}
+		for _, u := range s.GetUnits() {
+			about.Units = append(about.Units, &apiv1.Event_PortPower_Unit{Unit: u.GetUnit(), UsedWatts: u.GetUsedWatts(), CapacityWatts: u.GetCapacityWatts()})
+		}
+		e.Detail = &apiv1.Event_PortPower_{PortPower: about}
+	case *eventsv1.Event_SwitchPowerRefused:
+		s := d.SwitchPowerRefused
+		e.Detail = &apiv1.Event_PortPower_{PortPower: &apiv1.Event_PortPower{Switch: &apiv1.Named{Id: s.GetInfrastructureDeviceId(), Name: s.GetName()}, Ports: s.GetPorts(), Total: s.GetTotal()}}
 	case *eventsv1.Event_BusSuspended:
 		u := d.BusSuspended
 		about := &apiv1.Event_Suspended{Until: u.GetUntil(), MessagesPerSecond: u.GetMessagesPerSecond(), BytesPerSecond: u.GetBytesPerSecond(), Heartbeats: u.GetHeartbeats(), OtherName: u.GetOtherName()}

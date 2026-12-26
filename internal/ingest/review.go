@@ -225,6 +225,10 @@ func (i *Ingest) tidySwitches(ctx context.Context, org string, now time.Time) er
 			AND (vlan_round IS NULL OR NOT ` + inService("t") + `)`, []any{org, ofHosts, now.Add(-hostsKept)}},
 		{"changes of ports", `DELETE FROM port_changes WHERE org_id = $1 AND month + interval '1 month' < $2`, []any{org, now.Add(-i.cfg.HistoryKept)}},
 		{"ports that are gone", `DELETE FROM port_states WHERE org_id = $1 AND missing_since < $2`, []any{org, now.Add(-i.cfg.HistoryKept)}},
+		{"errors on ports", `DELETE FROM port_errors WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, []any{org, now.Add(-i.cfg.HistoryKept)}},
+		{"counters of ports", `DELETE FROM port_counters WHERE org_id = $1 AND read_at < $2`, []any{org, now.Add(-unitsKept)}},
+		{"power at ports", `DELETE FROM port_power WHERE org_id = $1 AND read_at < $2`, []any{org, now.Add(-unitsKept)}},
+		{"power of units", `DELETE FROM power_units WHERE org_id = $1 AND read_at < $2`, []any{org, now.Add(-unitsKept)}},
 		{"spanning tree ports that are gone", `DELETE FROM stp_port_states WHERE org_id = $1 AND missing_since < $2`, []any{org, now.Add(-i.cfg.HistoryKept)}},
 		{"units", `DELETE FROM infrastructure_units u USING infrastructure_state t WHERE u.org_id = $1 AND t.org_id = $1
 			AND t.infrastructure_device_id = u.infrastructure_device_id AND t.units_at < $2

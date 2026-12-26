@@ -139,6 +139,26 @@ func TestIntegrationEventsAboutTrouble(t *testing.T) {
 			}}},
 			&apiv1.Event{Type: "bus.suspended", Detail: &apiv1.Event_Suspended_{Suspended: &apiv1.Event_Suspended{Worker: &apiv1.Named{Id: "w1", Name: "Scanner"}, Until: timestamppb.New(noon), OtherName: true}}},
 		},
+		{
+			&eventsv1.Event{Detail: &eventsv1.Event_SwitchPortErrors{SwitchPortErrors: &eventsv1.SwitchPortErrors{
+				InfrastructureDeviceId: "core", Name: "Core", Total: 3, Ports: []*eventsv1.SwitchPortErrors_Port{{Port: "0/1", Errors: 900, Damaged: 800, Since: timestamppb.New(noon)}},
+			}}},
+			&apiv1.Event{Type: "switch.port_errors", Detail: &apiv1.Event_PortErrors_{PortErrors: &apiv1.Event_PortErrors{
+				Switch: &apiv1.Named{Id: "core", Name: "Core"}, Total: 3, Ports: []*apiv1.Event_PortErrors_Port{{Port: "0/1", Errors: 900, Damaged: 800, Since: timestamppb.New(noon)}},
+			}}},
+		},
+		{
+			&eventsv1.Event{Detail: &eventsv1.Event_SwitchPowerShort{SwitchPowerShort: &eventsv1.SwitchPowerShort{
+				InfrastructureDeviceId: "core", Name: "Core", Units: []*eventsv1.SwitchPowerShort_Unit{{Unit: 2, UsedWatts: 700, CapacityWatts: 740}},
+			}}},
+			&apiv1.Event{Type: "switch.power_short", Detail: &apiv1.Event_PortPower_{PortPower: &apiv1.Event_PortPower{
+				Switch: &apiv1.Named{Id: "core", Name: "Core"}, Units: []*apiv1.Event_PortPower_Unit{{Unit: 2, UsedWatts: 700, CapacityWatts: 740}},
+			}}},
+		},
+		{
+			&eventsv1.Event{Detail: &eventsv1.Event_SwitchPowerRefused{SwitchPowerRefused: &eventsv1.SwitchPowerRefused{InfrastructureDeviceId: "core", Name: "Core", Ports: []string{"0/2"}, Total: 1}}},
+			&apiv1.Event{Type: "switch.power_refused", Detail: &apiv1.Event_PortPower_{PortPower: &apiv1.Event_PortPower{Switch: &apiv1.Named{Id: "core", Name: "Core"}, Ports: []string{"0/2"}, Total: 1}}},
+		},
 	} {
 		at := noon.Add(-time.Duration(i) * time.Minute)
 		id := "t" + string(rune('0'+i))

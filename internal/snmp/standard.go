@@ -46,9 +46,20 @@ var (
 // IANA Private Enterprise Numbers used to scope vendor-specific quirks.
 const (
 	penCisco    = 9
+	penHP       = 11
+	penDell     = 674
 	penExtreme  = 1916
+	penFoundry  = 1991 // Brocade and Ruckus have taken it over
+	penHuawei   = 2011
 	penJuniper  = 2636
+	penBroadcom = 4413
+	penNetgear  = 4526
+	penAlcatel  = 6486
+	penTPLink   = 11863
 	penFortinet = 12356
+	penMikroTik = 14988
+	penH3C      = 25506
+	penArubaCX  = 47196
 )
 
 // enterpriseOf returns the IANA Private Enterprise Number from 1.3.6.1.4.1.<pen>[...], or 0.
@@ -243,6 +254,7 @@ func readInterfaces(p profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 			return p.stp(x, rows, interfaces)
 		})
 	}
+	r.health(rows, interfaces)
 }
 
 // interfaces reads ifTable and ifXTable. It takes the names, the types and the addresses to place

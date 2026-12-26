@@ -16,8 +16,9 @@ func TestReadMED(t *testing.T) {
 	got := read(&envelopev1.LldpMed{
 		DeviceClass: envelopev1.LldpMedDeviceClass_LLDP_MED_DEVICE_CLASS_ENDPOINT_3, Manufacturer: proto.String("Example\r\n\x1b[31m Phones\x00"), Model: proto.String("EX\u202e 411"),
 		HardwareRevision: proto.String("1"), FirmwareRevision: proto.String("5.9.0"), SoftwareRevision: proto.String("5.9.7"), SerialNumber: proto.String("\xff1"), AssetId: proto.String(strings.Repeat("é", 500)),
+		PowerRequired: proto.Uint32(6400),
 	})
-	if want := (MED{3, "Example [31m Phones", "EX 411", "1", "5.9.0", "5.9.7", "\uFFFD1", strings.Repeat("é", 32)}); got == nil || *got != want {
+	if want := (MED{3, "Example [31m Phones", "EX 411", "1", "5.9.0", "5.9.7", "\uFFFD1", strings.Repeat("é", 32), 6400}); got == nil || *got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 	for name, m := range map[string]*envelopev1.LldpMed{

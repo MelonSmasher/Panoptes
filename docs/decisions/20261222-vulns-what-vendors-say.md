@@ -74,8 +74,9 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
   90 days for software without a version, because the page isn't a list of everything that it ever had. What attackers use
   stays, if nobody can read its versions.
 
-- **A maker's own notice counts more than the NVD, if a person has read it.** `match/notices.txt` has those, each line with the
-  versions and the link. The NVD had the repairs of four holes in EXOS wrong, one of them critical. It isn't a rule for what
+- **A maker's own notice counts more than the NVD and the CVE's record, if a person has read it.** `match/notices.txt` has those, each
+  line with the versions and the link. The NVD had the repairs of four holes in EXOS wrong, one of them critical, and Xerox's record
+  has the repaired versions as the affected ones. It isn't a rule for what
   vendors say in general, and nothing gets in there by itself. Where the list doesn't speak about a version, all of the above holds.
 
 **How good it is.** At all the versions where either of the two starts or stops being affected, the NVD

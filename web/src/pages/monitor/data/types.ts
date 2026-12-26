@@ -1,6 +1,7 @@
 // What the Monitor pages need from the server. The pages only know the MonitorApi interface:
 // server.ts asks the server, and sample/ makes something up.
 
+import type { PowerUnit } from "../../../parts/portHealth";
 import type { PageChange } from "../../search/parts/PageChange";
 import type { Move, PortRef, SwitchOnPort } from "../../search/data/network";
 import type { Named } from "../../search/data/types";
@@ -154,6 +155,10 @@ export type EventDetail =
   | { kind: "guessing"; mac: string; names: number; account: string; devices: number; at: string; wifi: string }
   /** A switch that nobody reads, because its login is kept back, or that's read again: then there's no reason. */
   | { kind: "gear"; network: string; cause: string; gear: { address: string; name: string; why: string }[]; total: number; why: string; help: string }
+  /** Ports of a switch that had next to no errors, and now have many. The worst come first, and only a few of them. */
+  | { kind: "port_errors"; switch: Named; ports: { port: string; errors: number; damaged: number; since: Date }[]; total: number }
+  /** A switch that gives nearly all the power that it has, or one that refuses it to somebody. */
+  | { kind: "port_power"; switch: Named; units: PowerUnit[]; ports: string[]; total: number }
   | { kind: "unread"; switch: Named; why: string; help: string; since?: Date }
   /** Alert rules that don't work, or that work again: then they have no problem. */
   | { kind: "rule_trouble"; rules: { rule: Named; problem: string }[] }

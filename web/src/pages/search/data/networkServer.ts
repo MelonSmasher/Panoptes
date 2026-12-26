@@ -13,6 +13,7 @@ import {
   type TimelineEntry_SwitchOnPort,
 } from "../../../gen/panoptes/api/v1/device_pb";
 import type { Behind as ApiBehind, Named as ApiNamed } from "../../../gen/panoptes/api/v1/search_pb";
+import { portErrors, portPower, powerUnits } from "../../../parts/portHealth";
 import type * as t from "./network";
 import type { Named } from "./types";
 
@@ -49,6 +50,7 @@ export const location = (from: Device_Location): t.Location => ({
   onAccessPoint: from.onAccessPoint,
   onRadio: from.onRadio,
   wifiNames: from.wifiNames,
+  power: portPower(from.power),
 });
 
 export const behind = (from?: ApiBehind): t.Behind | undefined =>
@@ -117,6 +119,7 @@ export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
     readAt: maybeDate(from.spanningTree.readAt),
   },
   vlans: from.vlans.map(({ id, name }) => ({ id, name })),
+  powerUnits: powerUnits(from.powerUnits),
   ports: from.ports.map((p) => ({
     name: p.name,
     description: p.description,
@@ -140,6 +143,8 @@ export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
     spanningTree: p.spanningTree?.state
       ? { state: portStpState(p.spanningTree.state), since: maybeDate(p.spanningTree.since), rootPort: p.spanningTree.rootPort }
       : undefined,
+    errors: portErrors(p.errors),
+    power: portPower(p.power),
   })),
 });
 

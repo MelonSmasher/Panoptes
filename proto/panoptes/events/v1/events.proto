@@ -126,6 +126,9 @@ message Event {
     // From ingest.
     SwitchOnPort switch_on_port = 204;
     SigninGuessing signin_guessing = 207;
+    SwitchPortErrors switch_port_errors = 213;
+    SwitchPowerShort switch_power_short = 209;
+    SwitchPowerRefused switch_power_refused = 210;
     // From the notifier, about trying every TCP port.
     WorkerShutOut worker_shut_out = 157;
     RangeRoundsStopped range_rounds_stopped = 158;
@@ -810,6 +813,50 @@ message SwitchUnread {
   string help = 6;
   // Always set.
   google.protobuf.Timestamp since = 7;
+}
+
+// SwitchPortErrors says that ports of a switch that had next to no errors now have many, for hours.
+message SwitchPortErrors {
+  string infrastructure_device_id = 1;
+  // What it's called. Never empty.
+  string name = 2;
+  // The first 10, those with the most errors first, and how many there are.
+  repeated Port ports = 3;
+  uint32 total = 4;
+
+  message Port {
+    string port = 1;
+    // How many frames went wrong since then, and how many of those arrived damaged, which is a cable's fault, or a plug's.
+    uint64 errors = 2;
+    uint64 damaged = 3;
+    google.protobuf.Timestamp since = 4;
+  }
+}
+
+// SwitchPowerShort says that a switch gives nearly all the power over its cables that it can.
+message SwitchPowerShort {
+  string infrastructure_device_id = 1;
+  // What it's called. Never empty.
+  string name = 2;
+  repeated Unit units = 3;
+
+  // Unit is one switch of a stack.
+  message Unit {
+    // The switch's number for it.
+    uint32 unit = 1;
+    uint32 used_watts = 2;
+    uint32 capacity_watts = 3;
+  }
+}
+
+// SwitchPowerRefused says that a switch keeps refusing power to what's connected to some of its ports.
+message SwitchPowerRefused {
+  string infrastructure_device_id = 1;
+  // What it's called. Never empty.
+  string name = 2;
+  // The first 10, and how many there are.
+  repeated string ports = 3;
+  uint32 total = 4;
 }
 
 // Gear in a management network needs a person: it isn't read by itself, or it's read and something is odd about it.

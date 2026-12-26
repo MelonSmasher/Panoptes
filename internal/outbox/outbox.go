@@ -90,6 +90,7 @@ func needsNoDevice(ev *eventsv1.Event) bool {
 		*eventsv1.Event_SwitchUnread, *eventsv1.Event_SwitchReadAgain, *eventsv1.Event_GearQuestion, // it may never have been read
 		*eventsv1.Event_SigninGuessing,
 		*eventsv1.Event_DhcpNetworkFull, *eventsv1.Event_DhcpNetworkFreed,
+		*eventsv1.Event_SwitchPortErrors, *eventsv1.Event_SwitchPowerShort, *eventsv1.Event_SwitchPowerRefused,
 		*eventsv1.Event_WorkerShutOut, *eventsv1.Event_RangeRoundsStopped:
 		return true
 	case *eventsv1.Event_DeviceIpConflict:

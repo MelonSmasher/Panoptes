@@ -3,6 +3,7 @@ import { Fragment, useId, useMemo, useRef } from "react";
 import { Link } from "react-router";
 import { useSession } from "../../../auth/SessionGate";
 import { frontOf } from "../../../parts/Face";
+import { errorsSaid, powerSaid, unitsSaid } from "../../../parts/portHealth";
 import { FactList, Table } from "../../../parts/Table";
 import { useArrival, useShown } from "../../../parts/useShown";
 import { called, counted, speed } from "../../../parts/words";
@@ -124,7 +125,7 @@ export function Faceplate({ id }: { id: string }) {
   );
 }
 
-function About({ ports: { description, location, contact, portsRead, hostsRead, spanningTree, ports } }: { ports: SwitchPorts }) {
+function About({ ports: { description, location, contact, portsRead, hostsRead, spanningTree, ports, powerUnits } }: { ports: SwitchPorts }) {
   return (
     <>
       {description && (
@@ -147,6 +148,7 @@ function About({ ports: { description, location, contact, portsRead, hostsRead, 
           )}
         </p>
       )}
+      {powerUnits && powerUnits.length > 0 && <p>{unitsSaid(powerUnits)}</p>}
       {spanningTree && (
         <p>
           {spanningTree.isRoot ? (
@@ -309,6 +311,7 @@ function say(port: SwitchPort, trouble?: Trouble): string {
   else if (port.spanningTree?.state === "unknown") parts.push("spanning tree state not known");
   if (port.attachedCount > 0) parts.push(counted(port.attachedCount, "device"));
   if (port.alias) parts.push(visible(port.alias));
+  if (port.errors?.count) parts.push(errorsSaid(port.errors));
   if (trouble) parts.push(`${visible(trouble.names.join(", "))}: ${trouble.why}`);
   return parts.join(", ");
 }
@@ -380,6 +383,7 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
   const several = (ids: number[]) => `${ids.slice(0, mostVlans).map(named).join(", ")}${ids.length > mostVlans ? ` and ${ids.length - mostVlans} more` : ""}`;
   const untagged = port.untagged.length > 0 ? port.untagged : port.pvid !== undefined ? [port.pvid] : [];
   const why = reasons[port.roleReason];
+  const power = port.power && powerSaid(port.power);
   return (
     <section {...useArrival(close)} className="faceplate__details" aria-label={`Port ${visible(port.name)}`}>
       <h3>
@@ -403,6 +407,8 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
                 ],
               ] as [string, React.ReactNode][])
             : []),
+          ...(port.errors ? ([["Errors", errorsSaid(port.errors)]] as [string, React.ReactNode][]) : []),
+          ...(power ? ([["Power", power]] as [string, React.ReactNode][]) : []),
           ...(port.lag ? ([["Part of", <Untrusted key="lag" text={port.lag} />]] as [string, React.ReactNode][]) : []),
           ...(port.spanningTree ? ([["Spanning tree", stpFact(port, multipleTrees)]] as [string, React.ReactNode][]) : []),
           [

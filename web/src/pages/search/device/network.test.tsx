@@ -27,6 +27,14 @@ describe("a device that's plugged in", () => {
     expect((await screen.findByRole("table", { name: "Where it was before" })).textContent).toContain("Somewhere behind Gi1/0/40");
   });
 
+  test("says what power it gets there", async () => {
+    const sample = createSampleApi();
+    const device = await sample.device("dev_02");
+    renderSearch("/device/dev_02/network", { device: async () => ({ ...device, locations: [{ ...device.locations[0]!, power: { state: "delivering", class: 3, milliwatts: 6200 } }] }) });
+    const here = (await screen.findByRole("heading", { name: "Where it's plugged in" })).closest("section")!;
+    expect(here.textContent).toContain(" Gets 6.2 W, class 3.");
+  });
+
   test("says who announces themselves there, and not that a phone is a switch", async () => {
     const sample = createSampleApi();
     const device = await sample.device("dev_02");
@@ -166,7 +174,7 @@ describe("a switch", () => {
   test("has the ports red that are red on the map, and says with whom something is new or wrong", async () => {
     const user = userEvent.setup();
     renderSearch("/device/dev_sw_office/network");
-    const tank = await screen.findByRole("button", { name: "Gi1/0/2, up, 1 device, storage rack, tank: Likely affected" });
+    const tank = await screen.findByRole("button", { name: "Gi1/0/2, up, 1 device, storage rack, 1,240 errors since yesterday, 1,100 from damaged frames, tank: Likely affected" });
     expect(tank.className).toContain("port--bad");
     expect((await screen.findByRole("button", { name: /^Gi1\/0\/3, up/ })).className).not.toContain("port--bad");
     const table = screen.getByRole("table", { name: "What's plugged in" });
@@ -202,6 +210,30 @@ describe("a switch", () => {
     expect(within(details).getByRole("link", { name: "tank" }).getAttribute("href")).toBe("/device/dev_02");
     await user.click(button);
     expect(screen.queryByRole("region", { name: "Port Gi1/0/2" })).toBeNull();
+  });
+
+  test("says how many errors a port had, what power somebody gets there, and what the switch gives", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleApi();
+    const front = await sample.switchPorts("dev_sw_office");
+    const ports = [
+      port("Gi1", { errors: { count: 1240, damaged: 1100 }, power: { state: "delivering", class: 3, milliwatts: 6200 } }),
+      port("Gi2", { errors: { count: 0, damaged: 0 }, power: { state: "searching" } }),
+      port("Gi3"),
+    ];
+    renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, ports, powerUnits: [{ unit: 1, used: 210, capacity: 740 }] }) });
+    expect(await screen.findByText("Gives 210 of 740 W")).toBeTruthy();
+    const facts = async (name: string, button: string) => {
+      await user.click(screen.getByRole("button", { name: button }));
+      return screen.getByRole("region", { name: `Port ${name}` }).textContent;
+    };
+    const first = await facts("Gi1", "Gi1, up, 1,240 errors since yesterday, 1,100 from damaged frames");
+    expect(first).toContain("1,240 errors since yesterday, 1,100 from damaged frames");
+    expect(first).toContain("Gets 6.2 W, class 3");
+    const second = await facts("Gi2", "Gi2, up");
+    expect(second).toContain("None since yesterday");
+    expect(second).not.toContain("Power");
+    expect(await facts("Gi3", "Gi3, up")).not.toContain("Errors"); // nobody knows
   });
 
   test("names who's plugged in, and leads to the others if there are many on one port", async () => {

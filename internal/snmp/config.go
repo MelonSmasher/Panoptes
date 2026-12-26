@@ -142,6 +142,9 @@ type Device struct {
 	FirstLook bool
 	// Careful is what somebody has said about the neighbors that some devices can't be asked for safely.
 	Careful Careful
+	// PortHealth has it asked once an hour how many frames went wrong on each port, and how much power each gives. If only this is
+	// different in another config, the device goes on undisturbed.
+	PortHealth bool
 }
 
 // Ways says through which of the host's interfaces something may be sent to an address.

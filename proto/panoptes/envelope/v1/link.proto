@@ -35,6 +35,8 @@ message LldpMed {
   optional string serial_number = 7;
   // What its owner calls it, if anybody has entered that.
   optional string asset_id = 8;
+  // How much power it asks for over the cable, in milliwatts. That's not what it gets.
+  optional uint32 power_required = 9;
 }
 
 // The numbers are the MIB's, plus one.

@@ -43,10 +43,11 @@ test("a switch's ports", () => {
       spanningTree: { root: { id: "r1", name: "sw-core" }, isRoot: false, rootMac: "02:00:5e:00:01:01", rootPriority: 4096, rootPort: "Gi2", topologyChangedAt: when, multipleTrees: true },
       vlans: [{ id: 30, name: "v" }],
       ports: [
-        { name: "Gi1", physical: true, adminStatus: "up", status: "up", speedBps: 1_000_000_000n, taggedVlans: [30], role: GetSwitchResponse_Role.EDGE, attached: [{ mac: "00:00:5e:00:53:01", current: true, lastSeenAt: when }], attachedCount: 9, spanningTree: { state: "blocking", since: when, rootPort: false } },
+        { name: "Gi1", physical: true, adminStatus: "up", status: "up", speedBps: 1_000_000_000n, taggedVlans: [30], role: GetSwitchResponse_Role.EDGE, attached: [{ mac: "00:00:5e:00:53:01", current: true, lastSeenAt: when }], attachedCount: 9, errors: { count: 1240n, damaged: 1100n }, power: { state: "delivering", class: 0, milliwatts: 6200 }, spanningTree: { state: "blocking", since: when, rootPort: false } },
         { name: "Gi2", role: GetSwitchResponse_Role.UPLINK, roleReason: "neighbor", leadsTo: { id: "x", name: "sw-2" }, spanningTree: { state: "forwarding", since: when, rootPort: true } },
         { name: "Gi3" },
       ],
+      powerUnits: [{ unit: 2, usedWatts: 210, capacityWatts: 740 }],
     }),
   );
   expect(answer).toMatchObject({ name: "sw", portsRead: at, vlans: [{ id: 30, name: "v" }], spanningTree: { root: { id: "r1", name: "sw-core" }, isRoot: false, rootMac: "02:00:5e:00:01:01", rootPriority: 4096, rootPort: "Gi2", topologyChanged: at, multipleTrees: true } });
@@ -54,6 +55,9 @@ test("a switch's ports", () => {
   expect(answer.ports.map((p) => p.role)).toEqual(["edge", "uplink", undefined]);
   expect(answer.ports[0]).toMatchObject({ bitsPerSecond: 1e9, admin: "up", tagged: [30], attached: [{ device: { id: "", name: "" }, mac: "00:00:5e:00:53:01", current: true, lastSeen: at }], attachedCount: 9, spanningTree: { state: "blocking", since: at, rootPort: false } });
   expect(answer.ports[1]!.leadsTo).toEqual({ id: "x", name: "sw-2" });
+  expect(answer.ports[0]).toMatchObject({ errors: { count: 1240, damaged: 1100 }, power: { state: "delivering", class: 0, milliwatts: 6200 } });
+  expect([answer.ports[2]!.errors, answer.ports[2]!.power]).toEqual([undefined, undefined]);
+  expect(answer.powerUnits).toEqual([{ unit: 2, used: 210, capacity: 740 }]);
   expect(answer.ports[1]!.spanningTree).toEqual({ state: "forwarding", since: at, rootPort: true });
   expect(answer.ports[2]!.spanningTree).toBeUndefined();
 });

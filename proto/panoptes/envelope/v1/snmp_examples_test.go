@@ -61,6 +61,7 @@ func lldpPhone() *envelopev1.LldpSystem {
 			DeviceClass: envelopev1.LldpMedDeviceClass_LLDP_MED_DEVICE_CLASS_ENDPOINT_3, Manufacturer: proto.String("Example Phones"),
 			Model: proto.String("EX 411"), HardwareRevision: proto.String("3111-1"), FirmwareRevision: proto.String("5.9.0"),
 			SoftwareRevision: proto.String("5.9.7"), SerialNumber: proto.String("02005E000020"), AssetId: proto.String("A-20"),
+			PowerRequired: proto.Uint32(6_400),
 		},
 	}
 }
@@ -173,6 +174,7 @@ func snmpExamples() []example {
 							SpeedBps: proto.Uint64(1e9), Mtu: proto.Uint32(1500),
 							// An hour ago.
 							LastChange: proto.Uint32(863_640_000), Duplex: envelopev1.InterfaceDuplex_INTERFACE_DUPLEX_FULL.Enum(),
+							InErrors: proto.Uint32(1_240), OutErrors: proto.Uint32(3), FcsErrors: proto.Uint32(1_180), CountersReset: proto.Uint32(0),
 						},
 						{
 							// A set, empty alias: the device reported that there isn't one.
@@ -181,6 +183,7 @@ func snmpExamples() []example {
 							SpeedBps: proto.Uint64(0), Mtu: proto.Uint32(1500),
 							// Ever since the switch started.
 							LastChange: proto.Uint32(0), Duplex: envelopev1.InterfaceDuplex_INTERFACE_DUPLEX_UNKNOWN.Enum(),
+							InErrors: proto.Uint32(0), OutErrors: proto.Uint32(0), FcsErrors: proto.Uint32(0), CountersReset: proto.Uint32(0),
 						},
 						{IfIndex: ifPort23, IfName: proto.String("1/23"), IfType: proto.Uint32(6), AdminStatus: up, OperStatus: operUp, SpeedBps: proto.Uint64(10e9)},
 						{IfIndex: ifPort24, IfName: proto.String("1/24"), IfType: proto.Uint32(6), AdminStatus: up, OperStatus: operUp, SpeedBps: proto.Uint64(10e9)},
@@ -203,6 +206,14 @@ func snmpExamples() []example {
 						{VlanId: 40, Name: proto.String("spare"), Ports: &envelopev1.VlanPorts{}},
 					},
 					UpTime: proto.Uint32(864_000_000), UpTimeReadAfter: proto.Uint32(1000), EngineTime: proto.Uint32(8_640_000), BaseMac: mac("02:00:5e:00:02:00"),
+					// A telephone on the first port, and nobody on the second one who needs any.
+					PowerPorts: []*envelopev1.PowerPortRow{
+						{Group: 1, Port: 1, State: envelopev1.PowerPortState_POWER_PORT_STATE_DELIVERING, Class: proto.Uint32(3), Denied: proto.Uint32(0), Milliwatts: proto.Uint32(6_200)},
+						{Group: 1, Port: 2, State: envelopev1.PowerPortState_POWER_PORT_STATE_SEARCHING, Denied: proto.Uint32(0)},
+					},
+					PowerUnits: []*envelopev1.PowerUnitRow{
+						{Group: 1, CapacityWatts: proto.Uint32(740), State: envelopev1.PowerUnitState_POWER_UNIT_STATE_ON, UsedWatts: proto.Uint32(210)},
+					},
 				}},
 			}),
 		},
@@ -230,6 +241,8 @@ func snmpExamples() []example {
 					}}},
 					MlagPorts: []*envelopev1.MlagPortRow{{IfIndex: 1003, MlagId: 7, PeerName: proto.String("closet-2")}},
 					MlagPeers: []*envelopev1.MlagPeerRow{{Name: "closet-2", Ip: ip("192.0.2.130")}},
+					// Its maker's table lists the ports with power by their interfaces, and only says how much each gives.
+					PowerPorts: []*envelopev1.PowerPortRow{{IfIndex: 1001, Milliwatts: proto.Uint32(4_500)}},
 				}},
 			}),
 		},

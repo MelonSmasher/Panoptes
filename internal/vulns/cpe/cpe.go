@@ -208,6 +208,14 @@ var same = [][]Product{
 	{{"elastic", "kibana"}, {"elasticsearch", "kibana"}},
 	{{"busybox", "busybox"}, {"rob_landley", "busybox"}},
 	{EXOS, {"extremenetworks", "extremexos"}},
+	{ // All of them run the same. The NVD has one for each model, and says as well which machine it's for.
+		{"cisco", "meraki_mx_firmware"}, {"cisco", "meraki_mx100_firmware"}, {"cisco", "meraki_mx105_firmware"}, {"cisco", "meraki_mx250_firmware"}, {"cisco", "meraki_mx400_firmware"},
+		{"cisco", "meraki_mx450_firmware"}, {"cisco", "meraki_mx600_firmware"}, {"cisco", "meraki_mx64_firmware"}, {"cisco", "meraki_mx64w_firmware"}, {"cisco", "meraki_mx65_firmware"},
+		{"cisco", "meraki_mx65w_firmware"}, {"cisco", "meraki_mx67_firmware"}, {"cisco", "meraki_mx67c_firmware"}, {"cisco", "meraki_mx67w_firmware"}, {"cisco", "meraki_mx68_firmware"},
+		{"cisco", "meraki_mx68cw_firmware"}, {"cisco", "meraki_mx68w_firmware"}, {"cisco", "meraki_mx75_firmware"}, {"cisco", "meraki_mx84_firmware"}, {"cisco", "meraki_mx85_firmware"},
+		{"cisco", "meraki_mx95_firmware"}, {"cisco", "meraki_vmx_firmware"}, {"cisco", "meraki_z3_firmware"}, {"cisco", "meraki_z3c_firmware"}, {"cisco", "meraki_z4_firmware"},
+		{"cisco", "meraki_z4c_firmware"},
+	},
 }
 
 // ofSystems are the products that the NVD has as an operating system, besides everything that's called "firmware".

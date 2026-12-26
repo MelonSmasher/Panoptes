@@ -1,6 +1,8 @@
-# What makers say in their own notices, where the NVD has it wrong or leaves it out.
+# What makers say in their own notices, where the NVD or their own CVE record has it wrong or leaves it out.
 #
 #   CVE | product | affected, repaired, fips or open | from | before | who | link
+#
+# A notice is often about several CVEs, or several products with the same versions. They go into one line, with spaces between.
 #
 # A person has read every line in the notice that it links to, and nobody else's word goes in here. Where a line speaks about
 # a version, it counts, and the NVD doesn't. What no line speaks about goes by the NVD and the CVE's record, as always. So a
@@ -11,8 +13,9 @@
 #   fips      it's only repaired if FIPS mode is on, which the version doesn't tell
 #   open      it's older than the first repair, and the notice doesn't say whether that line has it
 #
-# from is in it, and before isn't. "31.7" is where that line begins. No version may be in two lines for the same CVE. Whoever changes
-# more here than who and link raises Rules in match.go, so that every device is compared again. A test notices.
+# from is in it, and before isn't. "31.7" is where that line begins. No version may be in two lines for the same CVE. Where an affected
+# line ends and a repaired one begins, there has to be a version that the maker has repaired, because people are told to update to it.
+# Whoever changes more here than who and link raises Rules in match.go, so that every device is compared again. A test notices.
 
 # "Fixed in 22.7.5.1-patch1-6 or later. Fixed in 31.3.100.20 or later. Fixed in 31.7.2.28-patch1-35 or later. Fixed in
 # 32.5.1.5-patch1-5 or later." The same in all four. The NVD has 22.7, 31.7.1 or 31.7.2, and 32.5.1.5. Read on 25 December 2026.
@@ -55,3 +58,110 @@ CVE-2017-14330 | extremenetworks:exos | fips     | 16.2.4          | 16.3 | Extr
 CVE-2017-14330 | extremenetworks:exos | fips     | 22.3.1-patch1-4 | 22.5 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/22.4.1-Patch1-2/downloads/ExtremeXOS_22.4.1-Patch1-2_RelNotes.pdf
 CVE-2017-14331 | extremenetworks:exos | fips     | 16.2.4          | 16.3 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/16.2.5/downloads/GUID-F560A413-7A16-4DF5-887A-1A9CCB066298.pdf
 CVE-2017-14331 | extremenetworks:exos | fips     | 22.3.1-patch1-4 | 22.5 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/22.4.1-Patch1-2/downloads/ExtremeXOS_22.4.1-Patch1-2_RelNotes.pdf
+
+# "230.407 and previous" is affected, and "230.408 and later" is repaired, for these 14 kinds of firmware. Lexmark's CVE record has
+# 240.407 for them, so that every repaired printer up to there would have it. The NVD hasn't looked. Read on 25 December 2026.
+CVE-2025-1127 | lexmark:cslbl_firmware | repaired | cslbl.230.408 | cslbl.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:cslbn_firmware | repaired | cslbn.230.408 | cslbn.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:cstat_firmware | repaired | cstat.230.408 | cstat.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:cstmh_firmware | repaired | cstmh.230.408 | cstmh.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:cstpp_firmware | repaired | cstpp.230.408 | cstpp.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:cxlbl_firmware | repaired | cxlbl.230.408 | cxlbl.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:cxlbn_firmware | repaired | cxlbn.230.408 | cxlbn.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:cxtat_firmware | repaired | cxtat.230.408 | cxtat.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:cxtmh_firmware | repaired | cxtmh.230.408 | cxtmh.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:cxtpp_firmware | repaired | cxtpp.230.408 | cxtpp.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:mslbd_firmware | repaired | mslbd.230.408 | mslbd.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:mslsg_firmware | repaired | mslsg.230.408 | mslsg.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:mxlbd_firmware | repaired | mxlbd.230.408 | mxlbd.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+CVE-2025-1127 | lexmark:mxlsg_firmware | repaired | mxlsg.230.408 | mxlsg.240.408 | Lexmark | https://support.lexmark.com/content/dam/support/collateral/security-alerts/CVE-2025-1127.pdf
+
+# The bulletin lists what to install: 075.xxx.004.07810, where xxx stands for the model. Xerox's CVE record has those very versions
+# as the affected ones, with the model's number in each. The AltaLink and VersaLink aren't in here, because neither of the two
+# says their model's number. Read on 25 December 2026.
+CVE-2024-6333 | xerox:workcentre_3655_firmware | affected | 075.060 | 075.060.004.07810 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_3655_firmware | repaired | 075.060.004.07810 | 075.061 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_5945_firmware xerox:workcentre_5955_firmware | affected | 075.091 | 075.091.004.07810 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_5945_firmware xerox:workcentre_5955_firmware | repaired | 075.091.004.07810 | 075.092 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_6655_firmware | affected | 075.110 | 075.110.004.07810 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_6655_firmware | repaired | 075.110.004.07810 | 075.111 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_7220_firmware xerox:workcentre_7225_firmware | affected | 075.030 | 075.030.004.07810 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_7220_firmware xerox:workcentre_7225_firmware | repaired | 075.030.004.07810 | 075.031 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_7830_firmware xerox:workcentre_7835_firmware | affected | 075.010 | 075.010.004.07810 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_7830_firmware xerox:workcentre_7835_firmware | repaired | 075.010.004.07810 | 075.011 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_7845_firmware xerox:workcentre_7855_firmware | affected | 075.040 | 075.040.004.07810 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_7845_firmware xerox:workcentre_7855_firmware | repaired | 075.040.004.07810 | 075.041 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_7845_firmware xerox:workcentre_7855_firmware | affected | 075.080 | 075.080.004.07810 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_7845_firmware xerox:workcentre_7855_firmware | repaired | 075.080.004.07810 | 075.081 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_7970_firmware | affected | 075.200 | 075.200.004.07810 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_7970_firmware | repaired | 075.200.004.07810 | 075.201 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_ec7836_firmware | affected | 075.050 | 075.050.004.07810 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_ec7836_firmware | repaired | 075.050.004.07810 | 075.051 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_ec7856_firmware | affected | 075.020 | 075.020.004.07810 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+CVE-2024-6333 | xerox:workcentre_ec7856_firmware | repaired | 075.020.004.07810 | 075.021 | Xerox | https://securitydocs.business.xerox.com/wp-content/uploads/2024/10/Xerox%C2%AE-Security-Bulletin-XRX24-015-for-Altalink-Versalink-and-WorkCentre_CVE-2024-6333-.pdf
+
+# "FortiOS 6.0: 6.0.0 through 6.0.17, upgrade to 6.0.18 or above." Fortinet's CVE record has it up to 6.0.18. Read on 25 December 2026.
+CVE-2024-21762 | fortinet:fortios | repaired | 6.0.18 | 6.1 | Fortinet | https://www.fortiguard.com/psirt/FG-IR-24-015
+
+# "7.2.0 through 7.2.5, upgrade to 7.2.6 or above", and all versions of 7.0, 6.4 and 6.2. For the first CVE, the NVD only has 7.2.0, and
+# both the NVD and the CVE record end the older lines at what was their last version that day. Read on 25 December 2026.
+# The older lines have no repair of their own ("migrate to a fixed release"), so it's one line here, up to the first version that's repaired.
+CVE-2023-36640 CVE-2023-45583 | fortinet:fortios | affected | 6.2 | 7.2.6 | Fortinet | https://www.fortiguard.com/psirt/FG-IR-23-137
+
+# First repaired: "18.1: 18.107.12" and "18.2: 18.211.2", so 18.1 is what's called 18.1xx. The NVD has everything before 18.211.2.
+# Read on 25 December 2026.
+CVE-2024-20498 CVE-2024-20499 CVE-2024-20500 CVE-2024-20501 CVE-2024-20502 CVE-2024-20513 | cisco:meraki_mx_firmware | repaired | 18.107.12 | 18.200 | Cisco | https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-meraki-mx-vpn-dos-QTRHzG2
+
+# The same two lines, but "18.107.13" and "18.211.3". The NVD has everything before 18.211.2 here too. Read on 25 December 2026.
+CVE-2024-20509 | cisco:meraki_mx_firmware | repaired | 18.107.13 | 18.200 | Cisco | https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-meraki-mx-vpn-dos-by-QWUkqV7X
+CVE-2024-20509 | cisco:meraki_mx_firmware | affected | 18.200 | 18.211.3 | Cisco | https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-meraki-mx-vpn-dos-by-QWUkqV7X
+
+# "PowerPanel Business: 4.9.0 and prior", and "update to v4.10.1 or later". The CVE records have "before 4.9.0", though the same office wrote both.
+# Read on 25 December 2026.
+CVE-2024-31409 CVE-2024-31410 CVE-2024-31856 CVE-2024-32042 CVE-2024-32047 CVE-2024-32053 CVE-2024-33615 CVE-2024-33625 CVE-2024-34025 | cyberpower:powerpanel | affected | 4.9.0 | 4.10.1 | CISA | https://www.cisa.gov/news-events/ics-advisories/icsa-24-123-01
+
+# QNAP's notices name a version, and "and later". The NVD lists that same version as affected, only without the day that it was built.
+# Where a notice names a later version than the CVE record, nothing is in here: the two contradict each other. Read on 25 December 2026.
+CVE-2023-39297 | qnap:qts | repaired | 4.5.4.2627 | 4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-30
+CVE-2023-39297 | qnap:qts | repaired | 5.1.4.2596 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-30
+CVE-2023-39297 | qnap:quts_hero | repaired | h4.5.4.2626 | h4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-30
+CVE-2023-39297 | qnap:quts_hero | repaired | h5.1.4.2596 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-30
+CVE-2023-39302 CVE-2023-39303 | qnap:qts | repaired | 5.1.3.2578 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-33
+CVE-2023-39302 CVE-2023-39303 | qnap:quts_hero | repaired | h5.1.3.2578 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-33
+CVE-2023-41273 CVE-2023-41274 CVE-2023-41275 CVE-2023-41276 CVE-2023-41277 CVE-2023-41278 CVE-2023-41279 CVE-2023-41280 | qnap:qts | repaired | 5.1.2.2533 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-38
+CVE-2023-41273 CVE-2023-41274 CVE-2023-41275 CVE-2023-41276 CVE-2023-41277 CVE-2023-41278 CVE-2023-41279 CVE-2023-41280 | qnap:quts_hero | repaired | h5.1.2.2534 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-38
+CVE-2023-41292 CVE-2023-45035 | qnap:qts | repaired | 5.1.4.2596 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-46
+CVE-2023-41292 CVE-2023-45035 | qnap:quts_hero | repaired | h5.1.4.2596 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-46
+CVE-2023-45025 | qnap:qts | repaired | 4.5.4.2627 | 4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-47
+CVE-2023-45025 | qnap:qts | repaired | 5.1.4.2596 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-47
+CVE-2023-45025 | qnap:quts_hero | repaired | h4.5.4.2626 | h4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-47
+CVE-2023-45025 | qnap:quts_hero | repaired | h5.1.4.2596 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-47
+CVE-2023-41282 CVE-2023-41283 | qnap:qts | repaired | 5.1.4.2596 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-53
+CVE-2023-41281 CVE-2023-41282 CVE-2023-41283 | qnap:quts_hero | repaired | h5.1.4.2596 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-53
+CVE-2023-50358 | qnap:qts | repaired | 4.5.4.2627 | 4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-57
+CVE-2023-47218 CVE-2023-50358 | qnap:qts | repaired | 5.1.5.2645 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-57
+CVE-2023-50358 | qnap:quts_hero | repaired | h4.5.4.2626 | h4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-57
+CVE-2023-47218 CVE-2023-50358 | qnap:quts_hero | repaired | h5.1.5.2647 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-23-57
+CVE-2023-32967 | qnap:qts | repaired | 4.5.4.2627 | 4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-01
+CVE-2023-45026 CVE-2023-45027 CVE-2023-45028 | qnap:qts | repaired | 5.1.5.2645 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-02
+CVE-2023-45026 CVE-2023-45027 CVE-2023-45028 | qnap:quts_hero | repaired | h5.1.5.2647 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-02
+CVE-2023-47566 | qnap:qts | repaired | 5.1.5.2645 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-04
+CVE-2023-47566 | qnap:quts_hero | repaired | h5.1.5.2647 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-04
+CVE-2023-47567 CVE-2023-47568 | qnap:qts | repaired | 4.5.4.2627 | 4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-05
+CVE-2023-47567 CVE-2023-47568 | qnap:qts | repaired | 5.1.5.2645 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-05
+CVE-2023-47567 CVE-2023-47568 | qnap:quts_hero | repaired | h4.5.4.2626 | h4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-05
+CVE-2023-47567 CVE-2023-47568 | qnap:quts_hero | repaired | h5.1.5.2647 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-05
+CVE-2023-50359 | qnap:qts | repaired | 5.1.5.2645 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-07
+CVE-2023-50359 | qnap:quts_hero | repaired | h5.1.5.2647 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-07
+CVE-2024-21899 CVE-2024-21901 CVE-2024-27124 CVE-2024-32766 | qnap:qts | repaired | 4.5.4.2627 | 4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-09
+CVE-2024-21899 CVE-2024-21900 CVE-2024-27124 CVE-2024-32766 | qnap:qts | repaired | 5.1.3.2578 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-09
+CVE-2024-21899 CVE-2024-27124 CVE-2024-32766 | qnap:quts_hero | repaired | h4.5.4.2626 | h4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-09
+CVE-2024-21899 CVE-2024-21900 CVE-2024-27124 CVE-2024-32766 | qnap:quts_hero | repaired | h5.1.3.2578 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-09
+CVE-2023-32969 | qnap:qts | repaired | 5.1.4.2596 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-11
+CVE-2023-32969 | qnap:quts_hero | repaired | h5.1.4.2596 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-11
+CVE-2023-34980 | qnap:qts | repaired | 4.5.4.2627 | 4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-12
+CVE-2023-34980 | qnap:quts_hero | repaired | h4.5.4.2626 | h4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-12
+CVE-2023-51364 CVE-2023-51365 | qnap:qts | repaired | 4.5.4.2627 | 4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-14
+CVE-2023-51364 CVE-2023-51365 | qnap:quts_hero | repaired | h4.5.4.2626 | h4.6 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-14
+CVE-2024-21905 | qnap:qts | repaired | 5.1.3.2578 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-16
+CVE-2024-21905 | qnap:quts_hero | repaired | h5.1.3.2578 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-16

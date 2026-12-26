@@ -78,6 +78,7 @@ type reading struct {
 	expect         int                         // how many rows the table has that's read now, if that's known
 	peeks          bool                        // whether to find out if a column ended where it can't be read on
 	extremeVlanIDs map[uint32]uint32           // extremeVlanIfIndex -> vlanID, cached from extremeVLANs for stp
+	few            uint32                      // if it's set, how many rows to ask for at once, with a pause before each question
 }
 
 // expecting reads columns of a table that has this many rows, going by another column.
@@ -206,6 +207,9 @@ func (r *reading) walk(t table, column uint32, timed bool) ([]cell, bool) {
 	if out && t.name != extremeVlanOpaqueTable.name {
 		return nil, true
 	}
+	if r.few > 0 && (few == 0 || few > r.few) {
+		few = r.few
+	}
 	under := t.entry.Append(column)
 	seen := map[uint64]struct{}{} // whole indexes, whether or not they make sense
 	marks := repetition{at: map[uint64]int{}}
@@ -224,6 +228,9 @@ func (r *reading) walk(t table, column uint32, timed bool) ([]cell, bool) {
 				return cells, true
 			}
 			r.session.most = uint32(r.expect - len(cells)) //nolint:gosec // it's positive
+		}
+		if r.few > 0 && !r.pause() {
+			return cells, false
 		}
 		vars, err := r.session.after(r.ctx, at)
 		if err == nil && len(vars) == 0 {
@@ -545,6 +552,7 @@ func (r *reading) stillUp(uptime value) bool {
 		l.vlans, l.caches, r.stopped = nil, nil, errRestarted
 		l.noIEEEVLANsAt, l.noIEEEFDBVLANsAt, l.noMEDAt = time.Time{}, time.Time{}, time.Time{}
 		l.stpAt, l.noSTPAt, l.noMSTPAt = time.Time{}, time.Time{}, time.Time{} // its ports start anew, too
+		r.session.health.asked()                                               // it has enough to do now, so that comes in an hour
 		delete(l.extras, unitsExtra)                                           // it can have another version now, or another switch in its stack
 	}
 	return !again

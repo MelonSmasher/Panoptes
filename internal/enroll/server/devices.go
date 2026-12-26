@@ -191,7 +191,7 @@ func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.Eye
 		return err
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT d.infrastructure_device_id, d.address, d.address_space_id, s.port, s.profile, s.credentials, s.topology_every, s.fdb_every, s.neighbors_every, s.careful_neighbors
+		SELECT d.infrastructure_device_id, d.address, d.address_space_id, s.port, s.profile, s.credentials, s.topology_every, s.fdb_every, s.neighbors_every, s.careful_neighbors, s.port_health
 		FROM infrastructure_devices d
 		JOIN infrastructure_snmp s ON s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id
 		WHERE d.org_id = $1 AND d.poller_eye_id = $2 ORDER BY d.infrastructure_device_id`, config.GetOrgId(), config.GetEyeId())
@@ -205,7 +205,7 @@ func (c Configs) addDevices(ctx context.Context, tx pgx.Tx, config *enrollv1.Eye
 		var sealed []byte
 		var topology, fdb, neighbors *time.Duration
 		var careful string
-		if err := row.Scan(&d.InfrastructureDeviceId, &address, &d.AddressSpaceId, &d.Port, &profile, &sealed, &topology, &fdb, &neighbors, &careful); err != nil {
+		if err := row.Scan(&d.InfrastructureDeviceId, &address, &d.AddressSpaceId, &d.Port, &profile, &sealed, &topology, &fdb, &neighbors, &careful, &d.PortHealth); err != nil {
 			return nil, err
 		}
 		d.Ip, d.CarefulNeighbors = address.Unmap().AsSlice(), carefulNeighbors[careful]

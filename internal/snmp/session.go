@@ -251,7 +251,9 @@ type session struct {
 	engine   *envelopev1.SnmpEngine // the one that answered the run in progress
 	again    int                    // the same, since the session began
 	repeated int                    // how many requests got no good answer in this run, and were sent again
-	waited   time.Duration          // how long this run has waited for others
+	waited   time.Duration          // how long this run has waited for others, or left the device alone
+	took     time.Duration          // how long the last answer took
+	health   *portHealth
 	release  func() bool
 	// column is the one that's read now, if it's one.
 	column string
@@ -314,8 +316,9 @@ func openSession(ctx context.Context, d *Device, l *limits, guard func() error, 
 	with.private = with.v3 && d.Credentials.User.Priv != PrivNone
 	s := &session{
 		device: d, client: client, wire: &wire{Conn: client.Conn, tie: with}, limits: l,
-		timeout: cmp.Or(d.Timeout, DefaultTimeout), tries: tries, guard: guard,
+		timeout: cmp.Or(d.Timeout, DefaultTimeout), tries: tries, guard: guard, health: &portHealth{},
 	}
+	s.health.on.Store(d.PortHealth)
 	client.Conn = s.wire
 	// The library doesn't stop waiting for an answer when its context ends. It does when the
 	// connection is gone.
@@ -488,7 +491,9 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 			}
 		}
 		s.wire.refusal = ""
+		began := time.Now()
 		answer, err := send(repetitions)
+		s.took = time.Since(began)
 		if s.turn != nil {
 			<-s.turn
 		}

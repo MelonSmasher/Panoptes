@@ -1331,8 +1331,10 @@ type InfrastructureDevice struct {
 	FirstLook bool `protobuf:"varint,15,opt,name=first_look,json=firstLook,proto3" json:"first_look,omitempty"`
 	// What somebody has said about the neighbors that some devices can't be asked for safely.
 	CarefulNeighbors CarefulNeighbors `protobuf:"varint,16,opt,name=careful_neighbors,json=carefulNeighbors,proto3,enum=panoptes.enroll.v1.CarefulNeighbors" json:"careful_neighbors,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The eye asks once an hour how many frames went wrong on each port, and how much power each gives.
+	PortHealth    bool `protobuf:"varint,21,opt,name=port_health,json=portHealth,proto3" json:"port_health,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InfrastructureDevice) Reset() {
@@ -1475,6 +1477,13 @@ func (x *InfrastructureDevice) GetCarefulNeighbors() CarefulNeighbors {
 		return x.CarefulNeighbors
 	}
 	return CarefulNeighbors_CAREFUL_NEIGHBORS_UNSPECIFIED
+}
+
+func (x *InfrastructureDevice) GetPortHealth() bool {
+	if x != nil {
+		return x.PortHealth
+	}
+	return false
 }
 
 // SnmpCredentials are secrets. They're sealed along with the rest of the config, and nothing
@@ -1911,7 +1920,7 @@ const file_panoptes_enroll_v1_config_proto_rawDesc = "" +
 	"\x11_address_space_id\"D\n" +
 	"\x10AppliedEyeConfig\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\x12\x16\n" +
-	"\x06sha256\x18\x02 \x01(\fR\x06sha256\"\xe3\x05\n" +
+	"\x06sha256\x18\x02 \x01(\fR\x06sha256\"\x84\x06\n" +
 	"\x14InfrastructureDevice\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\fR\x02ip\x12\x12\n" +
@@ -1930,7 +1939,9 @@ const file_panoptes_enroll_v1_config_proto_rawDesc = "" +
 	"\tonly_macs\x18\x0e \x03(\fR\bonlyMacs\x12\x1d\n" +
 	"\n" +
 	"first_look\x18\x0f \x01(\bR\tfirstLook\x12Q\n" +
-	"\x11careful_neighbors\x18\x10 \x01(\x0e2$.panoptes.enroll.v1.CarefulNeighborsR\x10carefulNeighbors\"\x90\x01\n" +
+	"\x11careful_neighbors\x18\x10 \x01(\x0e2$.panoptes.enroll.v1.CarefulNeighborsR\x10carefulNeighbors\x12\x1f\n" +
+	"\vport_health\x18\x15 \x01(\bR\n" +
+	"portHealth\"\x90\x01\n" +
 	"\x0fSnmpCredentials\x122\n" +
 	"\x04user\x18\x01 \x01(\v2\x1c.panoptes.enroll.v1.SnmpUserH\x00R\x04user\x12A\n" +
 	"\tcommunity\x18\x02 \x01(\v2!.panoptes.enroll.v1.SnmpCommunityH\x00R\tcommunityB\x06\n" +

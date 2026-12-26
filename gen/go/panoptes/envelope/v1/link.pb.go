@@ -484,7 +484,9 @@ type LldpMed struct {
 	SoftwareRevision *string `protobuf:"bytes,6,opt,name=software_revision,json=softwareRevision,proto3,oneof" json:"software_revision,omitempty"`
 	SerialNumber     *string `protobuf:"bytes,7,opt,name=serial_number,json=serialNumber,proto3,oneof" json:"serial_number,omitempty"`
 	// What its owner calls it, if anybody has entered that.
-	AssetId       *string `protobuf:"bytes,8,opt,name=asset_id,json=assetId,proto3,oneof" json:"asset_id,omitempty"`
+	AssetId *string `protobuf:"bytes,8,opt,name=asset_id,json=assetId,proto3,oneof" json:"asset_id,omitempty"`
+	// How much power it asks for over the cable, in milliwatts. That's not what it gets.
+	PowerRequired *uint32 `protobuf:"varint,9,opt,name=power_required,json=powerRequired,proto3,oneof" json:"power_required,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -573,6 +575,13 @@ func (x *LldpMed) GetAssetId() string {
 		return *x.AssetId
 	}
 	return ""
+}
+
+func (x *LldpMed) GetPowerRequired() uint32 {
+	if x != nil && x.PowerRequired != nil {
+		return *x.PowerRequired
+	}
+	return 0
 }
 
 type LldpChassisId struct {
@@ -962,7 +971,7 @@ const file_panoptes_envelope_v1_link_proto_rawDesc = "" +
 	"\x11_port_descriptionB\x0e\n" +
 	"\f_system_nameB\x15\n" +
 	"\x13_system_descriptionB\x06\n" +
-	"\x04_med\"\xf6\x03\n" +
+	"\x04_med\"\xb5\x04\n" +
 	"\aLldpMed\x12K\n" +
 	"\fdevice_class\x18\x01 \x01(\x0e2(.panoptes.envelope.v1.LldpMedDeviceClassR\vdeviceClass\x12'\n" +
 	"\fmanufacturer\x18\x02 \x01(\tH\x00R\fmanufacturer\x88\x01\x01\x12\x19\n" +
@@ -971,14 +980,16 @@ const file_panoptes_envelope_v1_link_proto_rawDesc = "" +
 	"\x11firmware_revision\x18\x05 \x01(\tH\x03R\x10firmwareRevision\x88\x01\x01\x120\n" +
 	"\x11software_revision\x18\x06 \x01(\tH\x04R\x10softwareRevision\x88\x01\x01\x12(\n" +
 	"\rserial_number\x18\a \x01(\tH\x05R\fserialNumber\x88\x01\x01\x12\x1e\n" +
-	"\basset_id\x18\b \x01(\tH\x06R\aassetId\x88\x01\x01B\x0f\n" +
+	"\basset_id\x18\b \x01(\tH\x06R\aassetId\x88\x01\x01\x12*\n" +
+	"\x0epower_required\x18\t \x01(\rH\aR\rpowerRequired\x88\x01\x01B\x0f\n" +
 	"\r_manufacturerB\b\n" +
 	"\x06_modelB\x14\n" +
 	"\x12_hardware_revisionB\x14\n" +
 	"\x12_firmware_revisionB\x14\n" +
 	"\x12_software_revisionB\x10\n" +
 	"\x0e_serial_numberB\v\n" +
-	"\t_asset_id\"k\n" +
+	"\t_asset_idB\x11\n" +
+	"\x0f_power_required\"k\n" +
 	"\rLldpChassisId\x12D\n" +
 	"\asubtype\x18\x01 \x01(\x0e2*.panoptes.envelope.v1.LldpChassisIdSubtypeR\asubtype\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value\"e\n" +

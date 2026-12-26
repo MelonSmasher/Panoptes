@@ -126,7 +126,7 @@ func (s *Server) locations(ctx context.Context, orgID string, d *apiv1.Device) e
 			}
 		}
 	}
-	return nil
+	return s.powerOf(ctx, orgID, d, on)
 }
 
 func portRef(id, name, port string) *apiv1.PortRef {
@@ -287,6 +287,9 @@ func (s deviceService) GetSwitch(ctx context.Context, req *connect.Request[apiv1
 	if err := s.ports(ctx, orgID, polledID, stpFresh, resp); err != nil {
 		return nil, err
 	}
+	if resp.PowerUnits, err = s.powerUnits(ctx, orgID, polledID); err != nil {
+		return nil, err
+	}
 	return connect.NewResponse(resp), nil
 }
 
@@ -404,5 +407,13 @@ func (s *Server) ports(ctx context.Context, orgID, polledID string, stpFresh boo
 	}); err != nil {
 		return fmt.Errorf("reading what's on a switch's ports: %w", err)
 	}
-	return nil
+	all := make([]onSwitch, len(resp.GetPorts()))
+	for i, p := range resp.GetPorts() {
+		all[i] = onSwitch{polledID, p.GetName()}
+	}
+	known, err := s.portHealth(ctx, orgID, all)
+	for at, h := range known {
+		byName[at.port].Errors, byName[at.port].Power = h.errors, h.power
+	}
+	return err
 }

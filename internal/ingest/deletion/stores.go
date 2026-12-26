@@ -326,8 +326,12 @@ var Stores = append([]Store{
 	stays("router_states", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_starts", ofGear, "infrastructure_device_id"),
 	stays("port_changes", ofGear, "infrastructure_device_id"),
+	stays("port_counters", ofGear, "infrastructure_device_id"),
+	stays("port_errors", ofGear, "infrastructure_device_id"),
 	stays("port_overrides", ofGear, "infrastructure_device_id"),
+	stays("port_power", ofGear, "infrastructure_device_id"),
 	stays("port_states", ofGear, "infrastructure_device_id", "led"),
+	stays("power_units", ofGear, "infrastructure_device_id"),
 	stays("stp_port_states", ofGear, "infrastructure_device_id"),
 	stays("notification_subscription_ports", ofGear, "infrastructure_device_id"),
 

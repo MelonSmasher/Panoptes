@@ -203,7 +203,14 @@ type Event struct {
 	//	                  if one is read at another address from now on; displaced, if other
 	//	                  hardware answers where one was; changed, if nothing new is read until
 	//	                  somebody presses again; or paused, if a login isn't tried on anything new
-	//	                  for now. There can be others later
+	//	                  for now. There can be others later. Or state: port_errors, if ports of a
+	//	                  switch had next to no errors and now have many, for hours; switches;
+	//	                  ports, a list of the first few, with port, errors, damaged, which are those
+	//	                  of them that arrived damaged, and since; total. Or state: power_short, if a
+	//	                  switch gives nearly all the power over its cables that it can; switches;
+	//	                  units, each with unit, used_watts and capacity_watts. Or state:
+	//	                  power_refused, if it keeps refusing power to somebody; switches; ports;
+	//	                  total
 	//	password_guessing  somebody seems to be guessing. mac and names, how many different ones were tried
 	//	                  within an hour at least, if it's about one device; or account and devices, on
 	//	                  how many it was tried where it had never been let in, if it's about a person. nas

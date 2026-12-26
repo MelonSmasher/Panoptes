@@ -699,6 +699,44 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 			details: `{"state":"switch_read_again","switches":[{"id":"core","name":"Core"}]}`,
 		},
 		{
+			what: "a port that has gone bad",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.OccurredAt = timestamppb.New(time.Date(2026, 3, 4, 8, 6, 0, 0, time.UTC))
+				ev.Detail = &eventsv1.Event_SwitchPortErrors{SwitchPortErrors: &eventsv1.SwitchPortErrors{InfrastructureDeviceId: "core", Name: "Core", Total: 1, Ports: []*eventsv1.SwitchPortErrors_Port{
+					{Port: "1:7", Errors: 12_345, Damaged: 9_000, Since: timestamppb.New(time.Date(2026, 3, 4, 5, 6, 0, 0, time.UTC))},
+				}}}
+			}),
+			says:    []string{"Many errors on port 1:7 of Core", "Port: 1:7: 12,345 in 3 hours, 9,000 of them damaged frames", "What to do: try another cable", "Site: Main Office"},
+			details: `{"ports":[{"damaged":9000,"errors":12345,"port":"1:7","since":"2026-03-04T05:06:00Z"}],"state":"port_errors","switches":[{"id":"core","name":"Core"}],"total":1}`,
+		},
+		{
+			what: "more ports than are told by name",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.OccurredAt = timestamppb.New(time.Date(2026, 3, 4, 8, 6, 0, 0, time.UTC))
+				ev.Detail = &eventsv1.Event_SwitchPortErrors{SwitchPortErrors: &eventsv1.SwitchPortErrors{InfrastructureDeviceId: "core", Name: "Core", Total: 3, Ports: []*eventsv1.SwitchPortErrors_Port{
+					{Port: "1:7", Errors: 900, Since: timestamppb.New(time.Date(2026, 3, 4, 5, 6, 0, 0, time.UTC))},
+				}}}
+			}),
+			says:    []string{"Many errors on 3 ports of Core", "Port: 1:7: 900 in 3 hours", "And: 2 more", "Site: Main Office"},
+			details: `{"ports":[{"damaged":0,"errors":900,"port":"1:7","since":"2026-03-04T05:06:00Z"}],"state":"port_errors","switches":[{"id":"core","name":"Core"}],"total":3}`,
+		},
+		{
+			what: "a switch that's short of power",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_SwitchPowerShort{SwitchPowerShort: &eventsv1.SwitchPowerShort{InfrastructureDeviceId: "core", Name: "Core", Units: []*eventsv1.SwitchPowerShort_Unit{{Unit: 2, UsedWatts: 700, CapacityWatts: 740}}}}
+			}),
+			says:    []string{"Nearly all the power for devices is used: Core", "Power of unit 2: 700 of 740 W", "Site: Main Office"},
+			details: `{"state":"power_short","switches":[{"id":"core","name":"Core"}],"units":[{"capacity_watts":740,"unit":2,"used_watts":700}]}`,
+		},
+		{
+			what: "a switch that refuses power",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_SwitchPowerRefused{SwitchPowerRefused: &eventsv1.SwitchPowerRefused{InfrastructureDeviceId: "core", Name: "Core", Total: 1, Ports: []string{"1:2"}}}
+			}),
+			says:    []string{"A switch refuses power to 1 device: Core", "Port: 1:2", "Site: Main Office"},
+			details: `{"ports":["1:2"],"state":"power_refused","switches":[{"id":"core","name":"Core"}],"total":1}`,
+		},
+		{
 			what: "a worker whose host holds it back again",
 			event: w.event("", func(ev *eventsv1.Event) {
 				ev.Detail = &eventsv1.Event_WorkerGuarded{WorkerGuarded: &eventsv1.WorkerGuarded{WorkerId: "w1", Name: "Scanner"}}

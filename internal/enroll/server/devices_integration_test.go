@@ -38,8 +38,8 @@ func addDevices(t *testing.T, i *enrolltest.Installation, s server.DeviceSecrets
 			{`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id)
 				VALUES ('acme', 'router', 'Router', '192.0.2.1', 'hq', 'home', $1), ('acme', 'switch', 'Switch', '2001:db8::2', 'hq', 'dmz', $1),
 					('acme', 'silent', 'Nobody said how', '192.0.2.3', 'hq', 'home', $1), ('acme', 'off', 'Nobody polls it', '192.0.2.4', 'hq', 'home', NULL)`, []any{eyeID}},
-			{`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, port, profile, credentials, version, username, topology_every, fdb_every, neighbors_every, careful_neighbors)
-				VALUES ('acme', 'router', 1161, 'cisco-ios', $1, 'v3', 'router', NULL, '10 minutes', '1 day', 'anyway')`, []any{seal("router")}},
+			{`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, port, profile, credentials, version, username, topology_every, fdb_every, neighbors_every, careful_neighbors, port_health)
+				VALUES ('acme', 'router', 1161, 'cisco-ios', $1, 'v3', 'router', NULL, '10 minutes', '1 day', 'anyway', true)`, []any{seal("router")}},
 			{`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, username)
 				VALUES ('acme', 'switch', $1, 'v3', 'switch')`, []any{seal("switch")}},
 			{`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, username)
@@ -75,7 +75,7 @@ func TestIntegrationConfigDevices(t *testing.T) {
 		Schedules: []*enrollv1.Schedule{
 			every(envelopev1.Method_METHOD_SNMP_FDB, 10*time.Minute), every(envelopev1.Method_METHOD_SNMP_NEIGHBORS, 24*time.Hour),
 		},
-		CarefulNeighbors: enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY,
+		CarefulNeighbors: enrollv1.CarefulNeighbors_CAREFUL_NEIGHBORS_ANYWAY, PortHealth: true,
 	}
 	sw := &enrollv1.InfrastructureDevice{
 		InfrastructureDeviceId: "switch", AddressSpaceId: "dmz", Port: 161,

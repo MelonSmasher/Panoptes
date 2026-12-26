@@ -3,8 +3,10 @@ package snmp
 import (
 	"cmp"
 	"encoding/binary"
+	"maps"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -132,6 +134,7 @@ func (r *reading) lldpMED(neighbors map[string]*lldpRow) {
 
 // readMED reads the two tables, and returns whether there's anything in them. They have the same index as lldpRemTable.
 func (r *reading) readMED(neighbors map[string]*lldpRow, makesNoSense func(table)) (some bool) {
+	at := map[string]oid.OID{} // the whole index of who says something, by the one without its time
 	column := func(t table, column uint32, f func(m *envelopev1.LldpMed, v value) bool) (rows int) {
 		cells, _ := r.timedColumn(t, column)
 		for _, c := range cells {
@@ -145,6 +148,7 @@ func (r *reading) readMED(neighbors map[string]*lldpRow, makesNoSense func(table
 			}
 			if proto.Size(m) > 0 {
 				n.row.System.Med = m
+				at[key(c.index)] = slices.Concat(oid.OID{c.mark.at}, c.index)
 			}
 		}
 		return len(cells)
@@ -184,6 +188,15 @@ func (r *reading) readMED(neighbors map[string]*lldpRow, makesNoSense func(table
 			{7, func(m *envelopev1.LldpMed) **string { return &m.AssetId }},
 		} {
 			column(lldpXMedRemInventoryTable, c.column, text(c.field))
+		}
+	}
+	// What they ask for is only read once in a while. See askedFor.
+	h := r.session.health
+	h.who = nil
+	for _, k := range slices.Sorted(maps.Keys(at)) {
+		h.who = append(h.who, at[k])
+		if n, asks := h.asks[key(at[k])]; asks && h.on.Load() {
+			neighbors[k].row.System.Med.PowerRequired = &n
 		}
 	}
 	return inventory+classes > 0

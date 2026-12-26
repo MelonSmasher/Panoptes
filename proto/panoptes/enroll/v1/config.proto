@@ -257,6 +257,8 @@ message InfrastructureDevice {
   bool first_look = 15;
   // What somebody has said about the neighbors that some devices can't be asked for safely.
   CarefulNeighbors careful_neighbors = 16;
+  // The eye asks once an hour how many frames went wrong on each port, and how much power each gives.
+  bool port_health = 21;
 }
 
 // SnmpProfile says in which tables a device keeps things.

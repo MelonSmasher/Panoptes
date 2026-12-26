@@ -75,7 +75,7 @@ func (l *limits) asked(what string, ok bool) {
 	}
 }
 
-// took is how long the run has taken so far, without the time that it has waited for others.
+// took is how long the run has taken so far, without the time that it has waited for others, or left the device alone.
 func (r *reading) took() time.Duration { return time.Since(r.started) - r.session.waited }
 
 // hard is whether the run is a hard one for the device so far.
@@ -89,8 +89,13 @@ func (r *reading) hard() bool {
 //
 // The time that it takes is limited by what the run has taken so far, unless there's a limit of its own.
 func (r *reading) extra(what string, limit time.Duration, read func(x *reading) bool) {
+	r.extraIf(what, limit, r.hard(), read)
+}
+
+// extraIf is extra for somebody who knows whether the run is a hard one.
+func (r *reading) extraIf(what string, limit time.Duration, hard bool, read func(x *reading) bool) {
 	s := r.session
-	if r.over() || len(r.broken) > 0 || !s.limits.worthwhile(what, r.hard()) {
+	if r.over() || len(r.broken) > 0 || !s.limits.worthwhile(what, hard) {
 		return
 	}
 	limit = cmp.Or(limit, min(max(r.took()/extraShare, minExtra), maxExtra))

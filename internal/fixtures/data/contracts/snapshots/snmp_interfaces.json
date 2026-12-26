@@ -38,7 +38,11 @@
           "speedBps": "1000000000",
           "mtu": 1500,
           "lastChange": 863640000,
-          "duplex": "INTERFACE_DUPLEX_FULL"
+          "duplex": "INTERFACE_DUPLEX_FULL",
+          "inErrors": 1240,
+          "outErrors": 3,
+          "fcsErrors": 1180,
+          "countersReset": 0
         },
         {
           "ifIndex": 102,
@@ -52,7 +56,11 @@
           "speedBps": "0",
           "mtu": 1500,
           "lastChange": 0,
-          "duplex": "INTERFACE_DUPLEX_UNKNOWN"
+          "duplex": "INTERFACE_DUPLEX_UNKNOWN",
+          "inErrors": 0,
+          "outErrors": 0,
+          "fcsErrors": 0,
+          "countersReset": 0
         },
         {
           "ifIndex": 123,
@@ -140,7 +148,31 @@
       "upTime": 864000000,
       "upTimeReadAfter": 1000,
       "engineTime": 8640000,
-      "baseMac": "AgBeAAIA"
+      "baseMac": "AgBeAAIA",
+      "powerPorts": [
+        {
+          "group": 1,
+          "port": 1,
+          "state": "POWER_PORT_STATE_DELIVERING",
+          "class": 3,
+          "denied": 0,
+          "milliwatts": 6200
+        },
+        {
+          "group": 1,
+          "port": 2,
+          "state": "POWER_PORT_STATE_SEARCHING",
+          "denied": 0
+        }
+      ],
+      "powerUnits": [
+        {
+          "group": 1,
+          "capacityWatts": 740,
+          "state": "POWER_UNIT_STATE_ON",
+          "usedWatts": 210
+        }
+      ]
     }
   }
 }

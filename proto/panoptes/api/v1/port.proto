@@ -51,6 +51,8 @@ message ListPortsRequest {
   uint32 page_size = 9;
   // From the response before, for more. Empty for the start.
   string cursor = 10;
+  // Only those that have had errors since yesterday. Those with the most come first, unless free_days is set.
+  bool with_errors = 11;
 }
 
 enum PortState {

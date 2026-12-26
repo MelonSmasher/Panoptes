@@ -1,5 +1,6 @@
 // What the pages know about switches, and about where devices are plugged in.
 
+import type { PortErrors, PortPower, PowerUnit } from "../../../parts/portHealth";
 import type { Named } from "./types";
 
 /** A port of a switch, whose ID is the one that it has as a device. */
@@ -37,6 +38,8 @@ export interface Location {
   onRadio?: boolean;
   /** What somebody calls the Wi-Fi of its VLAN, if there's an access point on the port. */
   wifiNames?: string[];
+  /** What power it gets there. Not set if it gets none, or if somebody else on the port can be the one who does. */
+  power?: PortPower;
 }
 
 /** Another switch is on a port, or something else with many devices. */
@@ -177,6 +180,8 @@ export interface SwitchPorts {
   /** In the order that the device has them in. */
   ports: SwitchPort[];
   vlans: { id: number; name: string }[];
+  /** What it has to give over its cables. Not set, or empty, if it has none or doesn't say. */
+  powerUnits?: PowerUnit[];
 }
 
 export interface SwitchPort {
@@ -211,6 +216,9 @@ export interface SwitchPort {
   attachedCount: number;
   /** Spanning tree state of this port. Not set if not reported. */
   spanningTree?: PortSpanningTree;
+  /** Neither is set if the switch isn't asked, or doesn't say. */
+  errors?: PortErrors;
+  power?: PortPower;
 }
 
 export interface Attached {

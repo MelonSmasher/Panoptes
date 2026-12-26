@@ -40,6 +40,8 @@ type command struct {
 	name string
 	// summary says what it does, for the help text.
 	summary string
+	// args says what comes after its flags, for the help text. Without that, it takes nothing.
+	args string
 	// setup adds the command's flags, and returns what runs it once they're parsed.
 	setup func(flags *flag.FlagSet) func(ctx context.Context, c console) error
 }
@@ -50,6 +52,7 @@ type console struct {
 	log      *slog.Logger
 	in       io.Reader
 	out      io.Writer
+	args     []string
 }
 
 // commands are the ones that areas have added.
@@ -109,14 +112,15 @@ func dispatch(ctx context.Context, args []string, settings *roles.Settings, log 
 	flags.Usage = func() { usage(stderr) }
 	var only string
 	var added func(context.Context, console) error
+	takes := false
 	if command == "serve" {
 		flags.StringVar(&only, "roles", "", "the roles to run, separated by commas")
 	}
 	for _, c := range commands {
 		if c.name == command {
-			added = c.setup(flags)
+			added, takes = c.setup(flags), c.args != ""
 			flags.Usage = func() {
-				_, _ = fmt.Fprintf(stderr, "usage: panoptes %s [flags]\n\n%s\n", c.name, c.summary)
+				_, _ = fmt.Fprintf(stderr, "usage: panoptes %s\n\n%s\n", strings.TrimSpace(c.name+" [flags] "+c.args), c.summary)
 				flags.PrintDefaults()
 			}
 		}
@@ -126,14 +130,14 @@ func dispatch(ctx context.Context, args []string, settings *roles.Settings, log 
 	} else if err != nil {
 		return errUsage // Parse has explained it
 	}
-	if flags.NArg() > 0 {
+	if flags.NArg() > 0 && !takes {
 		_, _ = fmt.Fprintf(stderr, "unexpected argument %q\n", flags.Arg(0))
 		usage(stderr)
 		return errUsage
 	}
 
 	if added != nil {
-		return added(ctx, console{settings: settings, log: log, in: stdin, out: stdout})
+		return added(ctx, console{settings: settings, log: log, in: stdin, out: stdout, args: flags.Args()})
 	}
 	switch command {
 	case "serve":

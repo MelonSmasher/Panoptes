@@ -86,7 +86,7 @@ func (p *planner) addDevice(d *enrollv1.InfrastructureDevice, exclusions []*enro
 		return
 	}
 	out := snmp.Device{ID: id, Address: netip.AddrPortFrom(address, uint16(d.GetPort())), Intervals: map[envelopev1.Method]time.Duration{}} //nolint:gosec // checked above
-	out.EngineID, out.FirstLook = d.GetEngineId(), d.GetFirstLook()
+	out.EngineID, out.FirstLook, out.PortHealth = d.GetEngineId(), d.GetFirstLook(), d.GetPortHealth()
 	if out.FirstLook && len(out.EngineID) == 0 {
 		leave("the server wants a first look at a device without saying which SNMPv3 engine it is")
 		return

@@ -7,6 +7,7 @@ import (
 	"hash/maphash"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -168,6 +169,12 @@ func openHolds(path string) *holds {
 	now := time.Now()
 	for key, run := range h.runs {
 		switch {
+		case run != nil && strings.HasSuffix(key, healthKey):
+			if gone := now.Sub(run.At); gone >= healthEvery {
+				delete(h.runs, key)
+			} else if gone < 0 { // the clock was wrong
+				run.At = now
+			}
 		case run == nil, !run.Reading && run.Quiet < maxQuiet && now.Sub(run.Until) > maxHold:
 			delete(h.runs, key) // long over
 		case run.Reading:
@@ -181,6 +188,31 @@ func openHolds(path string) *holds {
 }
 
 func holdKey(device string, m envelopev1.Method) string { return device + " " + m.String() }
+
+// healthKey is what the key of a hold ends with that says when a device was last asked how its ports are doing. That's its At, and the rest
+// of it is empty.
+const healthKey = " port health"
+
+// healthAt returns when a device was last asked how its ports are doing. If nobody knows, it could have been just now.
+func (h *holds) healthAt(device string) time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if run := h.runs[device+healthKey]; run != nil {
+		return run.At
+	}
+	return time.Now()
+}
+
+// askedHealth remembers that for a while.
+func (h *holds) askedHealth(device string, at time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if run := h.runs[device+healthKey]; run != nil && run.At.Equal(at) || time.Since(at) >= healthEvery {
+		return
+	}
+	h.runs[device+healthKey] = &hold{At: at}
+	h.save()
+}
 
 // of returns what's known about a method on a device. It's zero if nothing speaks against it.
 func (h *holds) of(device string, m envelopev1.Method) hold {

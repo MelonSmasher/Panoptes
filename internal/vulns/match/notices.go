@@ -56,24 +56,32 @@ func parseNotices(list string) (map[string][]Notice, error) {
 		for k := range f {
 			f[k] = strings.TrimSpace(f[k])
 		}
-		if len(f) != 7 || slices.Contains(f, "") || !cveID.MatchString(f[0]) || !slices.Contains([]string{"affected", "repaired", "fips", "open"}, f[2]) || !strings.HasPrefix(f[6], "https://") {
+		if len(f) != 7 || slices.Contains(f, "") || !slices.Contains([]string{"affected", "repaired", "fips", "open"}, f[2]) || !strings.HasPrefix(f[6], "https://") {
 			return nil, fmt.Errorf("match: line %d of the notices isn't one", i+1)
 		}
-		vendor, name, _ := strings.Cut(f[1], ":")
-		p := cpe.Product{Vendor: vendor, Name: name}
-		from, before := cpe.ParseVersion(p, f[3]), cpe.ParseVersion(p, f[4])
-		if name == "" || p.Canonical() != p || !readable(p, f[3]) || !readable(p, f[4]) || from.Compare(before) >= 0 {
-			return nil, fmt.Errorf("match: line %d of the notices has no product, or no versions", i+1)
-		}
-		n := Notice{By: f[5], Link: f[6], says: f[2], criterion: Criterion{
-			Vulnerable: true, Criteria: cpe.Name{Part: p.Part(), Vendor: vendor, Product: name}.String(), StartIncluding: f[3], EndExcluding: f[4],
-		}}
-		for _, o := range m[f[0]] {
-			if o.criterion.Criteria == n.criterion.Criteria && from.Compare(cpe.ParseVersion(p, o.criterion.EndExcluding)) < 0 && cpe.ParseVersion(p, o.criterion.StartIncluding).Compare(before) < 0 {
-				return nil, fmt.Errorf("match: line %d of the notices is about versions that another line is about", i+1)
+		cves := strings.Fields(f[0])
+		for _, one := range strings.Fields(f[1]) {
+			vendor, name, _ := strings.Cut(one, ":")
+			p := cpe.Product{Vendor: vendor, Name: name}
+			from, before := cpe.ParseVersion(p, f[3]), cpe.ParseVersion(p, f[4])
+			if name == "" || p.Canonical() != p || !readable(p, f[3]) || !readable(p, f[4]) || from.Compare(before) >= 0 {
+				return nil, fmt.Errorf("match: line %d of the notices has no product, or no versions", i+1)
+			}
+			n := Notice{By: f[5], Link: f[6], says: f[2], criterion: Criterion{
+				Vulnerable: true, Criteria: cpe.Name{Part: p.Part(), Vendor: vendor, Product: name}.String(), StartIncluding: f[3], EndExcluding: f[4],
+			}}
+			for _, cve := range cves {
+				if !cveID.MatchString(cve) {
+					return nil, fmt.Errorf("match: line %d of the notices has %q instead of a CVE", i+1, cve)
+				}
+				for _, o := range m[cve] {
+					if o.criterion.Criteria == n.criterion.Criteria && from.Compare(cpe.ParseVersion(p, o.criterion.EndExcluding)) < 0 && cpe.ParseVersion(p, o.criterion.StartIncluding).Compare(before) < 0 {
+						return nil, fmt.Errorf("match: line %d of the notices is about versions that another line is about", i+1)
+					}
+				}
+				m[cve] = append(m[cve], n)
 			}
 		}
-		m[f[0]] = append(m[f[0]], n)
 	}
 	return m, nil
 }

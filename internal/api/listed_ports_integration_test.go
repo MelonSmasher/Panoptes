@@ -222,6 +222,20 @@ func TestIntegrationFreeEndsThatDiffer(t *testing.T) {
 	}
 }
 
+// inColumns is what a row of a file has in the columns with these names, wherever they are.
+func inColumns(t *testing.T, rows [][]string, row int, names ...string) string {
+	t.Helper()
+	cells := make([]string, len(names))
+	for i, name := range names {
+		column := slices.Index(rows[0], name)
+		if column < 0 {
+			t.Fatalf("there's no column %s in %q", name, rows[0])
+		}
+		cells[i] = rows[row][column]
+	}
+	return strings.Join(cells, " ")
+}
+
 // A switch that has gone quiet says how its ports were. Nobody may pull a cable because of that.
 func TestIntegrationPortsOfAQuietSwitch(t *testing.T) {
 	t.Parallel()
@@ -260,7 +274,7 @@ func TestIntegrationPortsOfAQuietSwitch(t *testing.T) {
 		}
 	}
 	rows, err := csv.NewReader(strings.NewReader(b.portFile(url.Values{"format": {"csv"}, "device_id": {"core-dev"}}).body)).ReadAll()
-	if err != nil || len(rows) != 6 || rows[0][len(rows[0])-2] != "as_of" || rows[1][len(rows[1])-2] != noon.Add(-40*24*time.Hour).Format(time.RFC3339) {
+	if err != nil || len(rows) != 6 || inColumns(t, rows, 1, "as_of") != noon.Add(-40*24*time.Hour).Format(time.RFC3339) {
 		t.Errorf("the file has %q, %v", rows, err)
 	}
 	// It answers again, and still doesn't say how one of its ports is.

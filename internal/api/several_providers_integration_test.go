@@ -459,6 +459,10 @@ func TestIntegrationARestoreEndsSessions(t *testing.T) {
 	b := f.as("acme-member")
 	b.back(l.visit(call(t, b.session().StartLink, &apiv1.StartLinkRequest{CurrentPassword: password}).GetUrl(), "sub-1", "x"))
 	f.browser().start("/")
+	f.exec(`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'lan', 'LAN')`)
+	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'hq', 'HQ', 'lan')`)
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id) VALUES ('acme', 'core', 'Core', '192.0.2.1', 'hq', 'lan')`)
+	f.exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, port_health) VALUES ('acme', 'core', 'x', 'v2c', true)`)
 	const all = `SELECT concat_ws(' ', (SELECT count(*) > 0 FROM sessions), (SELECT count(*) > 0 FROM sign_on_links), (SELECT count(*) > 0 FROM sign_on_trips))`
 	if got := f.text(all); got != "t t t" {
 		t.Fatalf("before, there are %s", got)
@@ -468,6 +472,9 @@ func TestIntegrationARestoreEndsSessions(t *testing.T) {
 	}
 	if got := f.text(all); got != "f f f" || b.who() != "" {
 		t.Errorf("after it, there are %s, and somebody is %q", got, b.who())
+	}
+	if got := f.text(`SELECT port_health::text FROM infrastructure_snmp`); got != "false" {
+		t.Error("a switch is asked how its ports are doing, although somebody may have turned that off since the backup")
 	}
 	// A backup from before there was any of this.
 	if _, err := dbtest.Empty(t).Owner(t).Exec(context.WithoutCancel(t.Context()), sql); err != nil {

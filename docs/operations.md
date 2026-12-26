@@ -563,7 +563,7 @@ a restore that went wrong:
 |---|---|
 | Reading and searching, eyes, workers, alerts, and lookups by programs | work |
 | Signing in, and `owner-password` on this host | work, and are only in the output of `panoptes` |
-| Every change in the web UI, what it asks eyes to do, exports, and `netdisco-import` | refused |
+| Every change in the web UI, what it asks eyes to do, exports, `netdisco-import`, and `port-health` | refused |
 
 The line `changes` of the doctor says what's wrong. These put back what the log needs, and it doesn't hurt to run both:
 
@@ -603,6 +603,18 @@ of the servers that belong there:
 With keepalived, and with pairs of firewalls such as FortiGate, Cisco ASA, Palo Alto and Juniper SRX, whichever is on duty answers at a
 common address. Read each box at its own address. Otherwise the readings come from one box now and from the other one later, and Panoptes
 reports that two devices are using the address.
+
+## Errors and power at each port
+
+These are off for a switch until you turn them on. Panoptes then asks the switch once an hour how many frames
+went wrong on each port, and how much power each gives over its cable:
+
+```sh
+docker compose -f deploy/compose/compose.yaml exec panoptes /app port-health on SWITCH
+```
+
+`SWITCH` is a name or an address, or `all` for those that there are now. With `off`, it ends within a minute. The command says once the eye goes by it.
+After a restore, it's off.
 
 ## Eyes behind a slow line
 

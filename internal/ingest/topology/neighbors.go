@@ -63,6 +63,8 @@ type MED struct {
 	Software string `json:"software,omitempty"`
 	Serial   string `json:"serial,omitempty"`
 	Asset    string `json:"asset,omitempty"`
+	// Power is how much it asks for over the cable, in milliwatts.
+	Power uint32 `json:"power,omitempty"`
 }
 
 // maxMED is how much is kept of each of its texts. The standard has 32 bytes at most.
@@ -92,7 +94,7 @@ func readMED(m *envelopev1.LldpMed) *MED {
 	}
 	out := MED{
 		Maker: text(m.GetManufacturer()), Model: text(m.GetModel()), Hardware: text(m.GetHardwareRevision()), Firmware: text(m.GetFirmwareRevision()),
-		Software: text(m.GetSoftwareRevision()), Serial: text(m.GetSerialNumber()), Asset: text(m.GetAssetId()),
+		Software: text(m.GetSoftwareRevision()), Serial: text(m.GetSerialNumber()), Asset: text(m.GetAssetId()), Power: m.GetPowerRequired(),
 	}
 	if c := int(m.GetDeviceClass()) - 1; c >= 1 && c <= 4 {
 		out.Class = c

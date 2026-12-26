@@ -159,6 +159,10 @@ message Event {
     RoundsOff rounds_off = 56;
     // For gear.question.
     GearQuestion gear_question = 91;
+    // For switch.port_errors.
+    PortErrors port_errors = 105;
+    // For switch.power_short and switch.power_refused.
+    PortPower port_power = 106;
     // For disk.filling and disk.freed.
     Disk disk = 37;
     // For deletion.announced and deletion.done.
@@ -405,6 +409,40 @@ message Event {
       string address = 1;
       string name = 2;
       string why = 3;
+    }
+  }
+
+  // PortErrors are ports of a switch that had next to no errors, and now have many, for hours.
+  message PortErrors {
+    // Under the name that it had then.
+    Named switch = 1;
+    // The first 10, those with the most errors first, and how many there are.
+    repeated Port ports = 2;
+    uint32 total = 3;
+
+    message Port {
+      string port = 1;
+      // How many frames went wrong since then, and how many of those arrived damaged.
+      uint64 errors = 2;
+      uint64 damaged = 3;
+      google.protobuf.Timestamp since = 4;
+    }
+  }
+
+  // PortPower is a switch that has too little power for the devices that it powers over their cables.
+  message PortPower {
+    // Under the name that it had then.
+    Named switch = 1;
+    // For switch.power_short: the switches of a stack that give nearly all that they can.
+    repeated Unit units = 2;
+    // For switch.power_refused: the first 10 ports that don't get any, and how many there are.
+    repeated string ports = 3;
+    uint32 total = 4;
+
+    message Unit {
+      uint32 unit = 1;
+      uint32 used_watts = 2;
+      uint32 capacity_watts = 3;
     }
   }
 

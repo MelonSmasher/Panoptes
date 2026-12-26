@@ -42,7 +42,7 @@ func TestBackoff(t *testing.T) {
 }
 
 // Each trigger has an event that sets it off. No two events share one, except for the ones about
-// Panoptes itself, and about how trying every port goes. Alert rules are triggers of their own.
+// Panoptes itself, about how trying every port goes, and about network gear. Alert rules are triggers of their own.
 func TestEveryTriggerHasItsEvent(t *testing.T) {
 	t.Parallel()
 	seen := map[alert.Trigger]string{}
@@ -52,7 +52,7 @@ func TestEveryTriggerHasItsEvent(t *testing.T) {
 		m := ev.ProtoReflect()
 		m.Set(fields.Get(i), m.NewField(fields.Get(i)))
 		if trigger := triggerOf(ev); trigger != "" && !trigger.IsRule() {
-			if seen[trigger] != "" && trigger != alert.EyeOffline && trigger != alert.EveryPort && trigger != alert.DHCPFull {
+			if seen[trigger] != "" && trigger != alert.EyeOffline && trigger != alert.EveryPort && trigger != alert.NetworkGear && trigger != alert.DHCPFull {
 				t.Errorf("%s is set off by %s and by %s", trigger, seen[trigger], fields.Get(i).Name())
 			}
 			seen[trigger] = string(fields.Get(i).Name())
@@ -84,6 +84,11 @@ func TestTroubleIsUrgent(t *testing.T) {
 		}
 	}
 	// Somebody has to look at it, and not at night.
+	for _, ev := range []*eventsv1.Event{{Detail: &eventsv1.Event_SwitchPortErrors{}}, {Detail: &eventsv1.Event_SwitchPowerShort{}}, {Detail: &eventsv1.Event_SwitchPowerRefused{}}} {
+		if trigger := triggerOf(ev); trigger != alert.NetworkGear {
+			t.Errorf("%T is %q", ev.Detail, trigger)
+		}
+	}
 	if trigger := triggerOf(&eventsv1.Event{Detail: &eventsv1.Event_GearQuestion{}}); trigger != alert.NetworkGear || urgent[trigger] {
 		t.Errorf("a question about gear sets off %q, urgent: %t", trigger, urgent[trigger])
 	}

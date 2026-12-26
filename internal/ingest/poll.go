@@ -852,6 +852,9 @@ func (s *switches) takeInterfaces(ctx context.Context, p *polled, header *envelo
 	if err := s.takeSTP(ctx, p, rows, before, at); err != nil {
 		return err
 	}
+	if err := s.takePortHealth(ctx, p, rows, at); err != nil {
+		return err
+	}
 
 	// What was read before can mean something else with these interfaces, or something at last.
 	for _, m := range []struct {
@@ -919,6 +922,12 @@ func (s *switches) renamePorts(ctx context.Context, p *polled, doc []byte) error
 		`UPDATE port_states o SET port = n.is ` + names + `AND o.port = n.was`,
 		`UPDATE port_changes o SET port = n.is ` + names + `AND o.port = n.was AND NOT EXISTS (SELECT 1 FROM port_changes x
 			WHERE (x.org_id, x.infrastructure_device_id, x.port, x.month) = (o.org_id, o.infrastructure_device_id, n.is, o.month))`,
+		`DELETE FROM port_counters o USING unnest($3::text[], $4::text[]) AS n (was, "is") WHERE o.org_id = $1 AND o.infrastructure_device_id = $2 AND o.port = n.is`,
+		`UPDATE port_counters o SET port = n.is ` + names + `AND o.port = n.was`,
+		`DELETE FROM port_power o USING unnest($3::text[], $4::text[]) AS n (was, "is") WHERE o.org_id = $1 AND o.infrastructure_device_id = $2 AND o.port = n.is`,
+		`UPDATE port_power o SET port = n.is ` + names + `AND o.port = n.was`,
+		`UPDATE port_errors o SET port = n.is ` + names + `AND o.port = n.was AND NOT EXISTS (SELECT 1 FROM port_errors x
+			WHERE (x.org_id, x.infrastructure_device_id, x.port, x.day) = (o.org_id, o.infrastructure_device_id, n.is, o.day))`,
 		`DELETE FROM stp_port_states o USING unnest($3::text[], $4::text[]) AS n (was, "is") WHERE o.org_id = $1 AND o.infrastructure_device_id = $2 AND o.port = n.is`,
 		`UPDATE stp_port_states o SET port = n.is ` + names + `AND o.port = n.was`,
 		// The new name can be one that another port had long ago.

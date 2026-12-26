@@ -210,7 +210,9 @@ type ListPortsRequest struct {
 	// Up to 500. 0 means 100.
 	PageSize uint32 `protobuf:"varint,9,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// From the response before, for more. Empty for the start.
-	Cursor        string `protobuf:"bytes,10,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	Cursor string `protobuf:"bytes,10,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	// Only those that have had errors since yesterday. Those with the most come first, unless free_days is set.
+	WithErrors    bool `protobuf:"varint,11,opt,name=with_errors,json=withErrors,proto3" json:"with_errors,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -313,6 +315,13 @@ func (x *ListPortsRequest) GetCursor() string {
 		return x.Cursor
 	}
 	return ""
+}
+
+func (x *ListPortsRequest) GetWithErrors() bool {
+	if x != nil {
+		return x.WithErrors
+	}
+	return false
 }
 
 type ListPortsResponse struct {
@@ -1220,7 +1229,7 @@ var File_panoptes_api_v1_port_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_port_proto_rawDesc = "" +
 	"\n" +
-	"\x1apanoptes/api/v1/port.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/device.proto\x1a\x1cpanoptes/api/v1/search.proto\"\xcf\x02\n" +
+	"\x1apanoptes/api/v1/port.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/device.proto\x1a\x1cpanoptes/api/v1/search.proto\"\xf0\x02\n" +
 	"\x10ListPortsRequest\x12\x17\n" +
 	"\asite_id\x18\x01 \x01(\tR\x06siteId\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x12\n" +
@@ -1234,7 +1243,9 @@ const file_panoptes_api_v1_port_proto_rawDesc = "" +
 	"mismatches\x12\x1b\n" +
 	"\tpage_size\x18\t \x01(\rR\bpageSize\x12\x16\n" +
 	"\x06cursor\x18\n" +
-	" \x01(\tR\x06cursor\"\xff\x01\n" +
+	" \x01(\tR\x06cursor\x12\x1f\n" +
+	"\vwith_errors\x18\v \x01(\bR\n" +
+	"withErrors\"\xff\x01\n" +
 	"\x11ListPortsResponse\x121\n" +
 	"\x05ports\x18\x01 \x03(\v2\x1b.panoptes.api.v1.ListedPortR\x05ports\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +

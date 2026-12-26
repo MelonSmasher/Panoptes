@@ -60,7 +60,7 @@ func triggerOf(ev *eventsv1.Event) alert.Trigger {
 		return alert.EyeOffline
 	case *eventsv1.Event_SwitchUnread, *eventsv1.Event_SwitchReadAgain:
 		return alert.EyeOffline
-	case *eventsv1.Event_GearQuestion:
+	case *eventsv1.Event_GearQuestion, *eventsv1.Event_SwitchPortErrors, *eventsv1.Event_SwitchPowerShort, *eventsv1.Event_SwitchPowerRefused:
 		return alert.NetworkGear // nobody has to get up for that
 	case *eventsv1.Event_SigninGuessing:
 		return alert.Guessing
@@ -413,6 +413,12 @@ func (n *Notifier) describe(ctx context.Context, q db.Querier, ev *eventsv1.Even
 		n.aboutUnread(detail.SwitchUnread, what)
 	case *eventsv1.Event_GearQuestion:
 		n.aboutGear(detail.GearQuestion, what)
+	case *eventsv1.Event_SwitchPortErrors:
+		n.aboutPortErrors(detail.SwitchPortErrors, what.OccurredAt, what)
+	case *eventsv1.Event_SwitchPowerShort:
+		n.aboutPowerShort(detail.SwitchPowerShort, what)
+	case *eventsv1.Event_SwitchPowerRefused:
+		n.aboutPowerRefused(detail.SwitchPowerRefused, what)
 	case *eventsv1.Event_WorkerShutOut:
 		n.aboutShutOut(detail.WorkerShutOut, what)
 	case *eventsv1.Event_RangeRoundsStopped:

@@ -86,7 +86,8 @@
               "firmwareRevision": "5.9.0",
               "softwareRevision": "5.9.7",
               "serialNumber": "02005E000020",
-              "assetId": "A-20"
+              "assetId": "A-20",
+              "powerRequired": 6400
             }
           }
         }

@@ -205,6 +205,10 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
     }
     case "gearQuestion":
       return { kind: "gear", network: from.value.network, cause: from.value.cause, gear: from.value.gear.map(({ address, name, why }) => ({ address, name, why })), total: from.value.total, why: from.value.why, help: from.value.help };
+    case "portErrors":
+      return { kind: "port_errors", switch: named(from.value.switch), ports: from.value.ports.map(({ port, errors, damaged, since }) => ({ port, errors: Number(errors), damaged: Number(damaged), since: date(since) })), total: from.value.total };
+    case "portPower":
+      return { kind: "port_power", switch: named(from.value.switch), units: from.value.units.map(({ unit, usedWatts, capacityWatts }) => ({ unit, used: usedWatts, capacity: capacityWatts })), ports: from.value.ports, total: from.value.total };
     case "shutOut":
       return { kind: "shut_out", worker: named(from.value.worker), devices: from.value.devices, since: date(from.value.since) };
     case "roundsStopped":

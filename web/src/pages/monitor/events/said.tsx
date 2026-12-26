@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { dayWords, utcDayWords } from "../../../parts/dates";
 import { PersonLink, personPath } from "../../../parts/PersonLink";
 import { Pivots } from "../../../parts/Pivots";
+import { unitsSaid } from "../../../parts/portHealth";
 import { called, capital, counted, list } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
 import { Ago, At } from "../../search/parts/Ago";
@@ -287,6 +288,32 @@ export function said({ type, device, site, detail }: Event): Said {
         ),
       };
     }
+    case "port_errors": {
+      const [worst] = detail.ports;
+      const more = detail.total - 1;
+      return {
+        who: who ?? <Untrusted text={called(detail.switch, "switch")} />,
+        what: worst && (
+          <>
+            Has many errors on port <Untrusted text={worst.port} />
+            {more > 0 && ` and ${counted(more, "other port")}`}: {counted(worst.errors, "error")} since <At date={worst.since} />
+            {worst.damaged > 0 && `, ${worst.damaged >= worst.errors ? "" : `${worst.damaged.toLocaleString("en")} `}from damaged frames`}
+          </>
+        ),
+      };
+    }
+    case "port_power":
+      return {
+        who: who ?? <Untrusted text={called(detail.switch, "switch")} />,
+        what:
+          detail.units.length > 0 ? (
+            `${unitsSaid(detail.units)}, so there's hardly any power left for more devices`
+          ) : (
+            <>
+              Refuses power on {detail.total > 1 ? "ports" : "port"} <Untrusted text={detail.total > detail.ports.length ? `${detail.ports.join(", ")} and ${detail.total - detail.ports.length} more` : list(detail.ports)} />
+            </>
+          ),
+      };
     case "shut_out":
       return {
         who: <Untrusted text={detail.worker.name || detail.worker.id} />,
