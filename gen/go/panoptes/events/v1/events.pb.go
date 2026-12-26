@@ -6351,13 +6351,15 @@ type Vulnerability struct {
 	Epss *float32 `protobuf:"fixed32,4,opt,name=epss,proto3,oneof" json:"epss,omitempty"`
 	// Whether it's known to be exploited.
 	Kev bool `protobuf:"varint,5,opt,name=kev,proto3" json:"kev,omitempty"`
-	// The services that have it, or some of them if there are many. At least one.
+	// The services that have it, or some of them if there are many. At least one, unless software is set.
 	Services []*VulnerableService `protobuf:"bytes,6,rep,name=services,proto3" json:"services,omitempty"`
 	// Whether nobody has named a version that repairs it. People who are told of it can't just update.
 	Unrepaired bool `protobuf:"varint,7,opt,name=unrepaired,proto3" json:"unrepaired,omitempty"`
 	// A proxy on the ports passes on what the software says. So it may run on another machine, or on this one. People are only
 	// told of such a one if it's known to be exploited.
-	PassedOn      bool `protobuf:"varint,8,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
+	PassedOn bool `protobuf:"varint,8,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
+	// What the device runs itself, such as "ExtremeXOS 30.7.1.1", if that has it. Otherwise empty.
+	Software      string `protobuf:"bytes,9,opt,name=software,proto3" json:"software,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6446,6 +6448,13 @@ func (x *Vulnerability) GetPassedOn() bool {
 		return x.PassedOn
 	}
 	return false
+}
+
+func (x *Vulnerability) GetSoftware() string {
+	if x != nil {
+		return x.Software
+	}
+	return ""
 }
 
 type VulnerableService struct {
@@ -7584,7 +7593,7 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\rlast_heard_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\vlastHeardAt\"B\n" +
 	"\fIndexTrigger\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1b\n" +
-	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\x98\x02\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\xb4\x02\n" +
 	"\rVulnerability\x12\x15\n" +
 	"\x06cve_id\x18\x01 \x01(\tR\x05cveId\x12\x1a\n" +
 	"\bseverity\x18\x02 \x01(\tR\bseverity\x12\x17\n" +
@@ -7595,7 +7604,8 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"unrepaired\x18\a \x01(\bR\n" +
 	"unrepaired\x12\x1b\n" +
-	"\tpassed_on\x18\b \x01(\bR\bpassedOnB\a\n" +
+	"\tpassed_on\x18\b \x01(\bR\bpassedOn\x12\x1a\n" +
+	"\bsoftware\x18\t \x01(\tR\bsoftwareB\a\n" +
 	"\x05_cvssB\a\n" +
 	"\x05_epss\"\xd2\x01\n" +
 	"\x11VulnerableService\x12(\n" +

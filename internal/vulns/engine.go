@@ -38,6 +38,7 @@ import (
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/classify"
 	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
@@ -86,9 +87,7 @@ func NewEngine(pool *pgxpool.Pool, cfg Config, log *slog.Logger) *Engine {
 		cfg.Turn = 10_000
 	}
 	return &Engine{pool: pool, store: inventory.New(pool, inventory.Config{}), cfg: cfg, log: log, rules: match.Rules,
-		weigh: func(s match.Software, _ string, nvd, vendor []match.Configuration) (match.Match, bool) {
-			return s.Weigh(nvd, vendor)
-		}}
+		weigh: match.Software.Consider}
 }
 
 const (
@@ -171,6 +170,12 @@ func (e *Engine) renew(ctx context.Context, tx pgx.Tx) (devices int, err error) 
 			SELECT m.org_id, m.device_id
 			FROM vuln_device_matches m
 			WHERE m.org_id = ANY ($1)
+			UNION
+			SELECT f.org_id, f.device_id
+			FROM device_facts f CROSS JOIN LATERAL (
+				SELECT FROM devices WHERE org_id = f.org_id AND device_id = f.device_id AND status IN ('active', 'stale') OFFSET 0
+			) d
+			WHERE f.org_id = ANY ($1) AND f.fact = 'os' AND f.version <> ''
 		) u
 		WHERE u.org_id <> ALL ($2) OR EXISTS (SELECT 1 FROM vuln_device_products p WHERE p.org_id = u.org_id) ORDER BY 1, 2
 		`+again+`, round = NULL`, orgs, append([]string{}, unseen...))
@@ -407,12 +412,37 @@ type service struct {
 	// fromSnapshot says that this is what the device was last known to run, and not what it runs now. warm says that this doesn't
 	// count at the moment: its matches are only there so that nothing is missing in the moment when it does.
 	fromSnapshot, warm bool
+	// clue is set for what the device runs itself, and says where that's known from, in the words of device_facts. It's in here
+	// like a service, but it has no place.
+	clue string
 	// fresh says that the address has only just been looked at for the first time, and news that something has
 	// happened to the service.
 	fresh, news bool
 	// older says that its matches are still those that older rules found.
 	older   bool
 	matches map[string]found
+}
+
+// itself is what vuln_news and vuln_device_matches call what a device runs itself.
+const itself = "system"
+
+// String is the place of a service, or itself.
+func (s *service) String() string {
+	if s.clue != "" {
+		return itself
+	}
+	return s.place.String()
+}
+
+// kept returns the kind of the matches in vuln_device_matches, or nothing for those in vuln_matches.
+func (s *service) kept() string {
+	switch {
+	case s.clue != "":
+		return itself
+	case s.fromSnapshot:
+		return "last_service"
+	}
+	return ""
 }
 
 // found is a match as it's stored.
@@ -568,6 +598,26 @@ func (v *visit) load(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("reading services: %w", err)
 	}
+	return v.loadSystem(ctx)
+}
+
+// loadSystem reads what the device runs itself, if it has said so in one voice and its versions can be compared. If somebody
+// says that it's another system, that counts, and nobody knows the version of that one.
+func (v *visit) loadSystem(ctx context.Context) error {
+	var system, version, clue string
+	err := v.QueryRow(ctx, `
+		SELECT f.value, f.version, f.clue FROM device_facts f JOIN device_facts_now n USING (org_id, device_id, fact)
+		WHERE f.org_id = $1 AND f.device_id = $2 AND f.fact = 'os' AND NOT f.probably AND f.version <> '' AND n.value = f.value`,
+		v.org, v.id).Scan(&system, &version, &clue)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reading the system: %w", err)
+	}
+	if name, ok := match.Runs(system, version); ok {
+		v.services = append(v.services, &service{product: classify.SystemName(system), version: version, clue: cmp.Or(clue, "device"), cpes: []string{name}, matches: map[string]found{}})
+	}
 	return nil
 }
 
@@ -578,7 +628,7 @@ func (v *visit) matchesOf(ctx context.Context, some []int) error {
 	snapAt := map[string]*service{}
 	for _, i := range some {
 		s := v.services[i]
-		if s.fromSnapshot {
+		if s.kept() != "" {
 			snapAt[s.String()] = s
 			continue
 		}
@@ -611,7 +661,7 @@ func (v *visit) matchesOf(ctx context.Context, some []int) error {
 	if len(snapAt) > 0 {
 		rows, _ := v.Query(ctx, `
 			SELECT m.subject_key, m.cve_id, m.confidence, m.platform, m.cpe, m.caveats, m.criterion, m.source
-			FROM vuln_device_matches m WHERE m.org_id = $1 AND m.device_id = $2 AND m.kind = 'last_service' AND m.subject_key = ANY ($3)`,
+			FROM vuln_device_matches m WHERE m.org_id = $1 AND m.device_id = $2 AND m.subject_key = ANY ($3)`,
 			v.org, v.id, slices.Collect(maps.Keys(snapAt)))
 		_, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
 			var key, cve string
@@ -876,8 +926,12 @@ func (v *visit) replace(ctx context.Context, some []int, now []map[string]found,
 	var devGone, devOther []deviceRow
 	for i, n := range some {
 		s := v.services[n]
-		if s.fromSnapshot {
-			sub := s.String()
+		if kind := s.kept(); kind != "" {
+			sub, evidence, clue := s.String(), Evidence, "scan"
+			if kind == itself {
+				// Whatever it said is among its facts, with the reasons.
+				evidence, clue = func(_, _, _, _ string) string { return "" }, s.clue
+			}
 			for cve := range s.matches {
 				if _, ok := now[i][cve]; !ok {
 					devGone = append(devGone, deviceRow{Subject: sub, CVE: cve})
@@ -892,8 +946,8 @@ func (v *visit) replace(ctx context.Context, some []int, now []map[string]found,
 					return false, err
 				}
 				devOther = append(devOther, deviceRow{
-					Subject: sub, CVE: cve, Kind: "last_service", Space: s.space, IP: s.ip, Transport: s.transport, Port: s.port,
-					Product: s.product, Version: s.version, Evidence: Evidence(s.product, s.version, s.data, f.CPE), SourceClue: "scan",
+					Subject: sub, CVE: cve, Kind: kind, Space: s.space, IP: s.ip, Transport: s.transport, Port: s.port,
+					Product: s.product, Version: s.version, Evidence: evidence(s.product, s.version, s.data, f.CPE), SourceClue: clue,
 					Confidence: f.Confidence, Caveats: f.Caveats, Platform: f.Platform, CPE: f.CPE, Criterion: criterion, Source: f.Source,
 				})
 			}
@@ -957,13 +1011,13 @@ func (v *visit) replace(ctx context.Context, some []int, now []map[string]found,
 	if over {
 		keep := []string{}
 		for _, s := range v.services {
-			if s.fromSnapshot {
+			if s.kept() != "" {
 				keep = append(keep, s.String())
 			}
 		}
 		tag, err := v.Exec(ctx, `
 			DELETE FROM vuln_device_matches
-			WHERE org_id = $1 AND device_id = $2 AND kind = 'last_service' AND NOT (subject_key = ANY ($3::text[]))`,
+			WHERE org_id = $1 AND device_id = $2 AND NOT (subject_key = ANY ($3::text[]))`,
 			v.org, v.id, keep)
 		if err != nil {
 			return false, fmt.Errorf("pruning stale device matches: %w", err)
@@ -1015,7 +1069,7 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 	snapAt := map[string]int{}
 	for i, s := range v.services {
 		s.news = v.news[s.String()]
-		if s.fromSnapshot {
+		if s.kept() != "" {
 			if !s.warm { // or else the same port would be in there twice, and a first scan would be no first scan
 				snapAt[s.String()] = i
 			}
@@ -1067,8 +1121,7 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 	}
 	if len(snapAt) > 0 {
 		rows, _ := v.Query(ctx, `
-			SELECT m.subject_key, m.port, `+why+` FROM vuln_device_matches m
-			WHERE m.org_id = $1 AND m.device_id = $2 AND m.kind = 'last_service' AND `+counts, v.org, v.id)
+			SELECT m.subject_key, m.port, `+why+` FROM vuln_device_matches m WHERE m.org_id = $1 AND m.device_id = $2 AND `+counts, v.org, v.id)
 		var key string
 		var port int
 		if _, err := pgx.ForEachRow(rows, []any{&key, &port, &cve, &unrepaired, &passedOn, &resetOnly}, func() error {
@@ -1242,6 +1295,10 @@ func (v *visit) describe(list []*known) []*eventsv1.Vulnerability {
 		one := &eventsv1.Vulnerability{CveId: k.id, Severity: k.severity, Cvss: k.cvss, Epss: k.epss, Kev: k.kev, Unrepaired: k.unrepaired, PassedOn: k.passedOn}
 		for _, i := range k.places {
 			s := v.services[i]
+			if s.clue != "" {
+				one.Software = s.product + " " + s.version
+				continue
+			}
 			ip, _ := netip.ParseAddr(s.ip) // Postgres only has valid ones
 			transport := eventsv1.Transport_TRANSPORT_TCP
 			if s.transport == "udp" {

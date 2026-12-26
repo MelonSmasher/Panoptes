@@ -191,7 +191,7 @@ func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, sup
 	rows, _ := s.pool.Query(ctx, `
 		SELECT m.cpe, m.os, min(m.product), min(m.version), count(DISTINCT m.cve_id COLLATE "C"), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE k.cve_id IS NOT NULL),
 			count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE c.severity = 'critical'), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE m.caveats <> '{}'),
-			array_agg(DISTINCT m.port ORDER BY m.port)
+			coalesce(array_agg(DISTINCT m.port ORDER BY m.port) FILTER (WHERE m.port > 0), '{}')
 		FROM (
 			SELECT m.cpe, s.os, s.product, s.version, m.cve_id, m.port, m.caveats
 			FROM `+matched+` AND m.confidence = 'likely'
@@ -434,7 +434,7 @@ func (s vulnerabilityService) described(ctx context.Context, orgID, id string, s
 		),
 		detailed AS (
 			SELECT m.cve_id, a.address_space_id, a.name AS space_name, host(m.ip) AS ip, m.transport, m.port, s.product, s.version, m.confidence, m.caveats, m.platform,
-				m.cpe, m.criterion, m.first_matched_at, m.source, ''::text AS stored_evidence, false AS has_evidence
+				m.cpe, m.criterion, m.first_matched_at, m.source, ''::text AS stored_evidence, false AS has_evidence, '' AS system_source
 			FROM picked w
 			JOIN vuln_matches m ON w.subject_key = '' AND m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port, m.cve_id) = (w.address_space_id, w.ip, w.transport, w.port, w.cve_id)
 			JOIN active_services s ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port) = (m.org_id, m.address_space_id, m.ip, m.transport, m.port)
@@ -442,14 +442,14 @@ func (s vulnerabilityService) described(ctx context.Context, orgID, id string, s
 			WHERE w.n <= $6
 			UNION ALL
 			SELECT m.cve_id, m.address_space_id, coalesce(a.name, '') AS space_name, coalesce(host(m.ip), '') AS ip, m.transport, m.port, m.product, m.version, m.confidence, m.caveats, m.platform,
-				m.cpe, m.criterion, m.first_matched_at, m.source, m.evidence AS stored_evidence, true AS has_evidence
+				m.cpe, m.criterion, m.first_matched_at, m.source, m.evidence AS stored_evidence, true AS has_evidence, CASE WHEN m.kind = 'system' THEN m.source_clue ELSE '' END AS system_source
 			FROM picked w
 			JOIN vuln_device_matches m ON w.subject_key <> '' AND m.org_id = $1 AND m.device_id = $2 AND m.subject_key = w.subject_key AND m.cve_id = w.cve_id
 			LEFT JOIN address_spaces a ON a.org_id = m.org_id AND a.address_space_id = m.address_space_id
 			WHERE w.n <= $6
 		)
 		SELECT cve_id, address_space_id, space_name, ip, transport, port, product, version, confidence, caveats, platform,
-			cpe, criterion, first_matched_at, source, stored_evidence, has_evidence
+			cpe, criterion, first_matched_at, source, stored_evidence, has_evidence, system_source
 		FROM detailed ORDER BY space_name, ip, port, transport`, orgID, id, cves, ports, ids, most) // likely comes before possible
 	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
 		m := &apiv1.VulnerabilityMatch{AddressSpace: &apiv1.Named{}}
@@ -459,7 +459,7 @@ func (s vulnerabilityService) described(ctx context.Context, orgID, id string, s
 		var raw []byte
 		var first time.Time
 		if err := row.Scan(&cve, &m.AddressSpace.Id, &m.AddressSpace.Name, &m.Ip, &m.Transport, &m.Port, &m.Product, &m.Version, &confidence, &caveats, &platform,
-			&m.Cpe, &raw, &first, &source, &storedEvidence, &hasEvidence); err != nil {
+			&m.Cpe, &raw, &first, &source, &storedEvidence, &hasEvidence, &m.SystemSource); err != nil {
 			return struct{}{}, err
 		}
 		var c match.Criterion
@@ -477,6 +477,12 @@ func (s vulnerabilityService) described(ctx context.Context, orgID, id string, s
 			m.Confidence = apiv1.VulnerabilityConfidence_VULNERABILITY_CONFIDENCE_POSSIBLE
 		}
 		m.Witness = witnesses[match.Source(source)]
+		if n, ok := match.NoticeFor(cve, m.GetCpe()); ok && match.Source(source) == match.Vendor {
+			m.Notice = &apiv1.VulnerabilityNotice{By: n.By, Url: n.Link}
+			if n.Affected() {
+				m.Notice.Versions = criterionText(c)
+			}
+		}
 		m.NvdVersions = versionsOf(match.About(m.GetCpe(), about[cve].nvd))
 		m.VendorVersions = versionsOf(match.About(m.GetCpe(), about[cve].vendor))
 		for _, caveat := range caveats {
@@ -634,6 +640,8 @@ func caveatText(c match.Caveat) string {
 		return "Only the newest repair is known. Older branches may have been repaired too."
 	case match.Unrepaired:
 		return "The vendor hasn't named a version that repairs it, and may not have said so if there's one now."
+	case match.FIPS:
+		return "Its maker says that the repair only works with FIPS mode on, and the version doesn't tell whether it is."
 	case match.Disputed:
 		return "The NVD and the vendor don't agree on whether this version has it."
 	case match.PassedOn:

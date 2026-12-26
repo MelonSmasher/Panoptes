@@ -452,6 +452,9 @@ func vulnerabilities(list []*eventsv1.Vulnerability, total uint32) *apiv1.Timeli
 	all := &apiv1.TimelineEntry_Vulnerabilities{Total: total}
 	for _, v := range list[:min(len(list), maxEventVulns)] {
 		one := &apiv1.TimelineEntry_Vulnerability{CveId: v.GetCveId(), Severity: v.GetSeverity(), Epss: v.Epss, PassedOn: v.GetPassedOn()} //nolint:protogetter // unset isn't zero
+		if name := v.GetSoftware(); name != "" {
+			one.Software = append(one.Software, name)
+		}
 		for _, s := range v.GetServices() {
 			if name := strings.TrimSpace(s.GetProduct() + " " + s.GetVersion()); name != "" && !slices.Contains(one.Software, name) {
 				one.Software = append(one.Software, name)

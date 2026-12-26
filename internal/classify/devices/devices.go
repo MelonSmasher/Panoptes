@@ -257,6 +257,12 @@ func (e *Engine) look(ctx context.Context, tx *inventory.Tx, j job) error {
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM (SELECT status FROM devices WHERE org_id = $1 AND device_id = $2 FOR KEY SHARE) d WHERE status IN ('active', 'stale'))`, j.org, j.id).Scan(&there); err != nil {
 		return err
 	}
+	if j.baseline {
+		// New rules, or something that's put right: the device hasn't changed, whatever it's said to run now.
+		if _, err := tx.Exec(ctx, `SET LOCAL panoptes.correction = 'on'`); err != nil {
+			return err
+		}
+	}
 	if there {
 		now := e.now().UTC()
 		var pace *time.Time

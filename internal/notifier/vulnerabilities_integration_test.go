@@ -109,6 +109,18 @@ func TestIntegrationWhatAlertsAboutVulnerabilitiesSay(t *testing.T) {
 				`{"address_space":{"id":"lan","name":"LAN"},"ip":"192.0.2.7","port":443,"product":"Apache httpd","transport":"tcp","version":"2.4.49"}],"severity":"high","unrepaired":false}]}`,
 		},
 		{
+			"one of what the device runs itself", w.event("printer", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_VulnNew{VulnNew: &eventsv1.VulnNew{Total: 1, Vulnerabilities: []*eventsv1.Vulnerability{
+					{CveId: "CVE-2026-0004", Severity: "high", Software: "ExtremeXOS 30.7.1.1"},
+				}}}
+			}),
+			[]string{
+				"New vulnerability: CVE-2026-0004 on Front Desk Printer", device, "IP address: 192.0.2.7",
+				"CVE-2026-0004: high, in ExtremeXOS 30[.]7[.]1[.]1, which the device runs itself", note, site,
+			},
+			`{"total":1,"vulnerabilities":[{"cvss":null,"epss":null,"id":"CVE-2026-0004","kev":false,"services":[],"severity":"high","software":"ExtremeXOS 30.7.1.1","unrepaired":false}]}`,
+		},
+		{
 			"more than an alert has room for", w.event("printer", func(ev *eventsv1.Event) {
 				ev.Detail = &eventsv1.Event_VulnNew{VulnNew: &eventsv1.VulnNew{Vulnerabilities: many, Total: 300}}
 			}),

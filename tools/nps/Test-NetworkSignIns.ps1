@@ -45,11 +45,50 @@ $row = Convert-Event $sample.Event
 if ($row.Port -ne 'Ethernet' -or $row.ContainsKey('CalledStationID')) { throw 'A cable has no Wi-Fi' }
 $sample.Event.EventData.Data[0].InnerText = '19'
 $sample.Event.System.EventID = '6273'
-if (Convert-Event $sample.Event) { throw 'Refused person' }
-$sample.Event.EventData.Data[1].InnerText = 'host/PC-042.example.net'
+
+# A refused person goes along with the reason, and with the name as it was typed.
+function Set-Field($name, $value) {
+    foreach ($field in $sample.Event.EventData.Data) { if ($field.GetAttribute('Name') -eq $name) { $field.InnerText = $value; return } }
+    $field = $sample.CreateElement('Data', $sample.DocumentElement.NamespaceURI)
+    $field.SetAttribute('Name', $name)
+    $field.InnerText = $value
+    [void]$sample.Event.GetElementsByTagName('EventData')[0].AppendChild($field)
+}
+Set-Field 'SubjectUserName' 'sam'
 $row = Convert-Event $sample.Event
-if ($row.ContainsKey('CalledStationID')) { throw 'A refused computer is on no Wi-Fi' }
-if ($row.Host -ne 'host/PC-042.example.net' -or $row.ContainsKey('SID') -or $row.ContainsKey('Account')) { throw 'Refused computer' }
+if ($row.Event -ne 6273 -or $row.Name -cne 'sam' -or $row.Account -cne 'EXAMPLE\sam' -or $row.SID -ne 'S-1-5-21-1-2-3-4' -or $row.MAC -ne '02-00-5E-00-53-01') { throw 'Refused person' }
+if ($row.CalledStationID -ne '02-00-5E-00-53-10:Example' -or $row.ContainsKey('Policy') -or $row.ContainsKey('Host')) { throw 'Where a person was refused' }
+if ($row.ContainsKey('Reason')) { throw 'A reason that NPS did not give' }
+Set-Field 'ReasonCode' '16'
+Set-Field 'NASPort' '12'
+$row = Convert-Event $sample.Event
+if ($row.Reason -isnot [int] -or $row.Reason -ne 16 -or $row.ContainsKey('NASPort')) { throw 'Reason' }
+if ((ConvertTo-Json -Compress -InputObject $row) -notmatch '"Reason":16[,}]') { throw 'Reason in the post' }
+Set-Field 'NASPortType' '15'
+$row = Convert-Event $sample.Event
+if ($row.NASPort -isnot [long] -or $row.NASPort -ne 12 -or $row.ContainsKey('CalledStationID')) { throw 'Port of a switch' }
+Set-Field 'NASPortType' '19'
+Set-Field 'ReasonCode' '%%16'
+Set-Field 'SubjectUserName' ('a' * 513)
+$row = Convert-Event $sample.Event
+if ($row.Name -ne '' -or $row.MAC -ne '02-00-5E-00-53-01' -or $row.ContainsKey('Reason')) { throw 'An odd name costs the refusal' }
+Set-Field 'ReasonCode' '48'
+Set-Field 'SubjectUserName' 'host/PC-042.example.net'
+$row = Convert-Event $sample.Event
+if ($row.Host -ne 'host/PC-042.example.net' -or $row.Reason -ne 48 -or $row.ContainsKey('Name') -or $row.ContainsKey('SID') -or $row.ContainsKey('Account')) { throw 'Refused computer' }
+
+# NPS on Windows Server 2022 writes an account with its domain for one reason and as a path for another. Both go along as they are.
+Set-Field 'NASPortType' 'Wireless - IEEE 802.11'
+Set-Field 'FullyQualifiedSubjectUserName' 'example.net/Computers/PC-042'
+Set-Field 'ReasonCode' '65'
+$row = Convert-Event $sample.Event
+if ($row.Host -ne 'host/PC-042.example.net' -or $row.Port -ne 'Wi-Fi' -or $row.Reason -ne 65 -or $row.ContainsKey('Account')) { throw 'Refused computer by its path' }
+Set-Field 'SubjectUserName' 'sam'
+Set-Field 'FullyQualifiedSubjectUserName' 'example.net/People/Sam Example'
+$row = Convert-Event $sample.Event
+if ($row.Account -cne 'example.net/People/Sam Example' -or $row.Name -cne 'sam' -or $row.ContainsKey('NASPort')) { throw 'Refused person by a path' }
+Set-Field 'SubjectUserName' 'host/PC-042.example.net'
+Set-Field 'FullyQualifiedSubjectUserName' 'EXAMPLE\PC-042$'
 $sample.Event.EventData.Data[0].InnerText = '5'
 if (Convert-Event $sample.Event) { throw 'Virtual port' }
 
@@ -115,7 +154,7 @@ $allowed = @(
     'ComponentModel.Win32Exception','Diagnostics.Eventing.Reader.EventLogException','Diagnostics.Eventing.Reader.EventBookmark','Diagnostics.Eventing.Reader.EventLogQuery','Diagnostics.Eventing.Reader.EventLogReader','Diagnostics.Eventing.Reader.PathType',
     'Diagnostics.Process','Diagnostics.Stopwatch','IO.File','IO.FileAccess','IO.FileMode','IO.FileShare','IO.IOException','IO.MemoryStream','IO.Path',
     'Net.Http.Headers.AuthenticationHeaderValue','Net.Http.HttpClientHandler','Net.Http.HttpClient','Net.Http.StringContent','Net.NetworkCredential',
-    'Net.WebException','Security.Authentication.AuthenticationException','Net.SecurityProtocolType','Net.ServicePointManager','Runtime.Serialization.DataContractSerializer','Security.SecureString','SignInAuthority',
+    'Net.WebException','Security.Authentication.AuthenticationException','Net.SecurityProtocolType','Net.ServicePointManager','Runtime.Serialization.DataContractSerializer','Security.SecureString','SignInAuthority','Panoptes.OwnRoot','Security.Cryptography.X509Certificates.X509Certificate2',
     'System.Management.Automation.Language.NullString','Text.Encoding','Collections.Generic.List[object]'
 )
 foreach ($type in $types) {

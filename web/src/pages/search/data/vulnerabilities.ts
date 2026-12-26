@@ -92,6 +92,8 @@ export interface Vulnerability {
   severity: Severity;
   /** How bad it would be, from 0 to 10. Not set if nobody has said. */
   score?: number;
+  /** What somebody needs to use it, as a sentence. Not set if they need nothing, or if nobody has said. */
+  needs?: string;
   /** How likely it is to be exploited in the next 30 days, from 0 to 1. */
   epss?: number;
   /** Set if it's known to be exploited. */
@@ -124,6 +126,10 @@ export interface VulnerableService {
   vendorVersions: string[];
   /** What the service said. */
   evidence: string;
+  /** It's what the device runs itself, and no service. This says how that's known: snmp, units, neighbor and so on. */
+  system?: string;
+  /** The notice of the software's maker that this goes by, and the versions that it names. */
+  notice?: { by: string; url: string; versions: string };
   /** The suppression that covers it. */
   suppressedBy?: string;
 }

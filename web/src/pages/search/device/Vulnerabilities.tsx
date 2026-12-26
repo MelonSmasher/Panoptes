@@ -27,8 +27,11 @@ export const shown = 25;
 /** Does something about a suppression, and says so at the top. */
 export const Change = createContext<(change: Promise<void>, done: string) => Promise<void>>(async () => {});
 
-/** Which known vulnerabilities the versions of the device's services have, and why. */
-export function Vulnerabilities({ id }: { id: string }) {
+/**
+ * Which known vulnerabilities the versions of the device's services have, and why. differing says that it's a stack whose units run different
+ * versions: then nobody knows what the stack runs, and that mustn't look as if it had none.
+ */
+export function Vulnerabilities({ id, differing = false }: { id: string; differing?: boolean }) {
   const api = useSearchApi();
   const queries = useQueryClient();
   const { data, error, refetch } = useQuery(vulnerabilitiesQuery(api, id));
@@ -71,12 +74,13 @@ export function Vulnerabilities({ id }: { id: string }) {
         <p ref={status} className="section__done" role="status" tabIndex={-1}>
           <Untrusted text={done} />
         </p>
+        {differing && <p className="device__about">The units of this stack run different versions, so what they run isn't compared.</p>}
         {likely.length + possible.length === 0 ? (
           <p className="device__about">
             None of its services gives a version that's known to be vulnerable{hidden.length > 0 && ", apart from those below"}.
           </p>
         ) : (
-          <p className="device__about">These go by the versions that its services give.</p>
+          <p className="device__about">These go by the versions that the device gives.</p>
         )}
         <WhatToUpdate updates={data.updates ?? []} />
         {likely.length > 0 && <List title="Likely" vulnerabilities={likely} {...props} />}
@@ -213,7 +217,7 @@ function One({ vulnerability: v, deviceId, suppressions }: { vulnerability: Vuln
         <summary>Why it's listed</summary>
         <div className="stack">
           {v.matches.map((m) => (
-            <Reason key={`${m.ip} ${m.port} ${m.transport}`} match={m} />
+            <Reason key={m.system ? "system" : `${m.ip} ${m.port} ${m.transport}`} match={m} />
           ))}
           {v.exploited?.action && (
             <p>
@@ -228,13 +232,14 @@ function One({ vulnerability: v, deviceId, suppressions }: { vulnerability: Vuln
 }
 
 /** How bad it is, and whether attackers use it. */
-export function HowBad({ vulnerability: v }: { vulnerability: Pick<Vulnerability, "severity" | "score" | "epss" | "exploited"> }) {
+export function HowBad({ vulnerability: v }: { vulnerability: Pick<Vulnerability, "severity" | "score" | "epss" | "exploited" | "needs"> }) {
   return (
     <>
       <p>
         {v.severity === "unknown" ? "Not rated yet" : <strong>{capital(v.severity)}</strong>}
         {v.score !== undefined && `, ${v.score.toFixed(1)} of 10`}.
         {v.epss !== undefined && ` ${chance(v.epss)} likely to be exploited within 30 days.`}
+        {v.needs && ` ${v.needs}`}
       </p>
       {v.exploited && (
         <p className="entry__alarm">
@@ -252,16 +257,22 @@ function dateOf(text: string): string {
   return Number.isNaN(date.getTime()) ? text : utcDayWords(date);
 }
 
-const portsOf = (services: VulnerableService[]) => [...new Set(services.map((s) => s.port))].sort((a, b) => a - b);
+const portsOf = (services: VulnerableService[]) => [...new Set(services.filter((s) => !s.system).map((s) => s.port))].sort((a, b) => a - b);
 
-/** The software that has it, with its ports. */
+/** The software that has it, with its ports. What the device runs itself comes first, and has none. */
 function Where({ services, more = 0 }: { services: VulnerableService[]; more?: number }) {
-  const bySoftware = Map.groupBy(services, (s) => `${s.product} ${s.version}`.trim());
+  const itself = services.find((s) => s.system);
+  const bySoftware = Map.groupBy(services.filter((s) => !s.system), (s) => `${s.product} ${s.version}`.trim());
   return (
     <p>
+      {itself && (
+        <>
+          <Untrusted text={`${itself.product} ${itself.version}`} />, which the device runs itself
+        </>
+      )}
       {[...bySoftware].map(([software, on], i) => (
         <span key={software}>
-          {i > 0 && ", and "}
+          {(i > 0 || itself) && ", and "}
           <Untrusted text={software || "Something"} /> on {portsOf(on).length > 1 ? "ports" : "port"}{" "}
           {portsOf(on).map((port, j, all) => (
             <span key={port}>
@@ -280,6 +291,48 @@ function Where({ services, more = 0 }: { services: VulnerableService[]; more?: n
 function Reason({ match: m }: { match: VulnerableService }) {
   return (
     <div>
+      {m.system ? (
+        <p>
+          The device runs <Untrusted text={`${m.product} ${m.version}`} />
+          {told.get(m.system)}.
+        </p>
+      ) : (
+        <Place match={m} />
+      )}
+      {m.notice?.versions && (
+        <p>
+          <Untrusted text={m.notice.by} /> says so: vulnerable <Untrusted text={m.notice.versions} />.
+        </p>
+      )}
+      {m.notice && /^https:\/\//.test(m.notice.url) && (
+        <p>
+          <a href={m.notice.url} target="_blank" rel="noreferrer">
+            <Untrusted text={m.notice.by} />
+            's notice
+          </a>
+        </p>
+      )}
+      <Versions says="the NVD" versions={m.nvdVersions} />
+      <Versions says="the vendor" versions={m.vendorVersions} />
+      {m.caveats.map((caveat) => (
+        <p className="entry__aside" key={caveat}>
+          <Untrusted text={caveat} />
+        </p>
+      ))}
+      {m.platformUnknown && <p className="entry__aside">It only matters on some systems, and it isn't known whether this is one.</p>}
+    </div>
+  );
+}
+
+/** Who has heard which system it is. Whatever isn't in here needs no word. */
+const told = new Map([
+  ["snmp", ". It says so over SNMP"],
+  ["units", ". It says so over SNMP"],
+  ["neighbor", ". It says so to the switch that it's plugged into"],
+]);
+
+function Place({ match: m }: { match: VulnerableService }) {
+  return (
       <p>
         On port {m.port}/{m.transport}
         {m.ip && (
@@ -297,15 +350,6 @@ function Reason({ match: m }: { match: VulnerableService }) {
           </>
         )}
       </p>
-      <Versions says="the NVD" versions={m.nvdVersions} />
-      <Versions says="the vendor" versions={m.vendorVersions} />
-      {m.caveats.map((caveat) => (
-        <p className="entry__aside" key={caveat}>
-          <Untrusted text={caveat} />
-        </p>
-      ))}
-      {m.platformUnknown && <p className="entry__aside">It only matters on some systems, and it isn't known whether this is one.</p>}
-    </div>
   );
 }
 
@@ -386,14 +430,16 @@ export function Suppress({ ports, days: usual = 0, close, save }: { ports: numbe
         ]}
       />
       <div className="form__pair">
-        <SelectField label="Where" name="port">
-          <option value={0}>On every port</option>
-          {ports.map((port) => (
-            <option key={port} value={port}>
-              Only on port {port}
-            </option>
-          ))}
-        </SelectField>
+        {ports.length > 0 && (
+          <SelectField label="Where" name="port">
+            <option value={0}>On every port</option>
+            {ports.map((port) => (
+              <option key={port} value={port}>
+                Only on port {port}
+              </option>
+            ))}
+          </SelectField>
+        )}
         <SelectField label="For how long" name="days" defaultValue={usual}>
           <option value={0}>Until somebody changes it</option>
           <option value={30}>30 days</option>

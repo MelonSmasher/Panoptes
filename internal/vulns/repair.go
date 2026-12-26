@@ -23,11 +23,11 @@ func RepairOf(ctx context.Context, q db.Querier, name, os string) (match.Repair,
 		}
 	}
 	rows, _ := q.Query(ctx, `
-		SELECT c.published_at, c.configurations, c.vendor_configurations FROM vuln_cves c
+		SELECT c.cve_id, c.published_at, c.configurations, c.vendor_configurations FROM vuln_cves c
 		WHERE c.cve_id IN (SELECT p.cve_id FROM vuln_cve_products p JOIN unnest($1::text[], $2::text[]) AS n (vendor, product) USING (vendor, product))`, vendors, products)
 	records, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (r match.Record, err error) {
 		var nvd, vendor []byte
-		if err := row.Scan(&r.Published, &nvd, &vendor); err != nil {
+		if err := row.Scan(&r.CVE, &r.Published, &nvd, &vendor); err != nil {
 			return r, err
 		}
 		return r, errors.Join(json.Unmarshal(nvd, &r.NVD), json.Unmarshal(vendor, &r.Vendor))

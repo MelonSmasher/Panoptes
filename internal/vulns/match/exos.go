@@ -2,6 +2,7 @@ package match
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
 )
@@ -93,4 +94,24 @@ func sameEXOS(have, want cpe.Name) bool {
 		return !specific(have.Update)
 	}
 	return true
+}
+
+// sameRelease reports whether a version of EXOS is the one that a record names as the last one that has it. Records leave out the
+// build, and mostly the patch as well: 31.7.1 is also 31.7.1.4-patch1-50.
+func sameRelease(have cpe.Name, last string) bool {
+	if have.Key().Canonical() != cpe.EXOS {
+		return false
+	}
+	mine, ok := exosOf(have)
+	v, ok2 := cpe.ReadEXOS(last)
+	return ok && ok2 && !v.Odd && v.Release[2] > 0 && v.Release == mine.Release && (v.Build == 0 || v.Build == mine.Build) &&
+		(v.Line == 0 || v.Line == mine.Line && v.Patch == mine.Patch)
+}
+
+// whole writes out a version that a record names. The NVD says 22.4 for the first release of that line, which is 22.4.1.
+func whole(p cpe.Product, version string) string {
+	if _, ok := cpe.ReadEXOS(version); ok && p.Canonical() == cpe.EXOS && strings.Count(version, ".") == 1 {
+		return version + ".1"
+	}
+	return version
 }

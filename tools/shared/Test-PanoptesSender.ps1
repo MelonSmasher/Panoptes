@@ -16,7 +16,7 @@ function Assert-Failure([scriptblock]$Action, $Reason) {
     throw "Expected $Reason"
 }
 
-if (($files -join ' ') -cne 'key.bin Send-Example.ps1 Invoke-Example.ps1 endpoint.txt checking' -or
+if (($files -join ' ') -cne 'key.bin Send-Example.ps1 Invoke-Example.ps1 endpoint.txt checking root.cer OwnRoot.cs' -or
     ($stateFiles -join ' ') -cne 'position.txt position.next.txt last-send last-error confirmation' -or $trialSeconds -ne 295) { throw 'Files or time' }
 if ((ConvertTo-SenderAddress 'https://inventory.example.net/api/v1/example') -cne 'https://inventory.example.net/api/v1/example') { throw 'Address' }
 Assert-Failure { ConvertTo-SenderAddress 'https://inventory.example.net/api/v1/other' } '/api/v1/example'

@@ -4,11 +4,19 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"io"
 	"log/slog"
 	"maps"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -63,7 +71,7 @@ func TestSetupZip(t *testing.T) {
 			t.Fatalf("DHCP scripts: answered %d", w.Code)
 		}
 		files := unzip(t, w.Body.Bytes())
-		want := []string{"Get-PanoptesDhcpLeases.ps1", "Install-PanoptesDhcpLeases.ps1", "Invoke-PanoptesSender.ps1", "PanoptesDhcpLeases.ps1", "PanoptesSender.ps1", "Remove-PanoptesDhcpLeases.ps1", "Send-DhcpLeases.ps1", "address.txt"}
+		want := []string{"Get-PanoptesDhcpLeases.ps1", "Install-PanoptesDhcpLeases.ps1", "Invoke-PanoptesSender.ps1", "OwnRoot.cs", "PanoptesDhcpLeases.ps1", "PanoptesSender.ps1", "Remove-PanoptesDhcpLeases.ps1", "Send-DhcpLeases.ps1", "address.txt"}
 		for i, name := range want {
 			want[i] = "panoptes-leases/" + name
 		}
@@ -77,7 +85,7 @@ func TestSetupZip(t *testing.T) {
 	const good = "/api/v1/setup/panoptes-signins-v1.4.0-a-b.zip"
 	w := ask("", good, "inventory.example.net:8443")
 	files := unzip(t, w.Body.Bytes())
-	want := []string{"Get-PanoptesSignIns.ps1", "Install-PanoptesSignIns.ps1", "Invoke-PanoptesSender.ps1", "NpsAudit.cs", "PanoptesSender.ps1", "PanoptesSignIns.ps1", "Remove-PanoptesSignIns.ps1", "Send-NetworkSignIns.ps1", "address.txt"}
+	want := []string{"Get-PanoptesSignIns.ps1", "Install-PanoptesSignIns.ps1", "Invoke-PanoptesSender.ps1", "NpsAudit.cs", "OwnRoot.cs", "PanoptesSender.ps1", "PanoptesSignIns.ps1", "Remove-PanoptesSignIns.ps1", "Send-NetworkSignIns.ps1", "address.txt"}
 	for i, name := range want {
 		want[i] = "panoptes-signins/" + name
 	}
@@ -115,6 +123,78 @@ func TestSetupZip(t *testing.T) {
 	}
 }
 
+// The root is only for scripts that need it. With a public certificate, or somebody else's, the zip stays as it is.
+func TestSetupZipHasTheOwnRoot(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificate := func(name string, by *x509.Certificate, until time.Time) *x509.Certificate {
+		t.Helper()
+		c := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, NotBefore: now.Add(-time.Hour), NotAfter: until, BasicConstraintsValid: true}
+		if by == nil {
+			by, c.IsCA, c.KeyUsage = c, true, x509.KeyUsageCertSign
+		} else {
+			c.DNSNames, c.IPAddresses = []string{"inventory.example.net"}, []net.IP{net.ParseIP("192.0.2.7"), net.ParseIP("2001:db8::7")}
+			c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
+		}
+		raw, err := x509.CreateCertificate(rand.Reader, c, by, key.Public(), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		made, err := x509.ParseCertificate(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return made
+	}
+	later := now.Add(time.Hour)
+	own, public := certificate("Panoptes authority", nil, later), certificate("Somebody else", nil, later)
+	ours := certificate("Panoptes api", own, later)
+	for _, c := range []struct {
+		name    string
+		change  func(*Config)
+		host    string
+		hasRoot bool
+	}{
+		{"its own authority", func(*Config) {}, "inventory.example.net:8443", true},
+		{"by its address", func(*Config) {}, "192.0.2.7:8443", true},
+		{"by one of IPv6", func(*Config) {}, "[2001:db8::7]:8443", true},
+		{"a public certificate", func(c *Config) { c.Certificate = certificate("Public", public, later) }, "inventory.example.net", false},
+		{"a name that isn't in its certificate", func(*Config) {}, "pan.example.org", false},
+		{"people come to another name", func(c *Config) { c.ReturnURL = "https://pan.example.org/api/v1/sign-on/return" }, "inventory.example.net", false},
+		{"behind a proxy", func(c *Config) { c.Proxies = proxies{netip.MustParsePrefix("192.0.2.0/24")} }, "inventory.example.net", false},
+		{"expired", func(c *Config) { c.Certificate = certificate("Old", own, now.Add(-time.Minute)) }, "inventory.example.net", false},
+		{"no certificate", func(c *Config) { c.Certificate = nil }, "inventory.example.net", false},
+		{"no authority", func(c *Config) { c.CA = nil }, "inventory.example.net", false},
+	} {
+		cfg := Config{Log: slog.New(slog.DiscardHandler), argon2: cheap, CA: own, Certificate: ours, now: func() time.Time { return now }}
+		c.change(&cfg)
+		s, err := New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mux := http.NewServeMux()
+		mux.HandleFunc(setupPattern, s.setupZip)
+		for folder := range setups {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/setup/"+s.setupName(folder), nil)
+			r.Host = c.host
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			if w.Code != http.StatusOK {
+				t.Errorf("%s, %s: %d", c.name, folder, w.Code)
+				continue
+			}
+			root, there := unzip(t, w.Body.Bytes())[folder+"/root.cer"]
+			if there != c.hasRoot || there && root != string(own.Raw) {
+				t.Errorf("%s, %s: the zip has a root of %d bytes", c.name, folder, len(root))
+			}
+		}
+	}
+}
+
 // Whatever a script loads from its own folder has to be in the zip, or somebody only finds out on their server.
 func TestSetupZipHasWhatTheScriptsLoad(t *testing.T) {
 	t.Parallel()
@@ -124,7 +204,7 @@ func TestSetupZipHasWhatTheScriptsLoad(t *testing.T) {
 			t.Error("the zip unpacks into the folder of the installation")
 		}
 		var b bytes.Buffer
-		if err := scripts.pack(&b, folder, "https://inventory.example.net"+scripts.path, time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC)); err != nil {
+		if err := scripts.pack(&b, folder, "https://inventory.example.net"+scripts.path, nil, time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC)); err != nil {
 			t.Fatal(err)
 		}
 		files, found := unzip(t, b.Bytes()), 0

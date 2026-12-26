@@ -24,17 +24,23 @@ func special() (list []uint16) {
 	return list
 }
 
-// kept has the listeners on them. Without that, the garbage collector would close them.
-var kept []net.Listener
+// kept has the listeners on them. Without that, the garbage collector would close them. somebodys are the ports that another program
+// had at that moment. It can let go of one at any time, so nothing can be said about them.
+var (
+	kept      []net.Listener
+	somebodys = map[uint16]bool{}
+)
 
 // TestMain keeps those ports taken while the tests run.
 func TestMain(m *testing.M) {
 	for _, port := range special() {
-		// Somebody else can have it already, and then the system doesn't give it out either.
 		l, err := listenAt(port)
-		if err == nil {
+		switch {
+		case err == nil:
 			kept = append(kept, l)
-		} else if !errors.Is(err, syscall.EADDRINUSE) {
+		case errors.Is(err, syscall.EADDRINUSE):
+			somebodys[port] = true
+		default:
 			fmt.Fprintf(os.Stderr, "keeping port %d from the tests: %v\n", port, err)
 			os.Exit(1)
 		}
@@ -49,6 +55,9 @@ func listenAt(port uint16) (net.Listener, error) {
 func TestNoServerOfATestGetsASpecialPort(t *testing.T) {
 	t.Parallel()
 	for _, port := range special() {
+		if somebodys[port] {
+			continue
+		}
 		if l, err := listenAt(port); err == nil {
 			_ = l.Close()
 			t.Errorf("a test's server could get port %d", port)

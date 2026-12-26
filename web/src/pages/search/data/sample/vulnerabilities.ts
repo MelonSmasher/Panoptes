@@ -56,6 +56,19 @@ const all: Known[] = [
   },
 ];
 
+/** What devices run themselves, by their firmware. */
+const onItself: Known[] = [
+  {
+    id: "CVE-2999-10008", product: "Northgate Edge", before: "6.7.3", versions: ["6.7.1"], severity: "high", score: 8.8, epss: 0.004,
+    description: "A made-up mistake in the web interface lets somebody who may only read change everything.",
+  },
+  {
+    id: "CVE-2999-10009", product: "Northgate Edge", before: "6.8.0", versions: ["6.7.1"], severity: "medium", score: 6.7, epss: 0.002,
+    caveat: "Its maker says that the repair only works with FIPS mode on, and the version doesn't tell whether it is.",
+    description: "A made-up way out of the command line leads to a shell that nobody should have.",
+  },
+];
+
 const day = 86_400_000;
 
 type Unplaced = Omit<VulnerabilityByName, "openPorts">;
@@ -147,7 +160,7 @@ function updatesOf(found: Vulnerability[]): Update[] {
     .map((list) => {
       const { product, version } = list[0]!.m;
       const own = [...new Set(list.map(({ v }) => v))];
-      const ends = all.filter((k) => own.some((v) => v.id === k.id)).map((k) => k.before);
+      const ends = [...all, ...onItself].filter((k) => own.some((v) => v.id === k.id)).map((k) => k.before);
       return {
         product,
         version,
@@ -157,7 +170,7 @@ function updatesOf(found: Vulnerability[]): Update[] {
         exploited: own.filter((v) => v.exploited).length,
         critical: own.filter((v) => v.severity === "critical").length,
         unrepaired: 0,
-        ports: [...new Set(list.map(({ m }) => m.port))].sort((a, b) => a - b),
+        ports: [...new Set(list.filter(({ m }) => !m.system).map(({ m }) => m.port))].sort((a, b) => a - b),
       };
     })
     .sort((a, b) => b.exploited - a.exploited || b.critical - a.critical || b.vulnerabilities - a.vulnerabilities);
@@ -202,6 +215,17 @@ export function sampleVulnerabilities(find: (id: string) => SampleDevice, now: n
         }));
         return [{ id, severity, score, epss, exploited, description, published: new Date(now - 40 * 86_400_000), matches }];
       });
+      const { system, firmware } = device.facts;
+      for (const { id, severity, score, epss, description, before, caveat } of onItself.filter((v) => v.product === system?.value && v.versions.includes(firmware?.value ?? ""))) {
+        found.push({
+          id, severity, score, epss, description, needs: "Whoever uses it needs an account on the device.", published: new Date(now - 12 * 86_400_000),
+          matches: [{
+            ip: "", port: 0, transport: "", product: system!.value, version: firmware!.value, system: "snmp", evidence: "", likely: caveat === undefined, caveats: caveat ? [caveat] : [], platformUnknown: false,
+            nvdVersions: [`before ${caveat ? "6.7.0" : before}`], vendorVersions: [],
+            notice: { by: "Northgate", url: `https://example.com/notices/${id.slice(-1)}`, versions: caveat ? "" : `from 6.7.0 before ${before}` }, suppressedBy: chosen.find((x) => x.vulnerability === id)?.id,
+          }],
+        });
+      }
       return { found, suppressions: structuredClone(chosen), updates: updatesOf(found) };
     },
     async vulnerabilitiesByName(id) {

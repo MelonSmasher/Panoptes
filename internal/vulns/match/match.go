@@ -100,6 +100,8 @@ const (
 	// OtherNumbers means that the version that the NVD names is one of another kind, and can't be compared
 	// with this one.
 	OtherNumbers Caveat = "other_numbers"
+	// FIPS means that the repair only works in FIPS mode, and the version doesn't tell whether that's on.
+	FIPS Caveat = "fips"
 	// Disputed means that the NVD and the vendor don't agree on whether the version is affected.
 	Disputed Caveat = "disputed"
 	// PassedOn means that a proxy passes on what the software says, so it may be on another machine.
@@ -269,7 +271,7 @@ func parse(s Service) []name {
 // Rules stands for the rules in here. It has to go up whenever they give other results, so that
 // every device is compared again. The golden test notices. A process with a lower number leaves the
 // devices to those with a higher one.
-const Rules = 12
+const Rules = 13
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.

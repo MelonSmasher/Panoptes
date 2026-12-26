@@ -115,6 +115,9 @@ func aboutVulnerabilities(ctx context.Context, q db.Querier, ev *eventsv1.Event,
 		details = append(details, map[string]any{
 			"id": x.GetCveId(), "severity": x.GetSeverity(), "cvss": number(x.Cvss), "epss": number(x.Epss), "kev": x.GetKev(), "unrepaired": x.GetUnrepaired(), "services": services, //nolint:protogetter // unset isn't zero
 		})
+		if s := x.GetSoftware(); s != "" {
+			details[len(details)-1]["software"] = s
+		}
 		about := alert.Say(x.GetSeverity())
 		if s := x.GetSeverity(); s == "" || s == "unknown" {
 			about = alert.Say("not rated yet")
@@ -134,6 +137,9 @@ func aboutVulnerabilities(ctx context.Context, q db.Querier, ev *eventsv1.Event,
 		}
 		if x.Epss != nil {
 			about = join(about, ", "+percent(x.GetEpss())+" chance of being exploited within 30 days")
+		}
+		if s := x.GetSoftware(); s != "" {
+			about = join(about, ", in ", alert.From(s), ", which the device runs itself")
 		}
 		for n, s := range x.GetServices() {
 			if n > 0 {

@@ -16,7 +16,7 @@ import (
 // services: see package results. It comes after that.
 //
 // What somebody has suppressed since a time, or at all if that's zero, was about both. So it also counts for the
-// services that have gone along.
+// services that have gone along, and for what the device runs itself: nobody knows yet which of the two that is.
 func Parted(ctx context.Context, tx pgx.Tx, org identity.OrgID, from, to identity.DeviceID, since time.Time) error {
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO vuln_device_cves (org_id, device_id, cve_id, first_seen, told_new, told_kev, epss_high)
@@ -39,7 +39,8 @@ func Parted(ctx context.Context, tx pgx.Tx, org identity.OrgID, from, to identit
 				AND EXISTS (SELECT 1 FROM vuln_matches m WHERE m.org_id = $1 AND (m.address_space_id, m.ip, m.transport, m.port) = (a.address_space_id, a.ip, a.transport, a.port) AND m.cve_id = s.cve_id))
 				OR EXISTS (SELECT 1 FROM device_last_services l WHERE l.org_id = $1 AND l.device_id = $3 AND (s.port IS NULL OR l.port = s.port)
 					AND EXISTS (SELECT 1 FROM vuln_device_matches m WHERE m.org_id = $1 AND m.device_id = $2
-						AND m.subject_key = l.address_space_id || ' ' || host(l.ip) || ' ' || l.transport || ' ' || l.port AND m.cve_id = s.cve_id)))
+						AND m.subject_key = l.address_space_id || ' ' || host(l.ip) || ' ' || l.transport || ' ' || l.port AND m.cve_id = s.cve_id))
+				OR s.port IS NULL AND EXISTS (SELECT 1 FROM vuln_device_matches m WHERE m.org_id = $1 AND m.device_id = $2 AND m.kind = 'system' AND m.cve_id = s.cve_id))
 		ORDER BY suppression_id`, org, from, to, since)
 	type suppressed struct {
 		cve, reason, note, by string

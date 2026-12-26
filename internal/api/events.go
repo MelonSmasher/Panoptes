@@ -620,7 +620,7 @@ func (l *eventLog) service(at interface {
 func (l *eventLog) vulnerabilities(list []*eventsv1.Vulnerability, total uint32) *apiv1.Event_Vulnerabilities_ {
 	all := &apiv1.Event_Vulnerabilities{Total: total}
 	for _, v := range list[:min(len(list), maxEventVulns)] {
-		one := &apiv1.Event_Vulnerability{CveId: v.GetCveId(), Severity: v.GetSeverity(), Cvss: v.Cvss, Epss: v.Epss, Kev: v.GetKev(), PassedOn: v.GetPassedOn()} //nolint:protogetter // unset isn't zero
+		one := &apiv1.Event_Vulnerability{CveId: v.GetCveId(), Severity: v.GetSeverity(), Cvss: v.Cvss, Epss: v.Epss, Kev: v.GetKev(), PassedOn: v.GetPassedOn(), Software: v.GetSoftware()} //nolint:protogetter // unset isn't zero
 		for _, s := range v.GetServices() {
 			place := l.service(s, "")
 			place.Product, place.Version = s.GetProduct(), s.GetVersion()

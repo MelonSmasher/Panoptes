@@ -135,6 +135,41 @@ func TestIntegrationCorrection(t *testing.T) {
 	}
 }
 
+// New rules can take a version apart differently, on a hundred switches at once. None of them has been updated, so nobody may hear of
+// it as if they had.
+func TestIntegrationNewRulesAreNoUpdate(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.polled("switch", 1, "ExtremeXOS (X000-24t) version 30.9.8.7 30.9.8.7-patch1-2 by release-manager on Sun Jan 5 10:00:00 EST 2020", "1.3.6.1.4.1.1916.2.9999")
+	w.work()
+	news := func(what string, want int, version string) {
+		t.Helper()
+		if got := w.count(`SELECT count(*) FROM vuln_news WHERE what = 'system'`); got != want {
+			t.Errorf("%s: it's news %d times, want %d", what, got, want)
+		}
+		if got := w.count(`SELECT count(*) FROM device_facts WHERE fact = 'os' AND version = $1`, version); got != 1 {
+			t.Errorf("%s: it doesn't run %s", what, version)
+		}
+		if got := w.count(`SELECT count(*) FROM vuln_queue WHERE device_id = 'switch' AND rematch AND baseline = $1`, want == 0); got != 1 {
+			t.Errorf("%s: it isn't compared again, or not as it should be", what)
+		}
+	}
+	w.exec(`UPDATE device_facts SET version = '30.9.8.7' WHERE fact = 'os'`) // as older rules had it
+	w.exec(`DELETE FROM vuln_news`)
+	w.exec(`DELETE FROM vuln_queue`)
+	w.exec(`UPDATE device_types SET rules_version = rules_version - 1`)
+	if err := w.e.Renew(w.ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.work()
+	news("new rules", 0, "30.9.8.7-patch1-2")
+
+	w.exec(`DELETE FROM vuln_queue`)
+	w.exec(`UPDATE infrastructure_state SET description = replace(description, 'patch1-2', 'patch1-3')`)
+	w.work()
+	news("an update", 1, "30.9.8.7-patch1-3")
+}
+
 // A laptop that asks with another system says two things for a week. Nothing new comes at the end of it, and the old one
 // is dropped all the same.
 func TestIntegrationReinstalled(t *testing.T) {

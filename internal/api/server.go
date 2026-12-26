@@ -98,6 +98,8 @@ type Config struct {
 	Configs *server.Configs
 	// Consumers looks after how eyes read their configs. It can be nil.
 	Consumers *server.Consumers
+	// Certificate is what the web UI shows to browsers that reach it without a proxy. Nil means that it has none.
+	Certificate *x509.Certificate
 	// CA is the certificate of the authority that eyes are to trust. Without it, there are no
 	// enrollment tokens.
 	CA *x509.Certificate

@@ -233,6 +233,11 @@ try {
 
     Add-Type -AssemblyName System.Net.Http
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    # The download has Panoptes' own root if Windows may not know it. It counts for this process only.
+    if ([IO.File]::Exists("$PSScriptRoot/root.cer")) {
+        Add-Type -Path "$PSScriptRoot/OwnRoot.cs" -ErrorAction Stop
+        [Net.ServicePointManager]::ServerCertificateValidationCallback = [Panoptes.OwnRoot]::Beside([Security.Cryptography.X509Certificates.X509Certificate2]::new("$PSScriptRoot/root.cer"))
+    }
     $handler = New-Object Net.Http.HttpClientHandler
     $handler.AllowAutoRedirect = $false
     $client = New-Object Net.Http.HttpClient($handler)

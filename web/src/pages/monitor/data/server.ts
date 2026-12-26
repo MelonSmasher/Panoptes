@@ -269,12 +269,12 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
   }
 }
 
-const vulnerability = ({ cveId, severity, epss, services, passedOn }: Event_Vulnerability): t.Vulnerability => ({
+const vulnerability = ({ cveId, severity, epss, services, software, passedOn }: Event_Vulnerability): t.Vulnerability => ({
   id: cveId,
   severity: severity === "unknown" ? "" : severity,
   epss,
   passedOn: passedOn || undefined,
-  software: [...new Set(services.map((s) => `${s.product} ${s.version}`.trim()).filter(Boolean))],
+  software: [...new Set([software, ...services.map((s) => `${s.product} ${s.version}`.trim())].filter(Boolean))],
 });
 
 const place = (at?: Event_ServicePlace): t.ServicePlace => ({

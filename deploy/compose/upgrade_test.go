@@ -137,7 +137,7 @@ func TestUpgradeAndBack(t *testing.T) {
 	}
 	// The old one doesn't compare any device that the new one has compared by newer rules.
 	last = -1
-	for _, step := range []string{" stop vulndata\n", "UPDATE vuln_rules SET rules = 0", " stop panoptes\n", "PERFORM public.leave_deleted_gear()", " rm --stop --force opensearch\n", "\nvolume rm fake_opensearch\n", "\ntag registry.example.com/panoptes:dev-previous registry.example.com/panoptes:dev\n", " up --detach --wait"} {
+	for _, step := range []string{" stop vulndata\n", "UPDATE vuln_rules SET rules = 0; DELETE FROM vuln_device_matches WHERE kind = 'system'", " stop panoptes\n", "PERFORM public.leave_deleted_gear()", " rm --stop --force opensearch\n", "\nvolume rm fake_opensearch\n", "\ntag registry.example.com/panoptes:dev-previous registry.example.com/panoptes:dev\n", " up --detach --wait"} {
 		at := strings.Index(back, step)
 		if at <= last {
 			t.Errorf("on the way back, %q is missing, or comes too early:\n%s", step, back)
@@ -537,7 +537,7 @@ func TestBackWithoutTheDatabase(t *testing.T) {
 	}
 	c.write(t, "broken", "vuln_rules")
 	said, err := c.upgrade(t, "--back")
-	if err != nil || !strings.Contains(said, "back at "+c.old) || !strings.Contains(said, "-c 'UPDATE vuln_rules SET rules = 0'") {
+	if err != nil || !strings.Contains(said, "back at "+c.old) || !strings.Contains(said, `-c "UPDATE vuln_rules SET rules = 0; DELETE FROM vuln_device_matches WHERE kind = 'system'"`) {
 		t.Errorf("%v\n%s", err, said)
 	}
 	c.at(t, c.old)

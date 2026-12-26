@@ -260,6 +260,12 @@ describe("in full", () => {
     renderSearch(resultsFor("x"), only({ lastSeen: new Date(), asked: [{ ...asked[0]!, id: "CVE-2999-10001", exploited: true, likely: 1, possible: 0 }] }));
     const once = (await screen.findByRole("link", { name: "device-0" })).closest("li")!.querySelector(".row__end")!;
     expect([...once.children].map((c) => c.textContent)).toEqual(["Likely on port 22: OpenSSH 9.2p1"]);
+    cleanup();
+    // What a device runs itself has no port.
+    const places = [{ port: 0, product: "ExtremeXOS", version: "30.7.1.1", likely: true }];
+    renderSearch(resultsFor("x"), only({ lastSeen: new Date(), asked: [{ id: "CVE-2999-10001", exploited: true, likely: 1, possible: 0, places }] }));
+    const itself = (await screen.findByRole("link", { name: "device-0" })).closest("li")!.querySelector(".row__end")!;
+    expect([...itself.children].map((c) => c.textContent)).toEqual(["Likely: ExtremeXOS 30.7.1.1"]);
   });
 
   test("in one line, the domain that most of them share is only in the title, and the card has it", async () => {

@@ -8,6 +8,7 @@ import { fakeAuth } from "../../../test/render";
 import { renderSearch, resultsFor } from "../testing";
 
 const at = "/device/dev_02/vulnerabilities";
+const tank = await createSampleApi().device("dev_02");
 
 const service = (more: Partial<VulnerableService> = {}): VulnerableService => ({
   ip: "192.0.2.10", port: 443, transport: "tcp", product: "nginx", version: "1.24.0", likely: true, caveats: [], platformUnknown: false,
@@ -78,6 +79,62 @@ test("doesn't say what to update if nothing is likely", async () => {
   renderSearch(at, { vulnerabilities: async () => ({ found: [cve("CVE-2999-1", { matches: [service({ likely: false })] })], suppressions: [], updates: [] }) });
   await list(/^Possible/);
   expect(screen.queryByRole("region", { name: "What to update" })).toBeNull();
+});
+
+test("what to update of the device itself is on no port", async () => {
+  const update = { product: "ExtremeXOS", version: "31.7.2.28", atLeast: "31.7.4", later: false, vulnerabilities: 2, exploited: 0, critical: 0, unrepaired: 0, ports: [] };
+  renderSearch(at, { vulnerabilities: async () => ({ found: [cve("CVE-2999-1")], suppressions: [], updates: [update] }) });
+  const [one] = within(await list(/^What to update$/)).getAllByRole("listitem");
+  expect(one!.textContent).toBe("Update ExtremeXOS 31.7.2.28 to at least 31.7.4That ends all 2 of its likely vulnerabilities.");
+});
+
+test("what the device runs itself has no port", async () => {
+  const user = userEvent.setup();
+  const itself = service({ ip: "", port: 0, transport: "", product: "ExtremeXOS", version: "30.7.1.1", evidence: "", nvdVersions: ["before 30.7.2"], system: "snmp" });
+  renderSearch(at, showing([
+    cve("CVE-2999-1", { matches: [itself], score: 8.8, needs: "Whoever uses it needs an account on the device." }),
+    cve("CVE-2999-2", { matches: [itself, service()] }),
+    cve("CVE-2999-3", { matches: [{ ...itself, system: "port" }] }),
+  ]));
+  const one = await entry("CVE-2999-1");
+  expect(one.textContent).toContain("8.8 of 10. Whoever uses it needs an account on the device.");
+  expect(one.textContent).toContain("ExtremeXOS 30.7.1.1, which the device runs itself");
+  expect(one.textContent).toContain("The device runs ExtremeXOS 30.7.1.1. It says so over SNMP.");
+  expect(one.textContent).not.toMatch(/port|undefined/);
+  await user.click(within(one).getByRole("button", { name: /^Suppress/ }));
+  expect(within(one).queryByRole("combobox", { name: "Where" })).toBeNull();
+  expect(within(one).getByRole("combobox", { name: "For how long" })).toBeDefined();
+  expect((await entry("CVE-2999-2")).textContent).toContain("ExtremeXOS 30.7.1.1, which the device runs itself, and nginx 1.24.0 on port 443");
+  expect((await entry("CVE-2999-3")).textContent).toContain("The device runs ExtremeXOS 30.7.1.1.Vulnerable");
+});
+
+test.each([
+  ["a stack whose units run different versions doesn't look healthy", ["30.7.1.1", "30.7.2.1"], ""],
+  ["a stack whose units run the same has nothing to say about that", [], "30.7.1.1"],
+])("%s", async (_, several, version) => {
+  const fact = { value: version, several, probably: false, from: "itself" as const, reasons: [] };
+  const system = { ...fact, value: "ExtremeXOS", several: [], key: "exos", version, builtOn: "", builtOnVersion: "", product: false };
+  renderSearch(at, { ...showing([]), device: async () => ({ ...tank, facts: { firmware: fact, system } }) });
+  await screen.findByText(/None of its services gives a version/);
+  expect(screen.queryAllByText("The units of this stack run different versions, so what they run isn't compared.")).toHaveLength(several.length ? 1 : 0);
+});
+
+test("a maker's own notice comes first, with its link", async () => {
+  const notice = { by: "Extreme", url: "https://example.com/notice", versions: "from 30.7 before 30.7.2" };
+  renderSearch(at, showing([
+    cve("CVE-2999-1", { matches: [service({ notice, nvdVersions: ["before 30.7.1"] })] }),
+    cve("CVE-2999-2", { matches: [service({ notice: { ...notice, url: "javascript:alert(1)" } })] }),
+    cve("CVE-2999-3", { matches: [service({ notice: { ...notice, versions: "" }, likely: false, caveats: ["Its maker says that the repair only works with FIPS mode on."] })] }),
+  ]));
+  const one = await entry("CVE-2999-1");
+  expect(one.textContent).toMatch(/Extreme says so: vulnerable from 30\.7 before 30\.7\.2\.Extreme's notice.*Vulnerable according to the NVD: before 30\.7\.1/);
+  expect(within(one).getByRole("link", { name: "Extreme's notice" }).getAttribute("href")).toBe("https://example.com/notice");
+  expect(within(await entry("CVE-2999-2")).queryByRole("link", { name: "Extreme's notice" })).toBeNull();
+  // It says something else about this version, and nobody may read that it's vulnerable there.
+  const other = await entry("CVE-2999-3");
+  expect(within(other).getByRole("link", { name: "Extreme's notice" }).getAttribute("href")).toBe("https://example.com/notice");
+  expect(other.textContent).toContain("Its maker says that the repair only works with FIPS mode on.");
+  expect(other.textContent).not.toMatch(/Extreme says so/);
 });
 
 test("a link to one of them leads there, also in a list that's cut", async () => {

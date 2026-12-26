@@ -454,6 +454,15 @@ return 0
     if (-not (Test-SenderKey $base $address) -or (Test-SenderKey $base 'https://new.example.net/api/v1/network-signins')) { throw 'Whether there is a key' }
     $null = Install-Sender $scheduler $base $source $address $null
     if ([IO.File]::ReadAllText($old) -ne 'kept') { throw 'Lost the key' }
+    # The root comes along with a download that has one, and goes with the next one that has none.
+    [IO.File]::WriteAllText("$source/root.cer", 'root')
+    [IO.File]::Copy("$PSScriptRoot/../shared/OwnRoot.cs", "$source/OwnRoot.cs")
+    $null = Install-Sender $scheduler $base $source $address $null
+    if ([IO.File]::ReadAllText("$base/current/root.cer") -ne 'root' -or -not [IO.File]::Exists("$base/current/OwnRoot.cs")) { throw 'Lost the root' }
+    if (-not (Test-SenderInstallation $scheduler.Task $base)) { throw 'The root stops the sender' }
+    [IO.File]::Delete("$source/root.cer")
+    $null = Install-Sender $scheduler $base $source $address $null
+    if ([IO.File]::Exists("$base/current/root.cer") -or [IO.File]::Exists("$base/current/OwnRoot.cs")) { throw 'Kept a root that the download no longer has' }
     Assert-Failure { Install-Sender $scheduler $base $source 'https://new.example.net/api/v1/network-signins' $null } 'needs its key'
     if ([IO.File]::ReadAllText($old) -ne 'kept' -or -not $scheduler.Task.Enabled) { throw 'A missing key changed the installation' }
     $scheduler.Fail = 'stale'

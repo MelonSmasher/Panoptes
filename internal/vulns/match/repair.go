@@ -1,6 +1,7 @@
 package match
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -10,6 +11,8 @@ import (
 
 // Record is what's known about a CVE, as far as it decides which versions have it.
 type Record struct {
+	// CVE is its ID, which the makers' notices go by.
+	CVE         string
 	Published   time.Time
 	NVD, Vendor []Configuration
 }
@@ -53,7 +56,7 @@ func RepairOf(name, os string, records []Record) Repair {
 	for _, r := range records {
 		w := weighed{Record: r}
 		found := false
-		for _, c := range slices.Concat(About(name, r.NVD), About(name, r.Vendor)) {
+		for _, c := range slices.Concat(About(name, r.NVD), About(name, r.Vendor), endsOf(r.CVE, p)) {
 			found = true
 			t := target{version: c.EndExcluding}
 			if t.version == "" {
@@ -65,7 +68,7 @@ func RepairOf(name, os string, records []Record) Repair {
 					continue
 				}
 				n = n.Normalize()
-				t.version, t.later = n.Version, true
+				t.version, t.later = whole(p, n.Version), true
 				switch {
 				case patch.MatchString(n.Update):
 					t.version += n.Update // 9.9p1
@@ -77,7 +80,7 @@ func RepairOf(name, os string, records []Record) Repair {
 			if t.order.Compare(w.last) > 0 {
 				w.last = t.order
 			}
-			if d := t.order.Compare(now); d > 0 || d == 0 && t.later {
+			if d := t.order.Compare(now); d > 0 || t.later && (d == 0 || sameRelease(have, t.version)) {
 				targets = append(targets, t)
 			}
 		}
@@ -102,11 +105,8 @@ func RepairOf(name, os string, records []Record) Repair {
 			continue
 		}
 		version := t.version
-		switch {
-		case t.later && p.Canonical() == openSSH && !strings.Contains(version, "p"):
-			version += "a" // 10.6p1 comes after 10.6, and before 10.6.1
-		case t.later:
-			version += ".0.1" // it comes after that one, and before every other
+		if t.later {
+			version = after(p, version)
 		}
 		with := have
 		with.Version, with.Update = version, cpe.Any
@@ -122,15 +122,49 @@ func RepairOf(name, os string, records []Record) Repair {
 	return out
 }
 
+// after returns a version that comes after one, and before every other that a record could name.
+func after(p cpe.Product, version string) string {
+	switch p.Canonical() {
+	case openSSH:
+		if !strings.Contains(version, "p") {
+			return version + "a" // 10.6p1 comes after 10.6, and before 10.6.1
+		}
+	case cpe.EXOS:
+		if v, ok := cpe.ReadEXOS(version); ok && !v.Odd {
+			if v.Line == 0 {
+				return fmt.Sprintf("%d.%d.%d", v.Release[0], v.Release[1], v.Release[2]+1) // the patches of 22.6.1 count as 22.6.1
+			}
+			return fmt.Sprintf("%d.%d.%d-patch%d-%d", v.Release[0], v.Release[1], v.Release[2], v.Line, v.Patch+1)
+		}
+	}
+	return version + ".0.1"
+}
+
+// endsOf returns the versions of a product at which something is repaired by its maker's notices, as ends of criteria.
+func endsOf(cve string, p cpe.Product) (list []Criterion) {
+	for _, n := range notices[cve] {
+		if want, err := cpe.Parse(n.criterion.Criteria); err != nil || want.Key() != p.Canonical() {
+			continue
+		}
+		switch n.says {
+		case "affected":
+			list = append(list, Criterion{EndExcluding: n.criterion.EndExcluding})
+		case "repaired":
+			list = append(list, Criterion{EndExcluding: n.criterion.StartIncluding})
+		}
+	}
+	return list
+}
+
 // endless are the doubts that no newer version ends, because the record doesn't say in this version's own terms
 // where it ends.
-var endless = []Caveat{Update, Edition, Unspecific, EveryVersion, Branches, Unrepaired, OtherNumbers}
+var endless = []Caveat{Update, Edition, Unspecific, EveryVersion, Branches, Unrepaired, OtherNumbers, FIPS}
 
 // named reports whether a record means this version. Whoever updates wants to be rid of what's only possible as well:
 // what only matters on some systems, or in ssh and scp, or what the vendor and the NVD don't agree on. And if it takes
 // OpenSSH 10.6p2, nobody should stop at 10.6.
 func (s Software) named(r Record) bool {
-	m, ok := s.Weigh(r.NVD, r.Vendor)
+	m, ok := s.Consider(r.CVE, r.NVD, r.Vendor)
 	if !ok || slices.Contains(m.Caveats, Conditional) && slices.Contains(m.Caveats, Disputed) {
 		return false // the NVD has ruled it out, and the vendor only says that something in some version has it
 	}

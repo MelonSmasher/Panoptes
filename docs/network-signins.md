@@ -4,8 +4,8 @@ On each Windows Network Policy Server, Panoptes reads who signed in to the netwo
 
 ## Install or update
 
-Windows has to trust the HTTPS certificate for the whole computer. If Panoptes uses its own authority, install its public root first
-(`deploy/compose/secrets/ca/ca.crt`): [Trusting a private authority](#trusting-a-private-authority). Any proxy must work for SYSTEM too.
+If Panoptes uses its own authority, the download has its public root. Only the sender trusts it, and Windows' own store stays as it is. The scripts
+from the source don't have it: see [Trusting a private authority](#trusting-a-private-authority). Any proxy must work for SYSTEM too.
 
 1. In **Settings → Network sign-ins**, choose **Add a server**, enter a name and choose **Create the key**. Use a different key for each server.
 2. Download the scripts there on the NPS server.
@@ -119,8 +119,9 @@ received count, but not count a sign-in twice.
 
 ## Trusting a private authority
 
-Verify the root certificate against a SHA-256 fingerprint that the administrator gives you another way. Then deploy it through Group Policy, or open
-`certlm.msc`, select **Trusted Root Certification Authorities → Certificates → All Tasks → Import** and import only the verified public root.
+Panoptes' public root is `deploy/compose/secrets/ca/ca.crt`. Verify it against a SHA-256 fingerprint that the administrator gives you another way.
+Then deploy it through Group Policy, or open `certlm.msc`, select **Trusted Root Certification Authorities → Certificates → All Tasks → Import** and
+import only the verified public root.
 **This trusts the authority for the machine.**
 
 For a manual run of `Send-NetworkSignIns.ps1` on .NET Framework 4.7.1 or newer, you can trust it for this client only: put `Authority.cs` next to

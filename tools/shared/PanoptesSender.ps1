@@ -6,7 +6,7 @@
 #   Path                where it sends to: the path of the address
 #   Send                the script that sends. It takes -Scheduled, -CheckOnly, -Endpoint, -StateDirectory and -Key, and
 #                       returns 0 or a result. Once Panoptes has accepted something, it writes last-send in the state folder.
-#                       With -CheckOnly it only reports itself.
+#                       With -CheckOnly it only reports itself. If root.cer is beside it, it trusts that with OwnRoot.cs.
 #   Action              what Invoke-PanoptesSender.ps1 is called once it's installed
 #   State               the files that Send keeps in the state folder
 #   Every, Limit        how often it runs and how long it may take, such as PT1M
@@ -18,7 +18,7 @@ Set-StrictMode -Version Latest
 $senderShared = $PSScriptRoot
 $taskName = $senderSettings.Task
 $serviceSid = 'S-1-5-18'
-$files = @('key.bin', $senderSettings.Send, $senderSettings.Action, 'endpoint.txt', 'checking')
+$files = @('key.bin', $senderSettings.Send, $senderSettings.Action, 'endpoint.txt', 'checking', 'root.cer', 'OwnRoot.cs')
 $stateFiles = @($senderSettings.State) + @('last-send', 'last-error', 'confirmation')
 $installer = "Install-$($senderSettings.Commands).ps1"
 $remover = "Remove-$($senderSettings.Commands).ps1"
@@ -389,6 +389,10 @@ function Install-Sender($Scheduler, $Base, $Source, $Address, [Security.SecureSt
         $staged = $true
         [IO.File]::WriteAllBytes("$stage/$($senderSettings.Send)", [IO.File]::ReadAllBytes("$Source/$($senderSettings.Send)"))
         [IO.File]::WriteAllBytes("$stage/$($senderSettings.Action)", [IO.File]::ReadAllBytes("$senderShared/Invoke-PanoptesSender.ps1"))
+        if ([IO.File]::Exists("$Source/root.cer")) {
+            [IO.File]::WriteAllBytes("$stage/root.cer", [IO.File]::ReadAllBytes("$Source/root.cer"))
+            [IO.File]::WriteAllBytes("$stage/OwnRoot.cs", [IO.File]::ReadAllBytes("$senderShared/OwnRoot.cs"))
+        }
         [IO.File]::WriteAllText("$stage/endpoint.txt", $Address)
         if ($Key) { Protect-SenderKey $Key "$stage/key.bin" }
         else { [IO.File]::WriteAllBytes("$stage/key.bin", [IO.File]::ReadAllBytes("$current/key.bin")) }

@@ -294,7 +294,7 @@ function Loaded({ device, tab, deciding, onDeleted }: { device: Device; tab: str
             <Services services={device.services} device={titleOf(device)} id={device.id} exploited={exploitedPorts(vulnerabilities)} was={!isHere(device)} />
           </>
         ) : tab === "vulnerabilities" ? (
-          <Vulnerabilities id={device.id} />
+          <Vulnerabilities id={device.id} differing={(device.facts.firmware?.several.length ?? 0) > 1 && !device.facts.system?.version} />
         ) : tab === "network" ? (
           <Network device={device} />
         ) : tab === "raw" ? (

@@ -223,13 +223,14 @@ flood, and NATS doesn't hear of keys that are revoked. This says why:
 
 # start_comparing_anew: the new version may have compared the devices with vulnerabilities by newer rules than the
 # one from before has. That one leaves such devices alone, because it takes this for an upgrade, in which both are
-# there. So once the new one has stopped, nobody has compared them by any rules.
+# there. So once the new one has stopped, nobody has compared them by any rules. It may also not know that a device can have
+# vulnerabilities in what it runs itself, and would never look at those again.
 start_comparing_anew() {
-	local anew='UPDATE vuln_rules SET rules = 0'
+	local anew="UPDATE vuln_rules SET rules = 0; DELETE FROM vuln_device_matches WHERE kind = 'system'"
 	compose stop vulndata && in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "$anew" </dev/null >/dev/null ||
 		say "The version from before may not look for vulnerabilities, because the new one has. Once everything runs, this has it start again:
 
-  docker compose -f $here/compose.yaml exec postgres psql -U panoptes_owner -d panoptes -c '$anew'"
+  docker compose -f $here/compose.yaml exec postgres psql -U panoptes_owner -d panoptes -c \"$anew\""
 }
 
 # The older version only knows the choices of each network. Stop writers before translating deletions.

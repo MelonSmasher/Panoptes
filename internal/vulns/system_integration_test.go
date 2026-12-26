@@ -1,0 +1,274 @@
+//go:build integration
+
+package vulns
+
+import (
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+
+	"github.com/melonsmasher/panoptes/internal/classify/devices"
+	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/ingest/deletion/deletiontest"
+	"github.com/melonsmasher/panoptes/internal/vulns/feed"
+	"github.com/melonsmasher/panoptes/internal/vulns/match"
+)
+
+// onSystem makes a CVE about versions of EXOS before one.
+func (w *world) onSystem(id, before, severity string) feed.CVE {
+	c := w.record(id, "", "", severity)
+	c.Configurations = []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{
+		Vulnerable: true, Criteria: "cpe:2.3:o:extremenetworks:extremexos:*:*:*:*:*:*:*:*", EndExcluding: before,
+	}}}}}}
+	return c
+}
+
+// runs writes down what a device runs itself, the way package classify does.
+func (w *world) runs(device, system, version string) {
+	w.t.Helper()
+	w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, version, clue, rule, reasons) VALUES ('acme', $1, 'os', $2, 0.95, false, $3, 'snmp', '', '[]')
+		ON CONFLICT (org_id, device_id, fact) DO UPDATE SET value = EXCLUDED.value, version = EXCLUDED.version, probably = false`, device, system, version)
+}
+
+const ownMatches = `SELECT device_id, cve_id, kind, confidence, product, version, source_clue FROM active_device_vulns ORDER BY 1, 2, 3`
+
+func TestIntegrationWhatADeviceRunsItself(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := worldOn(t, d)
+	w.load(w.onSystem("CVE-2026-0001", "30.7.2", "high"), w.onSystem("CVE-2026-0002", "30.2", "critical"), w.record("CVE-2026-0003", "server", "2.0", "low"))
+	w.kev("CVE-2026-0002")
+	w.device("switch") // it has no address, and nobody has scanned it
+	w.device("other")
+	w.drain()
+
+	w.runs("other", "windows", "11 23H2")
+	w.runs("switch", "exos", "30.7.1.1-patch1-2")
+	w.want("that its version is known now is no news", w.drain(), "switch vuln.new new_data CVE-2026-0001 in ExtremeXOS 30.7.1.1-patch1-2")
+	w.want("the match", w.lines(ownMatches), "switch CVE-2026-0001 system likely ExtremeXOS 30.7.1.1-patch1-2 snmp")
+	w.want("its software", w.lines(`SELECT device_id, vendor, product FROM vuln_device_products ORDER BY 1, 2, 3`), "switch extremenetworks exos", "switch extremenetworks extremexos")
+
+	w.exec(`UPDATE device_facts SET reasons = '[{}]', confidence = 0.99 WHERE device_id = 'switch'`)
+	w.want("nothing to do if only the reasons change", w.lines(`SELECT device_id FROM vuln_queue`))
+
+	// Somebody goes back to an older version. That's news, and attackers use what comes with it.
+	w.runs("switch", "exos", "30.1.1.4")
+	w.want("another version is news", w.drain(), "switch vuln.kev false CVE-2026-0002 in ExtremeXOS 30.1.1.4", "switch vuln.new false CVE-2026-0002 in ExtremeXOS 30.1.1.4")
+	w.runs("switch", "exos", "30.7.2.1")
+	w.want("repaired", w.drain())
+	w.want("the match is gone", w.lines(ownMatches))
+	w.runs("switch", "exos", "30.7.1.1")
+	w.want("people have heard of it", w.drain())
+
+	// A service and a new CVE, next to that.
+	w.bind("switch", "192.0.2.1")
+	w.serve("192.0.2.1", 80, w.long(), "", "server:1.4")
+	w.want("a service is news of its own", w.drain(), "switch vuln.new false CVE-2026-0003")
+	w.want("both are there", w.lines(`SELECT cve_id FROM active_device_vulns UNION ALL SELECT cve_id FROM vuln_matches ORDER BY 1`), "CVE-2026-0001", "CVE-2026-0003")
+	w.step(time.Hour)
+	w.load(w.onSystem("CVE-2026-0004", "31", "medium"))
+	if got := w.drain(); len(got) != 1 || got[0] != "switch vuln.new false CVE-2026-0004 in ExtremeXOS 30.7.1.1" {
+		t.Errorf("a new CVE about its system: %q", got)
+	}
+
+	// What isn't certain, or what somebody says is wrong, isn't compared.
+	is := func(what string, want ...string) {
+		t.Helper()
+		w.drain()
+		w.want(what, w.lines(`SELECT cve_id FROM active_device_vulns ORDER BY 1`), want...)
+	}
+	w.exec(`UPDATE device_facts SET probably = true WHERE device_id = 'switch'`)
+	is("probably that version")
+	w.exec(`UPDATE device_facts SET probably = false WHERE device_id = 'switch'`)
+	is("certain again", "CVE-2026-0001", "CVE-2026-0004")
+	w.exec(`INSERT INTO device_fact_choices (org_id, device_id, fact, value, chosen_by, chosen_at) VALUES ('acme', 'switch', 'os', 'junos', 'u1', $1)`, w.now)
+	w.exec(`INSERT INTO vuln_queue (org_id, device_id, rematch, baseline) VALUES ('acme', 'switch', true, true) ON CONFLICT DO NOTHING`)
+	is("somebody says that it's another one, and the facts aren't worked out again yet")
+	w.runs("switch", "junos", "")
+	is("and once they are")
+	w.exec(`UPDATE device_fact_choices SET value = 'exos'`)
+	w.runs("switch", "exos", "30.7.1.1")
+	w.exec(`UPDATE device_facts SET clue = 'user' WHERE device_id = 'switch'`)
+	is("somebody confirms it", "CVE-2026-0001", "CVE-2026-0004")
+	w.runs("switch", "exos", "lab-build")
+	is("a version that nobody can read")
+	w.runs("switch", "exos", "30.7.1.1")
+	is("one that can be", "CVE-2026-0001", "CVE-2026-0004")
+
+	// It's switched off for good, and comes back. Nothing is read again before that.
+	w.exec(`UPDATE devices SET status = 'retired' WHERE device_id = 'switch'`)
+	is("retired")
+	w.exec(`UPDATE devices SET status = 'active' WHERE device_id = 'switch'`)
+	is("back", "CVE-2026-0001", "CVE-2026-0004")
+
+	deletiontest.Allow(t, d.App, "acme")
+	deletiontest.Delete(t, d.App, "acme", "switch")
+	deletiontest.NothingLeft(t, d.App, d.OwnerURL, "acme", "switch")
+}
+
+// Before these rules, nobody compared what a device runs itself. Then it isn't in any table of matches, and still has to have
+// a turn. A process with the rules of before leaves it alone.
+func TestIntegrationSystemsAfterAnUpgrade(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.load(w.onSystem("CVE-2026-0001", "30.7.2", "high"))
+	w.device("switch")
+	w.device("nas")
+	w.bind("nas", "192.0.2.1")
+	w.serve("192.0.2.1", 80, w.long(), "", "server:1.4")
+	w.runs("switch", "exos", "30.7.1.1")
+	w.exec(`DELETE FROM vuln_queue WHERE device_id = 'switch'`)
+	w.exec(`DELETE FROM vuln_news`)
+	w.drain()
+	w.want("nobody has looked", w.lines(ownMatches))
+	w.exec(`UPDATE vuln_rules SET rules = rules - 1`)
+	if n, err := w.e.Renew(w.ctx); err != nil || n != 2 {
+		t.Errorf("%d devices are compared again, %v; want 2", n, err)
+	}
+	w.want("by the new rules", w.drain(), "switch vuln.new new_rules CVE-2026-0001 in ExtremeXOS 30.7.1.1")
+}
+
+// What somebody has suppressed for the system was about both parts, so it also counts for the one that gets the switch.
+func TestIntegrationSuppressedForTheSystemOfAPart(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.load(w.onSystem("CVE-2026-0001", "30.7.2", "high"), w.onSystem("CVE-2026-0002", "30.7.2", "high"), w.record("CVE-2026-0003", "server", "2.0", "low"))
+	w.device("both")
+	w.runs("both", "exos", "30.7.1.1")
+	w.drain()
+	for _, s := range []Suppression{
+		{DeviceID: "both", CVE: "CVE-2026-0001"},
+		{DeviceID: "both", CVE: "CVE-2026-0003"}, // it isn't the system's, and nothing else has it either
+	} {
+		if _, err := w.suppress(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.device("part")
+	part := func(since time.Time) {
+		t.Helper()
+		if err := pgx.BeginFunc(w.ctx, w.pool, func(tx pgx.Tx) error { return Parted(w.ctx, tx, "acme", "both", "part", since) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const open = `SELECT cve_id FROM vuln_suppressions WHERE device_id = 'part' AND ended_at IS NULL ORDER BY 1`
+	part(w.now.Add(time.Hour))
+	w.want("what was suppressed before they were merged is the other one's", w.lines(open))
+	part(time.Time{})
+	w.want("suppressed for the part, too", w.lines(open), "CVE-2026-0001")
+
+	w.exec(`DELETE FROM device_facts`)
+	w.runs("part", "exos", "30.7.1.1")
+	w.drain()
+	w.want("the part has them now", w.lines(`SELECT device_id, cve_id FROM active_device_vulns ORDER BY 1, 2`), "part CVE-2026-0001", "part CVE-2026-0002")
+}
+
+// What the rules read into the same words is no news. See package classify's devices.
+func TestIntegrationACorrectedSystem(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("switch")
+	w.runs("switch", "exos", "30.7.1.1")
+	w.drain()
+	w.exec(`DELETE FROM vuln_news`)
+	corrected := func(version, to string) {
+		t.Helper()
+		if err := pgx.BeginFunc(w.ctx, w.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(w.ctx, `SELECT set_config('panoptes.correction', $1, true)`, to); err != nil {
+				return err
+			}
+			_, err := tx.Exec(w.ctx, `UPDATE device_facts SET version = $1 WHERE device_id = 'switch'`, version)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const queued = `SELECT device_id, rematch, baseline FROM vuln_queue`
+	corrected("30.7.1.1-patch1-2", "on")
+	w.want("no news", w.lines(`SELECT what FROM vuln_news`))
+	w.want("compared again", w.lines(queued), "switch true true")
+	w.drain()
+	corrected("30.7.1.1-patch1-3", "")
+	w.want("news", w.lines(`SELECT what FROM vuln_news`), "system")
+	w.want("and compared as that", w.lines(queued), "switch true false")
+}
+
+// Whoever goes back in the database itself loses these matches. Nothing would find them again: the rules are the same, and no
+// system changes.
+func TestIntegrationSystemsAfterDownAndUp(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := worldOn(t, d)
+	w.load(w.onSystem("CVE-2026-0001", "30.7.2", "high"))
+	for _, id := range []string{"switch", "unsure", "computer"} {
+		w.device(id)
+	}
+	w.runs("switch", "exos", "30.7.1.1")
+	w.runs("unsure", "exos", "30.7.1.1")
+	w.exec(`UPDATE device_facts SET probably = true WHERE device_id = 'unsure'`)
+	w.runs("computer", "linux", "")
+	w.drain()
+	const match = "switch CVE-2026-0001 system likely ExtremeXOS 30.7.1.1 snmp"
+	w.want("before", w.lines(ownMatches), match)
+
+	sqlDB := stdlib.OpenDBFromPool(d.Owner(t))
+	defer func() { _ = sqlDB.Close() }()
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, db.Migrations(), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(w.ctx, beforeMigration(t, "_vulns_own_system.sql")); err != nil {
+		t.Fatal(err)
+	}
+	w.want("after going back", w.lines(ownMatches))
+	w.exec(`DELETE FROM vuln_queue`)
+	if _, err := p.Up(w.ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.want("only what can be compared is", w.lines(`SELECT device_id, rematch, baseline FROM vuln_queue ORDER BY 1`), "switch true true")
+	w.want("nobody hears of it again", w.drain())
+	w.want("after going forth again", w.lines(ownMatches), match)
+}
+
+// From what a switch says about itself to what it has. Newer ones only say their release if they have no patches, and that's all
+// of the version then: older than the same release with any patch.
+func TestIntegrationFromASwitchsOwnWords(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := worldOn(t, d)
+	w.load(w.onSystem("CVE-2026-0001", "39.8.7.6-patch1-9", "high"))
+	w.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'office', 'Office', 'lan')`)
+	for id, says := range map[string]string{
+		"unpatched":  "Extreme Networks Switch Engine (0000-24P-8XE-SwitchEngine) version 39.8.7.6 by release-manager on Sun Jan 5 10:00:00 AM UTC 2020",
+		"stack":      "ExtremeXOS (Stack) version 39.8.7.6 by release-manager on Sun Jan 5 10:00:00 AM UTC 2020",
+		"one-before": "ExtremeXOS (X000-24t) version 39.8.7.6 39.8.7.6-patch1-8 by release-manager on Sun Jan 5 10:00:00 EST 2020",
+		"repaired":   "ExtremeXOS (X000-24t) version 39.8.7.6 39.8.7.6-patch1-9 by release-manager on Sun Jan 5 10:00:00 EST 2020",
+		"unreadable": "ExtremeXOS (X000-24t) version 39.8.7.6 ",
+	} {
+		w.device(id)
+		w.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, device_id)
+			VALUES ('acme', 'i-' || $1::text, $1, ('192.0.2.' || (SELECT count(*) + 1 FROM infrastructure_devices))::inet, 'office', 'lan', $1)`, id)
+		w.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, description, object_id, answered_at, system_at, interfaces_at, addresses_at, neighbors_at, forwarding_at)
+			VALUES ('acme', 'i-' || $1::text, $2, '1.3.6.1.4.1.1916.2.9999', now(), now(), now(), now(), now(), now())`, id, says)
+	}
+	classifier := devices.NewEngine(d.App, slog.New(slog.DiscardHandler))
+	for {
+		n, err := classifier.Step(w.ctx, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			break
+		}
+	}
+	w.drain()
+	w.want("what they have", w.lines(ownMatches),
+		"one-before CVE-2026-0001 system likely ExtremeXOS 39.8.7.6-patch1-8 snmp",
+		"stack CVE-2026-0001 system likely ExtremeXOS 39.8.7.6 snmp",
+		"unpatched CVE-2026-0001 system likely ExtremeXOS 39.8.7.6 snmp")
+}

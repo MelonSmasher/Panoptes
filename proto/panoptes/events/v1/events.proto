@@ -1045,13 +1045,15 @@ message Vulnerability {
   optional float epss = 4;
   // Whether it's known to be exploited.
   bool kev = 5;
-  // The services that have it, or some of them if there are many. At least one.
+  // The services that have it, or some of them if there are many. At least one, unless software is set.
   repeated VulnerableService services = 6;
   // Whether nobody has named a version that repairs it. People who are told of it can't just update.
   bool unrepaired = 7;
   // A proxy on the ports passes on what the software says. So it may run on another machine, or on this one. People are only
   // told of such a one if it's known to be exploited.
   bool passed_on = 8;
+  // What the device runs itself, such as "ExtremeXOS 30.7.1.1", if that has it. Otherwise empty.
+  string software = 9;
 }
 
 message VulnerableService {

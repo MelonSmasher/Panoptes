@@ -256,12 +256,18 @@ func (w *world) events() []string {
 			if v.GetPassedOn() {
 				id += "*"
 			}
+			if v.GetSoftware() != "" {
+				id += " in " + v.GetSoftware()
+			}
 			ids = append(ids, id)
-			if len(v.GetServices()) == 0 {
+			if len(v.GetServices()) == 0 && v.GetSoftware() == "" {
 				w.t.Errorf("%s of %s has no service", v.GetCveId(), ev.GetDeviceId())
 			}
 			at := map[string]bool{}
 			for _, s := range v.GetServices() {
+				if len(s.GetIp()) == 0 {
+					w.t.Errorf("%s of %s has a service without an address", v.GetCveId(), ev.GetDeviceId())
+				}
 				at[fmt.Sprint(s.GetAddressSpaceId(), string(s.GetIp()), s.GetTransport(), s.GetPort())] = true
 			}
 			if len(at) < len(v.GetServices()) {
@@ -2318,6 +2324,7 @@ func TestIntegrationSupport(t *testing.T) {
 	}
 	w.device("d1")
 	w.exec(`INSERT INTO device_facts(org_id,device_id,fact,value,confidence,probably,version,clue,rule,reasons) VALUES ('acme','d1','os','windows',1,false,'11 23H2','snmp','example','[]')`)
+	w.drain() // its version is known now, which is another matter
 	early, late := "2025-01-02", "2026-10-12"
 	s := &feed.Support{Generated: w.now, Version: "1.2.1", License: feed.SupportLicense, Cycles: []feed.Cycle{{Product: "windows", Name: "11-23h2-w", EOL: &early}, {Product: "windows", Name: "11-23h2-e", EOL: &late}, {Product: "windows", Name: "10-22h2", EOL: &early, Extended: &late}}}
 	apply := func() {

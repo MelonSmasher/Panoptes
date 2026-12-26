@@ -1,5 +1,6 @@
 // Takes the pictures of the product for the page, from the built sample: pictures.mjs SAMPLE OUT [NAME...], in a browser without a network.
 // Each is a part of a real page, at three widths and in both themes. Where it begins and ends goes by what's on the page.
+// readme-home and readme-map are for docs/pictures: whole pages with their menu, in one size.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 
@@ -22,9 +23,14 @@ const pictures = {
   strips: { path: "/", from: [".strips", "top", 0], to: [".strips", "bottom", 0], themes: ["light"] },
   results: { path: "/?q=port%3A3389", from: main, to: { 1440: [".result:nth-child(3)", "bottom", 0], 900: [".result:nth-child(2)", "bottom", 0], 390: [".result:nth-child(2)", "bottom", 0] } },
   map: { path: "/map/site_office", from: main, to: { 1440: ["=New or wrong, in that port", "bottom", 8], 900: ["=22 more ports", "bottom", 8], 390: ["=22 more ports", "bottom", 8] } },
-  device: { path: "/device/dev_02", from: main, to: { 1440: ["=5432", "top", -20], 900: ["=VLAN 10 clients", "bottom", 24], 390: ["=VLAN 10 clients", "bottom", 24] } },
+  device: { path: "/device/dev_02", from: main, to: { 1440: ["=Everything it said", "bottom", 12], 900: ["=VLAN 10 clients", "bottom", 24], 390: ["=VLAN 10 clients", "bottom", 24] } },
   pull: { path: "/map/site_office", act: pull, from: [".chosen", "top", 0], to: ["=prn-labels", "bottom", 12] },
   events: { path: "/monitor/events", from: ["=33", "top", -6], to: ["=Were recognized", "bottom", 14] },
+};
+
+const readme = {
+  "readme-home": { path: "/", from: ["body", "top", 0], to: ["=All saved searches", "bottom", 40] },
+  "readme-map": { path: "/map/site_office", from: ["body", "top", 0], to: ["=New or wrong, in that port", "bottom", 32] },
 };
 
 /** Runs in the page. */
@@ -37,7 +43,7 @@ function edge([what, side, more]) {
 
 /** Runs in the page. The sample has a device with a hostile name. Whoever sees Panoptes for the first time takes it for a mistake of ours, so it's left out here. */
 function withoutHostile() {
-  for (const e of document.querySelectorAll(".strip__name, .board__name")) if (e.textContent.includes("Free Wi-Fi")) e.remove();
+  for (const e of document.querySelectorAll(".strip__name, .board__name, .lines li")) if (e.textContent.includes("Free Wi-Fi")) e.remove();
   const line = [...document.querySelectorAll("#main *")].filter((e) => /^Behind it: Free Wi-Fi/.test(e.textContent.trim())).sort((a, b) => a.textContent.length - b.textContent.length)[0];
   line?.remove();
 }
@@ -53,10 +59,12 @@ for (const width of [1440, 900, 390]) {
   }
 }
 
+for (const [name, picture] of Object.entries(readme)) if (!only.length || only.includes(name)) jobs.push({ width: 1440, theme: "dark", scale: 1, name, ...picture });
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 let failed = 0;
-async function take({ width, theme, name, path, act, from, to }) {
-  const context = await browser.newContext({ viewport: { width, height: 3200 }, deviceScaleFactor: 2, reducedMotion: "reduce", timezoneId: "America/New_York", locale: "en-US" });
+async function take({ width, theme, scale = 2, name, path, act, from, to }) {
+  const context = await browser.newContext({ viewport: { width, height: 3200 }, deviceScaleFactor: scale, reducedMotion: "reduce", timezoneId: "America/New_York", locale: "en-US" });
   await context.addInitScript((theme) => {
     localStorage.setItem("panoptes.theme", theme);
     sessionStorage.setItem("panoptes.sample-session", "sam");

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"cmp"
+	"crypto/x509"
 	"errors"
 	"io"
 	"io/fs"
@@ -46,6 +47,9 @@ func (s *Server) setupName(folder string) string {
 // addressFile is next to the scripts and has the address that they send to. The key is never in there.
 const addressFile = "address.txt"
 
+// rootFile is next to them if this installation has an authority of its own, which Windows doesn't know. Only the script trusts it.
+const rootFile = "root.cer"
+
 // setupZip serves the scripts together with the address of this installation, so that the installer only asks for the key.
 func (s *Server) setupZip(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
@@ -68,7 +72,7 @@ func (s *Server) setupZip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b bytes.Buffer
-	if err := scripts.pack(&b, folder, address, s.now()); err != nil {
+	if err := scripts.pack(&b, folder, address, s.ownRoot(address), s.now()); err != nil {
 		s.answerProblem(r.Context(), w, "setup", "the scripts can't be packed", err)
 		return
 	}
@@ -95,8 +99,23 @@ func (s *Server) ownAddress(asked, path string) (string, error) {
 	return address, nil
 }
 
-// pack writes the zip.
-func (f setupFiles) pack(to io.Writer, folder, address string, now time.Time) error {
+// ownRoot is the certificate of this installation's own authority, if that's who vouches for the address. If there's a proxy in
+// front, that one shows a certificate of its own, and nobody here knows which.
+func (s *Server) ownRoot(address string) []byte {
+	at, err := url.Parse(address)
+	if err != nil || s.cfg.CA == nil || s.cfg.Certificate == nil || len(s.cfg.Proxies) > 0 {
+		return nil
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(s.cfg.CA)
+	if _, err := s.cfg.Certificate.Verify(x509.VerifyOptions{Roots: roots, DNSName: at.Hostname(), CurrentTime: s.now()}); err != nil {
+		return nil
+	}
+	return s.cfg.CA.Raw
+}
+
+// pack writes the zip. Without a root, there's no file for it.
+func (f setupFiles) pack(to io.Writer, folder, address string, root []byte, now time.Time) error {
 	z := zip.NewWriter(to)
 	add := func(name string, content []byte) error {
 		w, err := z.CreateHeader(&zip.FileHeader{Name: folder + "/" + name, Method: zip.Deflate, Modified: now})
@@ -126,6 +145,11 @@ func (f setupFiles) pack(to io.Writer, folder, address string, now time.Time) er
 	}
 	if err := add(addressFile, []byte(address+"\r\n")); err != nil {
 		return err
+	}
+	if root != nil {
+		if err := add(rootFile, root); err != nil {
+			return err
+		}
 	}
 	return z.Close()
 }

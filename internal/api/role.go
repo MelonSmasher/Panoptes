@@ -158,6 +158,7 @@ func setup(env *roles.Env, version, revision string) (roles.RunFunc, error) {
 		if err != nil {
 			problems = append(problems, fmt.Errorf("%sAPI_TLS_CERT and API_TLS_KEY: %w", roles.EnvPrefix, err))
 		}
+		cfg.Certificate = cert.Leaf
 		tlsConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"}}
 	case certPEM != "" || keyPEM != "":
 		problems = append(problems, errors.New(roles.EnvPrefix+"API_TLS_CERT and "+roles.EnvPrefix+"API_TLS_KEY go together"))

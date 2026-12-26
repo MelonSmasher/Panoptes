@@ -3462,7 +3462,9 @@ type Event_Vulnerability struct {
 	// Which services have it. These have a product and a version instead of a protocol.
 	Services []*Event_ServicePlace `protobuf:"bytes,6,rep,name=services,proto3" json:"services,omitempty"`
 	// The software may run on another machine behind this proxy.
-	PassedOn      bool `protobuf:"varint,7,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
+	PassedOn bool `protobuf:"varint,7,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
+	// What the device runs itself, such as "ExtremeXOS 30.7.1.1", if that has it.
+	Software      string `protobuf:"bytes,8,opt,name=software,proto3" json:"software,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3544,6 +3546,13 @@ func (x *Event_Vulnerability) GetPassedOn() bool {
 		return x.PassedOn
 	}
 	return false
+}
+
+func (x *Event_Vulnerability) GetSoftware() string {
+	if x != nil {
+		return x.Software
+	}
+	return ""
 }
 
 // RuleTrouble is about alert rules that don't work, or do again: then they have no problem.
@@ -3822,7 +3831,7 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"\fstep_seconds\x18\x06 \x01(\rR\vstepSeconds\x12\x14\n" +
 	"\x05steps\x18\a \x01(\rR\x05steps\"-\n" +
 	"\x13CountEventsResponse\x12\x16\n" +
-	"\x06counts\x18\x01 \x03(\rR\x06counts\"\xb6H\n" +
+	"\x06counts\x18\x01 \x03(\rR\x06counts\"\xd2H\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12;\n" +
@@ -4060,7 +4069,7 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"\x0fnew_fingerprint\x18\x03 \x01(\tR\x0enewFingerprint\x1aw\n" +
 	"\x0fVulnerabilities\x12N\n" +
 	"\x0fvulnerabilities\x18\x01 \x03(\v2$.panoptes.api.v1.Event.VulnerabilityR\x0fvulnerabilities\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\rR\x05total\x1a\xf6\x01\n" +
+	"\x05total\x18\x02 \x01(\rR\x05total\x1a\x92\x02\n" +
 	"\rVulnerability\x12\x15\n" +
 	"\x06cve_id\x18\x01 \x01(\tR\x05cveId\x12\x1a\n" +
 	"\bseverity\x18\x02 \x01(\tR\bseverity\x12\x17\n" +
@@ -4068,7 +4077,8 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"\x04epss\x18\x04 \x01(\x02H\x01R\x04epss\x88\x01\x01\x12\x10\n" +
 	"\x03kev\x18\x05 \x01(\bR\x03kev\x12?\n" +
 	"\bservices\x18\x06 \x03(\v2#.panoptes.api.v1.Event.ServicePlaceR\bservices\x12\x1b\n" +
-	"\tpassed_on\x18\a \x01(\bR\bpassedOnB\a\n" +
+	"\tpassed_on\x18\a \x01(\bR\bpassedOn\x12\x1a\n" +
+	"\bsoftware\x18\b \x01(\tR\bsoftwareB\a\n" +
 	"\x05_cvssB\a\n" +
 	"\x05_epss\x1a\xa9\x02\n" +
 	"\vRuleTrouble\x12=\n" +

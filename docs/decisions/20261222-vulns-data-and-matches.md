@@ -115,6 +115,12 @@ the result.
 - **A load has a number,** and counts for nothing once that's gone. A bundle can be imported while pages are being
   fetched.
 - **Software without any version matches nothing.**
+- **What a device runs itself is compared, too,** if it says which version that is, such as EXOS on a switch that
+  nobody scans. `match.Runs` lists the systems. Each is only in there once somebody has read its CVEs and tested them
+  with real records: makers count in their own ways. It takes what `device_facts` is certain of. Distributions aren't
+  in there, because they repair old packages, and neither is Windows, which doesn't say its update level. These
+  matches are in `vuln_device_matches` without an address and a port. A version that's known for the first time
+  is no news. Another one later is.
 - **If somebody connects a new device, and attackers already use one of its vulnerabilities, people hear of it
   at once.** Everything else from its first scan goes into a digest. That needs an event `device.new` that was
   news. A device that was there when Panoptes came has none, and all of it goes into the digest about its

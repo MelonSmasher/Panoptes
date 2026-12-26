@@ -20,14 +20,20 @@ export function WhatToUpdate({ updates }: { updates: Update[] }) {
               </p>
             )}
             <p>
-              {ends(u)} It's on {u.ports.length > 1 ? "ports" : "port"}{" "}
-              {u.ports.map((port, i, all) => (
-                <span key={port}>
-                  {i > 0 && (i === all.length - 1 ? " and " : ", ")}
-                  <Pivot filter="port" value={String(port)} />
-                </span>
-              ))}
-              .
+              {ends(u)}
+              {u.ports.length > 0 && (
+                <>
+                  {" "}
+                  It's on {u.ports.length > 1 ? "ports" : "port"}{" "}
+                  {u.ports.map((port, i, all) => (
+                    <span key={port}>
+                      {i > 0 && (i === all.length - 1 ? " and " : ", ")}
+                      <Pivot filter="port" value={String(port)} />
+                    </span>
+                  ))}
+                  .
+                </>
+              )}
             </p>
             {u.oldestCounted && (
               <p>

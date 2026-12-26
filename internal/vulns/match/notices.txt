@@ -1,0 +1,57 @@
+# What makers say in their own notices, where the NVD has it wrong or leaves it out.
+#
+#   CVE | product | affected, repaired, fips or open | from | before | who | link
+#
+# A person has read every line in the notice that it links to, and nobody else's word goes in here. Where a line speaks about
+# a version, it counts, and the NVD doesn't. What no line speaks about goes by the NVD and the CVE's record, as always. So a
+# line only covers what the notice says for sure: "fixed in 31.7.2 or later" says nothing certain about 31.4.
+#
+#   affected  the version has it
+#   repaired  the version hasn't got it any more
+#   fips      it's only repaired if FIPS mode is on, which the version doesn't tell
+#   open      it's older than the first repair, and the notice doesn't say whether that line has it
+#
+# from is in it, and before isn't. "31.7" is where that line begins. No version may be in two lines for the same CVE. Whoever changes
+# more here than who and link raises Rules in match.go, so that every device is compared again. A test notices.
+
+# "Fixed in 22.7.5.1-patch1-6 or later. Fixed in 31.3.100.20 or later. Fixed in 31.7.2.28-patch1-35 or later. Fixed in
+# 32.5.1.5-patch1-5 or later." The same in all four. The NVD has 22.7, 31.7.1 or 31.7.2, and 32.5.1.5. Read on 25 December 2026.
+# For the last three, it also has everything before 22.7, and for the first one nothing. EXOS began with 10.1.
+CVE-2023-43118 | extremenetworks:exos | open     | 10.1        | 22.7                | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114379
+CVE-2023-43118 | extremenetworks:exos | affected | 22.7        | 22.7.5.1-patch1-6   | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114379
+CVE-2023-43118 | extremenetworks:exos | affected | 31.3        | 31.3.100.20         | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114379
+CVE-2023-43118 | extremenetworks:exos | repaired | 31.3.100.20 | 31.4                | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114379
+CVE-2023-43118 | extremenetworks:exos | affected | 31.7        | 31.7.2.28-patch1-35 | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114379
+CVE-2023-43118 | extremenetworks:exos | affected | 32.5        | 32.5.1.5-patch1-5   | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114379
+CVE-2023-43119 | extremenetworks:exos | affected | 22.7        | 22.7.5.1-patch1-6   | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114378
+CVE-2023-43119 | extremenetworks:exos | affected | 31.3        | 31.3.100.20         | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114378
+CVE-2023-43119 | extremenetworks:exos | repaired | 31.3.100.20 | 31.4                | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114378
+CVE-2023-43119 | extremenetworks:exos | affected | 31.7        | 31.7.2.28-patch1-35 | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114378
+CVE-2023-43119 | extremenetworks:exos | affected | 32.5        | 32.5.1.5-patch1-5   | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114378
+CVE-2023-43120 | extremenetworks:exos | affected | 22.7        | 22.7.5.1-patch1-6   | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114377
+CVE-2023-43120 | extremenetworks:exos | affected | 31.3        | 31.3.100.20         | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114377
+CVE-2023-43120 | extremenetworks:exos | repaired | 31.3.100.20 | 31.4                | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114377
+CVE-2023-43120 | extremenetworks:exos | affected | 31.7        | 31.7.2.28-patch1-35 | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114377
+CVE-2023-43120 | extremenetworks:exos | affected | 32.5        | 32.5.1.5-patch1-5   | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114377
+CVE-2023-43121 | extremenetworks:exos | affected | 22.7        | 22.7.5.1-patch1-6   | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114376
+CVE-2023-43121 | extremenetworks:exos | affected | 31.3        | 31.3.100.20         | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114376
+CVE-2023-43121 | extremenetworks:exos | repaired | 31.3.100.20 | 31.4                | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114376
+CVE-2023-43121 | extremenetworks:exos | affected | 31.7        | 31.7.2.28-patch1-35 | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114376
+CVE-2023-43121 | extremenetworks:exos | affected | 32.5        | 32.5.1.5-patch1-5   | Extreme | https://extreme-networks.my.site.com/ExtrArticleDetail?an=000114376
+
+# Release notes, "Vulnerability Notice": "fixed in ExtremeXOS 16.2.4", and "fixed in ExtremeXOS 22.3.1-Patch1-4". The NVD lists
+# 16.2.4 and later ones, and up to 22.6.1. Read on 25 December 2026.
+CVE-2017-14328 | extremenetworks:exos | repaired | 16.2.4          | 16.3 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/16.2.5/downloads/GUID-F560A413-7A16-4DF5-887A-1A9CCB066298.pdf
+CVE-2017-14328 | extremenetworks:exos | repaired | 22.3.1-patch1-4 | 23.0 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/22.4.1-Patch1-2/downloads/ExtremeXOS_22.4.1-Patch1-2_RelNotes.pdf
+CVE-2017-14332 | extremenetworks:exos | repaired | 16.2.4          | 16.3 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/16.2.5/downloads/GUID-F560A413-7A16-4DF5-887A-1A9CCB066298.pdf
+CVE-2017-14332 | extremenetworks:exos | repaired | 22.3.1-patch1-4 | 23.0 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/22.4.1-Patch1-2/downloads/ExtremeXOS_22.4.1-Patch1-2_RelNotes.pdf
+# The same, and for these four: "You must enable FIPS for this fix to take effect." The notes for 16.2.5 and 22.4.1 say so. Those
+# of later releases nobody has read.
+CVE-2017-14327 | extremenetworks:exos | fips     | 16.2.4          | 16.3 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/16.2.5/downloads/GUID-F560A413-7A16-4DF5-887A-1A9CCB066298.pdf
+CVE-2017-14327 | extremenetworks:exos | fips     | 22.3.1-patch1-4 | 22.5 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/22.4.1-Patch1-2/downloads/ExtremeXOS_22.4.1-Patch1-2_RelNotes.pdf
+CVE-2017-14329 | extremenetworks:exos | fips     | 16.2.4          | 16.3 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/16.2.5/downloads/GUID-F560A413-7A16-4DF5-887A-1A9CCB066298.pdf
+CVE-2017-14329 | extremenetworks:exos | fips     | 22.3.1-patch1-4 | 22.5 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/22.4.1-Patch1-2/downloads/ExtremeXOS_22.4.1-Patch1-2_RelNotes.pdf
+CVE-2017-14330 | extremenetworks:exos | fips     | 16.2.4          | 16.3 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/16.2.5/downloads/GUID-F560A413-7A16-4DF5-887A-1A9CCB066298.pdf
+CVE-2017-14330 | extremenetworks:exos | fips     | 22.3.1-patch1-4 | 22.5 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/22.4.1-Patch1-2/downloads/ExtremeXOS_22.4.1-Patch1-2_RelNotes.pdf
+CVE-2017-14331 | extremenetworks:exos | fips     | 16.2.4          | 16.3 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/16.2.5/downloads/GUID-F560A413-7A16-4DF5-887A-1A9CCB066298.pdf
+CVE-2017-14331 | extremenetworks:exos | fips     | 22.3.1-patch1-4 | 22.5 | Extreme | https://documentation.extremenetworks.com/release_notes/ExtremeXOS/22.4.1-Patch1-2/downloads/ExtremeXOS_22.4.1-Patch1-2_RelNotes.pdf

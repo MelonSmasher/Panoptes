@@ -174,7 +174,6 @@ function Convert-Event($event) {
     foreach ($field in $event.EventData.Data) { $fields[$field.GetAttribute('Name')] = $field.InnerText }
     $id = [int]$event.System.GetElementsByTagName('EventID')[0].InnerText
     $sent = [string]$fields['SubjectUserName']
-    if ($id -eq 6273 -and $sent -notmatch '^host/') { return $null }
     $port = switch -Regex ([string]$fields['NASPortType']) {
         '^(15|Ethernet|IEEE 802\.3)$' { 'Ethernet'; break }
         '^(18|19|Wireless.*|Wi-Fi|WLAN|Drahtlos.*)$|802\.11' { 'Wi-Fi'; break }
@@ -194,20 +193,34 @@ function Convert-Event($event) {
         Provider = [string]$fields['AuthenticationProvider']
     }
     if (-not $row.NASAddress -or $row.NASAddress -eq '-') { $row.NASAddress = [string]$fields['NASIPv6Address'] }
-    if ($id -eq 6273) { $row.Host = $sent }
-    else {
+    # The Wi-Fi's name is behind the radio's address here. An odd one costs
+    # only the name, so it never reaches the check of sizes below.
+    $station = [string]$fields['CalledStationID']
+    if ($port -eq 'Wi-Fi' -and $station -and [Text.Encoding]::UTF8.GetByteCount($station) -le 512) {
+        $row.CalledStationID = $station
+    }
+    if ($id -eq 6273) {
+        if ([string]$fields['ReasonCode'] -match '^[0-9]{1,6}$') { $row.Reason = [int]$fields['ReasonCode'] }
+        if ($port -eq 'Ethernet' -and [string]$fields['NASPort'] -match '^[0-9]{1,10}$') { $row.NASPort = [long]$fields['NASPort'] }
+        if ($sent -match '^host/') { $row.Host = $sent }
+        else {
+            # Nobody here can tell whether that is an account or a password in the
+            # wrong field. Panoptes keeps it only if it is somebody's account.
+            $row.Name = $sent
+            $row.Account = [string]$fields['FullyQualifiedSubjectUserName']
+            $row.SID = [string]$fields['SubjectUserSid']
+            # A name that is too long for an account costs only the name.
+            foreach ($name in 'Name','Account','SID') {
+                if ([Text.Encoding]::UTF8.GetByteCount($row[$name]) -gt 512) { $row[$name] = '' }
+            }
+        }
+    } else {
         $row.Computer = $sent.EndsWith('$')
         $row.HostSyntax = $sent -match '^host/'
         $row.SID = [string]$fields['SubjectUserSid']
         $row.Account = [string]$fields['FullyQualifiedSubjectUserName']
         $row.Policy = [string]$fields['NetworkPolicyName']
         if (-not $row.Policy) { $row.Policy = [string]$fields['PolicyName'] }
-        # The Wi-Fi's name is behind the radio's address here. An odd one costs
-        # only the name, so it never reaches the check of sizes below.
-        $station = [string]$fields['CalledStationID']
-        if ($port -eq 'Wi-Fi' -and $station -and [Text.Encoding]::UTF8.GetByteCount($station) -le 512) {
-            $row.CalledStationID = $station
-        }
     }
     foreach ($value in $row.Values) {
         if ($value -is [string] -and [Text.Encoding]::UTF8.GetByteCount($value) -gt 512) {
@@ -264,6 +277,11 @@ function Commit-Position {
 Add-Type -AssemblyName System.Net.Http -ErrorAction Stop
 Add-Type -AssemblyName System.Runtime.Serialization -ErrorAction Stop
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+# The download has Panoptes' own root if Windows may not know it. It counts for this process only.
+if ([IO.File]::Exists("$PSScriptRoot/root.cer")) {
+    Add-Type -Path "$PSScriptRoot/OwnRoot.cs" -ErrorAction Stop
+    [Net.ServicePointManager]::ServerCertificateValidationCallback = [Panoptes.OwnRoot]::Beside([Security.Cryptography.X509Certificates.X509Certificate2]::new("$PSScriptRoot/root.cer"))
+}
 if ($Authority) {
     if (-not [Net.Http.HttpClientHandler].GetProperty('ServerCertificateCustomValidationCallback')) {
         throw 'This runtime needs the authority installed in the Windows certificate store.'

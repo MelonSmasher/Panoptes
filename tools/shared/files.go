@@ -5,5 +5,5 @@ import "embed"
 
 // Files go into the zip of each of them.
 //
-//go:embed Invoke-PanoptesSender.ps1 PanoptesSender.ps1
+//go:embed Invoke-PanoptesSender.ps1 OwnRoot.cs PanoptesSender.ps1
 var Files embed.FS

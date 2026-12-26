@@ -12,7 +12,8 @@ import (
 	"github.com/melonsmasher/panoptes/internal/vulns/vendor"
 )
 
-// exosRecords are all CVEs about EXOS that anybody has named versions for, as the NVD had them in December 2026.
+// exosRecords are the CVEs about EXOS as the NVD had them in December 2026, but for two: one is about ExtremeWare XOS, before
+// it had this name, and for the other one nobody but CISA has named a version, under a name that nothing else has.
 func exosRecords(t *testing.T) map[string]struct {
 	Configurations []match.Configuration `json:"configurations"`
 	Affected       []vendor.Statement    `json:"affected"`
@@ -116,6 +117,20 @@ func TestEXOSRecords(t *testing.T) {
 			if !slices.Equal(pair[0], pair[1]) {
 				t.Errorf("%s: %s are %v, want %v", version, what, pair[0], pair[1])
 			}
+		}
+	}
+}
+
+func TestRuns(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ system, version, want string }{
+		{"exos", "30.7.1.1", "cpe:2.3:o:extremenetworks:exos:30.7.1.1:*:*:*:*:*:*:*"},
+		{"exos", "30.7.1.1-patch1-9", "cpe:2.3:o:extremenetworks:exos:30.7.1.1:patch1-9:*:*:*:*:*:*"},
+		{"exos", "", ""}, {"exos", "lab-build", ""}, {"exos", "30", ""}, {"exos", "30.7.1.1\x00", ""},
+		{"windows", "11 23H2", ""}, {"debian", "12", ""}, {"", "1.0", ""},
+	} {
+		if got, ok := match.Runs(tt.system, tt.version); got != tt.want || ok != (tt.want != "") {
+			t.Errorf("%s %q is %q, %t; want %q", tt.system, tt.version, got, ok, tt.want)
 		}
 	}
 }

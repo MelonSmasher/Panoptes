@@ -539,6 +539,8 @@ message Event {
     repeated ServicePlace services = 6;
     // The software may run on another machine behind this proxy.
     bool passed_on = 7;
+    // What the device runs itself, such as "ExtremeXOS 30.7.1.1", if that has it.
+    string software = 8;
   }
 
   // RuleTrouble is about alert rules that don't work, or do again: then they have no problem.

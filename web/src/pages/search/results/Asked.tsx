@@ -19,8 +19,11 @@ const isUrgent = (v: AskedVulnerability) => v.exploited && v.likely > 0;
 const software = ({ places: [first] }: AskedVulnerability): string => (first && `${first.product} ${first.version}`.trim()) || "Something";
 const others = ({ likely, possible }: AskedVulnerability): string => (likely + possible > 1 ? ` and ${likely + possible - 1} more` : "");
 
+/** What a device runs itself has no port. */
+const onPort = ({ port }: { port: number }): string => (port > 0 ? ` on port ${port}` : "");
+
 /** The software that has it: "OpenSSH 9.2p1 on port 22, and 2 more". */
-const where = (v: AskedVulnerability): string => (v.places[0] ? `${software(v)} on port ${v.places[0].port}${others(v) && `,${others(v)}`}` : "");
+const where = (v: AskedVulnerability): string => (v.places[0] ? `${software(v)}${onPort(v.places[0])}${others(v) && `,${others(v)}`}` : "");
 
 /** What a result says about the vulnerabilities that were searched for: how sure that is, and why. */
 export function Asked({ hit }: { hit: Hit }) {
@@ -49,7 +52,7 @@ export function AskedLine({ hit }: { hit: Hit }) {
   return (
     <Link className={isUrgent(v) ? "flag row__asked" : "row__asked"} to={pathOf(hit, v)}>
       {v.likely > 0 ? "Likely" : "Possible"}
-      {first && ` on port ${first.port}${others(v)}`}
+      {first && `${onPort(first)}${others(v)}`}
       {first && (
         <span className="row__which">
           : <Untrusted text={software(v)} />
