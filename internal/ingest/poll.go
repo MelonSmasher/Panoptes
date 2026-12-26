@@ -115,6 +115,8 @@ type polled struct {
 	// late says that the reading that's being worked in is older than what has said which device it is, and which engine
 	// it has now.
 	late bool
+	// unsure says that the reading that's being worked in may be of another device, and that its interfaces will tell.
+	unsure bool
 
 	// ports and rows are its interfaces, by the newest reading. nil: there hasn't been one.
 	ports  *topology.Ports
@@ -250,17 +252,11 @@ func (s *switches) take(ctx context.Context, r *run) error {
 	}
 	switch rows := r.rows.GetRows().(type) {
 	case *envelopev1.SnapshotChunk_SnmpSystem:
+		if newest && p.unsure && p.callsItselfElse(rows.SnmpSystem) {
+			return s.putOffSystem(ctx, p, r.started)
+		}
 		if newest {
-			was := p.system.Description
-			p.system = systemRow{
-				Name: topology.Line(rows.SnmpSystem.GetSysName()), Description: topology.Text(rows.SnmpSystem.GetSysDescr()), ObjectID: clean(rows.SnmpSystem.GetSysObjectId()),
-				Location: topology.Line(rows.SnmpSystem.GetSysLocation()), Contact: topology.Line(rows.SnmpSystem.GetSysContact()),
-			}
-			p.readAt["system_at"] = r.started
-			if p.system.Description != was {
-				p.liar = false // it may know better with another version
-			}
-			return s.takeUnits(ctx, p, rows.SnmpSystem.GetUnits(), r.started)
+			return s.takeSystem(ctx, p, rows.SnmpSystem, r.started)
 		}
 	case *envelopev1.SnapshotChunk_SnmpInterfaces:
 		if newest {
@@ -671,6 +667,9 @@ func rowOf(p topology.Port) interfaceRow {
 }
 
 func (s *switches) takeInterfaces(ctx context.Context, p *polled, header *envelopev1.SnapshotHeader, rows *envelopev1.SnmpInterfacesRows, at time.Time) error {
+	if err := s.takeSystemPutOff(ctx, p, at); err != nil {
+		return err
+	}
 	p.rows, p.ports, p.loaded = rows, topology.ReadPorts(rows), true
 	p.ports.VLANsComplete = vlanListComplete(header)
 	before := p.readAt["interfaces_at"]

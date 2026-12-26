@@ -206,6 +206,24 @@ func TestIntegrationPeopleHearOfUnreadSwitches(t *testing.T) {
 	told("nobody waits for a login where other hardware is", sofar+", Switch isn't read by East")
 	exec(`UPDATE infrastructure_devices SET poller_eye_id = NULL WHERE infrastructure_device_id = 'switch'`)
 	told("somebody has taken it from its eye", sofar+", Switch isn't read by East")
+
+	// One that has gone silent gets its login again each day, to see whether it's back. That's no news before it has answered.
+	exec(`UPDATE infrastructure_devices SET displaced_at = NULL, by_network = false WHERE infrastructure_device_id = 'router'`)
+	const silent = sofar + ", Switch isn't read by East, Router isn't read by East"
+	told("the router is waited for again", silent)
+	exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) VALUES ('acme', 'router', now() - interval '3 days')`)
+	for day := 2; day > 0; day-- {
+		keeps("router", "", 0)
+		exec(`INSERT INTO infrastructure_unanswered_days (org_id, infrastructure_device_id, day, at) VALUES ('acme', 'router', (now() - make_interval(days => $1))::date, now() - make_interval(days => $1))`, day)
+		told("it has its login, and doesn't answer", silent)
+		keeps("router", "contested_address", 600)
+		told("it's kept back again", silent)
+	}
+	keeps("router", "", 0)
+	told("it's asked once more", silent)
+	exec(`UPDATE infrastructure_state SET answered_at = now() WHERE infrastructure_device_id = 'router'`)
+	told("it has answered", silent+", Router is read")
+	told("that's said once", silent+", Router is read")
 }
 
 // While two devices have a switch's address, its login is only for the engine that has signed there. A community string is

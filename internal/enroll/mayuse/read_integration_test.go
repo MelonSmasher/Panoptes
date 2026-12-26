@@ -3,15 +3,17 @@
 package mayuse
 
 import (
+	"slices"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 )
 
-// A switch behind a router is read over SNMPv2c all the time, and has dropped out of everybody's ARP tables, because nobody else talks
-// to it. That it answers there itself counts as much as such an entry. Whatever else speaks against its login still does.
-func TestIntegrationWhoAnswersIsThere(t *testing.T) {
-	t.Parallel()
+// readAlone is a switch behind a router that's read over SNMPv2c, and whose MAC address nobody sees.
+func readAlone(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	app := dbtest.New(t).App
 	for _, sql := range []string{
 		`INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme')`,
@@ -35,6 +37,14 @@ func TestIntegrationWhoAnswersIsThere(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
+	return app
+}
+
+// A switch behind a router is read over SNMPv2c all the time, and has dropped out of everybody's ARP tables, because nobody else talks
+// to it. That it answers there itself counts as much as such an entry. Whatever else speaks against its login still does.
+func TestIntegrationWhoAnswersIsThere(t *testing.T) {
+	t.Parallel()
+	app := readAlone(t)
 	const (
 		// ago has the last answer be from then, and what it's made of from a bit before.
 		ago = `WITH h AS (UPDATE infrastructure_hardware SET last_at = now() - $1::interval - interval '6 minutes') UPDATE infrastructure_state SET answered_at = now() - $1::interval`
@@ -47,6 +57,8 @@ func TestIntegrationWhoAnswersIsThere(t *testing.T) {
 		// elsewhere has somebody leave its MAC address alone in another network, that long ago.
 		elsewhere = `WITH n AS (INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id) VALUES ('acme', 'branch', 'lan', '198.51.100.0/24', 'hq') RETURNING *)
 			INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by) SELECT org_id, management_network_id, $1, '198.51.100.7', $1::text::macaddr, 'leave', now() - $2::interval, 'sam' FROM n`
+		// said has it be that long since it has said what it's made of.
+		said    = `UPDATE infrastructure_hardware SET last_at = now() - $1::interval`
 		its     = "00:00:5e:00:53:01"
 		another = "00:00:5e:00:53:02"
 	)
@@ -60,12 +72,20 @@ func TestIntegrationWhoAnswersIsThere(t *testing.T) {
 		// stands is whether what says nothing about its hardware is kept as its own, such as its tables of others.
 		stands bool
 	}{
-		"it goes on answering":                                         {nil, Yes, true},
-		"only it says itself that it's there":                          {[]change{{binding, []any{its, "1 minute", nil, false, "snmp_addresses"}}}, Yes, true},
-		"it hasn't been asked since it answered yesterday":             {[]change{{ago, []any{"1 day"}}}, Yes, true},
-		"its login has been kept back for hours because nobody saw it": {[]change{{ago, []any{"5 hours"}}, {`UPDATE infrastructure_snmp SET withheld = 'mac_not_seen', withheld_since = now() - interval '5 hours'`, nil}}, Yes, true},
-		"half an hour without an answer":                               {[]change{{ago, []any{"40 minutes"}}, {vain, []any{"30 minutes"}}}, Yes, true},
-		"more than an hour without an answer":                          {[]change{{ago, []any{"70 minutes"}}, {vain, []any{"65 minutes"}}}, MACNotSeen, false},
+		"it goes on answering":                                               {nil, Yes, true},
+		"only it says itself that it's there":                                {[]change{{binding, []any{its, "1 minute", nil, false, "snmp_addresses"}}}, Yes, true},
+		"it hasn't been asked since it answered yesterday":                   {[]change{{ago, []any{"1 day"}}}, Yes, true},
+		"its login has been kept back for hours because nobody saw it":       {[]change{{ago, []any{"5 hours"}}, {`UPDATE infrastructure_snmp SET withheld = 'mac_not_seen', withheld_since = now() - interval '5 hours'`, nil}}, Yes, true},
+		"half an hour without an answer":                                     {[]change{{ago, []any{"40 minutes"}}, {vain, []any{"30 minutes"}}}, Yes, true},
+		"more than an hour without an answer":                                {[]change{{ago, []any{"70 minutes"}}, {vain, []any{"65 minutes"}}}, MACNotSeen, false},
+		"the last question in vain was more than an hour ago":                {[]change{{ago, []any{"3 hours"}}, {vain, []any{"110 minutes"}}}, Yes, true},
+		"the last question in vain was half an hour ago":                     {[]change{{ago, []any{"3 hours"}}, {vain, []any{"150 minutes"}}}, MACNotSeen, false},
+		"after two days, the last one in vain was hours ago":                 {[]change{{ago, []any{"2 days"}}, {vain, []any{"45 hours"}}}, MACNotSeen, false},
+		"after three days, the last one in vain was yesterday":               {[]change{{ago, []any{"3 days"}}, {vain, []any{"47 hours"}}}, Yes, true},
+		"it answers again after days, and hasn't said yet what it's made of": {[]change{{said, []any{"3 days"}}, {vain, []any{"-1 day"}}}, Yes, true},
+		"it has answered for days without saying it":                         {[]change{{said, []any{"3 days"}}, {vain, []any{"-60 hours"}}}, MACNotSeen, false},
+		"it answers again, and said it more than a week ago":                 {[]change{{said, []any{"9 days"}}, {vain, []any{"-1 day"}}}, MACNotSeen, false},
+		"after a week, nobody asks any more":                                 {[]change{{ago, []any{"8 days"}}, {vain, []any{"6 days"}}}, MACNotSeen, false},
 		"one question in vain, and it's asked every two hours": {[]change{{ago, []any{"3 hours"}}, {vain, []any{"2 hours"}},
 			{`UPDATE infrastructure_snmp SET topology_every = '1 day', fdb_every = '2 hours', neighbors_every = '3 hours'`, nil}}, Yes, true},
 		"its last answer is from more than a week ago":     {[]change{{ago, []any{"8 days"}}}, MACNotSeen, false},
@@ -117,5 +137,54 @@ func TestIntegrationWhoAnswersIsThere(t *testing.T) {
 	}
 	if got, err := Facts(t.Context(), app, "acme", ""); err != nil || len(got) != 0 {
 		t.Errorf("out of service, there's still %v: %v", got, err)
+	}
+}
+
+// A switch goes silent, and its login is given back for a try now and then: each hour for a day, then each day until a week is over.
+func TestIntegrationHowOftenASilentSwitchIsAsked(t *testing.T) {
+	t.Parallel()
+	tx, err := readAlone(t).Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(t.Context()) //nolint:errcheck // nothing of it stays
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`UPDATE infrastructure_state SET answered_at = now()`)
+	exec(`UPDATE infrastructure_hardware SET last_at = now()`)
+	// The time in a transaction stands still, so everything else gets older. Whenever its eye has the login, it asks in vain.
+	const step = 10
+	var tries []int // in minutes since its last answer, without those before its login was taken
+	taken := false
+	for at := step; at <= 8*24*60; at += step {
+		exec(`WITH s AS (UPDATE infrastructure_state SET answered_at = answered_at - make_interval(mins => $1)), h AS (UPDATE infrastructure_hardware SET first_at = first_at - make_interval(mins => $1), last_at = last_at - make_interval(mins => $1))
+			UPDATE infrastructure_unanswered_days SET at = at - make_interval(mins => $1)`, step)
+		all, err := Facts(t.Context(), tx, "acme", "east")
+		if err != nil || len(all) != 1 {
+			t.Fatalf("%v: %v", all, err)
+		}
+		if May(all[0].Asked) != Yes {
+			taken = true
+			continue
+		}
+		if taken {
+			tries = append(tries, at)
+		}
+		exec(`INSERT INTO infrastructure_unanswered_days (org_id, infrastructure_device_id, day, at) VALUES ('acme', 'core', '2026-01-01'::date + $1::integer, now())
+			ON CONFLICT (org_id, infrastructure_device_id, day) DO UPDATE SET at = EXCLUDED.at`, at/(24*60))
+	}
+	var want []int
+	for at := 130; at < 24*60; at += 60 { // the login was taken after 70 minutes
+		want = append(want, at)
+	}
+	for day := 1; day <= 6; day++ {
+		want = append(want, 1390+day*(24*60-10))
+	}
+	if !slices.Equal(tries, want) {
+		t.Errorf("it's asked again after these minutes:\n%v, want\n%v", tries, want)
 	}
 }

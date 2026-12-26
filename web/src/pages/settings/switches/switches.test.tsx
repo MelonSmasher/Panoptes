@@ -709,3 +709,41 @@ test("why a login isn't sent leads to where that can be changed", async () => {
   expect(warehouse.textContent).toContain(`Can't be read: ${message}`);
   expect(within(warehouse).getByRole("link", { name: "Settings, Eyes" }).getAttribute("href")).toBe("/settings/eyes");
 });
+
+test("a MAC address can be approved for SNMPv3 too, and nobody is told of a community string there", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const list = await sample.switches();
+  const approveSwitchMac = vi.fn(sample.approveSwitchMac);
+  const now = list.map((s) => (s.id === "switch_office" ? { ...s, state: "error" as const, message: "Another device answers at its address.", currentMac: "00:00:5e:00:53:02", approvedMacs: [], macMismatch: true } : s));
+  renderSettings("/settings/switches", { api: { ...sample, approveSwitchMac, switches: async () => now } });
+  const office = await row("sw-office");
+  expect(now.find((s) => s.id === "switch_office")!.access!.version).toBe("v3");
+  await user.click(within(office).getByRole("button", { name: "Approve MAC address sw-office" }));
+  expect(office.textContent).toContain("Until you remove this approval, Panoptes treats this MAC address as the device's own.");
+  expect(office.textContent).toContain("It sends the device's login to whatever answers with this MAC address and adds its readings to this device's history.");
+  expect(office.textContent).not.toContain("community string");
+  await user.click(within(office).getByRole("button", { name: "Approve MAC address" }));
+  await waitFor(() => expect(approveSwitchMac).toHaveBeenCalledWith("switch_office", "00:00:5e:00:53:02"));
+});
+
+test("the only approved MAC address can be removed for SNMPv3", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  const mac = "00:00:5e:00:53:01";
+  const devices = await sample.switches();
+  const office = devices.find((d) => d.id === "switch_office")!;
+  office.approvedMacs = [mac];
+  const removeSwitchMac = vi.fn(async () => {
+    office.approvedMacs = [];
+    return office;
+  });
+  renderSettings("/settings/switches", { api: { ...sample, switches: async () => structuredClone(devices), removeSwitchMac } });
+  const entry = await row("sw-office");
+  const remove = await within(entry).findByRole("button", { name: `Remove approved MAC ${mac} from sw-office` });
+  remove.focus();
+  await user.keyboard("{Enter}");
+  await screen.findByText(`Removed ${mac} from sw-office.`);
+  expect(removeSwitchMac).toHaveBeenCalledWith("switch_office", mac);
+  expect(entry.textContent).not.toContain("Approved MAC address");
+});

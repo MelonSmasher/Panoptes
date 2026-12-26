@@ -739,8 +739,8 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 				say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "%s", c.GetMessage())
 				return
 			case "ok":
-				// An eye calls everything fine that hasn't failed yet.
-				say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "%s is reading it for the first time.", name)
+				// An eye calls everything fine that hasn't failed yet. It can be the first time, or one more try after an outage.
+				say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "%s has just begun to ask it.", name)
 				return
 			}
 		}

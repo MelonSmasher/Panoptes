@@ -1,7 +1,8 @@
-# Run only in the networkless PowerShell test container. Replace Windows log
+# Use loopback and made-up events only. Replace Windows log
 # access in a temporary copy. Keep the production HTTP client and file operations.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.Serialization
 $dir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 [void][IO.Directory]::CreateDirectory($dir)
 $script = Join-Path $dir 'Sender.ps1'
@@ -45,7 +46,7 @@ $listener.Start()
 
 function Start-TestSender {
     $p = [Diagnostics.Process]::new()
-    $p.StartInfo.FileName = Join-Path $PSHOME 'pwsh'
+    $p.StartInfo.FileName = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
     $p.StartInfo.Arguments = '-NoProfile -NonInteractive -Command "& ''{0}'' -Endpoint ''{1}'' -StateDirectory ''{2}'' -Key (ConvertTo-SecureString ''nps_example'' -AsPlainText -Force)"' -f $script,$url,$state
     $p.StartInfo.UseShellExecute = $false
     $p.StartInfo.RedirectStandardError = $true

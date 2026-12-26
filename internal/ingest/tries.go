@@ -304,8 +304,10 @@ func (s *switches) stillIt(ctx context.Context, p *polled, r *run) (bool, error)
 //
 //   - Its first reading that says what it's made of is written down, see noteHardware. The same hardware goes on.
 //   - Other hardware ends the press, and nothing that it says is kept. People choose again whether that one is read.
-//   - What says too little, such as a table of neighbors, counts as long as the press stands: see mayuse.PressStands.
+//   - What says too little, such as a table of neighbors, counts as long as the press stands: see mayuse.PressStands. If it goes by
+//     another name, that waits for its interfaces, which are read right after it or a few minutes later.
 func (s *switches) stillPressed(ctx context.Context, p *polled, r *run) (bool, error) {
+	p.unsure = false
 	stands, err := mayuse.PressStands(ctx, s, s.org, p.ID)
 	if err != nil {
 		return false, err
@@ -328,12 +330,14 @@ func (s *switches) stillPressed(ctx context.Context, p *polled, r *run) (bool, e
 		if len(is.Ports) > 0 && !hardware.TellsNothing(was.Ports) {
 			return false, nil // it had ports that say which device it is, and these don't
 		}
+		p.unsure = !hardware.TellsNothing(was.Ports)
 		return stands, nil
 	}
 	switch hardware.CompareHere(was, is) {
 	case hardware.Same:
 		return true, nil
 	case hardware.Unclear:
+		p.unsure = true
 		return stands, nil
 	}
 	if r.started.Before(last) || r.started.Before(p.readAt[table]) {
@@ -349,6 +353,8 @@ func (s *switches) endPress(ctx context.Context, p *polled, at time.Time) error 
 		`UPDATE infrastructure_devices SET other_at = $3 WHERE org_id = $1 AND infrastructure_device_id = $2 AND other_at IS NULL`,
 		`UPDATE infrastructure_snmp SET approved_macs = '{}', pressed_address_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2 AND $3::timestamptz IS NOT NULL`,
 		`INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at) VALUES ($1, $2, $3, $3) ON CONFLICT DO NOTHING`,
+		// What it called itself isn't the device's name either.
+		`DELETE FROM infrastructure_snapshots WHERE org_id = $1 AND infrastructure_device_id = $2 AND method = 'snmp_system' AND pending AND $3::timestamptz IS NOT NULL`,
 	} {
 		if _, err := s.Exec(ctx, sql, s.org, p.ID, at); err != nil {
 			return fmt.Errorf("ingest: noting that other hardware answers a community string: %w", err)

@@ -209,7 +209,7 @@ func TestJudgeInfrastructure(t *testing.T) {
 			eye(online, good, notYet(onDevice(snmpSystem, "core", colWarning, "waiting for credentials"))), false, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "waiting for credentials", 1,
 		},
 		"for the first time": {
-			eye(online, good, notYet(onDevice(snmpSystem, "core", colOK, ""))), false, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "East is reading it for the first time", 1,
+			eye(online, good, notYet(onDevice(snmpSystem, "core", colOK, ""))), false, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_WAITING, "East has just begun to ask it", 1,
 		},
 		"left out": {
 			eye(online, good, notYet(onDevice(snmpSystem, "core", colError, "the way there isn't guarded"))), false, apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "isn't guarded", 1,

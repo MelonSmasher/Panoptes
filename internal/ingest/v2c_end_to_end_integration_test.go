@@ -21,6 +21,7 @@ import (
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1/apiv1connect"
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
+	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
 	"github.com/melonsmasher/panoptes/internal/snmp/snmptest"
 )
@@ -403,6 +404,25 @@ func TestIntegrationOldGearThatNobodyElseSees(t *testing.T) {
 	if n := l.asks(); n != 1 {
 		t.Fatalf("it's to be read again, and the eye has a login for %d", n)
 	}
+
+	// It was off for three days, and yesterday it was asked in vain. Now it answers. What it says it is comes first, and its ports after that. If
+	// the server looks in between, it keeps its login.
+	l.exec(t, `UPDATE infrastructure_snmp SET address_approved_at = now() - interval '30 days'`)
+	l.exec(t, `UPDATE infrastructure_state SET answered_at = now() - interval '3 days'`)
+	l.exec(t, `UPDATE infrastructure_hardware SET first_at = now() - interval '4 days', last_at = now() - interval '3 days'`)
+	l.exec(t, `INSERT INTO infrastructure_unanswered_days (org_id, infrastructure_device_id, day, at) SELECT org_id, infrastructure_device_id, (now() - interval '1 day')::date, now() - interval '1 day' FROM infrastructure_devices`)
+	l.writesConfig()
+	l.only = envelopev1.Method_METHOD_SNMP_SYSTEM
+	l.reads()
+	l.want(t, "whether it has answered, and whether its ports were read", `SELECT t.answered_at > now() - interval '1 hour' AS a, h.last_at > now() - interval '1 hour' AS b FROM infrastructure_state t, infrastructure_hardware h`, "true false")
+	l.writesConfig()
+	if n := l.asks(); n != 1 {
+		t.Errorf("it has only just begun to answer, and the eye has a login for %d", n)
+	}
+	l.only = 0
+	l.reads()
+	l.want(t, "whether its ports were read", `SELECT last_at > now() - interval '1 hour' AS a FROM infrastructure_hardware`, "true")
+	l.exec(t, `DELETE FROM infrastructure_unanswered_days`)
 
 	// A virtual machine takes the address, and the same community string. Its MAC addresses are made up, so they don't say that it's another
 	// device. They don't say that it's this one either, so nothing renews the login, and after a day it ends.

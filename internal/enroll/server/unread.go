@@ -27,7 +27,10 @@ func (f *Finisher) tellUnread(ctx context.Context) error {
 			UPDATE infrastructure_snmp s SET withheld_told = NOT withheld_told
 			FROM infrastructure_devices d LEFT JOIN eyes e ON e.org_id = d.org_id AND e.eye_id = d.poller_eye_id
 			WHERE d.org_id = s.org_id AND d.infrastructure_device_id = s.infrastructure_device_id AND CASE WHEN withheld_told
-				THEN s.withheld = '' OR d.poller_eye_id IS NULL OR d.displaced_at IS NOT NULL
+				-- One that doesn't answer gets its login back now and then, to see whether it's there again. It's only read once it has answered.
+				THEN s.withheld = '' AND NOT EXISTS (SELECT 1 FROM infrastructure_unanswered_days u LEFT JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
+						WHERE u.org_id = s.org_id AND u.infrastructure_device_id = s.infrastructure_device_id AND u.at > coalesce(t.answered_at, '-infinity'))
+					OR d.poller_eye_id IS NULL OR d.displaced_at IS NOT NULL
 				ELSE s.withheld NOT IN ('', $2, $3) AND s.withheld_since < now() - $1::interval AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL END
 			RETURNING s.org_id, d.infrastructure_device_id, d.name, coalesce(e.eye_id, ''), coalesce(e.name, ''), s.withheld, s.withheld_since, withheld_told, d.displaced_at IS NOT NULL,
 				s.version = 'v2c', ARRAY(SELECT m::text FROM unnest(s.approved_macs) m), coalesce(`+mayuse.CurrentMAC("d.org_id", "d.address_space_id", "d.address")+`::text, '')`,

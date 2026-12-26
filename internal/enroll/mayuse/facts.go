@@ -180,16 +180,22 @@ func PressStands(ctx context.Context, q db.Querier, orgID, id string) (is bool, 
 // reads it all the time.
 //
 // It has to have said what it's made of, since somebody approved who may be there, and nothing may have contradicted that. Only time
-// counts in which it was asked: while its eye is off, or its login is kept back, nobody hears from it. After a week, that says nothing
-// any more. Neither does it if somebody else was seen there since, or if a person has said to leave it alone: here, or in another
-// network since it was approved here.
+// counts in which it was asked: while its eye is off, or its login is kept back, nobody hears from it. Once it has been asked in vain,
+// it gets another question an hour later, and after a day without an answer, one a day. Otherwise nothing would ever bring it back
+// after a power cut, because nobody asks what has no login. After a week, that it was there says nothing any more. Neither does it if
+// somebody else was seen there since, or if a person has said to leave it alone: here, or in another network since it was approved
+// here.
 var readThere = `(d.displaced_at IS NULL AND EXISTS (SELECT 1 FROM infrastructure_state rt
 	JOIN LATERAL (SELECT * FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1) rh ON true
 	WHERE rt.org_id = $1 AND rt.infrastructure_device_id = d.infrastructure_device_id AND rt.answered_at > now() - interval '7 days'
-		AND rh.last_at > s.address_approved_at AND rh.last_at > rt.answered_at - greatest(interval '1 day', 3 * s.topology_every)
+		AND rh.last_at > s.address_approved_at AND (rh.last_at > rt.answered_at - greatest(interval '1 day', 3 * s.topology_every)
+			-- After an outage, it answers before it has said what it's made of.
+			OR rh.last_at > now() - interval '8 days' AND EXISTS (SELECT 1 FROM infrastructure_unanswered_days rv WHERE rv.org_id = $1 AND rv.infrastructure_device_id = d.infrastructure_device_id
+				AND rv.at > rh.last_at AND rv.at > rt.answered_at - interval '2 days'))
 		AND rh.unclear_since IS NULL AND (rh.serial_numbers <> '{}' OR rh.port_macs <> '{}')
 		AND NOT EXISTS (SELECT 1 FROM infrastructure_unanswered_days ru WHERE ru.org_id = $1 AND ru.infrastructure_device_id = d.infrastructure_device_id
-			AND ru.at > rt.answered_at + greatest(interval '1 hour', 3 * least(s.topology_every, s.fdb_every, s.neighbors_every)))
+			AND ru.at > rt.answered_at + greatest(interval '1 hour', 3 * least(s.topology_every, s.fdb_every, s.neighbors_every))
+			AND ru.at > now() - CASE WHEN rt.answered_at > now() - interval '1 day' THEN interval '1 hour' ELSE interval '23 hours 50 minutes' END)
 		AND NOT EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.last_observed > rt.answered_at
 			AND b.mac <> ALL (s.approved_macs) AND NOT ` + itsOwn("b.mac") + ` AND ` + seenByOthers("b") + `)
 		AND NOT EXISTS (SELECT 1 FROM gear_choices rc JOIN management_networks rw USING (org_id, management_network_id)

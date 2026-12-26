@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useParams, useSearchParams } from "react-router";
 import { TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { Pivots } from "../../../parts/Pivots";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import { Table } from "../../../parts/Table";
+import { explainFailure } from "../../../parts/useSubmit";
 import { capital, counted, every, list } from "../../../parts/words";
 import { Eye, type EyeState } from "../../../shell/Eye";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
@@ -111,7 +113,7 @@ function SwitchEntry({ one }: { one: Switch }) {
       picture={<Front one={one} />}
       title={one.deviceId ? <Link to={`/device/${encodeURIComponent(one.deviceId)}`}><Untrusted text={settings.name} /></Link> : undefined}
       actions={[
-        ...(one.access?.version === "v2c" && one.macMismatch
+        ...(one.macMismatch
           ? [{ name: one.approvedMacs.length > 0 ? "Approve new MAC address" : "Approve MAC address", panel: (close: () => void) => <ApproveMac one={one} close={close} /> }]
           : []),
         ...(poller
@@ -160,7 +162,7 @@ function SwitchEntry({ one }: { one: Switch }) {
           <Untrusted text={warning} />
         </p>
       ))}
-      {one.access?.version === "v2c" && one.approvedMacs.length > 0 && <ApprovedMacs one={one} />}
+      {one.approvedMacs.length > 0 && <ApprovedMacs one={one} />}
       <AskIfSame one={one} />
       <WaitingForIt one={one} />
       {one.collectors.length > 0 && <Collectors one={one} />}
@@ -301,6 +303,7 @@ function Test({ one, close }: { one: Switch; close: () => void }) {
 
 function ApprovedMacs({ one }: { one: Switch }) {
   const remove = useChange((api, mac: string) => api.removeSwitchMac(one.id, mac));
+  const [error, setError] = useState("");
   const done = useDone();
   return (
     <p>
@@ -309,7 +312,7 @@ function ApprovedMacs({ one }: { one: Switch }) {
         <span key={mac}>
           {i > 0 && ", "}
           <span className="mono">{mac}</span>
-          {one.approvedMacs.length > 1 && (
+          {(one.approvedMacs.length > 1 || one.access?.version === "v3") && (
             <>
               {" "}
               <button
@@ -317,8 +320,13 @@ function ApprovedMacs({ one }: { one: Switch }) {
                 type="button"
                 aria-label={`Remove approved MAC ${mac} from ${visible(one.settings.name)}`}
                 onClick={async () => {
-                  await remove(mac);
-                  done(`Removed ${mac} from ${one.settings.name}.`);
+                  setError("");
+                  try {
+                    await remove(mac);
+                    done(`Removed ${mac} from ${one.settings.name}.`);
+                  } catch (err) {
+                    setError(explainFailure(err).message);
+                  }
                 }}
               >
                 Remove
@@ -327,6 +335,7 @@ function ApprovedMacs({ one }: { one: Switch }) {
           )}
         </span>
       ))}
+      {error && <span role="alert"><Untrusted text={error} /></span>}
     </p>
   );
 }
@@ -337,6 +346,11 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
   const dualAnswer = one.message.includes("answering for this address at once");
   const knownNew = !dualAnswer && Boolean(one.currentMac && !one.approvedMacs.includes(one.currentMac));
   const hasApproved = one.approvedMacs.length > 0;
+  const v2c = one.access?.version === "v2c";
+  // A community string goes to whoever has that MAC address. An SNMPv3 login stays with its device, and this says which one that is.
+  const then = (what: ReactNode) => v2c
+    ? <>The SNMPv2c community string will be sent to {what}.</>
+    : "Until you remove this approval, Panoptes treats this MAC address as the device's own. It sends the device's login to whatever answers with this MAC address and adds its readings to this device's history.";
   return (
     <Form
       action={hasApproved ? "Approve new MAC address" : "Approve MAC address"}
@@ -359,7 +373,7 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
               </>
             )}
             . Find out first why they do. Approve a second MAC address only if both belong to this stack or to a pair that shares it on purpose.
-            The SNMPv2c community string will be sent to that MAC address.
+            {" "}{then("that MAC address")}
           </p>
           <TextField label="MAC address" name="mac" required placeholder="00:00:5e:00:53:02" />
         </>
@@ -372,7 +386,7 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
             </>
           )}
           . Approve this if it's the device, the hardware was replaced, a stack master changed, or it's a virtual address.
-          The SNMPv2c community string will be sent to <span className="mono">{one.currentMac}</span>.
+          {" "}{then(<span className="mono">{one.currentMac}</span>)}
         </p>
       ) : (
         <>
@@ -384,10 +398,10 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
               </>
             ) : (
               <>
-                No MAC address is approved for <Untrusted text={one.settings.name} /> yet. Enter its MAC address so Panoptes only sends the SNMPv2c community string to it.
+                No MAC address is approved for <Untrusted text={one.settings.name} /> yet. Enter its MAC address{v2c && " so Panoptes only sends the SNMPv2c community string to it"}.
               </>
             )}{" "}
-            The SNMPv2c community string will be sent to that MAC address.
+            {then("that MAC address")}
           </p>
           <TextField label={hasApproved ? "New MAC address" : "MAC address"} name="mac" required placeholder="00:00:5e:00:53:02" />
         </>

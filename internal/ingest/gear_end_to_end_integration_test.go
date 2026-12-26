@@ -40,6 +40,8 @@ type lab struct {
 	configs server.Configs
 	// community has gear only take SNMPv2c, with this community string. Empty: SNMPv3.
 	community string
+	// only is the table that arrives of a reading, so far. Zero: all of them.
+	only envelopev1.Method
 }
 
 const labAuth, labPriv = "made-up auth passphrase", "made-up priv passphrase"
@@ -211,6 +213,9 @@ func (l *lab) reads() {
 	p.Stop()
 	close(found)
 	for r := range found {
+		if l.only != 0 && r.Snapshot.GetHeader().GetMethod() != l.only {
+			continue
+		}
 		l.ids++
 		got := l.deliver(l.t, l.ingests, &envelopev1.Envelope{
 			SchemaVersion: envelopev1.SchemaVersion_SCHEMA_VERSION_1, MessageId: fmt.Sprintf("m%05d", l.ids), Kind: envelopev1.Kind_KIND_SNAPSHOT, CreatedAt: timestamppb.New(time.Now()), ConfigVersion: proto.Uint64(r.ConfigVersion),

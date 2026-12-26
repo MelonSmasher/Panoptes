@@ -92,3 +92,25 @@ func TestTheBuildSeesWhatItCopies(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsScripts(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("github.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(string(raw), "\n  windows-scripts:\n")
+	job, _, _ := strings.Cut(rest, "\n\n")
+	if !ok || !strings.Contains(job, "runs-on: windows-latest") || !strings.Contains(job, "permissions:\n      contents: read") ||
+		strings.Contains(job, "secrets.") || strings.Contains(job, "write") || regexp.MustCompile(`(?m)^ +needs:.*windows-scripts`).Match(raw) {
+		t.Fatal("the Windows checks need their own read-only job, independent of the images")
+	}
+	for _, shell := range []string{"powershell", "pwsh"} {
+		_, commands, found := strings.Cut(job, "shell: "+shell+"\n")
+		commands, _, _ = strings.Cut(commands, "\n      - ")
+		if !found || !strings.Contains(commands, "Get-ChildItem -Path './tools/*/Test-*.ps1' -File") ||
+			!strings.Contains(commands, "if (!$tests.Count)") || !strings.Contains(commands, "& $test.FullName") {
+			t.Errorf("%s must run every script test and report an empty list", shell)
+		}
+	}
+}
