@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -314,6 +315,50 @@ func TestEDPThatGoesQuiet(t *testing.T) {
 		time.Sleep(3 * time.Hour)
 		if edpAsked(a) == n {
 			t.Error("it has answered, and isn't asked any more")
+		}
+	})
+}
+
+// A question for EDP can have a switch restart, so that it's silent for half a minute. While its login is being changed, it gets
+// the same pause for that as otherwise, and is asked no more after the second time. The rest of it is read all the same.
+func TestEDPThatGoesQuietDuringAChange(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		read := func(change bool) (asked, tables int) {
+			b, d, a, _ := edpBench(t, mends, 2)
+			d = overV3(d)
+			d.Off = slices.DeleteFunc(d.Off, func(m envelopev1.Method) bool { return m == fdb || m == envelopev1.Method_METHOD_SNMP_INTERFACES })
+			if change {
+				u, _ := changedUser(false)
+				b.ledger = openLedger(filepath.Join(t.TempDir(), "logins.json"))
+				d.Change = &Change{ID: "c1", New: Credentials{User: &u}}
+			}
+			var mu sync.Mutex
+			var back time.Time
+			a.SetFaults(func(req snmptest.Request, r *snmptest.Reply) {
+				mu.Lock()
+				defer mu.Unlock()
+				if len(req.OIDs) > 0 && req.OIDs[0].HasPrefix(allEDP) {
+					back = time.Now().Add(30 * time.Second)
+				}
+				r.Silent = time.Now().Before(back)
+			})
+			b.apply(1, d)
+			time.Sleep(12 * time.Hour)
+			b.Stop()
+			for _, r := range b.taken() {
+				if r.Snapshot.Header.Method == fdb {
+					tables++
+				}
+			}
+			return edpAsked(a), tables
+		}
+		asked, tables := read(false)
+		if asked != 2 || tables < 10 {
+			t.Fatalf("without a change, it's asked %d times, and its forwarding table is read %d times", asked, tables)
+		}
+		if n, m := read(true); n != asked || m < tables*3/4 {
+			t.Errorf("during a change, it's asked %d times, want %d, and its forwarding table is read %d times instead of %d", n, asked, m, tables)
 		}
 	})
 }

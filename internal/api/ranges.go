@@ -334,7 +334,7 @@ func (s *Server) dropsV2CGuard(ctx context.Context, tx pgx.Tx, orgID string, was
 		SELECT 1 FROM infrastructure_devices d
 		JOIN infrastructure_snmp sn USING (org_id, infrastructure_device_id)
 		WHERE d.org_id = $1 AND d.poller_eye_id IS NOT NULL AND d.out_of_service_at IS NULL
-			AND sn.version <> 'v3' AND family(d.address) = 4
+			AND (`+mayuse.VersionInUse("sn")+`) <> 'v3' AND family(d.address) = 4
 			AND d.address_space_id = $2 AND d.address <<= $3::cidr
 			AND (
 				(NOT ($6::cidr IS NOT NULL AND d.address_space_id = $5 AND d.address <<= $6::cidr)

@@ -15,6 +15,7 @@ import (
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 )
 
 // hush is in every secret of these tests, and must never be in anything that comes back.
@@ -220,7 +221,7 @@ func TestJudgeInfrastructure(t *testing.T) {
 		if tt.noAccess {
 			d.Access = nil
 		}
-		judgeInfrastructure(d, tt.eye, "", false)
+		judgeInfrastructure(d, tt.eye, "", false, false)
 		if d.GetState() != tt.want || !strings.Contains(d.GetMessage(), tt.says) || (tt.says == "") != (d.GetMessage() == "") || len(d.GetCollectors()) != tt.collectors {
 			t.Errorf("%s: %v, %q, %d collectors, want %v, something with %q, and %d", what, d.GetState(), d.GetMessage(), len(d.GetCollectors()), tt.want, tt.says, tt.collectors)
 		}
@@ -231,12 +232,25 @@ func TestJudgeInfrastructure(t *testing.T) {
 func TestAReasonWithoutWords(t *testing.T) {
 	t.Parallel()
 	d := &apiv1.InfrastructureDevice{InfrastructureDeviceId: "core", Access: &apiv1.InfrastructureDevice_Access{Version: "v3"}}
-	judgeInfrastructure(d, &eyeRow{eye: &apiv1.Eye{Name: "East"}, reported: &eyev1.Heartbeat{}}, "something new", false)
+	judgeInfrastructure(d, &eyeRow{eye: &apiv1.Eye{Name: "East"}, reported: &eyev1.Heartbeat{}}, "something new", false, false)
 	if d.GetState() != apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR || d.GetMessage() != "Its login isn't sent." {
 		t.Errorf("it's %v: %q", d.GetState(), d.GetMessage())
 	}
 	if got := notSent("its address is excluded", "take the exclusion back"); got != "Its login isn't sent, because its address is excluded. Take the exclusion back." {
 		t.Errorf("with words, it's %q", got)
+	}
+}
+
+// While a device goes from a community string to SNMPv3, it's still read with the string. So approving a MAC address helps, and
+// the other way round it doesn't.
+func TestApprovingHelpsTheLoginInUse(t *testing.T) {
+	t.Parallel()
+	for _, v2c := range []bool{true, false} {
+		d := &apiv1.InfrastructureDevice{InfrastructureDeviceId: "core", Access: &apiv1.InfrastructureDevice_Access{Version: map[bool]string{true: "v3", false: "v2c"}[v2c]}}
+		judgeInfrastructure(d, &eyeRow{eye: &apiv1.Eye{Name: "East"}, reported: &eyev1.Heartbeat{}}, mayuse.Contested, false, v2c)
+		if d.GetMacMismatch() != v2c || strings.Contains(d.GetMessage(), "approve") != v2c {
+			t.Errorf("read over SNMPv2c %t: approving helps %t, and it says %q", v2c, d.GetMacMismatch(), d.GetMessage())
+		}
 	}
 }
 

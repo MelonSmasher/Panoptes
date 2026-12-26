@@ -11,6 +11,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/classify"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	made "github.com/melonsmasher/panoptes/internal/ingest/hardware"
 	"github.com/melonsmasher/panoptes/internal/oui"
@@ -442,8 +443,8 @@ func NoteAnswer(ctx context.Context, tx pgx.Tx, org, record string, is Heard, ma
 	}
 	if record != "" {
 		// The eye checked this MAC immediately before sending the community string.
-		if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT approved_macs[1]::text FROM infrastructure_snmp
-			WHERE org_id = $1 AND infrastructure_device_id = $2 AND version <> 'v3' AND pressed_attached), '')`, org, record).Scan(&mac); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT s.approved_macs[1]::text FROM infrastructure_snmp s
+			WHERE s.org_id = $1 AND s.infrastructure_device_id = $2 AND (`+mayuse.VersionInUse("s")+`) <> 'v3' AND s.pressed_attached), '')`, org, record).Scan(&mac); err != nil {
 			return false, fmt.Errorf("deletion: reading who answered a community string: %w", err)
 		}
 	}
@@ -544,7 +545,7 @@ func RecognizeGear(ctx context.Context, tx pgx.Tx, org string) ([]string, error)
 		ports, serials       []string
 	}
 	rows, _ := tx.Query(ctx, `SELECT DISTINCT ON (d.infrastructure_device_id) g.id, d.infrastructure_device_id, coalesce(d.poller_eye_id, ''),
-			coalesce(CASE WHEN s.version <> 'v3' AND s.pressed_attached THEN s.approved_macs[1]::text END, ''), h.engine_id, h.port_macs::text[], h.serial_numbers
+			coalesce(CASE WHEN (`+mayuse.VersionInUse("s")+`) <> 'v3' AND s.pressed_attached THEN s.approved_macs[1]::text END, ''), h.engine_id, h.port_macs::text[], h.serial_numbers
 		FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
 		CROSS JOIN LATERAL (SELECT engine_id, port_macs, serial_numbers FROM infrastructure_hardware
 			WHERE org_id = $1 AND infrastructure_device_id = d.infrastructure_device_id ORDER BY first_at DESC LIMIT 1) h

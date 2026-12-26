@@ -1,0 +1,67 @@
+/* A new login on its way to the switches that take it. A solid plate has it, a hollow one doesn't yet. */
+.changing {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin-top: var(--space-3);
+}
+
+.changing > p {
+  margin: 0;
+  max-width: 47.5rem;
+}
+
+.changing__list {
+  justify-self: stretch;
+}
+
+.changing > .changing__count {
+  font: var(--loud) 1.3125rem / var(--loud-height) var(--sans);
+  letter-spacing: var(--loud-spacing);
+}
+
+.changing__plates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.changing__plate {
+  width: 14px;
+  height: 20px;
+  background: var(--ink);
+}
+
+.changing__plate--waits {
+  background: none;
+  box-shadow: var(--hollow);
+}
+
+.changing__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.changing__list > li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(9rem, 1fr) minmax(0, 3fr);
+  gap: 0 var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: var(--rule);
+}
+
+.changing__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .changing__list > li {
+    grid-template-columns: 1fr max-content;
+  }
+
+  .changing__why {
+    grid-column: 1 / -1;
+  }
+}

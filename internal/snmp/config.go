@@ -41,6 +41,9 @@ type Config struct {
 	// Version is the version of the desired config, for the envelopes of what's collected.
 	Version uint64
 	Devices []Device
+	// Changing has the ID of the change of its login for each device that has one, also for those that aren't in Devices
+	// right now. What's remembered about any other change is forgotten.
+	Changing map[string]string
 	// Exclude is never touched. A device in there is left alone, and its health says so.
 	Exclude []netip.Prefix
 	// Scanned are the networks that are scanned in each device's address space, by its ID. A router for one of
@@ -108,6 +111,8 @@ type Device struct {
 	// Address is where its agent listens. Port 0 means DefaultPort.
 	Address     netip.AddrPort
 	Credentials Credentials
+	// Change is set while the credentials are being changed, and nobody knows whether the device has the new ones.
+	Change *Change
 	// EngineID is the SNMPv3 engine that's expected there. If another one answers, the device isn't sent
 	// anything that's signed. If it's empty, a session is with whichever engine answers first.
 	EngineID []byte
@@ -202,6 +207,11 @@ func (d *Device) validate() error {
 	}
 	if err := d.Credentials.validate(); err != nil {
 		bad("device %q: %w", d.ID, err)
+	}
+	if d.Change != nil {
+		if err := d.Change.validate(d); err != nil {
+			bad("device %q: %w", d.ID, err)
+		}
 	}
 	if _, ok := profiles[d.Profile]; !ok && d.Profile != ProfileAuto {
 		bad("device %q: there's no profile %q", d.ID, d.Profile)

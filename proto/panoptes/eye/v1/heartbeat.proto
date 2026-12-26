@@ -65,6 +65,27 @@ message Heartbeat {
   // It's the eye's word. It can be a reason to keep something from an address, or to ask a person, and never one to
   // give this eye anything.
   repeated HostAddress host_addresses = 13;
+
+  // How far each device is whose login is being changed. There's one for every login_change in the config, also before
+  // anything was tried, so an eye that has the config and says nothing about it is too old to try. It has nothing of a
+  // login in it.
+  repeated LoginChange login_changes = 18;
+}
+
+// LoginChange is what an eye knows about a device whose login is being changed. This is the only place where it says that a
+// device has turned down the new one. No reading fails because of that, so it doesn't count as a refused login anywhere.
+message LoginChange {
+  string infrastructure_device_id = 1;
+  // As in the config.
+  string change_id = 2;
+  // The device has answered to the new login. The eye doesn't use the old one any more.
+  bool worked = 3;
+  // When the eye tried the new one last. Unset if it hasn't yet.
+  google.protobuf.Timestamp tried_at = 4;
+  // Why it didn't work then. Unset if it did, or if it wasn't tried.
+  panoptes.envelope.v1.SnapshotError problem = 5;
+  // The device is still being read, with the one that worked last.
+  bool reads_with_old = 6;
 }
 
 // HostAddress is an address of an eye's own machine, and the network that it's in.

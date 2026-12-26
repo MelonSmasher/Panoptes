@@ -294,6 +294,9 @@ func (h *heartbeats) take(ctx context.Context, subject string, m heard) error {
 	if err != nil || !fresh {
 		return err
 	}
+	if err := h.settleLogins(ctx, beat); err != nil {
+		return fmt.Errorf("noting which devices have their new login, as eye %s says: %w", beat.EyeID, err)
+	}
 	if err := h.reconcile(ctx, beat.OrgID, beat.EyeID, m.at); err != nil {
 		return fmt.Errorf("seeing to the config of eye %s: %w", beat.EyeID, err)
 	}

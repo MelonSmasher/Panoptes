@@ -129,6 +129,175 @@ func TestIntegrationLoginsComeAndGo(t *testing.T) {
 	noted("switch excluded true")
 }
 
+// A pair that shares an address on purpose goes from a community string to SNMPv3. While both have the address, it's read with
+// the string, for which both are approved, and nobody gets the new login. Once one has it, that goes out, though nothing has
+// changed for the string.
+func TestIntegrationNewLoginGoesOutAfterADispute(t *testing.T) {
+	t.Parallel()
+	i := enrolltest.Start(t, enrolltest.Options{})
+	k := newKeys(t)
+	eye, err := enrollWith(t, dial(t, i), k.request(t, i.Token(t, server.TokenRequest{SiteID: "hq"}), "East"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := eye.GetEyeId()
+	i.SetAPI(false) // this test has one of its own
+	secrets := server.NewDeviceSecrets(enrolltest.Secrets(t))
+	addDevices(t, i, secrets, id)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := i.DB.App.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	community, err := secrets.SealCredentials(&enrollv1.SnmpCredentials{Kind: &enrollv1.SnmpCredentials_Community{Community: &enrollv1.SnmpCommunity{Community: "the old one"}}}, "acme", "router")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, interface) VALUES ('acme', 'r', $1, 'hq', 'home', 'attached', '192.0.2.0/24', 'eth0')`, id)
+	exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'd', 1, 'mac', 'active', now(), false, now(), now(), now())`)
+	exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
+		VALUES ('acme', 'b', 'home', '192.0.2.1', '00:00:5e:00:53:01', 'd', 1, now(), now(), now(), '30 minutes')`)
+	exec(`UPDATE infrastructure_snmp SET approved_macs = ARRAY['00:00:5e:00:53:01'::macaddr, '00:00:5e:00:53:02'::macaddr], priv_protocol = 'aes128',
+		login_change_id = 'c', login_changed_at = now(), old_credentials = $1, old_version = 'v2c', old_priv_protocol = '' WHERE infrastructure_device_id = 'router'`, community)
+	i.Tx(t, func(tx pgx.Tx) error {
+		_, err := i.Configs.Write(t.Context(), tx, "acme", id, 0)
+		return err
+	})
+	told := func() string {
+		t.Helper()
+		got, err := config(t, i, id, k, eye.GetApiCurveKey())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range got.GetInfrastructureDevices() {
+			if d.GetInfrastructureDeviceId() == "router" {
+				return fmt.Sprintf("%q, new %t", d.GetCredentials().GetCommunity().GetCommunity(), d.GetLoginChange().GetNewCredentials().GetUser() != nil)
+			}
+		}
+		return "it isn't there"
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	done := make(chan struct{})
+	f := &server.Finisher{Configs: i.Configs, Pool: i.DB.App, Log: slog.New(slog.DiscardHandler), Every: 50 * time.Millisecond}
+	before := configsWritten(t, i, id)
+	go func() { defer close(done); f.Run(ctx) }()
+	defer func() { stop(); <-done }()
+	for end := time.Now().Add(10 * time.Second); configsWritten(t, i, id) == before; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the eye isn't told again after the start")
+		}
+	}
+	for _, step := range []struct{ what, sql, want string }{
+		{"at first", `SELECT 1`, `"the old one", new true`},
+		{"both have the address", `WITH b AS (UPDATE bindings SET contested = true)
+			INSERT INTO addresses (org_id, address_space_id, ip, contest_until, contests) VALUES ('acme', 'home', '192.0.2.1', 'infinity', '[{"macs":["00:00:5e:00:53:01","00:00:5e:00:53:02"]}]')`, `"the old one", new false`},
+		{"one has it, the same as before", `WITH b AS (UPDATE bindings SET contested = false) UPDATE addresses SET contest_until = NULL, contests = '[]'`, `"the old one", new true`},
+	} {
+		exec(step.sql)
+		var got string
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			if got = told(); got == step.want {
+				break
+			}
+		}
+		if got != step.want {
+			t.Fatalf("%s: the eye is told %s, want %s", step.what, got, step.want)
+		}
+		n := configsWritten(t, i, id)
+		time.Sleep(300 * time.Millisecond)
+		if more := configsWritten(t, i, id); more != n {
+			t.Errorf("%s: %d more configs were written, and nothing had changed", step.what, more-n)
+		}
+	}
+}
+
+// Somebody goes back to the version before while a login is being changed, and changes a setting there. That version writes a config
+// with the new login and without a word about the change, and notes nothing that would show it. After the upgrade, the eye is told
+// again, without anybody touching anything, and only once.
+func TestIntegrationChangesAreToldAgainAfterTheVersionBefore(t *testing.T) {
+	t.Parallel()
+	i := enrolltest.Start(t, enrolltest.Options{})
+	k := newKeys(t)
+	eye, err := enrollWith(t, dial(t, i), k.request(t, i.Token(t, server.TokenRequest{SiteID: "hq"}), "East"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := eye.GetEyeId()
+	i.SetAPI(false) // this test has one of its own
+	secrets := server.NewDeviceSecrets(enrolltest.Secrets(t))
+	addDevices(t, i, secrets, id)
+	old, err := secrets.SealCredentials(user("the old one"), "acme", "router")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const begin = `UPDATE infrastructure_snmp SET login_change_id = 'c', login_changed_at = now(), old_credentials = $1, old_version = 'v3', old_priv_protocol = 'aes128' WHERE infrastructure_device_id = 'router'`
+	write := func(before, after func(tx pgx.Tx) error) {
+		t.Helper()
+		i.Tx(t, func(tx pgx.Tx) error {
+			if err := before(tx); err != nil {
+				return err
+			}
+			if _, err := i.Configs.Write(t.Context(), tx, "acme", id, 0); err != nil {
+				return err
+			}
+			return after(tx)
+		})
+	}
+	told := func() string {
+		t.Helper()
+		got, err := config(t, i, id, k, eye.GetApiCurveKey())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range got.GetInfrastructureDevices() {
+			if d.GetInfrastructureDeviceId() == "router" {
+				return d.GetCredentials().GetUser().GetName() + ", then " + d.GetLoginChange().GetNewCredentials().GetUser().GetName()
+			}
+		}
+		return "it isn't there"
+	}
+	const both = "the old one, then router"
+	write(func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), begin, old)
+		return err
+	}, func(pgx.Tx) error { return nil })
+	if got := told(); got != both {
+		t.Fatalf("while its login is being changed, the eye is told %s", got)
+	}
+	// The version before knows none of these columns: it writes as if there were no change, and leaves them as they are.
+	write(func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `UPDATE infrastructure_snmp SET login_change_id = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL WHERE infrastructure_device_id = 'router'`)
+		return err
+	}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), begin, old); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `UPDATE infrastructure_snmp SET next_withheld = '' WHERE infrastructure_device_id = 'router'`)
+		return err
+	})
+	if got := told(); got != "router, then " {
+		t.Fatalf("by the version before, the eye is told %s", got)
+	}
+	n := configsWritten(t, i, id)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	done := make(chan struct{})
+	f := &server.Finisher{Configs: i.Configs, Pool: i.DB.App, Log: slog.New(slog.DiscardHandler), Every: 50 * time.Millisecond}
+	go func() { defer close(done); f.Run(ctx) }()
+	defer func() { stop(); <-done }()
+	for end := time.Now().Add(10 * time.Second); told() != both; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("after the upgrade, the eye is still told %s", told())
+		}
+	}
+	time.Sleep(400 * time.Millisecond)
+	if more := configsWritten(t, i, id) - n; more != 1 {
+		t.Errorf("%d configs were written after the upgrade, want 1", more)
+	}
+}
+
 // People hear of a switch that nobody reads because its login is kept back, but not of every quarter of an hour in
 // which two devices have one address. Whoever has excluded it knows.
 func TestIntegrationPeopleHearOfUnreadSwitches(t *testing.T) {

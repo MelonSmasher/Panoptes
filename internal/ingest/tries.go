@@ -228,7 +228,7 @@ func (s *switches) stillIt(ctx context.Context, p *polled, r *run) (bool, error)
 		return true, nil
 	case p.displaced:
 		return false, nil
-	case p.V2C:
+	case p.V2C && p.engine == nil: // or its new login has worked, and that one signs
 		return s.stillPressed(ctx, p, r)
 	}
 	var first time.Time

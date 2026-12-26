@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/enroll/silence"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
@@ -441,7 +442,7 @@ func (r *run) noteUnanswered(ctx context.Context, tx pgx.Tx, device string) erro
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO infrastructure_unanswered_days AS u (org_id, infrastructure_device_id, day, at)
-		SELECT s.org_id, s.infrastructure_device_id, ($3::timestamptz AT TIME ZONE 'UTC')::date, $3 FROM infrastructure_snmp s WHERE s.org_id = $1 AND s.infrastructure_device_id = $2 AND s.version <> 'v3'
+		SELECT s.org_id, s.infrastructure_device_id, ($3::timestamptz AT TIME ZONE 'UTC')::date, $3 FROM infrastructure_snmp s WHERE s.org_id = $1 AND s.infrastructure_device_id = $2 AND (`+mayuse.VersionInUse("s")+`) <> 'v3'
 		ON CONFLICT (org_id, infrastructure_device_id, day) DO UPDATE SET at = EXCLUDED.at WHERE u.at < EXCLUDED.at`, r.org, device, r.started); err != nil {
 		return fmt.Errorf("ingest: noting a day without an answer: %w", err)
 	}

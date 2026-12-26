@@ -278,8 +278,8 @@ func TestIntegrationGearOnTheWayDown(t *testing.T) {
 	}
 }
 
-// Somebody enters another passphrase for the network's login. What's read because of the network goes on being read, though
-// its engine isn't known for these until it has signed again.
+// Somebody enters another passphrase for the network's login. What's read because of the network goes on being read with the one
+// that it has signed with, until it takes the new one.
 func TestIntegrationAnotherPassphraseStopsNothing(t *testing.T) {
 	t.Parallel()
 	y := newYard(t)
@@ -287,19 +287,21 @@ func TestIntegrationAnotherPassphraseStopsNothing(t *testing.T) {
 	others := longV3()
 	others.GetUser().AuthPassphrase += ", and another one"
 	call(t, y.s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: y.login, Name: "Gear", Access: others})
-	gets := func(what string, want bool) {
+	was, now := longV3().GetUser().GetAuthPassphrase(), others.GetUser().GetAuthPassphrase()
+	gets := func(what, next string) {
 		t.Helper()
-		if d := y.east.config().GetInfrastructureDevices(); len(d) != 1 || (d[0].GetCredentials() != nil) != want {
+		d := y.east.config().GetInfrastructureDevices()
+		if len(d) != 1 || d[0].GetCredentials().GetUser().GetAuthPassphrase() != was || d[0].GetLoginChange().GetNewCredentials().GetUser().GetAuthPassphrase() != next {
 			t.Errorf("%s: the eye gets %v", what, d)
 		}
 	}
-	gets("another passphrase", true)
+	gets("another passphrase", now)
 	y.tend()
-	gets("a round later", true)
-	// It hasn't proved itself with these, so it's kept back while two have its address.
+	gets("a round later", now)
+	// It hasn't proved itself with the new one, so that's kept back while two have its address.
 	y.exec(`UPDATE bindings SET contested = true WHERE closed_at IS NULL`)
 	call(t, y.admin.settings().CreateExclusion, &apiv1.CreateExclusionRequest{Cidr: "10.0.0.77", AddressSpaceId: "lan"})
-	gets("two have its address", false)
+	gets("two have its address", "")
 }
 
 // After an outage of more than an hour, a switch says its name before its interfaces are read. That's refused until then,
@@ -621,7 +623,16 @@ func TestIntegrationGearIsHandedOver(t *testing.T) {
 	if g := y.gear("10.0.0.5"); g.GetHandOverKey() != "" || !strings.Contains(g.GetHandOverProblem(), "SNMPv2c") {
 		t.Errorf("with a community string: %v", g)
 	}
-	y.exec(`UPDATE infrastructure_snmp SET port = 1161, version = 'v3', username = 'reader', auth_protocol = 'sha256', priv_protocol = 'aes128' WHERE infrastructure_device_id = $1`, ids["10.0.0.5"])
+	// Its login becomes one for SNMPv3, and nobody knows yet whether it takes that. Until then, it's still read with the string.
+	y.exec(`UPDATE infrastructure_snmp SET version = 'v3', username = 'reader', auth_protocol = 'sha256', priv_protocol = 'aes128', login_change_id = 'c', old_credentials = credentials, old_version = 'v2c', old_priv_protocol = '' WHERE infrastructure_device_id = $1`, ids["10.0.0.5"])
+	if g := y.gear("10.0.0.5"); g.GetHandOverKey() != "" || !strings.Contains(g.GetHandOverProblem(), "SNMPv2c") {
+		t.Errorf("on the way from a community string to SNMPv3: %v", g)
+	}
+	y.exec(`UPDATE infrastructure_snmp SET old_version = 'v3', old_priv_protocol = 'aes128' WHERE infrastructure_device_id = $1`, ids["10.0.0.5"])
+	if g := y.gear("10.0.0.5"); g.GetHandOverKey() != "" || !strings.Contains(g.GetHandOverProblem(), "is being changed") {
+		t.Errorf("while its login is being changed: %v", g)
+	}
+	y.exec(`UPDATE infrastructure_snmp SET port = 1161, login_change_id = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL WHERE infrastructure_device_id = $1`, ids["10.0.0.5"])
 	req := &apiv1.ReadGearRequest{ManagementNetworkId: y.id, NetworkRevision: y.list().GetNetworkRevision()}
 	for _, ip := range []string{"10.0.0.3", "10.0.0.4"} {
 		req.HandOverKeys = append(req.HandOverKeys, y.gear(ip).GetHandOverKey())

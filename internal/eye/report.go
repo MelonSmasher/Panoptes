@@ -267,6 +267,9 @@ func gist(h *eyev1.Heartbeat) string {
 	for _, c := range h.GetCollectors() {
 		fmt.Fprintln(&b, c.GetMethod(), c.GetProtocol(), c.GetTarget(), c.GetState(), c.GetEgressInterface())
 	}
+	for _, c := range h.GetLoginChanges() {
+		fmt.Fprintln(&b, c.GetInfrastructureDeviceId(), c.GetChangeId(), c.GetWorked())
+	}
 	// A login mustn't go to an address that the host has got just now.
 	for _, a := range h.GetHostAddresses() {
 		fmt.Fprintf(&b, "%s %x %d %v\n", a.GetInterface(), a.GetIp(), a.GetPrefixLength(), a.GetUp())

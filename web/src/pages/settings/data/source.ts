@@ -56,6 +56,12 @@ export const eyesRefresh = 10_000;
 
 export const switchesQuery = (api: SettingsApi) => ({ ...partQuery(api, "switches"), refetchInterval: eyesRefresh });
 
+/** While one of them is being changed, the page says how far each device is, and that changes by itself. */
+export const loginsQuery = (api: SettingsApi) => ({
+  ...partQuery(api, "logins"),
+  refetchInterval: ({ state: { data } }: { state: { data?: Logins } }) => (data?.all.some((l) => l.switches.some((s) => s.waiting)) ? eyesRefresh : (false as const)),
+});
+
 /** The two side by side. Whether they can be one changes with every switch that comes or goes. */
 export const pairQuery = (api: SettingsApi, deviceId: string, otherDeviceId: string) =>
   queryOptions({ queryKey: ["settings", "pair", deviceId, otherDeviceId], queryFn: ({ signal }) => api.compareSwitches(deviceId, otherDeviceId, signal), retry: false });

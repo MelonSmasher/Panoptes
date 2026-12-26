@@ -80,7 +80,7 @@ func TestIntegrationInfrastructure(t *testing.T) {
 	if diff := cmp.Diff(want, made.GetSettings(), protocmp.Transform()); diff != "" {
 		t.Errorf("the device isn't as it was asked for (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff(&apiv1.InfrastructureDevice_Access{Version: "v3", Username: "reader", AuthProtocol: "sha256", PrivProtocol: "aes128"}, made.GetAccess(), protocmp.Transform()); diff != "" {
+	if diff := cmp.Diff(&apiv1.InfrastructureDevice_Access{Version: "v3", VersionInUse: "v3", Username: "reader", AuthProtocol: "sha256", PrivProtocol: "aes128"}, made.GetAccess(), protocmp.Transform()); diff != "" {
 		t.Errorf("what's shown of the credentials (-want +got):\n%s", diff)
 	}
 	if made.GetPoller().GetName() != "acme East" || made.GetSite().GetName() != "acme HQ" || len(made.GetWarnings()) != 0 || made.GetCreatedAt() == nil ||
@@ -669,8 +669,12 @@ func TestIntegrationWhoHasSignedIsForgotten(t *testing.T) {
 		{"another eye", update(nil, func(s *apiv1.InfrastructureSettings) { s.PollerEyeId = "west" }), false},
 		{"another address", update(nil, func(s *apiv1.InfrastructureSettings) { s.Address = "10.0.0.2" }), true},
 		{"another port", update(nil, func(s *apiv1.InfrastructureSettings) { s.Port = 10161 }), true},
+		// The one that worked last goes on, and so does whom that is for.
 		{"other secrets for all that share the login", func() {
 			call(t, s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Shared", Access: v3("other")})
+		}, false},
+		{"a community string for all that share it", func() {
+			call(t, s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Shared", Access: v2c("open", nil)})
 		}, true},
 		{"another name for the login", func() { call(t, s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Everybody's"}) }, false},
 		{"a login of its own", update(v3("own"), nothing), true},
@@ -705,8 +709,8 @@ func TestIntegrationTheFirstConfigForgetsToo(t *testing.T) {
 		"another address": func(t *testing.T, s apiv1connect.InfrastructureServiceClient, id, _ string) {
 			call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{InfrastructureDeviceId: id, Settings: readBy("east", "Core", "10.0.0.2")})
 		},
-		"other secrets": func(t *testing.T, s apiv1connect.InfrastructureServiceClient, _, login string) {
-			call(t, s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Shared", Access: v3("other")})
+		"a community string": func(t *testing.T, s apiv1connect.InfrastructureServiceClient, _, login string) {
+			call(t, s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: login, Name: "Shared", Access: v2c("open", nil)})
 		},
 		"back in service": func(t *testing.T, s apiv1connect.InfrastructureServiceClient, id, _ string) {
 			call(t, s.TakeInfrastructureDeviceOutOfService, &apiv1.TakeInfrastructureDeviceOutOfServiceRequest{InfrastructureDeviceId: id})

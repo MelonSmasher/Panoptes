@@ -156,7 +156,9 @@ type InfrastructureServiceClient interface {
 	// same credentials without sharing them. It never says what those are.
 	ListSnmpLogins(context.Context, *connect.Request[v1.ListSnmpLoginsRequest]) (*connect.Response[v1.ListSnmpLoginsResponse], error)
 	CreateSnmpLogin(context.Context, *connect.Request[v1.CreateSnmpLoginRequest]) (*connect.Response[v1.CreateSnmpLoginResponse], error)
-	// UpdateSnmpLogin changes a login for every device that takes it. With access, it asks for the password, whatever is in it.
+	// UpdateSnmpLogin changes a login for every device that takes it. Each of them is read with the one that worked last until
+	// it has answered to the new one, which is tried once an hour. After that, there's no way back for it.
+	// With access, it asks for the password, whatever is in it.
 	UpdateSnmpLogin(context.Context, *connect.Request[v1.UpdateSnmpLoginRequest]) (*connect.Response[v1.UpdateSnmpLoginResponse], error)
 	// DeleteSnmpLogin is FAILED_PRECONDITION while a device takes it.
 	DeleteSnmpLogin(context.Context, *connect.Request[v1.DeleteSnmpLoginRequest]) (*connect.Response[v1.DeleteSnmpLoginResponse], error)
@@ -584,7 +586,9 @@ type InfrastructureServiceHandler interface {
 	// same credentials without sharing them. It never says what those are.
 	ListSnmpLogins(context.Context, *connect.Request[v1.ListSnmpLoginsRequest]) (*connect.Response[v1.ListSnmpLoginsResponse], error)
 	CreateSnmpLogin(context.Context, *connect.Request[v1.CreateSnmpLoginRequest]) (*connect.Response[v1.CreateSnmpLoginResponse], error)
-	// UpdateSnmpLogin changes a login for every device that takes it. With access, it asks for the password, whatever is in it.
+	// UpdateSnmpLogin changes a login for every device that takes it. Each of them is read with the one that worked last until
+	// it has answered to the new one, which is tried once an hour. After that, there's no way back for it.
+	// With access, it asks for the password, whatever is in it.
 	UpdateSnmpLogin(context.Context, *connect.Request[v1.UpdateSnmpLoginRequest]) (*connect.Response[v1.UpdateSnmpLoginResponse], error)
 	// DeleteSnmpLogin is FAILED_PRECONDITION while a device takes it.
 	DeleteSnmpLogin(context.Context, *connect.Request[v1.DeleteSnmpLoginRequest]) (*connect.Response[v1.DeleteSnmpLoginResponse], error)

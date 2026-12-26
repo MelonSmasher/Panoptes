@@ -91,8 +91,10 @@ type find struct {
 type byHand struct {
 	pressed time.Time
 	port    int
-	version string // v2c or v3
-	login   string // the login that it's read with, or "" if it has credentials of its own
+	version string // v2c or v3, whichever it's read with now
+	// changing says that its login is being changed, and it hasn't answered to the new one yet.
+	changing bool
+	login    string // the login that it's read with, or "" if it has credentials of its own
 }
 
 // trace says that an eye has seen a MAC address of a device that's read at an address that isn't its own, by its own
@@ -114,7 +116,7 @@ func (t *trace) moved() bool { return t != nil && t.silent }
 // traces are the MAC addresses of known devices that eyes have seen at addresses in a network that aren't theirs.
 func (n *gearNetwork) traces(ctx context.Context, tx pgx.Tx, orgID string) (map[netip.Addr]*trace, error) {
 	rows, _ := tx.Query(ctx, `SELECT DISTINCT ON (k.ip) k.ip, k.mac::text, k.infrastructure_device_id, k.name, k.alive, k.last_at,
-			EXISTS (SELECT 1 FROM infrastructure_snmp ks JOIN infrastructure_devices kd USING (org_id, infrastructure_device_id) WHERE ks.org_id = $1 AND ks.infrastructure_device_id = k.infrastructure_device_id AND ks.version <> 'v3' AND kd.by_network AND `+inventory.AskedInVain("kd", "$4")+`) FROM (`+inventory.Traces("$2::text", "$3::cidr", "$4::timestamptz")+`) k
+			EXISTS (SELECT 1 FROM infrastructure_snmp ks JOIN infrastructure_devices kd USING (org_id, infrastructure_device_id) WHERE ks.org_id = $1 AND ks.infrastructure_device_id = k.infrastructure_device_id AND (`+mayuse.VersionInUse("ks")+`) <> 'v3' AND kd.by_network AND `+inventory.AskedInVain("kd", "$4")+`) FROM (`+inventory.Traces("$2::text", "$3::cidr", "$4::timestamptz")+`) k
 		ORDER BY k.ip, k.last_at DESC, k.alive, k.infrastructure_device_id COLLATE "C"`, orgID, n.space, n.cidr, n.now)
 	all := map[netip.Addr]*trace{}
 	var ip netip.Addr
@@ -269,7 +271,8 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	// What's read, or was.
 	rows, _ := tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, d.address, coalesce(d.device_id, ''), d.out_of_service_at IS NOT NULL, coalesce((SELECT s.withheld FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
 			NOT d.by_network AND d.poller_eye_id IS NOT NULL, coalesce(d.hand_over_at, 'epoch'), coalesce((SELECT s.port FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), 0),
-			coalesce((SELECT s.version FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
+			coalesce((SELECT `+mayuse.VersionInUse("s")+` FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
+			EXISTS (SELECT 1 FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id AND s.login_change_id IS NOT NULL),
 			coalesce((SELECT s.login_id FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), ''),
 			ARRAY(SELECT m::text FROM infrastructure_snmp s, unnest(s.approved_macs) m WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), coalesce(`+mayuse.CurrentMAC("d.org_id", "d.address_space_id", "d.address")+`::text, '')
 		FROM infrastructure_devices d WHERE d.org_id = $1 AND d.same_as IS NULL AND NOT `+lookedFor("d", "$4")+` AND d.address_space_id = $2 AND d.address <<= $3::cidr ORDER BY d.out_of_service_at NULLS FIRST`, orgID, space, cidr, s.now())
@@ -280,7 +283,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	var hand byHand
 	var approved []string
 	var current string
-	if _, err := pgx.ForEachRow(rows, []any{&id, &name, &ip, &device, &out, &withheld, &manual, &hand.pressed, &hand.port, &hand.version, &hand.login, &approved, &current}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&id, &name, &ip, &device, &out, &withheld, &manual, &hand.pressed, &hand.port, &hand.version, &hand.changing, &hand.login, &approved, &current}, func() error {
 		ip = ip.Unmap()
 		if out && byAddress[ip] != nil {
 			return nil // another one is there now
@@ -318,7 +321,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	}
 	records := map[netip.Addr]recordAt{}
 	rows, _ = tx.Query(ctx, `SELECT b.ip, x.infrastructure_device_id, x.name, `+lookedFor("x", "$4")+` AS away, `+inventory.Owns("x", "b.address_space_id", "b.ip", "$4")+`, `+inventory.AnswersNow("x", "$4")+`,
-			EXISTS (SELECT 1 FROM infrastructure_snmp xs WHERE xs.org_id = $1 AND xs.infrastructure_device_id = x.infrastructure_device_id AND xs.version <> 'v3'),
+			EXISTS (SELECT 1 FROM infrastructure_snmp xs WHERE xs.org_id = $1 AND xs.infrastructure_device_id = x.infrastructure_device_id AND (`+mayuse.VersionInUse("xs")+`) <> 'v3'),
 			EXISTS (SELECT 1 FROM infrastructure_interfaces xi WHERE xi.org_id = $1 AND xi.infrastructure_device_id = x.infrastructure_device_id AND xi.mac = b.mac)
 				OR EXISTS (SELECT 1 FROM infrastructure_hardware xh WHERE xh.org_id = $1 AND xh.infrastructure_device_id = x.infrastructure_device_id AND b.mac = ANY (xh.port_macs))
 		FROM infrastructure_devices x JOIN bindings b ON b.org_id = x.org_id AND b.device_id = x.device_id AND b.closed_at IS NULL

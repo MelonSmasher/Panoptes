@@ -23,7 +23,7 @@ const (
 // bytesIn has every column with bytes. Whoever adds one says here whether it's sealed with a key of the installation. If it is, it has to
 // be sealed again once there's another key: without that, everything in it is lost with the old one.
 var bytesIn = map[string]string{
-	"infrastructure_snmp.credentials": byAPI, "infrastructure_vrfs.snmp_community": byAPI, "snmp_logins.credentials": byAPI,
+	"infrastructure_snmp.credentials": byAPI, "infrastructure_snmp.old_credentials": byAPI, "infrastructure_vrfs.snmp_community": byAPI, "snmp_logins.credentials": byAPI,
 	"sign_on_providers.secret": byAPI, "sign_on_drafts.secret": byAPI, "sign_on_provider_drafts.secret": byAPI,
 	"directory_computer_sources.secret": byAPI,
 	"notification_channels.secret":      byOwn + "store_integration_test.go of notifier/channel", "notification_channels.address": byOwn + "the same",
@@ -53,7 +53,8 @@ func TestIntegrationEverySealedColumn(t *testing.T) {
 		}
 	}
 
-	// A community string of a VRF is the only one that the stage doesn't have.
+	// The stage doesn't have a community string of a VRF, and no login that's being changed.
+	s.exec(`UPDATE infrastructure_snmp SET login_change_id = 'c', old_credentials = credentials, old_version = version, old_priv_protocol = priv_protocol`)
 	community, err := s.srv.access.SealCommunity("tenants only", "acme", s.ids["switch"], "tenants")
 	if err != nil {
 		t.Fatal(err)

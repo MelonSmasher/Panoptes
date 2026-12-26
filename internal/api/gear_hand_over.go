@@ -44,6 +44,11 @@ func (n *gearNetwork) handOver(ctx context.Context, tx pgx.Tx, orgID string, lis
 			f.HandOverProblem = "it's read over SNMPv2c, and only what's read over SNMPv3 can be handed over"
 			continue
 		}
+		if f.byHand.changing {
+			// The network has the new one, which nobody has answered to. Trying that for this as well would be one more wrong try.
+			f.HandOverProblem = "its login is being changed, and it hasn't taken the new one yet"
+			continue
+		}
 		// While it goes on by itself, there's nothing to press.
 		if !f.byHand.pressed.After(n.widened) || n.tryHandOver(f, about[f.readAt]) {
 			f.HandOverKey = n.handOverKey(f)

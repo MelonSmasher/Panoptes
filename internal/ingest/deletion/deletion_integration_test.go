@@ -157,6 +157,30 @@ func TestIntegrationWhoWouldGo(t *testing.T) {
 	}
 }
 
+// An eye looks who has the address before it sends a community string. So if deleted gear answers one, the MAC address that it was sent to
+// is one of that gear's, also while its login is on the way to SNMPv3 and it's still read with the string.
+func TestIntegrationWhoAnsweredACommunityString(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, by_network) VALUES ('acme', 'old', 'Old', '192.0.2.1', 'hq', 'lan', true)`)
+	f.exec(`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, username, approved_macs, pressed_attached, login_change_id, old_credentials, old_version, old_priv_protocol)
+		VALUES ('acme', 'old', '\x01', 'v3', 'reader', '{00:00:5e:00:53:09}', true, 'c', '\x01', 'v2c', '')`)
+	f.exec(`INSERT INTO deleted_gear (org_id, deleted_gear_id, macs, engine_ids, addresses, deleted_at, deleted_by) VALUES ('acme', 'gone', '{00:00:5e:00:53:01,00:00:5e:00:53:02}', '{}', '{}', now(), 'admin')`)
+	if err := pgx.BeginFunc(f.Context(), f.app, func(tx pgx.Tx) error {
+		is, err := NoteAnswer(f.Context(), tx, "acme", "old", Heard{Ports: []string{"00:00:5e:00:53:01", "00:00:5e:00:53:02"}}, "")
+		if err == nil && !is {
+			f.Error("deleted gear has answered, and nobody notices")
+		}
+		return err
+	}); err != nil {
+		f.Fatal(err)
+	}
+	var macs string
+	if err := f.app.QueryRow(f.Context(), `SELECT array_to_string(macs, ' ') FROM deleted_gear`).Scan(&macs); err != nil || macs != "00:00:5e:00:53:01 00:00:5e:00:53:02 00:00:5e:00:53:09" {
+		f.Errorf("what was deleted has %q: %v", macs, err)
+	}
+}
+
 // Two devices are in every table: one that would go, and one that stays. The count finds the first in each of them, and only
 // what's said about it. So does whoever reads all tables word by word, which knows nothing of the list of stores.
 func TestIntegrationEverythingAboutADeviceIsCounted(t *testing.T) {

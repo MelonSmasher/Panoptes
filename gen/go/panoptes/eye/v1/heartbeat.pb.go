@@ -257,6 +257,10 @@ type Heartbeat struct {
 	// It's the eye's word. It can be a reason to keep something from an address, or to ask a person, and never one to
 	// give this eye anything.
 	HostAddresses []*HostAddress `protobuf:"bytes,13,rep,name=host_addresses,json=hostAddresses,proto3" json:"host_addresses,omitempty"`
+	// How far each device is whose login is being changed. There's one for every login_change in the config, also before
+	// anything was tried, so an eye that has the config and says nothing about it is too old to try. It has nothing of a
+	// login in it.
+	LoginChanges  []*LoginChange `protobuf:"bytes,18,rep,name=login_changes,json=loginChanges,proto3" json:"login_changes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -382,6 +386,104 @@ func (x *Heartbeat) GetHostAddresses() []*HostAddress {
 	return nil
 }
 
+func (x *Heartbeat) GetLoginChanges() []*LoginChange {
+	if x != nil {
+		return x.LoginChanges
+	}
+	return nil
+}
+
+// LoginChange is what an eye knows about a device whose login is being changed. This is the only place where it says that a
+// device has turned down the new one. No reading fails because of that, so it doesn't count as a refused login anywhere.
+type LoginChange struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	InfrastructureDeviceId string                 `protobuf:"bytes,1,opt,name=infrastructure_device_id,json=infrastructureDeviceId,proto3" json:"infrastructure_device_id,omitempty"`
+	// As in the config.
+	ChangeId string `protobuf:"bytes,2,opt,name=change_id,json=changeId,proto3" json:"change_id,omitempty"`
+	// The device has answered to the new login. The eye doesn't use the old one any more.
+	Worked bool `protobuf:"varint,3,opt,name=worked,proto3" json:"worked,omitempty"`
+	// When the eye tried the new one last. Unset if it hasn't yet.
+	TriedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=tried_at,json=triedAt,proto3" json:"tried_at,omitempty"`
+	// Why it didn't work then. Unset if it did, or if it wasn't tried.
+	Problem *v11.SnapshotError `protobuf:"bytes,5,opt,name=problem,proto3" json:"problem,omitempty"`
+	// The device is still being read, with the one that worked last.
+	ReadsWithOld  bool `protobuf:"varint,6,opt,name=reads_with_old,json=readsWithOld,proto3" json:"reads_with_old,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginChange) Reset() {
+	*x = LoginChange{}
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginChange) ProtoMessage() {}
+
+func (x *LoginChange) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginChange.ProtoReflect.Descriptor instead.
+func (*LoginChange) Descriptor() ([]byte, []int) {
+	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *LoginChange) GetInfrastructureDeviceId() string {
+	if x != nil {
+		return x.InfrastructureDeviceId
+	}
+	return ""
+}
+
+func (x *LoginChange) GetChangeId() string {
+	if x != nil {
+		return x.ChangeId
+	}
+	return ""
+}
+
+func (x *LoginChange) GetWorked() bool {
+	if x != nil {
+		return x.Worked
+	}
+	return false
+}
+
+func (x *LoginChange) GetTriedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.TriedAt
+	}
+	return nil
+}
+
+func (x *LoginChange) GetProblem() *v11.SnapshotError {
+	if x != nil {
+		return x.Problem
+	}
+	return nil
+}
+
+func (x *LoginChange) GetReadsWithOld() bool {
+	if x != nil {
+		return x.ReadsWithOld
+	}
+	return false
+}
+
 // HostAddress is an address of an eye's own machine, and the network that it's in.
 type HostAddress struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -402,7 +504,7 @@ type HostAddress struct {
 
 func (x *HostAddress) Reset() {
 	*x = HostAddress{}
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[1]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -414,7 +516,7 @@ func (x *HostAddress) String() string {
 func (*HostAddress) ProtoMessage() {}
 
 func (x *HostAddress) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[1]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -427,7 +529,7 @@ func (x *HostAddress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostAddress.ProtoReflect.Descriptor instead.
 func (*HostAddress) Descriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{1}
+	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *HostAddress) GetInterface() string {
@@ -488,7 +590,7 @@ type DefaultGateway struct {
 
 func (x *DefaultGateway) Reset() {
 	*x = DefaultGateway{}
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[2]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -500,7 +602,7 @@ func (x *DefaultGateway) String() string {
 func (*DefaultGateway) ProtoMessage() {}
 
 func (x *DefaultGateway) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[2]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -513,7 +615,7 @@ func (x *DefaultGateway) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefaultGateway.ProtoReflect.Descriptor instead.
 func (*DefaultGateway) Descriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{2}
+	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *DefaultGateway) GetInterface() string {
@@ -553,7 +655,7 @@ type ConfigProblem struct {
 
 func (x *ConfigProblem) Reset() {
 	*x = ConfigProblem{}
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[3]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -565,7 +667,7 @@ func (x *ConfigProblem) String() string {
 func (*ConfigProblem) ProtoMessage() {}
 
 func (x *ConfigProblem) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[3]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -578,7 +680,7 @@ func (x *ConfigProblem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigProblem.ProtoReflect.Descriptor instead.
 func (*ConfigProblem) Descriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{3}
+	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ConfigProblem) GetRangeId() string {
@@ -631,7 +733,7 @@ type GuardStatus struct {
 
 func (x *GuardStatus) Reset() {
 	*x = GuardStatus{}
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[4]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -643,7 +745,7 @@ func (x *GuardStatus) String() string {
 func (*GuardStatus) ProtoMessage() {}
 
 func (x *GuardStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[4]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -656,7 +758,7 @@ func (x *GuardStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuardStatus.ProtoReflect.Descriptor instead.
 func (*GuardStatus) Descriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{4}
+	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GuardStatus) GetState() GuardState {
@@ -737,7 +839,7 @@ type CollectorStatus struct {
 
 func (x *CollectorStatus) Reset() {
 	*x = CollectorStatus{}
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[5]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -749,7 +851,7 @@ func (x *CollectorStatus) String() string {
 func (*CollectorStatus) ProtoMessage() {}
 
 func (x *CollectorStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[5]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -762,7 +864,7 @@ func (x *CollectorStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CollectorStatus.ProtoReflect.Descriptor instead.
 func (*CollectorStatus) Descriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{5}
+	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CollectorStatus) GetCollector() isCollectorStatus_Collector {
@@ -903,7 +1005,7 @@ type OutboxStatus struct {
 
 func (x *OutboxStatus) Reset() {
 	*x = OutboxStatus{}
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[6]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -915,7 +1017,7 @@ func (x *OutboxStatus) String() string {
 func (*OutboxStatus) ProtoMessage() {}
 
 func (x *OutboxStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[6]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -928,7 +1030,7 @@ func (x *OutboxStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutboxStatus.ProtoReflect.Descriptor instead.
 func (*OutboxStatus) Descriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{6}
+	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *OutboxStatus) GetMessages() uint64 {
@@ -983,7 +1085,7 @@ type ConntrackStatus struct {
 
 func (x *ConntrackStatus) Reset() {
 	*x = ConntrackStatus{}
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[7]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -995,7 +1097,7 @@ func (x *ConntrackStatus) String() string {
 func (*ConntrackStatus) ProtoMessage() {}
 
 func (x *ConntrackStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[7]
+	mi := &file_panoptes_eye_v1_heartbeat_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1008,7 +1110,7 @@ func (x *ConntrackStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConntrackStatus.ProtoReflect.Descriptor instead.
 func (*ConntrackStatus) Descriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{7}
+	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ConntrackStatus) GetEntries() uint64 {
@@ -1029,7 +1131,7 @@ var File_panoptes_eye_v1_heartbeat_proto protoreflect.FileDescriptor
 
 const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	"\n" +
-	"\x1fpanoptes/eye/v1/heartbeat.proto\x12\x0fpanoptes.eye.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1fpanoptes/enroll/v1/config.proto\x1a\"panoptes/envelope/v1/passive.proto\x1a#panoptes/envelope/v1/snapshot.proto\"\xe3\x05\n" +
+	"\x1fpanoptes/eye/v1/heartbeat.proto\x12\x0fpanoptes.eye.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1fpanoptes/enroll/v1/config.proto\x1a\"panoptes/envelope/v1/passive.proto\x1a#panoptes/envelope/v1/snapshot.proto\"\xa6\x06\n" +
 	"\tHeartbeat\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -1047,7 +1149,15 @@ const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	" \x01(\rR\bbusNames\x12J\n" +
 	"\x10default_gateways\x18\v \x03(\v2\x1f.panoptes.eye.v1.DefaultGatewayR\x0fdefaultGateways\x12\x19\n" +
 	"\bown_macs\x18\f \x03(\fR\aownMacs\x12C\n" +
-	"\x0ehost_addresses\x18\r \x03(\v2\x1c.panoptes.eye.v1.HostAddressR\rhostAddresses\"\xb2\x01\n" +
+	"\x0ehost_addresses\x18\r \x03(\v2\x1c.panoptes.eye.v1.HostAddressR\rhostAddresses\x12A\n" +
+	"\rlogin_changes\x18\x12 \x03(\v2\x1c.panoptes.eye.v1.LoginChangeR\floginChanges\"\x98\x02\n" +
+	"\vLoginChange\x128\n" +
+	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12\x1b\n" +
+	"\tchange_id\x18\x02 \x01(\tR\bchangeId\x12\x16\n" +
+	"\x06worked\x18\x03 \x01(\bR\x06worked\x125\n" +
+	"\btried_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\atriedAt\x12=\n" +
+	"\aproblem\x18\x05 \x01(\v2#.panoptes.envelope.v1.SnapshotErrorR\aproblem\x12$\n" +
+	"\x0ereads_with_old\x18\x06 \x01(\bR\freadsWithOld\"\xb2\x01\n" +
 	"\vHostAddress\x12\x1c\n" +
 	"\tinterface\x18\x01 \x01(\tR\tinterface\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\fR\x02ip\x12#\n" +
@@ -1141,51 +1251,56 @@ func file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_eye_v1_heartbeat_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_panoptes_eye_v1_heartbeat_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_panoptes_eye_v1_heartbeat_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_panoptes_eye_v1_heartbeat_proto_goTypes = []any{
 	(Activity)(0),                 // 0: panoptes.eye.v1.Activity
 	(GuardState)(0),               // 1: panoptes.eye.v1.GuardState
 	(CollectorState)(0),           // 2: panoptes.eye.v1.CollectorState
 	(*Heartbeat)(nil),             // 3: panoptes.eye.v1.Heartbeat
-	(*HostAddress)(nil),           // 4: panoptes.eye.v1.HostAddress
-	(*DefaultGateway)(nil),        // 5: panoptes.eye.v1.DefaultGateway
-	(*ConfigProblem)(nil),         // 6: panoptes.eye.v1.ConfigProblem
-	(*GuardStatus)(nil),           // 7: panoptes.eye.v1.GuardStatus
-	(*CollectorStatus)(nil),       // 8: panoptes.eye.v1.CollectorStatus
-	(*OutboxStatus)(nil),          // 9: panoptes.eye.v1.OutboxStatus
-	(*ConntrackStatus)(nil),       // 10: panoptes.eye.v1.ConntrackStatus
-	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
-	(*v1.AppliedEyeConfig)(nil),   // 12: panoptes.enroll.v1.AppliedEyeConfig
-	(v11.Method)(0),               // 13: panoptes.envelope.v1.Method
-	(v11.PassiveProtocol)(0),      // 14: panoptes.envelope.v1.PassiveProtocol
-	(*durationpb.Duration)(nil),   // 15: google.protobuf.Duration
+	(*LoginChange)(nil),           // 4: panoptes.eye.v1.LoginChange
+	(*HostAddress)(nil),           // 5: panoptes.eye.v1.HostAddress
+	(*DefaultGateway)(nil),        // 6: panoptes.eye.v1.DefaultGateway
+	(*ConfigProblem)(nil),         // 7: panoptes.eye.v1.ConfigProblem
+	(*GuardStatus)(nil),           // 8: panoptes.eye.v1.GuardStatus
+	(*CollectorStatus)(nil),       // 9: panoptes.eye.v1.CollectorStatus
+	(*OutboxStatus)(nil),          // 10: panoptes.eye.v1.OutboxStatus
+	(*ConntrackStatus)(nil),       // 11: panoptes.eye.v1.ConntrackStatus
+	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
+	(*v1.AppliedEyeConfig)(nil),   // 13: panoptes.enroll.v1.AppliedEyeConfig
+	(*v11.SnapshotError)(nil),     // 14: panoptes.envelope.v1.SnapshotError
+	(v11.Method)(0),               // 15: panoptes.envelope.v1.Method
+	(v11.PassiveProtocol)(0),      // 16: panoptes.envelope.v1.PassiveProtocol
+	(*durationpb.Duration)(nil),   // 17: google.protobuf.Duration
 }
 var file_panoptes_eye_v1_heartbeat_proto_depIdxs = []int32{
-	11, // 0: panoptes.eye.v1.Heartbeat.started_at:type_name -> google.protobuf.Timestamp
-	12, // 1: panoptes.eye.v1.Heartbeat.applied_config:type_name -> panoptes.enroll.v1.AppliedEyeConfig
-	6,  // 2: panoptes.eye.v1.Heartbeat.config_problems:type_name -> panoptes.eye.v1.ConfigProblem
+	12, // 0: panoptes.eye.v1.Heartbeat.started_at:type_name -> google.protobuf.Timestamp
+	13, // 1: panoptes.eye.v1.Heartbeat.applied_config:type_name -> panoptes.enroll.v1.AppliedEyeConfig
+	7,  // 2: panoptes.eye.v1.Heartbeat.config_problems:type_name -> panoptes.eye.v1.ConfigProblem
 	0,  // 3: panoptes.eye.v1.Heartbeat.activity:type_name -> panoptes.eye.v1.Activity
-	7,  // 4: panoptes.eye.v1.Heartbeat.guard:type_name -> panoptes.eye.v1.GuardStatus
-	8,  // 5: panoptes.eye.v1.Heartbeat.collectors:type_name -> panoptes.eye.v1.CollectorStatus
-	9,  // 6: panoptes.eye.v1.Heartbeat.outbox:type_name -> panoptes.eye.v1.OutboxStatus
-	10, // 7: panoptes.eye.v1.Heartbeat.conntrack:type_name -> panoptes.eye.v1.ConntrackStatus
-	5,  // 8: panoptes.eye.v1.Heartbeat.default_gateways:type_name -> panoptes.eye.v1.DefaultGateway
-	4,  // 9: panoptes.eye.v1.Heartbeat.host_addresses:type_name -> panoptes.eye.v1.HostAddress
-	1,  // 10: panoptes.eye.v1.GuardStatus.state:type_name -> panoptes.eye.v1.GuardState
-	11, // 11: panoptes.eye.v1.GuardStatus.checked_at:type_name -> google.protobuf.Timestamp
-	13, // 12: panoptes.eye.v1.CollectorStatus.method:type_name -> panoptes.envelope.v1.Method
-	14, // 13: panoptes.eye.v1.CollectorStatus.protocol:type_name -> panoptes.envelope.v1.PassiveProtocol
-	2,  // 14: panoptes.eye.v1.CollectorStatus.state:type_name -> panoptes.eye.v1.CollectorState
-	11, // 15: panoptes.eye.v1.CollectorStatus.since:type_name -> google.protobuf.Timestamp
-	11, // 16: panoptes.eye.v1.CollectorStatus.last_started_at:type_name -> google.protobuf.Timestamp
-	11, // 17: panoptes.eye.v1.CollectorStatus.last_finished_at:type_name -> google.protobuf.Timestamp
-	15, // 18: panoptes.eye.v1.CollectorStatus.interval:type_name -> google.protobuf.Duration
-	11, // 19: panoptes.eye.v1.OutboxStatus.oldest_at:type_name -> google.protobuf.Timestamp
-	20, // [20:20] is the sub-list for method output_type
-	20, // [20:20] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	8,  // 4: panoptes.eye.v1.Heartbeat.guard:type_name -> panoptes.eye.v1.GuardStatus
+	9,  // 5: panoptes.eye.v1.Heartbeat.collectors:type_name -> panoptes.eye.v1.CollectorStatus
+	10, // 6: panoptes.eye.v1.Heartbeat.outbox:type_name -> panoptes.eye.v1.OutboxStatus
+	11, // 7: panoptes.eye.v1.Heartbeat.conntrack:type_name -> panoptes.eye.v1.ConntrackStatus
+	6,  // 8: panoptes.eye.v1.Heartbeat.default_gateways:type_name -> panoptes.eye.v1.DefaultGateway
+	5,  // 9: panoptes.eye.v1.Heartbeat.host_addresses:type_name -> panoptes.eye.v1.HostAddress
+	4,  // 10: panoptes.eye.v1.Heartbeat.login_changes:type_name -> panoptes.eye.v1.LoginChange
+	12, // 11: panoptes.eye.v1.LoginChange.tried_at:type_name -> google.protobuf.Timestamp
+	14, // 12: panoptes.eye.v1.LoginChange.problem:type_name -> panoptes.envelope.v1.SnapshotError
+	1,  // 13: panoptes.eye.v1.GuardStatus.state:type_name -> panoptes.eye.v1.GuardState
+	12, // 14: panoptes.eye.v1.GuardStatus.checked_at:type_name -> google.protobuf.Timestamp
+	15, // 15: panoptes.eye.v1.CollectorStatus.method:type_name -> panoptes.envelope.v1.Method
+	16, // 16: panoptes.eye.v1.CollectorStatus.protocol:type_name -> panoptes.envelope.v1.PassiveProtocol
+	2,  // 17: panoptes.eye.v1.CollectorStatus.state:type_name -> panoptes.eye.v1.CollectorState
+	12, // 18: panoptes.eye.v1.CollectorStatus.since:type_name -> google.protobuf.Timestamp
+	12, // 19: panoptes.eye.v1.CollectorStatus.last_started_at:type_name -> google.protobuf.Timestamp
+	12, // 20: panoptes.eye.v1.CollectorStatus.last_finished_at:type_name -> google.protobuf.Timestamp
+	17, // 21: panoptes.eye.v1.CollectorStatus.interval:type_name -> google.protobuf.Duration
+	12, // 22: panoptes.eye.v1.OutboxStatus.oldest_at:type_name -> google.protobuf.Timestamp
+	23, // [23:23] is the sub-list for method output_type
+	23, // [23:23] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_eye_v1_heartbeat_proto_init() }
@@ -1193,10 +1308,10 @@ func file_panoptes_eye_v1_heartbeat_proto_init() {
 	if File_panoptes_eye_v1_heartbeat_proto != nil {
 		return
 	}
-	file_panoptes_eye_v1_heartbeat_proto_msgTypes[1].OneofWrappers = []any{}
 	file_panoptes_eye_v1_heartbeat_proto_msgTypes[2].OneofWrappers = []any{}
 	file_panoptes_eye_v1_heartbeat_proto_msgTypes[3].OneofWrappers = []any{}
-	file_panoptes_eye_v1_heartbeat_proto_msgTypes[5].OneofWrappers = []any{
+	file_panoptes_eye_v1_heartbeat_proto_msgTypes[4].OneofWrappers = []any{}
+	file_panoptes_eye_v1_heartbeat_proto_msgTypes[6].OneofWrappers = []any{
 		(*CollectorStatus_Method)(nil),
 		(*CollectorStatus_Protocol)(nil),
 	}
@@ -1206,7 +1321,7 @@ func file_panoptes_eye_v1_heartbeat_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_eye_v1_heartbeat_proto_rawDesc), len(file_panoptes_eye_v1_heartbeat_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

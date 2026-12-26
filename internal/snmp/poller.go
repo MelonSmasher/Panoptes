@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"reflect"
@@ -108,6 +109,9 @@ type Options struct {
 	// StateFile is where it remembers, for the time after a restart, which runs were too much for
 	// the eye. Without one, it doesn't.
 	StateFile string
+	// LoginsFile is where it remembers how far the changes of logins are, and what was sent for them. Without one, a login
+	// that has been given up could be used again after a restart.
+	LoginsFile string
 
 	dial dialer
 	// budget is for tests, which don't want to wait for a large one to be used up.
@@ -130,6 +134,8 @@ type Poller struct {
 	slots chan struct{} // a token for each device that's being read
 	large chan struct{} // the token for a large run
 	holds *holds
+	// ledger is for logins that are being changed.
+	ledger *ledger
 
 	applying sync.Mutex // held through Apply and Stop
 
@@ -158,6 +164,7 @@ func NewPoller(opts Options) (*Poller, error) {
 		slots:   make(chan struct{}, cmp.Or(opts.Parallel, DefaultParallel)),
 		large:   make(chan struct{}, 1),
 		holds:   openHolds(opts.StateFile),
+		ledger:  openLedger(opts.LoginsFile),
 		devices: map[string]*polled{},
 	}, nil
 }
@@ -173,7 +180,12 @@ func (p *Poller) Apply(cfg Config) error {
 
 	want := map[string]Device{}
 	var excluded []string
+	changes := map[string]string{}
+	maps.Copy(changes, cfg.Changing)
 	for _, d := range cfg.Devices {
+		if d.Change != nil {
+			changes[d.ID] = d.Change.ID
+		}
 		if cfg.excludes(&d) {
 			excluded = append(excluded, d.ID)
 			continue
@@ -186,6 +198,7 @@ func (p *Poller) Apply(cfg Config) error {
 		next.PortHealth = d.device.PortHealth // see below
 		return !ok || !reflect.DeepEqual(next, d.device)
 	})
+	p.ledger.only(changes, time.Now())
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.version, p.excluded = cfg.Version, excluded
@@ -326,6 +339,8 @@ type DeviceHealth struct {
 	Failure      *envelopev1.SnapshotError
 	FailingSince time.Time
 	NextTry      time.Time
+	// Change is how far the change of its login is, if there's one.
+	Change *ChangeHealth
 	// Methods are the ones that have run, in order.
 	Methods []MethodHealth
 }
@@ -381,6 +396,8 @@ type polled struct {
 
 	// turn is what its sessions take turns by.
 	turn chan struct{}
+	// trying is held while the new login is tried, by the device's goroutine or for somebody who waits.
+	trying sync.Mutex
 
 	mu            sync.Mutex
 	profile       Profile // empty until it's known
@@ -583,6 +600,13 @@ func (d *polled) healthNow() DeviceHealth {
 	if d.failure != nil {
 		h.NextTry = d.retry
 	}
+	if c := d.device.Change; c != nil {
+		h.Change = d.poller.ledger.health(d.device.ID, c.ID)
+		h.Change.ReadsWithOld = !h.Change.Worked && !c.OnlyNew && d.failure == nil && slices.ContainsFunc(slices.Collect(maps.Values(d.jobs)), func(j *job) bool { return !j.health.Finished.IsZero() })
+		if _, _, err := d.inUse(); err != nil && h.Failure == nil {
+			h.Failure = snapshotError(err)
+		}
+	}
 	for m, j := range d.jobs {
 		if !j.health.Finished.IsZero() {
 			j.health.Next, j.health.Every, j.health.Note = j.due, d.interval(m), ""
@@ -603,7 +627,20 @@ func (d *polled) healthNow() DeviceHealth {
 func (d *polled) run(ctx context.Context) {
 	defer close(d.done)
 	for ctx.Err() == nil {
+		untilTry := d.untilTry()
+		if untilTry == 0 {
+			select {
+			case <-ctx.Done():
+			case d.poller.slots <- struct{}{}:
+				_ = d.tryNew(ctx, false) // it's in its health
+				<-d.poller.slots
+			}
+			continue
+		}
 		if _, wait := d.next(); wait > 0 {
+			if untilTry > 0 {
+				wait = min(wait, untilTry)
+			}
 			timer := time.NewTimer(wait)
 			select {
 			case <-ctx.Done():
@@ -624,6 +661,9 @@ func (d *polled) run(ctx context.Context) {
 
 // next returns the first method that's due now, or how long until there is one.
 func (d *polled) next() (envelopev1.Method, time.Duration) {
+	if _, _, err := d.inUse(); err != nil {
+		return 0, countedFor // or until its new login has worked, or comes
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.over {
@@ -718,13 +758,23 @@ func (d *polled) readDue(ctx context.Context) {
 			break
 		}
 		if s == nil {
-			var err error
-			if s, err = d.open(ctx, d.limits, d.sentry); err != nil {
+			dev, which, err := d.inUse()
+			if err != nil {
+				return
+			}
+			if s, err = d.open(ctx, &dev, d.limits, d.sentry); err != nil {
 				d.couldNotOpen(m, err)
 				return
 			}
 			s.turn, s.health = d.turn, d.health
 			defer s.close()
+			if d.watch(s, which, false); which == oldLogin {
+				// The first question could be about a table that it's silent about, and that would look like a wrong login.
+				if err := s.probe(ctx, place{}); err != nil {
+					d.couldNotOpen(m, err)
+					return
+				}
+			}
 			if more > 0 {
 				s.tryMore(ctx, more)
 			}
@@ -766,13 +816,13 @@ const lookAgain = 10 * time.Second
 
 // guarded returns what a session has to ask before each message: the host's guard, and who has the address, if the
 // credentials are only for one device.
-func (d *polled) guarded(ctx context.Context, s *sentry) func() error {
+func (d *polled) guarded(ctx context.Context, dev *Device, s *sentry) func() error {
 	var looked time.Time
 	return func() error {
 		if err := s.check(); err != nil {
 			return err
 		}
-		if len(d.device.allowedMACs()) == 0 {
+		if len(dev.allowedMACs()) == 0 {
 			return nil
 		}
 		if !looked.IsZero() && time.Since(looked) < lookAgain {
@@ -788,10 +838,10 @@ func (d *polled) guarded(ctx context.Context, s *sentry) func() error {
 
 // open begins a session with the device, which only sends through the interface that leads there now. If the way changes,
 // or nothing may be sent there any more, it's over.
-func (d *polled) open(ctx context.Context, l *limits, s *sentry) (*session, error) {
-	guard := d.guarded(ctx, s)
+func (d *polled) open(ctx context.Context, dev *Device, l *limits, s *sentry) (*session, error) {
+	guard := d.guarded(ctx, dev, s)
 	if d.poller.opts.Way == nil {
-		return openSession(ctx, &d.device, l, guard, 0, d.poller.opts.dial)
+		return openSession(ctx, dev, l, guard, 0, d.poller.opts.dial)
 	}
 	way := func() (int, error) {
 		index, err := d.poller.opts.Way(d.device.address().Addr(), d.device.Ways)
@@ -807,7 +857,7 @@ func (d *polled) open(ctx context.Context, l *limits, s *sentry) (*session, erro
 	if err != nil {
 		return nil, err
 	}
-	return openSession(ctx, &d.device, l, func() error {
+	return openSession(ctx, dev, l, func() error {
 		if err := guard(); err != nil {
 			return err
 		}
@@ -1126,6 +1176,10 @@ func (d *polled) failed(err error, now time.Time) {
 	}
 	d.failures++
 	d.retry = now.Add(min(wait, last))
+	if d.changing() {
+		d.poller.ledger.keep(d.device.ID)
+		d.retry = latest(d.retry, d.poller.ledger.next(d.device.ID, oldLogin, now))
+	}
 	if !d.device.FirstLook {
 		return
 	}

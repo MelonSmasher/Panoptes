@@ -18,6 +18,7 @@ import (
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 )
 
 // Several devices can take one login. Each of them still has a copy of its credentials, encrypted for the
@@ -73,7 +74,8 @@ func checkLogin(a *apiv1.SnmpAccess) (*access, error) {
 }
 
 // saveLogin writes a login. Without access, what's there of that stays. Otherwise, it's written into every device
-// that takes the login, and these eyes have to be told.
+// that takes the login, and these eyes have to be told. Each device keeps the one that worked last until it has answered to
+// the new one.
 func (s infrastructureService) saveLogin(ctx context.Context, tx pgx.Tx, orgID, id, name string, a *access) (eyes []string, err error) {
 	taken := func(err error) error {
 		if pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && pe.ConstraintName == "snmp_logins_one_per_name" {
@@ -86,6 +88,10 @@ func (s infrastructureService) saveLogin(ctx context.Context, tx pgx.Tx, orgID, 
 			return nil, taken(err)
 		}
 		return nil, nil
+	}
+	// Ingest writes to the same devices, in the order in which they were read.
+	if err := lockSwitches(ctx, tx, orgID); err != nil {
+		return nil, err
 	}
 	sealed, err := s.access.SealLogin(a.credentials, orgID, id)
 	if err != nil {
@@ -101,28 +107,40 @@ func (s infrastructureService) saveLogin(ctx context.Context, tx pgx.Tx, orgID, 
 	}
 
 	rows, _ := tx.Query(ctx, `
-		SELECT d.infrastructure_device_id, coalesce(d.poller_eye_id, '') FROM infrastructure_devices d JOIN infrastructure_snmp i USING (org_id, infrastructure_device_id)
-		WHERE org_id = $1 AND i.login_id = $2 AND i.login_copy = i.credentials`, orgID, id)
-	type taker struct{ ID, Eye string }
+		SELECT d.infrastructure_device_id, coalesce(d.poller_eye_id, ''), CASE WHEN `+mayuse.OldInUse("i")+` THEN i.old_credentials ELSE i.credentials END
+		FROM infrastructure_devices d JOIN infrastructure_snmp i USING (org_id, infrastructure_device_id)
+		WHERE org_id = $1 AND i.login_id = $2 AND i.login_copy = i.credentials ORDER BY d.infrastructure_device_id COLLATE "C" FOR NO KEY UPDATE OF i`, orgID, id)
+	type taker struct {
+		ID, Eye string
+		Now     []byte // what it's read with, encrypted
+	}
 	takers, err := pgx.CollectRows(rows, pgx.RowToStructByPos[taker])
 	if err != nil {
 		return nil, fmt.Errorf("finding out who takes a login: %w", err)
 	}
-	for _, t := range takers {
-		if sealed, err = s.access.SealCredentials(a.credentials, orgID, t.ID); err != nil {
+	ids, sealedFor, opens := make([]string, len(takers)), make([][]byte, len(takers)), make([]bool, len(takers))
+	for n, t := range takers {
+		if sealedFor[n], err = s.access.SealCredentials(a.credentials, orgID, t.ID); err != nil {
 			return nil, s.noKey(err)
 		}
-		if _, err := tx.Exec(ctx, `
-			UPDATE infrastructure_snmp SET credentials = $3, login_copy = $3, version = $4, username = $5, auth_protocol = $6, priv_protocol = $7
-			WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, t.ID, sealed, a.version, a.username, a.auth, a.priv); err != nil {
-			return nil, fmt.Errorf("changing the login of a device: %w", err)
-		}
-		if a.version != "v2c" {
-			if _, err := tx.Exec(ctx, `UPDATE infrastructure_vrfs SET snmp_community = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, t.ID); err != nil {
-				return nil, fmt.Errorf("changing the login of a device: %w", err)
-			}
-		}
-		eyes = append(eyes, t.Eye)
+		_, err := s.access.OpenCredentials(t.Now, orgID, t.ID)
+		ids[n], opens[n], eyes = t.ID, err == nil, append(eyes, t.Eye)
+	}
+	// The one that worked last stays: the old one during a change, and otherwise the one that it has. One that nobody has answered to
+	// never does, and neither does one that can't be opened any more because its key is gone. A device that takes SNMPv3 isn't asked
+	// with a community string next to that either, or whoever is silent would get it: whoever enters one has decided that it's read
+	// with that from now on.
+	old := mayuse.OldInUse("s")
+	keeps := func(column string) string {
+		return `CASE WHEN NOT n.opens THEN NULL WHEN ` + old + ` AND (s.old_version <> 'v3' OR $5 <> 'v2c') THEN s.old_` + column + `
+				WHEN s.login_change_id IS NULL AND (s.version <> 'v3' OR $5 <> 'v2c') THEN s.` + column + ` END`
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE infrastructure_snmp s SET credentials = n.sealed, login_copy = n.sealed, version = $5, username = $6, auth_protocol = $7, priv_protocol = $8, login_change_id = $4, login_changed_at = $9,
+			old_credentials = `+keeps("credentials")+`, old_version = `+keeps("version")+`, old_priv_protocol = `+keeps("priv_protocol")+`, next_withheld = NULL
+		FROM unnest($2::text[], $3::bytea[], $10::boolean[]) AS n (id, sealed, opens) WHERE s.org_id = $1 AND s.infrastructure_device_id = n.id`,
+		orgID, ids, sealedFor, db.NewID(), a.version, a.username, a.auth, a.priv, s.now(), opens); err != nil {
+		return nil, fmt.Errorf("changing the login of some devices: %w", err)
 	}
 	return eyes, nil
 }
@@ -133,6 +151,7 @@ type loginDevice struct {
 	login  string // or "" for its own
 	sealed []byte
 	access *apiv1.InfrastructureDevice_Access
+	change loginChange
 }
 
 // loginDevices returns all devices that have credentials, by name.
@@ -140,7 +159,9 @@ func loginDevices(ctx context.Context, q db.Querier, orgID string) ([]loginDevic
 	rows, _ := q.Query(ctx, `
 		SELECT d.infrastructure_device_id, d.name, d.address, a.address_space_id, a.name, e.eye_id, e.name,
 			coalesce(CASE WHEN i.login_copy = i.credentials THEN i.login_id END, ''), i.credentials, i.version, i.username, i.auth_protocol, i.priv_protocol,
-			(SELECT r.cidr FROM ranges r WHERE r.org_id = d.org_id AND r.address_space_id = d.address_space_id AND r.cidr >>= d.address ORDER BY masklen(r.cidr) DESC LIMIT 1)
+			(SELECT r.cidr FROM ranges r WHERE r.org_id = d.org_id AND r.address_space_id = d.address_space_id AND r.cidr >>= d.address ORDER BY masklen(r.cidr) DESC LIMIT 1),
+			coalesce(i.login_change_id, ''), i.login_changed_at, `+mayuse.OldInUse("i")+`, i.withheld, coalesce(i.next_withheld, ''), (`+mayuse.VersionInUse("i")+`) = 'v2c', ARRAY(SELECT m::text FROM unnest(i.approved_macs) m),
+			d.out_of_service_at IS NOT NULL, EXISTS (SELECT 1 FROM infrastructure_state t WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.answered_at IS NOT NULL)
 		FROM infrastructure_devices d
 		JOIN infrastructure_snmp i USING (org_id, infrastructure_device_id)
 		JOIN address_spaces a ON a.org_id = d.org_id AND a.address_space_id = d.address_space_id
@@ -152,7 +173,7 @@ func loginDevices(ctx context.Context, q db.Querier, orgID string) ([]loginDevic
 		var eyeID, eye *string
 		var network *netip.Prefix
 		err := row.Scan(&d.InfrastructureDeviceId, &d.Name, &address, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye,
-			&d.login, &d.sealed, &d.access.Version, &d.access.Username, &d.access.AuthProtocol, &d.access.PrivProtocol, &network)
+			&d.login, &d.sealed, &d.access.Version, &d.access.Username, &d.access.AuthProtocol, &d.access.PrivProtocol, &network, &d.change.id, &d.change.at, &d.change.old, &d.change.withheld, &d.change.next, &d.change.v2c, &d.change.approved, &d.OutOfService, &d.change.answered)
 		d.Address = address.Unmap().String()
 		if eyeID != nil && eye != nil {
 			d.Poller = &apiv1.Named{Id: *eyeID, Name: *eye}
@@ -200,7 +221,7 @@ func listLogins(ctx context.Context, q db.Querier, orgID, id string, devices []l
 }
 
 func (s infrastructureService) getLogin(ctx context.Context, q db.Querier, orgID, id string) (*apiv1.SnmpLogin, error) {
-	devices, err := loginDevices(ctx, q, orgID)
+	devices, err := s.waitingDevices(ctx, q, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +290,7 @@ func (s infrastructureService) ListSnmpLogins(ctx context.Context, _ *connect.Re
 	orgID := who.orgID
 	// One moment for all of it, or a device that's being changed could be in both or in neither.
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		devices, err := loginDevices(ctx, tx, orgID)
+		devices, err := s.waitingDevices(ctx, tx, orgID)
 		if err != nil {
 			return err
 		}
@@ -372,19 +393,16 @@ func (s infrastructureService) UpdateSnmpLogin(ctx context.Context, req *connect
 		if err != nil {
 			return err
 		}
-		if resp.Login, err = s.getLogin(ctx, tx, who.orgID, id); err != nil {
-			return err
-		}
 		if a != nil {
-			var takers []string
-			for _, d := range resp.GetLogin().GetDevices() {
-				takers = append(takers, d.GetInfrastructureDeviceId())
-			}
-			if err := forgetEngine(ctx, tx, who.orgID, true, takers...); err != nil {
+			if err := forgetOldLogins(ctx, tx, who.orgID, id); err != nil {
 				return err
 			}
 		}
+		// Before anybody looks how far each device is, or an eye would be taken for one that has this config and says nothing.
 		if err := s.tellPollers(ctx, tx, who.orgID, eyes...); err != nil {
+			return err
+		}
+		if resp.Login, err = s.getLogin(ctx, tx, who.orgID, id); err != nil {
 			return err
 		}
 		before, after := loginFacts(old), loginFacts(resp.GetLogin())
@@ -427,7 +445,7 @@ func (s infrastructureService) DeleteSnmpLogin(ctx context.Context, req *connect
 			return refuse(connect.CodeFailedPrecondition, "%s can't be deleted while the network %s takes it; choose another login there first", old.GetName(), network)
 		}
 		// A device that has got its own since, from a version that didn't know about logins, still points here.
-		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET login_id = NULL, login_copy = NULL WHERE org_id = $1 AND login_id = $2`, who.orgID, id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET login_id = NULL, login_copy = NULL, login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL, next_withheld = NULL WHERE org_id = $1 AND login_id = $2`, who.orgID, id); err != nil {
 			return fmt.Errorf("deleting a login: %w", err)
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM snmp_logins WHERE org_id = $1 AND login_id = $2`, who.orgID, id); err != nil {
@@ -493,6 +511,9 @@ func (s infrastructureService) PutSnmpLoginsTogether(ctx context.Context, req *c
 			if _, err := s.saveLogin(ctx, tx, who.orgID, id, name, shared); err != nil {
 				return err
 			}
+		}
+		if err := lockSwitches(ctx, tx, who.orgID); err != nil {
+			return err
 		}
 		// What each device has stays as it is, and so does the config of every eye.
 		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET login_id = $3, login_copy = credentials WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)`, who.orgID, ids, id); err != nil {

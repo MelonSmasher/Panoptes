@@ -298,7 +298,7 @@ func (t *tender) noneWithoutAnEye(ctx context.Context) error {
 	}
 	rows, _ = t.tx.Query(ctx, `UPDATE infrastructure_devices d SET displaced_at = $2 WHERE d.org_id = $1 AND d.by_network AND d.poller_eye_id IS NOT NULL AND `+inventory.InService("d")+`
 			-- Nobody can look over SNMPv3 who that is. What's at its address is up to whoever presses for it.
-			AND NOT EXISTS (SELECT 1 FROM infrastructure_snmp n WHERE n.org_id = $1 AND n.infrastructure_device_id = d.infrastructure_device_id AND n.version <> 'v3')
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_snmp n WHERE n.org_id = $1 AND n.infrastructure_device_id = d.infrastructure_device_id AND (`+mayuse.VersionInUse("n")+`) <> 'v3')
 			AND EXISTS (SELECT 1 FROM infrastructure_state s WHERE s.org_id = $1 AND s.infrastructure_device_id = d.infrastructure_device_id AND s.answered_at < $3)
 			AND EXISTS (SELECT 1 FROM collection_coverage c WHERE c.org_id = $1 AND c.target_kind = 'device' AND c.target = d.infrastructure_device_id AND c.eye_id = d.poller_eye_id AND c.last_ok AND c.last_ok_started_at > $3
 				AND c.last_ok_started_at > coalesce((SELECT max(h.identity_at) FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = d.infrastructure_device_id), 'epoch') -- it can have been looked at anew just now
@@ -809,7 +809,7 @@ func portTexts(macs []identity.MAC) []string {
 func (t *tender) known(ctx context.Context) ([]knownGear, error) {
 	// An eye that couldn't get there, or whose host has no guard, hasn't tried: that's a gap, and not silence.
 	rows, _ := t.tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, coalesce(d.poller_eye_id, ''), d.by_network, coalesce(d.same_as, ''), d.address, d.out_of_service_at IS NOT NULL, d.displaced_at IS NOT NULL, d.displaced_at IS NOT NULL AND d.other_at IS NOT NULL, d.hand_over_at, d.address_space_id,
-			coalesce(h.serial_numbers, '{}'), coalesce(h.port_macs, '{}'), h.engine_id, coalesce(h.engine_boots, 0), coalesce(h.engine_started_at, 'epoch'), coalesce(s.version = 'v3', false) AND h.engine_id IS NOT NULL,
+			coalesce(h.serial_numbers, '{}'), coalesce(h.port_macs, '{}'), h.engine_id, coalesce(h.engine_boots, 0), coalesce(h.engine_started_at, 'epoch'), coalesce((`+mayuse.VersionInUse("s")+`) = 'v3', false) AND h.engine_id IS NOT NULL,
 			coalesce(st.answered_at, 'epoch'),
 			ARRAY(SELECT a.ip FROM infrastructure_addresses a WHERE a.org_id = $1 AND a.infrastructure_device_id = d.infrastructure_device_id AND a.address_space_id = d.address_space_id),
 			greatest((SELECT max(l.looked_at) FROM `+silentLooks+`), (SELECT max(c.last_started_at) FROM collection_coverage c WHERE c.org_id = $1 AND c.target_kind = 'device' AND c.target = d.infrastructure_device_id AND c.eye_id = d.poller_eye_id
@@ -1147,7 +1147,9 @@ func (t *tender) move(ctx context.Context, a answeredTry, k *knownGear) error {
 		k.ID, a.At, a.space, a.eye); err != nil {
 		return err
 	}
-	if err := t.exec(ctx, "noting how a device is read", `UPDATE infrastructure_snmp SET port = $3, credentials = $4, login_copy = $4, login_id = $5, version = $6, username = $7, auth_protocol = $8, priv_protocol = $9, engine_id = $10, contest_held_at = NULL, approved_macs = '{}'
+	if err := t.exec(ctx, "noting how a device is read", `UPDATE infrastructure_snmp SET port = $3, credentials = $4, login_copy = $4, login_id = $5, version = $6, username = $7, auth_protocol = $8, priv_protocol = $9,
+		login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL, next_withheld = NULL, -- this one has just worked
+		engine_id = $10, contest_held_at = NULL, approved_macs = '{}'
 		WHERE org_id = $1 AND infrastructure_device_id = $2`, k.ID, mayuse.Port, sealed, a.login, x.version, x.username, x.auth, x.priv, a.engine); err != nil {
 		return err
 	}

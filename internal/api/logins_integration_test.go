@@ -158,6 +158,9 @@ func TestIntegrationChangeALogin(t *testing.T) {
 		out := map[string]string{}
 		for _, e := range []*keyedEye{east, west} {
 			for _, d := range e.config().GetInfrastructureDevices() {
+				if c := d.GetLoginChange().GetNewCredentials(); c != nil {
+					d.Credentials = c // it has that as soon as it has answered to it
+				}
 				out[d.GetInfrastructureDeviceId()] = d.GetCredentials().GetCommunity().GetCommunity() + d.GetCredentials().GetUser().GetAuthPassphrase() + "," + d.GetVrfs()[0].GetCommunity()
 			}
 		}
@@ -195,7 +198,8 @@ func TestIntegrationChangeALogin(t *testing.T) {
 		t.Errorf("the revision is %d, want 2", revision())
 	}
 	better := update("Switches", v3("reader"))
-	check("with SNMPv3", hush+" auth,", hush+" auth,", hush+" old,")
+	// Until then, a routing table is still read with its community string.
+	check("with SNMPv3", hush+" auth,"+hush+" guests", hush+" auth,", hush+" old,")
 	if better.GetAccess().GetUsername() != "reader" || len(better.GetWarnings()) != 0 {
 		t.Errorf("with SNMPv3, it's %v", better)
 	}

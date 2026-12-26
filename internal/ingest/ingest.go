@@ -46,6 +46,9 @@ import (
 const (
 	// batchSize is how many messages are worked on together. A chunk can be a megabyte.
 	batchSize = 64
+	// switchBytes is how large the snapshots of switches are together at most that are worked on in one transaction. Most have some
+	// 10 kB. Whoever changes something about a switch waits for the end of it.
+	switchBytes = 1 << 20
 	// idleWait is how long to wait for a message when there are none.
 	idleWait = 5 * time.Second
 
@@ -266,23 +269,60 @@ func (i *Ingest) handle(ctx context.Context, msgs []jetstream.Msg) {
 		pause(ctx, time.Second)
 		return
 	}
-	groups := map[string][]*incoming{}
+	var list []*incoming
 	for _, msg := range msgs {
 		in, err := i.open(msg)
 		if err != nil {
 			i.terminate(msg, err)
 			continue
 		}
-		// A snapshot can be big, so each has its own transaction. The rest goes together.
+		list = append(list, in)
+	}
+	for _, group := range shareOut(list) {
+		i.work(ctx, group)
+	}
+}
+
+// shareOut says which messages share a transaction. A snapshot can be big, so each has its own. But after a switch was read, how all of
+// them are wired is worked out again, and that takes longer the more there are. So the switches that wait share one, up to a limit. The
+// rest of an organization's messages go together too.
+//
+// No two of a group are the same table of a switch. What happened from one reading to the next would be lost: somebody who was
+// somewhere else in between, or a cable that was out.
+func shareOut(list []*incoming) [][]*incoming {
+	type current struct {
+		number, bytes int
+		tables        map[string]bool
+	}
+	groups, switches := map[string][]*incoming{}, map[string]*current{}
+	for _, in := range list {
 		key := in.org
-		if in.snapshot != nil {
+		h := in.snapshot.GetHeader()
+		switch {
+		case in.snapshot == nil:
+		case h.GetTarget().GetDevice() != nil && in.snapshot.GetChunkCount() == 1:
+			c := switches[in.org]
+			if c == nil {
+				c = &current{tables: map[string]bool{}}
+				switches[in.org] = c
+			}
+			size, table := len(in.Data()), fmt.Sprint(h.GetTarget().GetDevice().GetInfrastructureDeviceId(), " ", h.GetMethod(), " ", contextOf(&run{header: h}))
+			if c.tables[table] || c.bytes > 0 && c.bytes+size > switchBytes {
+				c.number, c.bytes = c.number+1, 0
+				clear(c.tables)
+			}
+			c.bytes, c.tables[table] = c.bytes+size, true
+			key += fmt.Sprintf(" switches %03d", c.number)
+		default:
 			key += " " + in.id
 		}
 		groups[key] = append(groups[key], in)
 	}
+	out := make([][]*incoming, 0, len(groups))
 	for _, key := range slices.Sorted(maps.Keys(groups)) {
-		i.work(ctx, groups[key])
+		out = append(out, groups[key])
 	}
+	return out
 }
 
 func (i *Ingest) open(msg jetstream.Msg) (*incoming, error) {

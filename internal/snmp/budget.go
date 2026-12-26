@@ -3,10 +3,8 @@ package snmp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"hash/maphash"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -279,21 +277,4 @@ func (h *holds) end(device string, m envelopev1.Method, how outcome) time.Time {
 }
 
 // save replaces the file. If that fails, everything still works until the eye restarts.
-func (h *holds) save() {
-	if h.path == "" {
-		return
-	}
-	raw, err := json.Marshal(h.runs)
-	if err != nil {
-		return
-	}
-	f, err := os.CreateTemp(filepath.Dir(h.path), "."+filepath.Base(h.path)+".*")
-	if err != nil {
-		return
-	}
-	defer func() { _ = os.Remove(f.Name()) }() // fails once it's been renamed
-	_, err = f.Write(append(raw, '\n'))
-	if errors.Join(err, f.Close()) == nil {
-		_ = os.Rename(f.Name(), h.path)
-	}
-}
+func (h *holds) save() { replaceFile(h.path, h.runs) }

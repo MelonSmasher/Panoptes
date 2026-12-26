@@ -198,7 +198,10 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   /** What several switches are read with, and those that could share one. */
   logins(signal?: AbortSignal): Promise<Logins>;
   createLogin(name: string, access: SnmpCredentials): Promise<Login>;
-  /** Changes it for every switch that takes it. Keeps the credentials without new ones. A passphrase that can be guessed has to be accepted if new gear gets it by itself. */
+  /**
+   * Changes it for every switch that takes it. Keeps the credentials without new ones. A passphrase that can be guessed has to be
+   * accepted if new gear gets it by itself. Each switch is read with the one that worked last until it has taken the new one.
+   */
   updateLogin(id: string, name: string, access?: SnmpCredentials, shortAccepted?: boolean): Promise<Login>;
   /** Fails with FailedPrecondition while a switch takes it. */
   deleteLogin(id: string): Promise<void>;
@@ -895,6 +898,8 @@ export interface ShownAccess {
   user: string;
   auth: string;
   priv: string;
+  /** What a device is read with while it changes from SNMPv2c to version, or the other way round. */
+  inUse?: string;
 }
 
 export interface Login extends Named {
@@ -910,6 +915,10 @@ export interface LoginSwitch extends Named {
   eye?: Named;
   /** The range that its address is in. Empty if there's none. */
   network: string;
+  /** Nobody reads it then, so it neither takes a new login nor waits for one. */
+  outOfService?: boolean;
+  /** Set while it hasn't taken the login as it is now. why ends without a period. */
+  waiting?: { why: string; help: string; readWithOld: boolean; oldStopped: boolean; tried?: Date };
 }
 
 export interface ManagementNetworkSettings {

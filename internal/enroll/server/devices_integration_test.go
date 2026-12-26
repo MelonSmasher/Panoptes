@@ -158,6 +158,15 @@ func TestIntegrationResealDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// It's still read with the one before.
+	old, err := before.SealCredentials(user("before"), "acme", "switch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := i.DB.App.Exec(t.Context(), `UPDATE infrastructure_snmp SET login_change_id = 'c', old_credentials = $1, old_version = 'v3', old_priv_protocol = 'aes128' WHERE infrastructure_device_id = 'switch'`, old); err != nil {
+		t.Fatal(err)
+	}
+
 	reseal := func(name string, s server.DeviceSecrets, wantDone, wantLost int) {
 		t.Helper()
 		if done, lost, err := s.Reseal(t.Context(), i.DB.App); err != nil || done != wantDone || lost != wantLost {
@@ -165,8 +174,8 @@ func TestIntegrationResealDevices(t *testing.T) {
 		}
 	}
 	reseal("without a key", server.NewDeviceSecrets(nil), 0, 0)
-	reseal("with a key that opens nothing", server.NewDeviceSecrets(ring(t, "02")), 0, 5)
-	reseal("with a new key in front", server.NewDeviceSecrets(ring(t, "02", "01")), 5, 0)
+	reseal("with a key that opens nothing", server.NewDeviceSecrets(ring(t, "02")), 0, 6)
+	reseal("with a new key in front", server.NewDeviceSecrets(ring(t, "02", "01")), 6, 0)
 	reseal("once more", server.NewDeviceSecrets(ring(t, "02", "01")), 0, 0)
 
 	// The old key can go now.
@@ -182,6 +191,12 @@ func TestIntegrationResealDevices(t *testing.T) {
 	}
 	if got, err := after.OpenCommunity(community, "acme", "router", "tenants"); err != nil || got != "tenants only" {
 		t.Errorf("the community string after that: %q, %v", got, err)
+	}
+	if err := i.DB.App.QueryRow(t.Context(), `SELECT old_credentials FROM infrastructure_snmp WHERE infrastructure_device_id = 'switch'`).Scan(&old); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := after.OpenCredentials(old, "acme", "switch"); err != nil || !proto.Equal(got, user("before")) {
+		t.Errorf("the one before, after that: %v, or it isn't the same", err)
 	}
 	if err := i.DB.App.QueryRow(t.Context(), `SELECT credentials FROM snmp_logins`).Scan(&login); err != nil {
 		t.Fatal(err)

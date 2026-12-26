@@ -452,9 +452,11 @@ func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string
 				topology_every = EXCLUDED.topology_every, fdb_every = EXCLUDED.fdb_every, neighbors_every = EXCLUDED.neighbors_every,
 				credentials = EXCLUDED.credentials, version = EXCLUDED.version, username = EXCLUDED.username,
 				auth_protocol = EXCLUDED.auth_protocol, priv_protocol = EXCLUDED.priv_protocol, login_id = EXCLUDED.login_id, login_copy = EXCLUDED.login_copy,
+				-- Somebody has chosen just this one for the device.
+				login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL, next_withheld = NULL,
 				approved_macs = CASE
 					WHEN EXCLUDED.version <> 'v2c' THEN '{}'::macaddr[]
-					WHEN infrastructure_snmp.version <> 'v2c' AND cardinality(infrastructure_snmp.approved_macs) = 0 THEN EXCLUDED.approved_macs
+					WHEN (`+mayuse.VersionInUse("infrastructure_snmp")+`) <> 'v2c' AND cardinality(infrastructure_snmp.approved_macs) = 0 THEN EXCLUDED.approved_macs
 					ELSE infrastructure_snmp.approved_macs
 				END,
 				careful_neighbors = EXCLUDED.careful_neighbors`,
@@ -539,7 +541,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 			), ''),
 			(family(d.address) = 4 AND EXISTS (SELECT 1 FROM ranges r
 				WHERE r.org_id = d.org_id AND r.address_space_id = d.address_space_id AND r.kind = 'attached' AND r.cidr >>= d.address)),
-			i.version, coalesce(i.username, ''), coalesce(i.auth_protocol, ''), coalesce(i.priv_protocol, ''), l.login_id, l.name,
+			i.version, coalesce((`+mayuse.VersionInUse("i")+`) = 'v2c', false), coalesce(i.username, ''), coalesce(i.auth_protocol, ''), coalesce(i.priv_protocol, ''), l.login_id, l.name,
 			coalesce(i.port, $3), coalesce(i.profile, 'auto'), `+minutes(`topology_every`)+`, `+minutes(`fdb_every`)+`, `+minutes(`neighbors_every`)+`, coalesce(i.careful_neighbors, ''), coalesce(CASE WHEN d.retirement_waiting_since IS NULL THEN d.retirement_question END,'')
 		FROM infrastructure_devices d
 		JOIN sites s ON s.org_id = d.org_id AND s.site_id = d.site_id
@@ -554,7 +556,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 	}
 	byID, pollers := map[string]*apiv1.InfrastructureDevice{}, map[string]bool{}
 	warningsByID := map[string]string{}
-	keptBack, others := map[string]mayuse.Reason{}, map[string]bool{}
+	keptBack, others, overV2C := map[string]mayuse.Reason{}, map[string]bool{}, map[string]bool{}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.InfrastructureDevice, error) {
 		set := &apiv1.InfrastructureSettings{}
 		d := &apiv1.InfrastructureDevice{Settings: set, Site: &apiv1.Named{}, AddressSpace: &apiv1.Named{}}
@@ -564,12 +566,12 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		var outAt, displacedAt *time.Time
 		var other bool
 		var withheld mayuse.Reason
-		var attachedSpace bool
+		var attachedSpace, v2c bool // v2c is for the login that it's read with now
 		var question string
 		a := &apiv1.InfrastructureDevice_Access{}
 		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &d.RetiredAfterDays, &displacedAt, &other, &withheld, &d.AnsweredV3,
 			&d.ApprovedMacs, &d.CurrentMac, &attachedSpace,
-			&version, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes, &set.CarefulNeighbors, &question); err != nil {
+			&version, &v2c, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes, &set.CarefulNeighbors, &question); err != nil {
 			return nil, err
 		}
 		d.OutOfServiceAt = timestamp(outAt)
@@ -582,12 +584,14 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 			pollers[*eyeID] = true
 		}
 		if version != nil {
-			a.Version = *version
+			if a.Version, a.VersionInUse = *version, "v3"; v2c {
+				a.VersionInUse = "v2c"
+			}
 			if loginID != nil && login != nil {
 				a.Login = &apiv1.Named{Id: *loginID, Name: *login}
 			}
 			d.Access, d.Warnings = a, warnings(a.GetVersion(), a.GetAuthProtocol(), a.GetPrivProtocol())
-			if a.GetVersion() == "v2c" && !attachedSpace {
+			if v2c && !attachedSpace {
 				if address.Unmap().Is6() {
 					d.Warnings = append(d.Warnings, "Nobody checks the MAC address for IPv6, so the login goes to whoever has this address.")
 				} else {
@@ -598,7 +602,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		if question != "" {
 			warningsByID[d.GetInfrastructureDeviceId()] = question
 		}
-		byID[d.GetInfrastructureDeviceId()], keptBack[d.GetInfrastructureDeviceId()] = d, withheld
+		byID[d.GetInfrastructureDeviceId()], keptBack[d.GetInfrastructureDeviceId()], overV2C[d.GetInfrastructureDeviceId()] = d, withheld, v2c
 		return d, nil
 	})
 	if err != nil {
@@ -656,7 +660,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		}
 	}
 	for _, d := range list {
-		judgeInfrastructure(d, eyes[d.GetPoller().GetId()], keptBack[d.GetInfrastructureDeviceId()], others[d.GetInfrastructureDeviceId()])
+		judgeInfrastructure(d, eyes[d.GetPoller().GetId()], keptBack[d.GetInfrastructureDeviceId()], others[d.GetInfrastructureDeviceId()], overV2C[d.GetInfrastructureDeviceId()])
 		if !s.cfg.ReadsGear && d.GetDisplacedAt() != nil && d.GetOutOfServiceAt() == nil {
 			// Its eye goes on, but nothing that it reads there is taken for its own, and nobody looks where it is.
 			d.State, d.Message = apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "It isn't clear whether it's still the one that answers at its address, so nothing that's read there is kept. If it is, save its settings as they are. Otherwise, enter the address that it has now."
@@ -687,8 +691,9 @@ func notSent(why, help string) string {
 }
 
 // judgeInfrastructure fills in how reading a device goes, by what its eye said last. If its eye isn't given the login, that
-// says more than what the eye makes of it. other says that other hardware has signed at its address.
-func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld mayuse.Reason, other bool) {
+// says more than what the eye makes of it. other says that other hardware has signed at its address, and v2c that it's read
+// over SNMPv2c now, whatever login it's changing to.
+func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld mayuse.Reason, other, v2c bool) {
 	say := func(state apiv1.InfrastructureState, format string, args ...any) {
 		d.State, d.Message = state, fmt.Sprintf(format, args...)
 	}
@@ -712,7 +717,7 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_EXCLUDED, "")
 		return
 	case withheld != mayuse.Yes:
-		about := mayuse.About{Record: true, V2C: d.GetAccess().GetVersion() == "v2c", Approved: d.GetApprovedMacs(), Current: d.GetCurrentMac()}
+		about := mayuse.About{Record: true, V2C: v2c, Approved: d.GetApprovedMacs(), Current: d.GetCurrentMac()}
 		// Then approving a MAC address can help, and the page offers that.
 		d.MacMismatch = withheld == mayuse.NoApprovedMAC || withheld == mayuse.OtherMAC || withheld == mayuse.Contested && about.V2C
 		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "%s", notSent(withheld.Because(about), withheld.Help(about)))
@@ -764,7 +769,7 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 		if state > d.GetState() {
 			say(state, "%s", c.GetMessage())
 		}
-		if d.GetAccess().GetVersion() == "v2c" && c.GetState() == "error" && strings.Contains(c.GetMessage(), "belongs to another device now") {
+		if v2c && c.GetState() == "error" && strings.Contains(c.GetMessage(), "belongs to another device now") {
 			d.MacMismatch = true
 			if strings.Contains(c.GetMessage(), "two at once") {
 				d.CurrentMac = ""
@@ -925,6 +930,10 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 		// Only now it's known which address space it's in, if that comes from the site or the eye. The
 		// same address in another one is another device.
 		was, login := old.GetSettings(), old.GetAccess().GetLogin().GetId()
+		chosen := a != nil
+		if a != nil && a.login != "" && a.login == login {
+			a = nil // it goes on as it is, or it would be given the new one before it has it, while that's being changed
+		}
 		elsewhere := was.GetAddress() != d.address.String() || int(was.GetPort()) != d.port || was.GetAddressSpaceId() != d.space
 		var displaced, other bool
 		if err := tx.QueryRow(ctx, `SELECT displaced_at IS NOT NULL, other_at IS NOT NULL FROM infrastructure_devices WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, d.id).Scan(&displaced, &other); err != nil {
@@ -933,7 +942,7 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 		// Whoever has one read on at the same address says that it's still that one. Another name for it doesn't say that.
 		// Another port of the same address is no other place.
 		stays := displaced && d.eye != "" && was.GetAddress() == d.address.String() && was.GetAddressSpaceId() == d.space
-		says := stays && (elsewhere || a != nil || old.GetPoller().GetId() != d.eye || sameAs(was, req.Msg.GetSettings()))
+		says := stays && (elsewhere || chosen || old.GetPoller().GetId() != d.eye || sameAs(was, req.Msg.GetSettings()))
 		switch {
 		case s.cfg.ReadsGear && stays:
 			// What's there now would get into its history.
@@ -947,7 +956,7 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 		// Whichever eye reads it gets the credentials. Somebody could have enrolled one of their own. And they
 		// go to whoever is at the address. Without an eye, neither happens. Who enters them knows them already.
 		why := "giving the login of a switch to another eye"
-		if elsewhere || a != nil {
+		if elsewhere || chosen {
 			why = sendingLogin
 		}
 		if says {
@@ -986,7 +995,7 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 			}
 			if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp s
 				SET contest_held_at = NULL,
-					approved_macs = CASE WHEN s.version = 'v2c' THEN coalesce($3::macaddr[], '{}'::macaddr[]) ELSE '{}'::macaddr[] END
+					approved_macs = CASE WHEN (`+mayuse.VersionInUse("s")+`) = 'v2c' THEN coalesce($3::macaddr[], '{}'::macaddr[]) ELSE '{}'::macaddr[] END
 				WHERE s.org_id = $1 AND s.infrastructure_device_id = $2`, who.orgID, d.id, approved); err != nil {
 				return fmt.Errorf("resetting the approved MACs of a device: %w", err)
 			}

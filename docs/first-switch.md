@@ -153,3 +153,15 @@ of its ports the hosts that you know are on it.
 | | LLDP numbers the ports from 0, or by interface. Each neighbor should be on its right port. |
 | | An access point says that it's a bridge as well. Its port should still be one where hosts are. |
 | | A slow CPU gives timeouts, with a reading every five minutes. |
+
+## Changing the passphrase of a login
+
+Enter the new one under **Logins**, with **Edit**, and set it on the switches in any order.
+
+- Each switch is read with the old one until the new one works there. Panoptes tries that once an hour, and the page names the switches that
+  don't have it yet.
+- **Some switches lock a user out after a few wrong passphrases.** They see three an hour at most, or four if you change it in the middle of a
+  reading. Each press of **Test** can add two, and a switch that gets another address in a network with gear meanwhile can see 15 more.
+- A switch that restarts meanwhile, or loses two answers in a row, can go an hour without being read.
+- Upgrade the eyes before you change a login, and finish one change before you start the next.
+- From SNMPv3 to a community string, the new one counts at once.

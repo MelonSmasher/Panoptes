@@ -238,6 +238,7 @@ const shown = (from?: InfrastructureDevice_Access): t.ShownAccess => ({
   user: from?.username ?? "",
   auth: from?.authProtocol ?? "",
   priv: from?.privProtocol ?? "",
+  inUse: from?.versionInUse === from?.version ? undefined : from?.versionInUse || undefined,
 });
 
 const loginSwitch = (from: SnmpLogin_Device): t.LoginSwitch => ({
@@ -246,6 +247,14 @@ const loginSwitch = (from: SnmpLogin_Device): t.LoginSwitch => ({
   address: from.address,
   eye: from.poller && named(from.poller),
   network: from.network,
+  outOfService: from.outOfService || undefined,
+  waiting: from.waiting && {
+    why: from.waiting.why,
+    help: from.waiting.help,
+    readWithOld: from.waiting.readWithOld,
+    oldStopped: from.waiting.oldStopped,
+    tried: from.waiting.triedAt && timestampDate(from.waiting.triedAt),
+  },
 });
 
 function login(from?: SnmpLogin): t.Login {

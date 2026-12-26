@@ -225,6 +225,8 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
   read.set("switch_office", secret);
   read.set("switch_warehouse", { version: "v2c", community: "", byVrf: {} });
 
+  /** The switches that haven't taken their login since it was changed. */
+  const waiting = new Map<string, NonNullable<LoginSwitch["waiting"]>>();
   if (byHand) {
     const set = (id: string, name: string, address: string, eyeId: string, access: SnmpCredentials, more: Partial<Switch> = {}, port = 161) => {
       read.set(id, access);
@@ -250,6 +252,7 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
     address: settings.address,
     eye: poller,
     network: network.ranges.find((r) => contains(parseNetwork(r.settings.cidr)!, parseAddress(settings.address)!))?.settings.cidr ?? "",
+    waiting: waiting.get(id),
   });
   const byName = <T extends Named>(list: T[]) => list.toSorted((a, b) => a.name.localeCompare(b.name));
   const taking = (id: string) => switches.filter((s) => s.access?.login?.id === id);
@@ -449,7 +452,13 @@ export function sampleSwitches({ now, empty, full = false, byHand = false, netwo
     },
     async updateLogin(id, name, access) {
       const login = Object.assign(findLogin(id), { name: free(name, id) }, access && { access });
-      for (const one of taking(id)) Object.assign(one, shown({ version: "login", id }));
+      for (const one of taking(id)) {
+        Object.assign(one, shown({ version: "login", id }));
+        const [why, help] = one.poller
+          ? [`its eye ${one.poller.name} hasn't tried it yet`, ""]
+          : ["nobody reads it, so nobody can try", "choose an eye for it"];
+        if (access) waiting.set(one.id, { why, help, readWithOld: one.poller !== undefined, oldStopped: false });
+      }
       return structuredClone(buildLogin(login));
     },
     async deleteLogin(id) {

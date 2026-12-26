@@ -245,7 +245,14 @@ func TestIntegrationSwitchedOffAndDisplaced(t *testing.T) {
 	y.clock.advance(time.Hour)
 	call(t, y.s.UpdateInfrastructureDevice, save("closet", "10.0.0.1"))
 	is("another name", "closet 10.0.0.1 true true")
-	_, err := y.s.UpdateInfrastructureDevice(t.Context(), connect.NewRequest(save("closet", "10.0.0.1")))
+	named := save("cupboard", "10.0.0.1")
+	named.Access = takes(y.login)
+	_, err := y.s.UpdateInfrastructureDevice(t.Context(), connect.NewRequest(named))
+	if _, why := asked(err); !strings.Contains(why, sayingItsTheSame) {
+		t.Errorf("whoever chooses the login that it has already is asked who they are for %q: %v", why, err)
+	}
+	is("another name with the login that it has, without the password", "closet 10.0.0.1 true true")
+	_, err = y.s.UpdateInfrastructureDevice(t.Context(), connect.NewRequest(save("closet", "10.0.0.1")))
 	if _, why := asked(err); !strings.Contains(why, sayingItsTheSame) {
 		t.Errorf("whoever says that it's still the same is asked who they are for %q: %v", why, err)
 	}

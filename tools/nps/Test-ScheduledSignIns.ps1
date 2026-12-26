@@ -138,10 +138,19 @@ try {
     Assert-TestFailure 'does not trust the certificate' { Start-TestInstallation }
     if ($receiver.FirstCount) { throw 'The sender trusted the root of another authority' }
 
+    # If it is refused below, the made-up certificates themselves are not the reason.
+    $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
+    $chain.ChainPolicy.RevocationMode = 'NoCheck'
+    $chain.ChainPolicy.VerificationFlags = 'AllowUnknownCertificateAuthority'
+    $null = $chain.ChainPolicy.ExtraStore.Add($public)
+    if (-not $chain.Build($certificate) -or $chain.ChainElements.Count -ne 2) { throw "The test certificates make no chain: $($chain.ChainStatus | ForEach-Object { $_.Status })" }
+
     New-TestDownload $testUrl $public
     $store.Open('ReadWrite')
     try {
-        # Others could change what SYSTEM runs.
+        # Others could change what SYSTEM runs. The new download has to be unpacked for that first.
+        Unblock-File -LiteralPath "$download/panoptes-signins-dev.zip" -ErrorAction Stop
+        Expand-Archive -LiteralPath "$download/panoptes-signins-dev.zip" -DestinationPath $download -Force -ErrorAction Stop
         $open = [IO.Directory]::GetAccessControl("$download/panoptes-signins")
         $users = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
         $open.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($users, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
@@ -167,7 +176,7 @@ try {
             if (-not $status.Working -or $status.LastError) { throw "Automatic run failed. $($status.Result)" }
 
             # The sender knew the root from the download. Nothing has gone into the store of Windows.
-            if ($store.Certificates.Find('FindByThumbprint', $authority.Thumbprint, $false).Count) { throw 'The root got into the store of Windows' }
+            if (Test-Path -LiteralPath "Cert:\LocalMachine\Root\$($authority.Thumbprint)") { throw 'The root got into the store of Windows' }
 
             # An update with only Enter keeps the key.
             $count = $receiver.FirstCount

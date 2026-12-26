@@ -199,6 +199,36 @@ func TestIntegrationOldGearFromThePressToItsPage(t *testing.T) {
 	}
 }
 
+// Its login becomes one with SNMPv3, and nobody has set that on the switch yet. It's read on over SNMPv2c, and what it says
+// still gets onto its page.
+func TestIntegrationOldGearWhileItsLoginBecomesABetterOne(t *testing.T) {
+	t.Parallel()
+	l := newOldLab(t)
+	l.stands("192.0.2.31", "attic", 1)
+	l.press("192.0.2.31")
+	l.reads()
+	const before = "attic with 3 ports of 11"
+	if got := l.page(); got != before {
+		t.Fatalf("after the press, its page has %s, want %s", got, before)
+	}
+	if _, err := l.switches.UpdateSnmpLogin(t.Context(), connect.NewRequest(&apiv1.UpdateSnmpLoginRequest{LoginId: "old", Name: "Old gear", Access: &apiv1.SnmpAccess{Kind: &apiv1.SnmpAccess_User_{User: &apiv1.SnmpAccess_User{
+		Name: "reader", AuthProtocol: "sha256", AuthPassphrase: labAuth, PrivProtocol: "aes128", PrivPassphrase: labPriv,
+	}}}})); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range l.config().GetInfrastructureDevices() {
+		if d.GetCredentials().GetCommunity().GetCommunity() != labCommunity || d.GetLoginChange().GetNewCredentials().GetUser().GetName() != "reader" {
+			t.Errorf("its eye isn't told to go on over SNMPv2c, and to try the new one: change %q", d.GetLoginChange().GetChangeId())
+		}
+	}
+	l.plugs("192.0.2.31", "attic, moved", 1, "", "", "192.0.2.31") // the same hardware, and it says something new
+	l.hears("192.0.2.31", 1)                                       // or nobody but the switch itself says who has the address
+	l.reads()
+	if got, want := l.page(), "attic, moved with 3 ports of 11"; got != want {
+		t.Errorf("while its login changes, its page has %s, want %s", got, want)
+	}
+}
+
 // writesConfig is what the server does once ingest has told it to.
 func (l *oldLab) writesConfig() {
 	l.t.Helper()

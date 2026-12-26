@@ -305,6 +305,9 @@ function Test({ one, close }: { one: Switch; close: () => void }) {
   );
 }
 
+/** v3 or v2c, whichever it's read with now. Its login can be on the way to the other one. */
+const readOver = ({ access }: Switch) => access?.inUse ?? access?.version;
+
 function ApprovedMacs({ one }: { one: Switch }) {
   const remove = useChange((api, mac: string) => api.removeSwitchMac(one.id, mac));
   const [error, setError] = useState("");
@@ -316,7 +319,7 @@ function ApprovedMacs({ one }: { one: Switch }) {
         <span key={mac}>
           {i > 0 && ", "}
           <span className="mono">{mac}</span>
-          {(one.approvedMacs.length > 1 || one.access?.version === "v3") && (
+          {(one.approvedMacs.length > 1 || readOver(one) === "v3") && (
             <>
               {" "}
               <button
@@ -350,7 +353,7 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
   const dualAnswer = one.message.includes("answering for this address at once");
   const knownNew = !dualAnswer && Boolean(one.currentMac && !one.approvedMacs.includes(one.currentMac));
   const hasApproved = one.approvedMacs.length > 0;
-  const v2c = one.access?.version === "v2c";
+  const v2c = readOver(one) === "v2c";
   // A community string goes to whoever has that MAC address. An SNMPv3 login stays with its device, and this says which one that is.
   const then = (what: ReactNode) => v2c
     ? <>The SNMPv2c community string will be sent to {what}.</>

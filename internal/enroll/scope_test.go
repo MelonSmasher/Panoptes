@@ -111,7 +111,7 @@ func onAddresses(network, space string) *envelopev1.Target {
 // Whatever is in a config, a scope has none of its secrets.
 func TestScopeHasNoSecrets(t *testing.T) {
 	t.Parallel()
-	for last, want := range map[bool]int{false: 5, true: 3} { // two logins with two passphrases or a community each, plus a VRF community
+	for last, want := range map[bool]int{false: 7, true: 4} { // three logins with two passphrases or a community each, one of them for a change, plus a VRF community
 		config := &enrollv1.EyeConfig{}
 		fill(config.ProtoReflect(), last, 0)
 		text, err := proto.Marshal(config)

@@ -20,6 +20,8 @@ internal/vulns TestIntegrationLastKnownMeasure5000 measures Renew, incremental m
 internal/indexer TestIntegrationLastKnownIndexerMeasureScale measures EXPLAIN and linear scaling across 5,000 and 10,000 devices with 30 CVEs each: PANOPTES_MEASURE=1 runs it
 internal/ingest TestIntegrationManyOnEveryUplink measures how long the wiring takes with 200 switches and 5,000 addresses on each uplink: PANOPTES_MEASURE=1 runs it
 internal/ingest TestIntegrationManyVLANsOnManySwitches measures how long the wiring takes with 200 switches that keep a table for each of 25 VLANs: PANOPTES_MEASURE=1 runs it
+internal/ingest TestIntegrationNeighborsOfManySwitches measures how long loading the neighbors of 140 and of 1,000 switches takes: PANOPTES_MEASURE=1 runs it
+internal/ingest TestIntegrationSwitchesPerSecond measures how many messages about switches ingest takes in a second, with 140 of them: PANOPTES_MEASURE=1 runs it
 
 # They need a program in a container of its own. `promote` runs these after a train that changed
 # what they test.

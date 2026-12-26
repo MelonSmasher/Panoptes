@@ -8,12 +8,13 @@ import { Table } from "../../../parts/Table";
 import { capital, counted, list } from "../../../parts/words";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
-import { partQuery, switchesQuery, useChange, useSettingsApi } from "../data/source";
+import { loginsQuery, partQuery, switchesQuery, useChange, useSettingsApi } from "../data/source";
+import { Changing } from "../logins/Changing";
 import type { Login, Logins, LoginSwitch, ShownAccess, SnmpCredentials } from "../data/types";
 import { describe, longEnough, useCredentials } from "./Credentials";
 import { useReadsGear } from "./GearStates";
 
-const useLogins = () => useQuery(partQuery(useSettingsApi(), "logins")).data;
+const useLogins = () => useQuery(loginsQuery(useSettingsApi())).data;
 
 /** What several switches are read with, and where to change it for all of them. */
 export function LoginList() {
@@ -53,6 +54,7 @@ function LoginEntry({ one }: { one: Login }) {
           <Untrusted text={warning} />
         </p>
       ))}
+      <Changing one={one} />
     </Entry>
   );
 }
@@ -101,6 +103,8 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
   const [fresh, setFresh] = useState(false);
   const credentials = useCredentials({ saved: one.access, isNew: false });
   const takers = one.switches.length;
+  // A community string never goes out next to SNMPv3, so whoever enters one has decided. And what never worked anywhere isn't kept.
+  const keepsOld = !(one.access.version === "v3" && credentials.version === "v2c") && one.switches.some((s) => !s.outOfService && !s.waiting?.oldStopped);
   return (
     <Form
       action="Save the login"
@@ -109,7 +113,7 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
       onInput={(field) => setShort(["authPassphrase", "privPassphrase"].some((name) => field(name) !== "" && field(name).length < longEnough))}
       submit={async (field) => {
         const { name } = await update(field("name").trim(), fresh ? credentials.read(field) : undefined, field("short") !== "");
-        done(fresh && takers > 0 ? `Saved ${name}. ${takers === 1 ? "Its device is" : `All ${takers} devices are`} read with it now.` : `Saved ${name}.`);
+        done(`Saved ${name}.`); // how far each device is comes right below
         close();
       }}
     >
@@ -124,9 +128,7 @@ function EditLogin({ one, close }: { one: Login; close: () => void }) {
       {fresh && (
         <>
           {takers > 0 && (
-            <p>
-              Enter it on {takers === 1 ? <Untrusted text={one.switches[0]!.name} name /> : <>all {takers} devices</>} before you save it here.
-            </p>
+            <p>{keepsOld ? `${takers === 1 ? "The device is" : "Each device is"} read with the old login until the new one works there.` : "The old login isn't used any more once you save this one."}</p>
           )}
           {credentials.whatItIs}
           {credentials.fields}

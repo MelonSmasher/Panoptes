@@ -166,3 +166,45 @@ func TestNever(t *testing.T) {
 		}
 	}
 }
+
+// While a login is being changed, each of the two is decided about for itself. Nobody has answered to the new one yet, so it
+// never goes out while two have the address, and it isn't held up by what only speaks against a community string.
+func TestBothLoginsOfAChange(t *testing.T) {
+	t.Parallel()
+	v3, v2 := V3, V2C
+	base := Asked{Login: V3, ByHand: true, EyeLetIn: true, Port: Port}
+	for name, test := range map[string]struct {
+		device Device
+		want   Given
+	}{
+		"it isn't changed":                      {Device{Asked: base}, Given{Login: true}},
+		"it's changed":                          {Device{Asked: base, Next: &v3}, Given{Login: true, Next: true}},
+		"two have the address, and it's proven": {Device{Asked: with(base, func(a *Asked) { a.Contested, a.Proven = true, true }), Next: &v3}, Given{Login: true, NextWhy: Contested}},
+		"two have the address, and nothing is":  {Device{Asked: with(base, func(a *Asked) { a.Contested = true }), Next: &v3}, Given{Why: Contested, NextWhy: Contested}},
+		"the address is excluded":               {Device{Asked: with(base, func(a *Asked) { a.Excluded, a.Proven = true, true }), Next: &v3}, Given{Why: Excluded, NextWhy: Excluded}},
+		"another MAC address has the address":   {Device{Asked: with(base, func(a *Asked) { a.Login, a.OtherMAC = V2C, true }), Next: &v3}, Given{Next: true, Why: OtherMAC}},
+		"from one community string to another":  {Device{Asked: with(base, func(a *Asked) { a.Login = V2C }), Next: &v2}, Given{Login: true, Next: true}},
+	} {
+		got := test.device.Given()
+		if got != test.want {
+			t.Errorf("%s: %+v, want %+v", name, got, test.want)
+		}
+		// Whatever changes about either of them, the eye has to hear of it.
+		d := test.device
+		if d.Withheld, d.Told = got.Why, d.Only(); d.Next != nil {
+			if !d.Stale() {
+				t.Errorf("%s: no config has said anything about the new one, and nobody notices", name)
+			}
+			d.NextWithheld = &got.NextWhy
+		}
+		if d.Stale() {
+			t.Errorf("%s: the eye knows all of it, and gets another config", name)
+		}
+		if d.Next != nil {
+			other := OldEye
+			if d.NextWithheld = &other; !d.Stale() {
+				t.Errorf("%s: the new one was kept back for another reason, and nobody notices that it's over", name)
+			}
+		}
+	}
+}

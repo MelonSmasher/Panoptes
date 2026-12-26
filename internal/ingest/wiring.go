@@ -109,6 +109,27 @@ type neighborState struct {
 	forwards, access bool
 }
 
+// wiringOf is all that rewire reads about some devices, as one value, to see whether a reading has changed any of it. It has whole rows,
+// so that what's added to them counts too. Only the moments of the last readings are left out, except for whether there was one, and
+// whether what goes by them still holds.
+func (s *switches) wiringOf(ctx context.Context, devices []string) (string, error) {
+	var sum string
+	if err := s.QueryRow(ctx, `SELECT coalesce(md5(string_agg(x.line, E'\n' ORDER BY x.line)), '') FROM (
+			SELECT 'device ' || to_jsonb(t)::text FROM infrastructure_devices t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
+			UNION ALL SELECT concat_ws(' ', 'state', to_jsonb(t) - '{system_at,interfaces_at,addresses_at,neighbors_at,forwarding_at,answered_at,read_here_at,read_here_days,interfaces_before,addresses_before,neighbors_before,units_at,stp_read_at,stp_checked_at,stp_topology_changed_at,stp_topology_changes,location,contact}'::text[],
+				system_at IS NULL, interfaces_at IS NULL, addresses_at IS NULL, neighbors_at IS NULL, forwarding_at IS NULL, stp_checked_at IS NOT DISTINCT FROM interfaces_at,
+				greatest(neighbors_at, forwarding_at) - interfaces_at > $3::interval) FROM infrastructure_state t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
+			UNION ALL SELECT 'interface ' || to_jsonb(t)::text FROM infrastructure_interfaces t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
+			UNION ALL SELECT 'port ' || (to_jsonb(t) - 'last_change')::text FROM port_states t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
+			UNION ALL SELECT 'tree ' || to_jsonb(t)::text FROM stp_port_states t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
+			UNION ALL SELECT 'neighbor ' || (to_jsonb(t) - 'last_seen')::text FROM infrastructure_neighbors t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)
+			UNION ALL SELECT 'address ' || to_jsonb(t)::text FROM infrastructure_addresses t WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)) x (line)`,
+		s.org, devices, linksKept).Scan(&sum); err != nil {
+		return "", fmt.Errorf("ingest: comparing what a switch says about how it's wired: %w", err)
+	}
+	return sum, nil
+}
+
 // rewire works out how the polled devices are connected, from all that's stored of them, and
 // what each of their ports is by that. It notes the ports that are something else than before.
 func (s *switches) rewire(ctx context.Context) error {
@@ -309,6 +330,9 @@ func (s *switches) rewire(ctx context.Context) error {
 		now := leading[on]
 		if is == x.was && looked == x.looked && now == x.lead && twins[at] == x.twin {
 			continue
+		}
+		if twins[at] != x.twin {
+			s.ports[at] = true // of the two ends, one stands for both now, or doesn't any more
 		}
 		if is.Role != x.was.Role {
 			s.ports[at] = true

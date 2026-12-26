@@ -137,6 +137,8 @@ type Agent struct {
 	faults   []Fault
 	requests []Request
 	refused  []Request
+	wrong    []time.Time
+	quiet    bool
 	kinds    map[PDU]int
 }
 
@@ -180,6 +182,49 @@ func (a *Agent) SetFaults(faults ...Fault) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.faults = faults
+}
+
+// SetLogin replaces everybody who may read, as when somebody changes a passphrase on a switch. With quiet, a wrong one gets
+// no answer from then on, instead of a report that says what's wrong.
+func (a *Agent) SetLogin(community string, quiet bool, users ...User) {
+	keys := map[string]*userKeys{}
+	for _, u := range users {
+		keys[u.Name] = newUserKeys(u, a.engineID)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.opts.Community, a.users, a.quiet = community, keys, quiet
+}
+
+func (a *Agent) user(name string) (keys *userKeys, quiet bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.users[name], a.quiet
+}
+
+func (a *Agent) speaksV3() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.users) > 0
+}
+
+func (a *Agent) community() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.opts.Community
+}
+
+func (a *Agent) countWrong() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.wrong = append(a.wrong, time.Now())
+}
+
+// Wrong returns when somebody came with a wrong login: the user, the passphrase or the community string.
+func (a *Agent) Wrong() []time.Time {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.wrong)
 }
 
 // SetViews replaces what the agent serves, as when a switch learns where another host is. An
@@ -252,12 +297,14 @@ func (a *Agent) handle(msg []byte) *outgoing {
 func (a *Agent) handleV2(r *reader) *outgoing {
 	community := string(r.want(byte(OctetString)).bytes())
 	req, err := a.parsePDU(r)
-	if err != nil || a.opts.Community == "" {
+	ours := a.community()
+	if err != nil || ours == "" {
 		return nil
 	}
 	req.Version, req.community = 2, community
 	base, context, indexed := strings.Cut(community, "@")
-	if base != a.opts.Community {
+	if base != ours {
+		a.countWrong()
 		return nil
 	}
 	if indexed && strings.Trim(context, "0123456789") == "" {
@@ -418,7 +465,7 @@ func (a *Agent) handleV3(msg []byte) *outgoing {
 	m.auth = security.want(byte(OctetString))
 	m.salt = security.want(byte(OctetString)).bytes()
 	kind, scoped := r.next()
-	if r.failed() != nil || len(a.users) == 0 {
+	if r.failed() != nil || !a.speaksV3() {
 		return nil
 	}
 
@@ -433,7 +480,18 @@ func (a *Agent) handleV3(msg []byte) *outgoing {
 	if !bytes.Equal(m.engineID, a.engineID) {
 		return report(reportEngineID, nil, 0)
 	}
-	keys := a.users[m.user]
+	keys, quiet := a.user(m.user)
+	report = func(name string, keys *userKeys, flags byte) *outgoing {
+		switch name {
+		case reportUserName, reportSecurityLevel, reportDigest, reportDecryption:
+			a.countWrong()
+			if quiet {
+				return nil
+			}
+		}
+		pdu := encodePDU(Report, 0, 0, 0, []Var{{oid.MustParse(name), Counter(1)}})
+		return &outgoing{msg: wrap(keys, flags, "", pdu)}
+	}
 	if keys == nil {
 		return report(reportUserName, nil, 0)
 	}

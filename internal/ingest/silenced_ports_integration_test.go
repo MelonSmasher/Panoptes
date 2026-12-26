@@ -722,6 +722,9 @@ func TestIntegrationEightTogether(t *testing.T) {
 				says()
 				// Only the neighbors arrive. The next look at another switch mustn't decide these same stays again.
 				w.one(t, i, only(n.read(t, w, w.at(202), "access-1"), lldp)...)
+				if err := i.reviewSwitches(t.Context(), "acme", w.at(203)); err != nil { // the same neighbors as before settle nothing
+					t.Fatal(err)
+				}
 				w.want(t, "nothing left open", `SELECT crowd AS a FROM infrastructure_interfaces WHERE infrastructure_device_id = 'access-1' AND name = '0/5'`, "")
 				w.want(t, "before another forwarding table", count, "9")
 			}

@@ -29,10 +29,44 @@ type Device struct {
 	Strange bool
 	// Told is what the eye's newest config says about that.
 	Told Only
+	// Next is the login that takes the place of this one, once it has worked. Nil if it isn't being changed, or if this one
+	// is new already.
+	Next *Version
+	// NextWithheld is why the eye's newest config is without that one, or "". Nil: it says nothing about one.
+	NextWithheld *Reason
 	// ContestHeld reports whether infrastructure_snmp.contest_held_at is currently recorded.
 	ContestHeld bool
 	// PressOver says that a press for its address is over, because somebody has seen a MAC address there.
 	PressOver bool
+}
+
+// Given says which login of a device its eye may have now. While it's being changed, that can be both, or either of them.
+type Given struct {
+	Login, Next bool
+	// Why is why it doesn't have the one that it's read with, and NextWhy the same for the one that takes its place. Each can
+	// be kept back while the other one goes out, and then there's something to do about just that one.
+	Why, NextWhy Reason
+}
+
+// Given decides about both logins of a device. Nobody has answered to the new one yet, so it never goes out while two have
+// the address.
+func (d Device) Given() Given {
+	g := Given{Why: May(d.Asked)}
+	g.Login = g.Why == Yes
+	if d.Next != nil {
+		next := d.Asked
+		next.Login, next.Proven = *d.Next, false
+		g.NextWhy = May(next)
+		g.Next = g.NextWhy == Yes
+	}
+	return g
+}
+
+// Stale says that the eye's newest config isn't what it would be by now: one of the logins may be used again, or may not any
+// more, or is for somebody else.
+func (d Device) Stale() bool {
+	g := d.Given()
+	return g.Why != d.Withheld || !d.Only().Equal(d.Told) || d.Next != nil && (d.NextWithheld == nil || g.NextWhy != *d.NextWithheld)
 }
 
 // Claimed says that somebody else says they have the address of a device that goes on being read, because it has proved
@@ -72,8 +106,8 @@ func (o Only) Equal(other Only) bool {
 // so each time against the approved MACs.
 func (d Device) Only() Only {
 	switch {
-	case May(d.Asked) != Yes:
-		return Only{}
+	case !d.Given().Login:
+		return Only{} // the new one is a user of SNMPv3 then, and isn't out while two have the address
 	// A login of its own that's kept back from other engines can be let go by whoever approves the MAC address that's there.
 	case d.Login != V2C && (d.disputed() || d.ByHand && d.Proven && d.Strange):
 		return Only{Engine: d.Engine}
@@ -90,11 +124,11 @@ func (d Device) Only() Only {
 // one that still names their login and their eye. Whether the eye can get there is checked whenever somebody changes a
 // setting, so nobody asks again here.
 var factsSQL = `
-	SELECT d.infrastructure_device_id, d.poller_eye_id, s.withheld, s.port, s.version, s.priv_protocol,
+	SELECT d.infrastructure_device_id, d.poller_eye_id, s.withheld, s.port, s.version, s.priv_protocol, CASE WHEN ` + OldInUse("s") + ` THEN s.old_version END, coalesce(s.old_priv_protocol, ''), s.next_withheld,
 		EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = d.poller_eye_id AND k.revoked_at IS NULL AND k.approved) AS let_in,
 		EXISTS (SELECT 1 FROM eye_addresses a WHERE a.org_id = $1 AND a.eye_id = d.poller_eye_id) AS says_where,
 		-- Only days count on which it was asked. While its eye is off, nobody else has the address because of that.
-		s.version <> 'v3' AND coalesce((SELECT count(*) >= 7 AND max(u.at) >= max(l.since) + interval '7 days'
+		(` + VersionInUse("s") + `) <> 'v3' AND coalesce((SELECT count(*) >= 7 AND max(u.at) >= max(l.since) + interval '7 days'
 			FROM (SELECT greatest(s.address_approved_at, (SELECT t.answered_at FROM infrastructure_state t WHERE t.org_id = $1 AND t.infrastructure_device_id = d.infrastructure_device_id)) AS since) l
 			JOIN infrastructure_unanswered_days u ON u.org_id = $1 AND u.infrastructure_device_id = d.infrastructure_device_id AND u.at > l.since), false) AS silent,
 		` + aboutAddressHeld("d.address_space_id", "d.address", endedSilently("d.address_space_id", "d.address", `((s.contest_held_at IS NOT NULL AND c.covered_until >= s.contest_held_at)
@@ -123,7 +157,7 @@ var factsSQL = `
 		s.pressed_address_at IS NOT NULL AND EXISTS (SELECT 1 ` + bound + ` AND ` + itsOwn("b.mac") + `) AS own_mac,
 		` + readThere + ` AS read_there,
 		-- Failover pair: every MAC in the active contest (in addresses.contests and any open binding) is in approved_macs.
-		(s.version <> 'v3' AND cardinality(s.approved_macs) >= 2 AND EXISTS (
+		((` + VersionInUse("s") + `) <> 'v3' AND cardinality(s.approved_macs) >= 2 AND EXISTS (
 			SELECT 1 FROM addresses n, jsonb_array_elements(n.contests) c, jsonb_array_elements_text(c -> 'macs') AS c_mac
 			WHERE n.org_id = $1 AND n.address_space_id = d.address_space_id AND n.ip = d.address AND n.contest_until IS NOT NULL
 		) AND NOT EXISTS (
@@ -329,14 +363,15 @@ func contested(space, ip string) string {
 func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, error) {
 	rows, _ := q.Query(ctx, factsSQL, orgID, eyeID)
 	var all []Device
-	var version, encryption string
+	var version, encryption, oldEncryption string
+	var old *string // the version of the one that worked last, while that's being changed
 	var approvedMACs []net.HardwareAddr
 	var pressedAddress, pressedAttached, ownMAC, named, attachedSpace, attachedPoller, byNetwork, inNetwork, silent, stillRead bool
 	var network Network
 	var currentMAC net.HardwareAddr
 	var a Device
 	if _, err := pgx.ForEachRow(rows, []any{
-		&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &a.EyeLetIn, &a.EyeSaysWhere, &silent, &a.Excluded, &a.Contested, &a.ContestedSilent, &a.Unsettled, &a.Virtual, &a.OurOwn, &a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye,
+		&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &old, &oldEncryption, &a.NextWithheld, &a.EyeLetIn, &a.EyeSaysWhere, &silent, &a.Excluded, &a.Contested, &a.ContestedSilent, &a.Unsettled, &a.Virtual, &a.OurOwn, &a.ContestHeld, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye,
 	}, func() error {
 		a.ByHand, a.Network = !byNetwork, nil
 		// It was let in because something strong said that it's gear, or somebody pressed for it. That holds while it's in
@@ -347,12 +382,11 @@ func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, er
 			a.Network = &n
 		}
 		switch {
-		case version != "v3":
-			a.Login = V2C
-		case encryption == "none" || encryption == "":
-			a.Login = V3Open
+		case old == nil:
+			a.Login, a.Next = versionOf(version, encryption), nil
 		default:
-			a.Login = V3
+			to := versionOf(version, encryption)
+			a.Login, a.Next = versionOf(*old, oldEncryption), &to
 		}
 		a.Proven = a.Engine != nil && a.Login != V2C // a community string proves nothing
 		if attachedPoller && len(approvedMACs) > 0 {
@@ -380,6 +414,29 @@ func Facts(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Device, er
 		return nil, fmt.Errorf("mayuse: reading what speaks for the logins of eye %s: %w", eyeID, err)
 	}
 	return all, nil
+}
+
+// OldInUse is an SQL condition: the login of a device in infrastructure_snmp is being changed, and it's still read with the one
+// that worked last. SNMPv3 and a community string never go out next to each other. A version that doesn't know of changes can
+// have written such a string next to it, and then only that counts.
+func OldInUse(s string) string {
+	return `(` + s + `.old_credentials IS NOT NULL AND NOT (` + s + `.old_version = 'v3' AND ` + s + `.version <> 'v3'))`
+}
+
+// VersionInUse is an SQL expression: the version of the login that a device in infrastructure_snmp is read with now. While its
+// login is being changed, that's the one that worked last, and version is already that of the new one.
+func VersionInUse(s string) string {
+	return `CASE WHEN ` + OldInUse(s) + ` THEN ` + s + `.old_version ELSE ` + s + `.version END`
+}
+
+func versionOf(version, encryption string) Version {
+	switch {
+	case version != "v3":
+		return V2C
+	case encryption == "none" || encryption == "":
+		return V3Open
+	}
+	return V3
 }
 
 // Seen is what's known about who has an address, for a press.

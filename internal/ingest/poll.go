@@ -182,6 +182,19 @@ func newSwitches(tx *inventory.Tx, org string, n *network, engine *identity.Engi
 // hosts are, and leaves what the switches heard to the identity engine.
 func (s *switches) work(ctx context.Context, runs []*run) error {
 	runs = slices.SortedStableFunc(slices.Values(runs), func(a, b *run) int { return a.started.Compare(b.started) })
+	var read []string
+	tables := false
+	for _, r := range runs {
+		read = append(read, r.header.GetTarget().GetDevice().GetInfrastructureDeviceId())
+		tables = tables || r.rows.GetSnmpFdb() != nil
+	}
+	var before string
+	if !tables {
+		var err error
+		if before, err = s.wiringOf(ctx, read); err != nil {
+			return err
+		}
+	}
 	for _, r := range runs {
 		if err := s.take(ctx, r); err != nil {
 			return err
@@ -190,8 +203,21 @@ func (s *switches) work(ctx context.Context, runs []*run) error {
 	if err := s.settle(ctx); err != nil {
 		return err
 	}
-	if len(runs) == 1 && s.waiting && len(s.forwarded) == 0 && !s.renamed && len(s.ports) == 0 && len(s.hosts) == 0 {
-		return nil
+	// How everything is wired takes longer to work out the more switches there are. If nothing has changed that it goes by, it's as it was.
+	// Some of that also goes by how long ago something was. The next table of any switch sees to that, or the review.
+	if len(s.forwarded) == 0 && !s.renamed && len(s.ports) == 0 && len(s.hosts) == 0 && len(s.relabeled) == 0 {
+		same := len(runs) == 1 && s.waiting
+		if !tables {
+			after, err := s.wiringOf(ctx, read)
+			if err != nil {
+				return err
+			}
+			same = before == after
+		}
+		if same {
+			s.giveChances()
+			return nil
+		}
 	}
 	for _, step := range []func(context.Context) error{s.rewire, s.relocate} {
 		if err := step(ctx); err != nil {

@@ -71,10 +71,36 @@ var privProtocols = map[enrollv1.SnmpPrivProtocol]snmp.PrivProtocol{
 	enrollv1.SnmpPrivProtocol_SNMP_PRIV_PROTOCOL_AES256_CISCO: snmp.PrivAES256Cisco,
 }
 
+// credentials puts a login in the poller's terms. It's empty for one that's unset, and it returns false for one that the eye
+// doesn't know how to use.
+func credentials(from *enrollv1.SnmpCredentials) (to snmp.Credentials, known bool) {
+	switch c := from.GetKind().(type) {
+	case *enrollv1.SnmpCredentials_Community:
+		to.Community = snmp.NewSecret(c.Community.GetCommunity())
+	case *enrollv1.SnmpCredentials_User:
+		auth, knowsAuth := authProtocols[c.User.GetAuthProtocol()]
+		priv, knowsPriv := privProtocols[c.User.GetPrivProtocol()]
+		if !knowsAuth || !knowsPriv {
+			return to, false
+		}
+		to.User = &snmp.User{
+			Name: c.User.GetName(), Auth: auth, AuthPassphrase: snmp.NewSecret(c.User.GetAuthPassphrase()),
+			Priv: priv, PrivPassphrase: snmp.NewSecret(c.User.GetPrivPassphrase()),
+		}
+	}
+	return to, true
+}
+
 // addDevice puts an infrastructure device in the plan, unless there's something wrong with it.
 // Nothing that's said about it may have anything of its credentials in it.
 func (p *planner) addDevice(d *enrollv1.InfrastructureDevice, exclusions []*enrollv1.Exclusion) {
 	id := d.GetInfrastructureDeviceId()
+	if c := d.GetLoginChange().GetChangeId(); c != "" { // also if the device is left out below
+		if p.snmp.Changing == nil {
+			p.snmp.Changing = map[string]string{}
+		}
+		p.snmp.Changing[id] = c
+	}
 	leave := func(format string, args ...any) {
 		b := problem{device: id, message: fmt.Sprintf(format, args...)}
 		p.problems = append(p.problems, b)
@@ -122,21 +148,26 @@ func (p *planner) addDevice(d *enrollv1.InfrastructureDevice, exclusions []*enro
 		leave("the device is reached through an interface where the eye may not collect: %v", notGuarded(egress))
 		return
 	}
-	switch c := d.GetCredentials().GetKind().(type) {
-	case *enrollv1.SnmpCredentials_Community:
-		out.Credentials.Community = snmp.NewSecret(c.Community.GetCommunity())
-	case *enrollv1.SnmpCredentials_User:
-		auth, knowsAuth := authProtocols[c.User.GetAuthProtocol()]
-		priv, knowsPriv := privProtocols[c.User.GetPrivProtocol()]
-		if !knowsAuth || !knowsPriv {
-			leave("the eye doesn't know how this device authenticates or encrypts; it may have to be upgraded")
-			return
+	var known bool
+	if out.Credentials, known = credentials(d.GetCredentials()); !known {
+		leave("the eye doesn't know how this device authenticates or encrypts; it may have to be upgraded")
+		return
+	}
+	if c := d.GetLoginChange(); c != nil {
+		out.Change = &snmp.Change{ID: c.GetChangeId(), OnlyNew: c.GetOnlyNew()}
+		if out.Change.New, known = credentials(c.GetNewCredentials()); !known {
+			out.Change.New = snmp.Credentials{} // the one that worked last goes on
+			if p.unknown == nil {
+				p.unknown = map[string]bool{}
+			}
+			p.unknown[id] = true
 		}
-		out.Credentials.User = &snmp.User{
-			Name: c.User.GetName(), Auth: auth, AuthPassphrase: snmp.NewSecret(c.User.GetAuthPassphrase()),
-			Priv: priv, PrivPassphrase: snmp.NewSecret(c.User.GetPrivPassphrase()),
+		if out.Credentials.User != nil && c.GetNewCredentials().GetCommunity() != nil {
+			// The two never go out next to each other, or whoever is silent on SNMPv3 would get the community string.
+			out.Credentials, out.Change.New, out.Change.OnlyNew = out.Change.New, snmp.Credentials{}, true
 		}
-	default:
+	}
+	if d.GetCredentials().GetKind() == nil {
 		switch {
 		case d.GetCredentialsWithheld():
 			leave("the server doesn't send the device's login, because nobody has let in this eye; make a token for the eye and enroll it again")
@@ -197,6 +228,31 @@ func (p *planner) scannedNear(d *enrollv1.InfrastructureDevice) {
 			p.snmp.Anchors[id] = append(p.snmp.Anchors[id], r.Anchor)
 		}
 	}
+}
+
+// loginChanges says how far each device is whose login is being changed. Each one in the config is there, whatever keeps the
+// eye from trying it, so that the server can tell this eye from one that's too old to.
+func loginChanges(p plan, health []snmp.DeviceHealth) []*eyev1.LoginChange {
+	var out []*eyev1.LoginChange
+	for _, id := range slices.Sorted(maps.Keys(p.snmp.Changing)) {
+		c := &eyev1.LoginChange{InfrastructureDeviceId: id, ChangeId: p.snmp.Changing[id]}
+		i := slices.IndexFunc(health, func(h snmp.DeviceHealth) bool { return h.Device == id })
+		if i >= 0 && health[i].Change != nil && health[i].Change.ID == c.GetChangeId() {
+			h := health[i].Change
+			c.Worked, c.ReadsWithOld = h.Worked, h.ReadsWithOld
+			if !h.Tried.IsZero() {
+				c.TriedAt = timestamppb.New(h.Tried)
+			}
+			if h.Problem != nil {
+				c.Problem = &envelopev1.SnapshotError{Code: h.Problem.GetCode(), Message: limited(h.Problem.GetMessage())}
+			}
+		}
+		if p.unknown[id] {
+			c.Problem = &envelopev1.SnapshotError{Code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_UNSUPPORTED, Message: "the eye doesn't know how the new login authenticates or encrypts; it may have to be upgraded"}
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // noCredentials is what's said about a device whose credentials haven't come yet.

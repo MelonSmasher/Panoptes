@@ -11,6 +11,7 @@ import (
 
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/identity/conventions"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
@@ -137,7 +138,7 @@ func loadNetwork(ctx context.Context, q db.Querier, org string) (*network, error
 			coalesce((SELECT jsonb_object_agg(v.vrf, v.address_space_id) FROM infrastructure_vrfs v
 				WHERE v.org_id = d.org_id AND v.infrastructure_device_id = d.infrastructure_device_id), '{}'),
 			coalesce((SELECT s.neighbors_every FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), '0'), d.by_network, d.moved_after,
-			coalesce((SELECT s.version <> 'v3' FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), false),
+			coalesce((SELECT (`+mayuse.VersionInUse("s")+`) <> 'v3' FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), false),
 			coalesce((SELECT s.first_look FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id), false)
 		FROM infrastructure_devices d WHERE d.org_id = $1 AND `+inventory.InService("d")+` ORDER BY d.infrastructure_device_id COLLATE "C"`, org)
 	if n.devices, err = pgx.CollectRows(rows, pgx.RowToStructByPos[deviceRow]); err != nil {

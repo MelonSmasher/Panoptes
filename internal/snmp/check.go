@@ -139,11 +139,31 @@ func (d *polled) recovered() {
 }
 
 func (d *polled) test(ctx context.Context) TestReport {
-	s, err := d.open(ctx, newLimits(d.device.MaxRepetitions), newSentry(d.poller.opts.Guard))
+	report := d.testNow(ctx)
+	if report.Failure == nil || !d.changing() {
+		return report
+	}
+	// Somebody has changed the login, maybe on the device just now.
+	switch err := d.tryNew(ctx, true); {
+	case err == nil:
+		return d.testNow(ctx)
+	case d.device.Change.OnlyNew:
+		report.Failure = snapshotError(err)
+	}
+	return report
+}
+
+func (d *polled) testNow(ctx context.Context) TestReport {
+	dev, which, err := d.inUse()
+	if err != nil {
+		return TestReport{Failure: snapshotError(err)}
+	}
+	s, err := d.open(ctx, &dev, newLimits(dev.MaxRepetitions), newSentry(d.poller.opts.Guard))
 	if err != nil {
 		return TestReport{Failure: snapshotError(err)}
 	}
 	defer s.close()
+	d.watch(s, which, true)
 	s.turn = d.turn
 	s.tries = 2 // somebody is waiting
 	s.budget.maxCells, s.budget.maxPayload = maxCells/smallPart, maxPayload/smallPart

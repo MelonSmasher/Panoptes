@@ -33,7 +33,7 @@ func (f *Finisher) tellUnread(ctx context.Context) error {
 					OR d.poller_eye_id IS NULL OR d.displaced_at IS NOT NULL
 				ELSE s.withheld NOT IN ('', $2, $3) AND s.withheld_since < now() - $1::interval AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL END
 			RETURNING s.org_id, d.infrastructure_device_id, d.name, coalesce(e.eye_id, ''), coalesce(e.name, ''), s.withheld, s.withheld_since, withheld_told, d.displaced_at IS NOT NULL,
-				s.version = 'v2c', ARRAY(SELECT m::text FROM unnest(s.approved_macs) m), coalesce(`+mayuse.CurrentMAC("d.org_id", "d.address_space_id", "d.address")+`::text, '')`,
+				(`+mayuse.VersionInUse("s")+`) = 'v2c', ARRAY(SELECT m::text FROM unnest(s.approved_macs) m), coalesce(`+mayuse.CurrentMAC("d.org_id", "d.address_space_id", "d.address")+`::text, '')`,
 			unreadAfter, string(mayuse.Excluded), string(mayuse.NotLetIn))
 		if err != nil {
 			return fmt.Errorf("enroll: looking for devices that nobody reads: %w", err)

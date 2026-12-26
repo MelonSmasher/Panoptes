@@ -386,7 +386,7 @@ func (t *tender) v2cGear(ctx context.Context) ([]v2cGear, error) {
 	rows, _ := t.tx.Query(ctx, `SELECT d.infrastructure_device_id, d.name, coalesce(d.poller_eye_id, ''), coalesce(a.system_name, ''), coalesce(d.device_id, ''), coalesce(y.network_type, ''), coalesce(m.management_network_id, ''), d.address_space_id, d.address,
 			coalesce(s.approved_macs[1]::text, ''), coalesce(s.login_id, ''), l.entered_at, coalesce(s.first_look, false), coalesce(s.sent_by_itself AND s.stopped_by_itself = '', false), coalesce(s.address_approved_at, d.created_at), a.answered_at,
 			(SELECT max(u.at) FROM infrastructure_unanswered_days u WHERE u.org_id = $1 AND u.infrastructure_device_id = d.infrastructure_device_id), a.interfaces_at IS NOT NULL AND a.addresses_at IS NOT NULL,
-			coalesce(s.pressed_attached, false), d.by_network AND coalesce(s.version <> 'v3', false) AND NOT coalesce(s.first_look, false),
+			coalesce(s.pressed_attached, false), d.by_network AND coalesce((`+mayuse.VersionInUse("s")+`) <> 'v3', false) AND NOT coalesce(s.first_look, false),
 			coalesce(h.serial_numbers, '{}'), coalesce(h.port_macs, '{}'), ARRAY(SELECT ia.ip FROM infrastructure_addresses ia WHERE ia.org_id = $1 AND ia.infrastructure_device_id = d.infrastructure_device_id)
 		FROM infrastructure_devices d LEFT JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id) LEFT JOIN infrastructure_state a USING (org_id, infrastructure_device_id)
 			LEFT JOIN device_types y ON y.org_id = d.org_id AND y.device_id = coalesce(d.device_id, (SELECT b.device_id FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND NOT b.contested LIMIT 1))

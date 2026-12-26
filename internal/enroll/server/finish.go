@@ -67,7 +67,8 @@ const needsConfig = `(e.config_incomplete_since IS NOT NULL OR EXISTS (
 // Several can run at the same time.
 //
 // A login can stop to be fit for a device, and be so again, without anybody changing a setting: see lookAgain. If that
-// lasts, people are told: see tellUnread. And eyes are to ask some addresses at once who's there: see askAtOnce.
+// lasts, people are told: see tellUnread. And eyes are to ask some addresses at once who's there: see askAtOnce. Once
+// it has started, it tells eyes again whose logins are being changed: see changesAgain.
 //
 // It also keeps the endpoint from holding up everybody else, and has people told about who's shut out:
 // see endLongEnrollments and tellSuspended. And it has them told if nobody guards the bus or a worker's host: see
@@ -81,6 +82,9 @@ type Finisher struct {
 	Consumers *Consumers
 	// Every is how often to look without being told. Default a minute.
 	Every time.Duration
+
+	// again are the eyes that changesAgain still has to write a config for. Nil until it has looked.
+	again []changingEye
 }
 
 // Run works until ctx is cancelled.
@@ -121,7 +125,7 @@ func (f *Finisher) watch(ctx context.Context) error {
 	}
 	for {
 		// What was marked before anyone listened is here too.
-		if err := errors.Join(f.tellSuspended(ctx), f.tellUnguarded(ctx), f.tellUnguardedWorkers(ctx), f.Finish(ctx), f.lookAgain(ctx), f.askAtOnce(ctx), f.tellUnread(ctx)); err != nil {
+		if err := errors.Join(f.tellSuspended(ctx), f.tellUnguarded(ctx), f.tellUnguardedWorkers(ctx), f.Finish(ctx), f.changesAgain(ctx), f.lookAgain(ctx), f.askAtOnce(ctx), f.tellUnread(ctx)); err != nil {
 			return err
 		}
 		wait, cancel := context.WithTimeout(ctx, every)

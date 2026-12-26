@@ -136,6 +136,8 @@ type plan struct {
 	problems []problem
 	// waiting are the infrastructure devices whose credentials are on their way.
 	waiting []string
+	// unknown are those whose new login the eye doesn't know how to use, while they go on with the old one.
+	unknown map[string]bool
 	// uses are the interfaces that it needs the guard for.
 	uses []string
 }

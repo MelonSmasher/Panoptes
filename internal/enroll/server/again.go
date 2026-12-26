@@ -35,7 +35,7 @@ func (f *Finisher) lookAgain(ctx context.Context) error {
 		var holdOnly []mayuse.Device
 		for _, d := range all {
 			switch {
-			case mayuse.May(d.Asked) != d.Withheld || !d.Only().Equal(d.Told):
+			case d.Stale():
 				changed[d.Eye] = append(changed[d.Eye], d)
 			case d.PressOver || (d.Contested || d.ContestedSilent) != d.ContestHeld:
 				holdOnly = append(holdOnly, d)
@@ -55,7 +55,38 @@ func (f *Finisher) lookAgain(ctx context.Context) error {
 	return errors.Join(problems...)
 }
 
-// syncHeld ends presses for an address that are over, and updates contest_held_at for devices whose withheld reason and Only are unchanged, taking
+// changingEye is an eye that reads a device whose login is being changed.
+type changingEye struct{ Org, ID string }
+
+// changesAgain writes one config for each of those after the start. The version before doesn't know that a login can be on its way.
+// If somebody has gone back to it for a while, the newest config can have the new login and not a word about the change, and what's
+// noted about that config doesn't show it.
+func (f *Finisher) changesAgain(ctx context.Context) error {
+	if NewDeviceSecrets(f.Configs.Secrets).Usable() != nil {
+		return nil //nolint:nilerr // as in lookAgain
+	}
+	if f.again == nil {
+		rows, _ := f.Pool.Query(ctx, `SELECT DISTINCT d.org_id, d.poller_eye_id FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
+			WHERE s.login_change_id IS NOT NULL AND d.poller_eye_id IS NOT NULL ORDER BY 1, 2`)
+		eyes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[changingEye])
+		if err != nil {
+			return fmt.Errorf("enroll: looking whose logins are being changed: %w", err)
+		}
+		f.again = eyes // empty if there are none, and not nil
+	}
+	var problems []error
+	f.again = slices.DeleteFunc(f.again, func(e changingEye) bool {
+		err := f.giveOrTake(ctx, e.Org, e.ID, nil)
+		if err != nil {
+			problems = append(problems, err) // the others can still have theirs, and this one is tried again
+		}
+		return err == nil
+	})
+	return errors.Join(problems...)
+}
+
+// syncHeld ends presses for an address that are over, and updates contest_held_at for devices about whose logins
+// their eyes have been told what's right, taking
 // LockSettings and re-reading Facts inside the transaction so a concurrent settings update cannot be
 // overwritten with stale pre-lock facts.
 func (f *Finisher) syncHeld(ctx context.Context, orgID string) error {
@@ -69,7 +100,7 @@ func (f *Finisher) syncHeld(ctx context.Context, orgID string) error {
 		}
 		var holdOnly []mayuse.Device
 		for _, d := range all {
-			if mayuse.May(d.Asked) == d.Withheld && d.Only().Equal(d.Told) && (d.PressOver || (d.Contested || d.ContestedSilent) != d.ContestHeld) {
+			if !d.Stale() && (d.PressOver || (d.Contested || d.ContestedSilent) != d.ContestHeld) {
 				holdOnly = append(holdOnly, d)
 			}
 		}
@@ -100,9 +131,9 @@ func (f *Finisher) giveOrTake(ctx context.Context, orgID, eyeID string, changed 
 		return err
 	}
 	for _, d := range changed {
-		only := d.Only()
+		only, given := d.Only(), d.Given()
 		f.Log.InfoContext(ctx, "a login may be used again, or may not any more, or is for somebody else", "infrastructure_device", d.ID, "eye", eyeID,
-			"withheld", string(mayuse.May(d.Asked)), "only_one_engine", only.Engine != nil, "only_macs", len(only.MACs), "version", version)
+			"withheld", string(given.Why), "new_one_withheld", string(given.NextWhy), "only_one_engine", only.Engine != nil, "only_macs", len(only.MACs), "version", version)
 	}
 	return nil
 }

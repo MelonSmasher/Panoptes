@@ -250,7 +250,7 @@ func (s *service) run(ctx context.Context) (err error) {
 // reading is how the eye reads infrastructure devices.
 func (s *service) reading() snmp.Options {
 	return snmp.Options{
-		Guard: s.sentry.check, Report: s.polled, StateFile: filepath.Join(s.o.StateDir, switchesFile), WhoHas: collect.WhoHas,
+		Guard: s.sentry.check, Report: s.polled, StateFile: filepath.Join(s.o.StateDir, switchesFile), LoginsFile: filepath.Join(s.o.StateDir, loginsFile), WhoHas: collect.WhoHas,
 		Way: func(to netip.Addr, w snmp.Ways) (int, error) {
 			way, err := wayOut(s.sentry, collect.WayTo, to, w)
 			return way.Index, err
@@ -523,7 +523,9 @@ func (s *service) heartbeat() *eyev1.Heartbeat {
 		h.Guard.CheckedAt = timestamppb.New(now.guardAt)
 	}
 	engine := s.engine.Health()
-	h.Collectors = s.reports.collectors(now.plan, engine, s.switches.Health(), time.Now())
+	devices := s.switches.Health()
+	h.Collectors = s.reports.collectors(now.plan, engine, devices, time.Now())
+	h.LoginChanges = loginChanges(now.plan, devices)
 	if engine.ConntrackErr == nil {
 		h.Conntrack = &eyev1.ConntrackStatus{Entries: uint64(max(engine.Conntrack.Used, 0)), Max: uint64(max(engine.Conntrack.Max, 0))}
 	}

@@ -255,6 +255,13 @@ type session struct {
 	took     time.Duration          // how long the last answer took
 	health   *portHealth
 	release  func() bool
+	// onAnswer, if it's set, is called whenever the device has answered to the login, and trusted is whether it has.
+	onAnswer func()
+	trusted  bool
+	// unsure means that somebody can change the login on the device at any moment: see still. at is what the next request is
+	// about.
+	unsure bool
+	at     place
 	// column is the one that's read now, if it's one.
 	column string
 	// most, if it's set, is how many rows may be asked for now, whatever the device can send.
@@ -386,6 +393,7 @@ func (s *session) noteEngine() {
 // enter makes the next requests about a place. In SNMPv3 that's the context name, and in
 // SNMPv2c it's hidden in the community string.
 func (s *session) enter(p place) {
+	s.at = p
 	name, community := "", s.device.Credentials.Community.reveal()
 	switch {
 	case p.vlan != 0:
@@ -500,11 +508,21 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 		if err := ended(ctx); err != nil {
 			return nil, err
 		}
+		if err == nil && answer.PDUType == gosnmp.GetResponse {
+			s.proven()
+		}
 		switch {
 		case err != nil:
 			last = s.explain(answer, err)
 			if !retry(last) {
 				return nil, last
+			}
+			// It's silent, or what it says can't be understood, and that can be about this table alone. What's only asked once isn't
+			// asked again now in any case, and a switch that goes quiet over that has to be left alone: see readEDP.
+			if s.unsure && s.trusted && s.tries > 1 {
+				if err := s.still(ctx); err != nil {
+					return nil, err
+				}
 			}
 			try++
 			s.repeated++
@@ -536,6 +554,34 @@ func (s *session) ask(ctx context.Context, l *limits, send func(repetitions uint
 	return nil, last
 }
 
+// still makes sure that the device takes the login that it has answered to before. Many are silent about some table, and that's
+// no reason to stop. But if it doesn't tell how long it's been up either, somebody has changed the login just now, or it's gone.
+func (s *session) still(ctx context.Context) error {
+	at, tries := s.at, s.tries
+	s.unsure, s.tries = false, 2
+	defer func() {
+		s.unsure, s.tries = true, tries
+		s.enter(at)
+	}()
+	s.enter(place{})
+	if _, err := s.get(ctx, sysUpTime); err != nil {
+		var f *failure
+		if errors.As(err, &f) && f.wholeDevice || ended(ctx) != nil {
+			return err
+		}
+		return errEnough
+	}
+	return nil
+}
+
+// proven notes that the device has answered to the login.
+func (s *session) proven() {
+	s.trusted = true
+	if s.onAnswer != nil {
+		s.onAnswer()
+	}
+}
+
 // ended returns why a context has ended, or nil if it hasn't. When its time is up, it can take
 // a moment until the context knows.
 func ended(ctx context.Context) error {
@@ -558,7 +604,13 @@ const (
 // explain turns an error of the library into a failure.
 func (s *session) explain(answer *gosnmp.SnmpPacket, err error) error {
 	var network net.Error
+	if errors.Is(err, gosnmp.ErrUnknownReportPDU) && answer != nil && len(answer.Variables) == 1 &&
+		(answer.Variables[0].Name == reportUnknownContexts || answer.Variables[0].Name == reportUnavailableContexts) {
+		s.proven() // it looks at the context last
+	}
 	switch {
+	case s.wire.held != nil:
+		return s.wire.held
 	case s.wire.other != nil:
 		// It says nothing about what's there now, but that it isn't what this was meant for.
 		return &failure{code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, msg: otherEngine, wholeDevice: true, subject: hex.EncodeToString(s.wire.other)}
@@ -640,6 +692,12 @@ func varbinds(pdus []gosnmp.SnmpPDU) ([]varbind, error) {
 type wire struct {
 	net.Conn
 	refusal string // what the last report means, since the last request
+	// gate, if it's set, is asked before anything leaves that shows a login. held is what it said when it refused.
+	gate func() error
+	held error
+	// late is whether the device has turned a message down because of its time. It only looks at that if the signature is
+	// right, so the same message with another time isn't one more try. That's believed once: nobody signs for it here.
+	late, excused bool
 	tie
 }
 
@@ -650,8 +708,31 @@ func (w *wire) Write(b []byte) (int, error) {
 	if err := w.check(b); err != nil {
 		return 0, err
 	}
+	if w.held != nil {
+		return 0, w.held
+	}
+	if w.gate != nil && w.shows(b) {
+		if w.late && !w.excused {
+			w.excused = true
+		} else if err := w.gate(); err != nil {
+			w.held = err
+			return 0, err
+		}
+	}
 	return w.Conn.Write(b) //nolint:wrapcheck // the library looks at it
 }
+
+// shows is whether a message has the login in it, or is signed with it.
+func (w *wire) shows(b []byte) bool {
+	if !w.v3 {
+		return true
+	}
+	flags, _, err := openV3(b)
+	return err != nil || flags&flagAuth != 0
+}
+
+// notInTime is the counter for messages that are signed right, and have the wrong time.
+const notInTime = 2
 
 const (
 	// wrongDigest is the counter for messages that are signed in another way, or with another passphrase. The
@@ -673,6 +754,7 @@ var countersPrefix = []byte{0x06, 0x0a, 0x2b, 0x06, 0x01, 0x06, 0x03, 0x0f, 0x01
 func (w *wire) Read(b []byte) (int, error) {
 	n, err := w.Conn.Read(b)
 	if at := bytes.Index(b[:n], countersPrefix); at >= 0 && at+len(countersPrefix) < n {
+		w.late = w.late || b[at+len(countersPrefix)] == notInTime
 		if msg := refusals[b[at+len(countersPrefix)]]; msg != "" {
 			w.refusal = msg
 		}

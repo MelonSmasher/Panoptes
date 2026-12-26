@@ -383,12 +383,16 @@ describe("logins", () => {
 
     await user.click(await screen.findByRole("button", { name: "Edit Office 2" }));
     await user.click(await screen.findByLabelText("Enter a new login"));
-    // Whoever does it the other way round can't read any of them in between.
-    expect(screen.getByText(/before you save it here/).textContent).toBe("Enter it on all 3 devices before you save it here.");
+    expect(screen.getByText("Each device is read with the old login until the new one works there.")).toBeTruthy();
+    // A community string never goes out next to SNMPv3, so that one counts at once.
+    await user.click(screen.getByRole("radio", { name: "SNMPv2c" }));
+    expect(screen.getByText("The old login isn't used any more once you save this one.")).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: "SNMPv3" }));
     await user.type(screen.getByLabelText("Passphrase for authentication"), "first secret");
     await user.type(screen.getByLabelText("Passphrase for encryption"), "second secret");
     await user.click(screen.getByRole("button", { name: "Save the login" }));
-    await screen.findByText("Saved Office 2. All 3 devices are read with it now.");
+    await waitFor(() => expect(updateLogin).toHaveBeenCalledTimes(2));
+    await screen.findByText("Saved Office 2.");
     expect(updateLogin.mock.calls[1]![2]).toEqual({ ...office, authPassphrase: "first secret", privPassphrase: "second secret" });
     expect(document.body.innerHTML).not.toContain("secret\"");
   });
@@ -744,6 +748,32 @@ test("a MAC address can be approved for SNMPv3 too, and nobody is told of a comm
   expect(office.textContent).not.toContain("community string");
   await user.click(within(office).getByRole("button", { name: "Approve MAC address" }));
   await waitFor(() => expect(approveSwitchMac).toHaveBeenCalledWith("switch_office", "00:00:5e:00:53:02"));
+});
+
+describe("on the way from a community string to SNMPv3", () => {
+  const mac = "00:00:5e:00:53:01";
+  const show = async () => {
+    const sample = createSampleSettings();
+    const now = (await sample.switches()).map((s) =>
+      s.id === "switch_office"
+        ? { ...s, access: { ...s.access!, version: "v3", inUse: "v2c" }, state: "error" as const, message: "Another device answers at its address.", currentMac: "00:00:5e:00:53:02", approvedMacs: [mac], macMismatch: true }
+        : s,
+    );
+    renderSettings("/settings/switches", { api: { ...sample, switches: async () => now } });
+    return row("sw-office");
+  };
+
+  test("whoever approves a MAC address is told that the string goes there", async () => {
+    const user = userEvent.setup();
+    const office = await show();
+    await user.click(within(office).getByRole("button", { name: "Approve new MAC address sw-office" }));
+    expect(office.textContent).toContain("The SNMPv2c community string will be sent to 00:00:5e:00:53:02.");
+    expect(office.textContent).not.toContain("the device's login");
+  });
+
+  test("the only approved one can't be removed, or the string would go to whoever has the address", async () => {
+    expect(within(await show()).queryByRole("button", { name: `Remove approved MAC ${mac} from sw-office` })).toBeNull();
+  });
 });
 
 test("the only approved MAC address can be removed for SNMPv3", async () => {

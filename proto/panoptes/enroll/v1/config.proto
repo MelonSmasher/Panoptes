@@ -257,8 +257,27 @@ message InfrastructureDevice {
   bool first_look = 15;
   // What somebody has said about the neighbors that some devices can't be asked for safely.
   CarefulNeighbors careful_neighbors = 16;
+  // The login that the device takes is being changed, and nobody knows yet whether it has the new one. Unset: it isn't.
+  SnmpLoginChange login_change = 20;
   // The eye asks once an hour how many frames went wrong on each port, and how much power each gives.
   bool port_health = 21;
+}
+
+// SnmpLoginChange is a new login that takes the place of a device's credentials as soon as it has worked once.
+//
+// Until then, the eye reads with credentials, which are the ones that worked last, and tries the new ones once an hour.
+// Once those have been answered, it never goes back, also not after a restart, and says so in its heartbeats. While this
+// is set, it sends at most three messages an hour that a device can count as a wrong passphrase: two with the ones that
+// worked last, and one with the new ones.
+message SnmpLoginChange {
+  // Stands for this change in heartbeats. Never empty, and says nothing about the login.
+  string change_id = 1;
+  // The new ones. Unset if only_new is set, or if they're kept back for now, such as while two devices have the address.
+  // An eye for which they've worked already doesn't use the old ones then, but waits.
+  SnmpCredentials new_credentials = 2;
+  // The device's credentials are the new ones already, and nobody may use the old ones any more. They haven't worked yet,
+  // so they're only tried once an hour.
+  bool only_new = 3;
 }
 
 // SnmpProfile says in which tables a device keeps things.

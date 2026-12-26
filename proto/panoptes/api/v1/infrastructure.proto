@@ -55,7 +55,9 @@ service InfrastructureService {
   // same credentials without sharing them. It never says what those are.
   rpc ListSnmpLogins(ListSnmpLoginsRequest) returns (ListSnmpLoginsResponse);
   rpc CreateSnmpLogin(CreateSnmpLoginRequest) returns (CreateSnmpLoginResponse);
-  // UpdateSnmpLogin changes a login for every device that takes it. With access, it asks for the password, whatever is in it.
+  // UpdateSnmpLogin changes a login for every device that takes it. Each of them is read with the one that worked last until
+  // it has answered to the new one, which is tried once an hour. After that, there's no way back for it.
+  // With access, it asks for the password, whatever is in it.
   rpc UpdateSnmpLogin(UpdateSnmpLoginRequest) returns (UpdateSnmpLoginResponse);
   // DeleteSnmpLogin is FAILED_PRECONDITION while a device takes it.
   rpc DeleteSnmpLogin(DeleteSnmpLoginRequest) returns (DeleteSnmpLoginResponse);
@@ -573,6 +575,9 @@ message InfrastructureDevice {
     repeated string vrfs = 5;
     // The login that it takes. Unset if it has credentials of its own.
     Named login = 6;
+    // v3 or v2c: what the device is read with now. While its login is being changed, that's the one that worked last, and version is
+    // that of the new one. Unset in a login.
+    string version_in_use = 7;
   }
 }
 
@@ -798,6 +803,29 @@ message SnmpLogin {
     // The smallest range of its address space that its address is in, such as 192.0.2.0/24. Empty if there's
     // none.
     string network = 6;
+    // Set while it hasn't answered to the login as it is now. Unset: it has, or nobody has entered a new one. Next to a device
+    // that waits, it's also set for one that has never answered at all.
+    Waiting waiting = 7;
+    // Nobody reads it, so it neither takes the new one nor waits for it. Once it's back in service, it goes on where it was.
+    bool out_of_service = 8;
+  }
+
+  // Waiting is why a device doesn't have the new login yet.
+  message Waiting {
+    // The moment that somebody entered the new one. Unset for one that has never answered.
+    google.protobuf.Timestamp since = 1;
+    // In words for people that end without a period.
+    string why = 2;
+    // It's still read with the one that worked last.
+    bool read_with_old = 3;
+    // No old one is used for it any more: it took SNMPv3 and somebody has entered a community string, or there's none that ever
+    // worked there, or its key is gone.
+    bool old_stopped = 4;
+    // When its eye tried the new one last. Unset if it hasn't.
+    google.protobuf.Timestamp tried_at = 5;
+    // What somebody can do besides setting the new one on the device, in words for people that end without a period. Empty
+    // if that's all.
+    string help = 6;
   }
 }
 
