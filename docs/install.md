@@ -23,14 +23,14 @@ The examples use the address `192.0.2.10`. Put in your own.
 | Docker Compose | 2.24 or newer, as the plugin (`docker compose`) | the same |
 | Also | `git` and `openssl` | `nft`, from the package `nftables` |
 
-Everything listens on one address of the central host, its **management address**. Browsers and
-eyes have to reach these ports there:
+Everything listens on one address of the central host, its **management address**. Browsers, eyes and
+workers have to reach these ports there:
 
 | Port | What for | Who needs it |
 |---|---|---|
 | 8443 | the web UI | you |
-| 8444 | enrollment, and renewing an eye's access | eyes |
-| 4222 | the message bus (NATS) | eyes |
+| 8444 | enrollment and renewal | eyes and workers |
+| 4222 | the message bus (NATS) | eyes and workers |
 
 Behind an ingress or another reverse proxy, port 443 alone can do, for eyes too: [Everything through one port](operations.md#everything-through-one-port).
 
@@ -86,7 +86,7 @@ which is most of what it's for. You can [turn it on later](operations.md#turning
 
 ## 3. Build the images, if you want to
 
-Step 4 downloads the newest ones, so there's nothing to do here. To build them from the source instead, which takes a few
+Step 4 downloads any missing images, so there's nothing to do here. To build them from the source instead, which takes a few
 minutes the first time and the plugin `docker buildx` (`docker-buildx` on Ubuntu):
 
 ```sh
@@ -271,14 +271,22 @@ also if a sweep is underway. Usually it takes less than one. An eye that was off
 anything. There's one exception: an eye that can't reach the central services goes by what it last heard
 from them, until 10 seconds after it's back.
 
-Then add a range for the eye: the network, such as `192.0.2.0/24`, and the interface that it's on. The
-form says what the eye does there and how often, and each part can be turned off. **Packets a second**
-makes it gentler: left empty, the eye sends up to 100 on an interface. The number is for everything that
-the eye does there by itself, all together: looking for devices, checking whether they're still there, and
-asking for their names. With less, that takes longer. If there are several ranges on an interface, each
-stays below its own number, and all of them together below the largest. Reading switches by SNMP, looking for network
-gear, and what a worker connects to aren't in it, and have limits of their own. The first devices show up in search within a
-minute or two.
+Under **Settings > Ranges**, add one network you own, such as `192.0.2.0/24`. Check the settings before
+you save. The eye starts right away. Both kinds of range use reverse DNS by default.
+
+- **On the eye's own network**, choose its interface. By default the eye listens continuously. It sweeps IPv4 addresses
+  and asks IPv6 hosts to answer every 30 minutes. It checks known hosts and reads the host's neighbor table
+  every 5 minutes. It asks for services and names every 15 minutes. The default limit is 100 packets a second
+  per interface. Set **Packets a second** on each range. Each keeps its own limit and together they share
+  the highest one on that interface.
+- **Through a router**, give an IPv4 address that always answers. Every 30 minutes the eye pings addresses
+  in the range. Where a ping gets no reply, it tries TCP ports 22, 80, 443, 445, 3389 and 8080 in order
+  until one answers. Change **Ports to try** in the range. The eye allows 1,000 packets a second by default
+  across all its routed sweeps, including retries. Edit **Packets a second to those networks** under
+  **Settings > Eyes** to lower it.
+
+Change the intervals on the range. SNMP, discovery of network gear and [worker scans](#9-add-a-worker)
+have separate limits. If search is on, look for the first devices there after a minute or two.
 
 **Your router knows your other networks.** Once you've added it under **Settings > Network gear**, those that no
 range has are listed under **Settings > Ranges**, with everything filled in. Nothing is sent to them before you
@@ -320,7 +328,7 @@ reads what the services there say about themselves. It never tries a password, a
 Windows' file sharing and remote desktop only give their name and version to somebody who begins to sign in, so
 it begins, and hangs up after that first answer, before it would have to say who it is. Some programs note that in
 their log as a login that was broken off.
-Without a worker, nothing gets connected to. It can run on the central host, on an eye's host, or
+A worker can run on the central host, on an eye's host, or
 on any other that reaches the devices.
 
 If a device gives itself away, by its web page or by what it announces, the worker asks it one more thing, once a
@@ -363,10 +371,12 @@ Once a day, it tries about 1,300 TCP ports that services are usually on, and ask
 also tries the TCP ports that were open on the device in the last 30 days, and up to 64 that the device
 announces.
 
-**Behind a router, all workers together start no more than 30 connections a second.** A router keeps an entry for each of
-them for minutes, and a small one only has room for a few thousand. When that's full, nobody behind it gets
-anywhere. The worker finds out by itself which devices are behind one. If your routers can take more, or less, set
-`PANOPTES_ENRICH_ROUTED_RATE` for the enrollment service.
+By default each worker starts up to 500 connections and probes a second across four devices at a time.
+Set `PANOPTES_WORKER_RATE` and `PANOPTES_WORKER_JOBS` in the worker's `.env` to change those limits.
+
+**Through a router**, workers share a further limit of 30 connections a second per address space.
+A small router can run out of room to track them. To lower that limit, set `PANOPTES_ENRICH_ROUTED_RATE`
+in `deploy/compose/.env` on the central host and run `docker compose -f deploy/compose/compose.yaml up -d`.
 
 A scan takes about half a minute for a device that answers, and some minutes for one that doesn't. When a device
 is new or you ask for a scan, about 100 of the most common ports come first, and what's open there is on the
@@ -479,14 +489,17 @@ echo PANOPTES_BROWSER_APPARMOR=panoptes-browser >>deploy/compose/.env
 
 On a worker's own host, both are in the directory `eye-host`: `apparmor-panoptes-browser`, and `.env`, which you make there.
 
-If the browser doesn't work, nothing else stops. There just are no screenshots, and you can see why:
+If screenshots are missing, run these in `eye-host` on a separate worker. For a worker started with
+the central services, run them from the repository root with `-f deploy/compose/compose.yaml` instead.
 
-- `docker compose exec worker /app healthcheck` says what the worker is doing. With a problem, there's
-  more behind that: `no screenshots: Chromium doesn't start, most likely because its sandbox can't`.
-  Then AppArmor, or something else on the host, still keeps the sandbox from starting.
-- `no screenshots: the browser's container isn't running` means that `docker compose ps -a` and
-  `docker compose logs browser` know more. If the profile in `.env` isn't loaded, Docker refuses to
-  start the container, and `docker compose up` ends with `unable to apply apparmor profile`.
+```sh
+docker compose -f enrichment.yaml --profile worker exec worker /app healthcheck
+docker compose -f enrichment.yaml --profile screenshots ps -a
+docker compose -f enrichment.yaml --profile screenshots logs browser
+```
+
+If Chromium can't start its sandbox, check that the AppArmor profile named in `.env` is loaded.
+Docker reports `unable to apply apparmor profile` if it isn't.
 
 Please don't get around it by giving the container more rights. Without the sandbox, a page that takes
 over the browser has that much less in its way.
@@ -531,9 +544,8 @@ Compose starts nothing. If the worker is on another host, copy it there:
 docker save panoptes-decoder | ssh worker.example docker load
 ```
 
-`upgrade.sh` doesn't build it. Run the command again after each upgrade **and once a month**, and then `docker compose up -d`, or the
-decoder keeps the bugs that it had. It reads what strangers' cameras send, and mistakes are found in ffmpeg all the time. Nothing in
-Panoptes reminds you.
+Rebuild the decoder after each upgrade and once a month to get ffmpeg fixes. Copy the new image to
+the worker again if needed. Repeat the worker's `up -d` command with the decoder profile enabled.
 
 The build needs the internet, and the decoder itself never does. It downloads these, over HTTPS or signed by Debian, and tells
 nobody anything about your network:
@@ -640,7 +652,8 @@ docker compose -f eye.yaml --profile eye pull                  # leave this out 
 docker compose -f eye.yaml --profile eye up -d
 ```
 
-For a worker, it's `enrichment.yaml` and `--profile worker`, with its other profiles if it has any. An eye's page says so if its version
+For a separate worker, use `enrichment.yaml` and `--profile worker` with its other profiles.
+`upgrade.sh` already updates workers started with the central services. An eye's page says so if its version
 is too old for the central services to hear it.
 
 **Change the address or the names.** Run `setup.sh` with the new ones, and then `docker compose -f
@@ -649,7 +662,10 @@ enroll again, because they know the old one. In the web UI, **Give it new keys**
 
 **Other settings** are listed at the top of `deploy/compose/compose.yaml`.
 
-**Remove it.** The command for the central host deletes everything that Panoptes has collected.
+**Remove it.** Run only the commands for the projects you started. Use `eye-host` for the eye,
+separate worker and hostguard, and the repository root for the central services. **The central command
+deletes the local database and the record of deleted devices.** An older backup can then bring those
+devices back. If you use your own OpenSearch, its indices stay there.
 
 ```sh
 docker compose -f eye.yaml --profile '*' down --volumes                     # on an eye's host
@@ -658,14 +674,8 @@ docker compose -f deploy/compose/compose.yaml --profile '*' down --volumes  # on
 sudo ./install.sh uninstall --purge                                         # on an eye's host
 ```
 
-That leaves backups, the directory with the source, and several GB of images, or up to 15 GB with what's left over if you've
-built them. In the source, `deploy/compose/.env` and `deploy/compose/secrets/` have the passwords and keys. This
-removes Panoptes' own images, and what's left over from building, which includes that of other projects on the host:
-
-```sh
-docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)panoptes-|/panoptes:' | xargs docker rmi
-docker builder prune --all
-```
+Backups, images and the source directory remain. Protect or securely dispose of `deploy/compose/.env`
+and `deploy/compose/secrets/`, which contain passwords and keys.
 
 Remove these too if you've made them: `/etc/sysctl.d/99-panoptes.conf`, `/etc/apparmor.d/panoptes-browser`, the
 VLAN interfaces, and the line for backups in the crontab.
@@ -685,6 +695,7 @@ VLAN interfaces, and the line for backups in the crontab.
 | `upgrade.sh` stops with `No such image` | Run it again. It gets a version of itself that can go on from there. What was running still is. |
 | The setup code doesn't work | It's a new one after every restart. Look at the log again, and take the last one. |
 | The eye's container doesn't start, and names `/var/lib/panoptes-hostguard` | hostguard isn't installed on that host (step 7). |
+| No devices appear in search | Check that search is [on](operations.md#turning-search-on-or-off). Under **Settings > Ranges**, check that the range belongs to this eye and uses the right interface. An eye that only listens has to wait for traffic. |
 | The eye is online, but collects nothing | Its page in the web UI says why. `docker compose -f eye.yaml logs eye` on its host says more. |
 | `interface ... isn't guarded` | hostguard doesn't know the interface of that range. Add it to `/etc/panoptes/hostguard.toml`, as a VLAN interface or as a management interface, and run `sudo ./install.sh` (step 7). |
 | The host takes two minutes to start, or `systemd-networkd-wait-online` fails | The card below the VLANs waits for a router. Give it the two lines from the example in step 7. |

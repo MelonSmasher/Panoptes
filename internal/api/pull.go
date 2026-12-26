@@ -147,6 +147,8 @@ type view struct {
 	after, sure bool
 	// vouched leaves out the cables of which it isn't known whether the VLAN is on them.
 	vouched bool
+	// active leaves out cables that spanning tree is currently blocking.
+	active bool
 }
 
 func nodeKey(id string) string     { return "node " + id }
@@ -415,6 +417,28 @@ func (g *pullGraph) stands(l *mapLink, after bool) bool {
 	return true
 }
 
+// cableBlocked reports whether spanning tree currently blocks a link.
+func (g *pullGraph) cableBlocked(l *mapLink) bool {
+	st, _ := g.m.linkSTP(l)
+	return st == apiv1.TopologyLink_STP_STATE_BLOCKED
+}
+
+// portBlocked reports whether spanning tree currently blocks a port (or all of its active cables).
+func (g *pullGraph) portBlocked(at place, names []string) bool {
+	if p := g.m.ports[at]; p != nil && p.stpState != "" {
+		return p.stpState == "blocking"
+	}
+	var checked int
+	for _, name := range names {
+		p := g.m.ports[place{at.node, name}]
+		if p == nil || p.stpState != "blocking" {
+			return false
+		}
+		checked++
+	}
+	return checked > 0
+}
+
 // open reports whether a point is there in a view.
 func (g *pullGraph) open(n int, v view) bool {
 	if v.after && g.pulled.node != "" && g.owner[n] == g.pulled.node {
@@ -424,7 +448,7 @@ func (g *pullGraph) open(n int, v view) bool {
 		return g.up(p, g.all(p), v.after) > 0 && g.carries(p, v.vlan)
 	}
 	if l := g.cables[n]; l != nil {
-		return g.stands(l, v.after) && (!v.sure || !l.worked()) && (!v.vouched || g.vouched(l, v.vlan))
+		return g.stands(l, v.after) && (!v.active || !g.cableBlocked(l)) && (!v.sure || !l.worked()) && (!v.vouched || g.vouched(l, v.vlan))
 	}
 	return !v.after || g.pulled.node == "" || g.names[n] != nodeKey(g.pulled.node)
 }
@@ -602,6 +626,9 @@ func (g *pullGraph) pull(req *apiv1.WhatIfPulledRequest, resp *apiv1.WhatIfPulle
 			return errNotOnMap
 		}
 		resp.Down = !g.stands(p.cable, false)
+		if st, by := g.m.linkSTP(p.cable); !resp.GetDown() && st == apiv1.TopologyLink_STP_STATE_BLOCKED {
+			resp.StpBlocked, resp.StpReadAt = true, g.m.stpReadAt(by)
+		}
 	} else {
 		socket, known := g.at[socketKey(at)]
 		if g.m.ports[place{node, req.GetPort()}] == nil && !known && !slices.ContainsFunc(g.pluggedIn(), func(x pulledMAC) bool { return g.m.at(x.at.node, x.at.port) == at }) {
@@ -627,8 +654,11 @@ func (g *pullGraph) pull(req *apiv1.WhatIfPulledRequest, resp *apiv1.WhatIfPulle
 			}
 		}
 		resp.Down = g.up(at, names, false) == 0
+		if !resp.GetDown() && g.portBlocked(at, names) {
+			resp.StpBlocked, resp.StpReadAt = true, g.m.stpReadAt(at.node)
+		}
 	}
-	if resp.GetDown() {
+	if resp.GetDown() || resp.GetStpBlocked() {
 		p.point = -1
 	}
 	if all := g.members[at]; len(all) > 0 {
@@ -997,8 +1027,19 @@ func (p *puller) work(points []int, vlan int, n spaceNet) *verdict {
 		targets = append(targets, g.points...)
 	}
 	after := reaches(view{vlan: vlan, after: true}, before)
+	beforeActive := reaches(view{vlan: vlan, active: true}, before)
+	// When spanning tree shows an active path to the same gateways, only branches on that active
+	// path depend on what was pulled; untouched switches stay unaffected.
+	touchView := view{vlan: vlan}
+	if len(beforeActive) == len(before) {
+		touchView = view{vlan: vlan, active: true}
+	}
 	switch {
 	case len(after) == 0:
+		if len(beforeActive) == 0 {
+			// The only mapped path was blocked by spanning tree, so the real active way isn't on the map.
+			return &verdict{outcome: unknown, reason: apiv1.WhatIfPulledResponse_Unknown_REASON_NO_WAY}
+		}
 		p.missing(points, targets, vlan)
 		p.cuts[lostIn{vlan, n}] = true
 		return &verdict{outcome: lost, gateways: before, router: len(reaches(view{vlan: vlan, after: true}, all)) > 0}
@@ -1009,12 +1050,12 @@ func (p *puller) work(points []int, vlan int, n spaceNet) *verdict {
 		for _, g := range after {
 			targets = append(targets, g.points...)
 		}
-		if p.pulled.point >= 0 && p.touched(points, targets, view{vlan: vlan}) {
+		if p.pulled.point >= 0 && p.touched(points, targets, touchView) {
 			v.vlans = len(reaches(view{vlan: vlan, after: true, vouched: true}, after)) == 0
 			p.way(points, targets, vlan)
 		}
 		return v
-	case p.pulled.point < 0 || !p.touched(points, targets, view{vlan: vlan}):
+	case p.pulled.point < 0 || !p.touched(points, targets, touchView):
 		return &verdict{}
 	}
 	v := &verdict{outcome: anotherWay}
@@ -1043,7 +1084,10 @@ func (p *puller) way(points, targets []int, vlan int) {
 	if p.looks++; p.looks > maxPulledLooks {
 		return
 	}
-	before := p.path(points, targets, view{vlan: vlan})
+	before := p.path(points, targets, view{vlan: vlan, active: true})
+	if before == nil {
+		before = p.path(points, targets, view{vlan: vlan})
+	}
 	after := p.path(points, targets, view{vlan: vlan, after: true, sure: true})
 	if after == nil {
 		after = p.path(points, targets, view{vlan: vlan, after: true})
@@ -1054,6 +1098,12 @@ func (p *puller) way(points, targets []int, vlan int) {
 			continue
 		}
 		w := &apiv1.WhatIfPulledResponse_Way{WorkedOut: l.worked()}
+		switch st, _ := p.m.linkSTP(l); st {
+		case apiv1.TopologyLink_STP_STATE_BLOCKED:
+			w.StpBlocked = true
+		case apiv1.TopologyLink_STP_STATE_UNSPECIFIED, apiv1.TopologyLink_STP_STATE_UNKNOWN:
+			w.StpUnknown = true
+		}
 		near, far := l.a, l.b
 		if i > 0 && after[i-1] == p.plug(l.b) {
 			near, far = far, near
@@ -1541,7 +1591,7 @@ func (p *puller) putGroups(groups map[string]*pulledGroup, total map[place]map[s
 // cutOff reports whether there was a way from some points to a gateway of some network, and whether there's a network
 // without one now. A gateway of another network is no way out.
 func (p *puller) cutOff(points []int, vlan int, networks []spaceNet) (had, lost bool) {
-	before, after := p.parts(view{vlan: vlan}), p.parts(view{vlan: vlan, after: true})
+	before, after := p.parts(view{vlan: vlan, active: true}), p.parts(view{vlan: vlan, after: true})
 	for _, n := range networks {
 		was, is := false, false
 		for _, g := range p.measured(n) {
@@ -1567,7 +1617,31 @@ func (p *puller) alone(points []int) bool {
 	return had && !has
 }
 
-// behind lists the machines that are cut off, and what was picked.
+// maybeCutOff reports whether the full view had a way from some points to a gateway of networks,
+// the active (non-blocked) view did not, and no way is left after what was pulled. In that case the
+// active way runs off-map, or the blocked link has taken over since it was read. So Panoptes can't say whether the machine
+// would be cut off, also if the blocked link itself is what was picked.
+func (p *puller) maybeCutOff(points []int, vlan int, networks []spaceNet) bool {
+	full, active, after := p.parts(view{vlan: vlan}), p.parts(view{vlan: vlan, active: true}), p.parts(view{vlan: vlan, after: true})
+	for _, n := range networks {
+		var wasFull, wasActive, isAfter bool
+		for _, g := range p.measured(n) {
+			for _, to := range g.points {
+				for _, pt := range points {
+					wasFull = wasFull || full[pt] >= 0 && full[pt] == full[to]
+					wasActive = wasActive || active[pt] >= 0 && active[pt] == active[to]
+					isAfter = isAfter || after[pt] >= 0 && after[pt] == after[to]
+				}
+			}
+		}
+		if wasFull && !wasActive && !isAfter {
+			return true
+		}
+	}
+	return false
+}
+
+// behind lists the machines that are cut off, those whose way isn't known, and what was picked.
 func (p *puller) behind() {
 	all := slices.Collect(maps.Keys(p.gateways))
 	// Between two gateways, both sides lose one of them. The side that's cut off is where somebody loses their own.
@@ -1595,15 +1669,17 @@ func (p *puller) behind() {
 				off = off || lost
 			}
 		}
-		if !picked && !off {
+		wayUnknown := !picked && !off && p.maybeCutOff(p.pointsOf(id), 0, all)
+		if !picked && !off && !wayUnknown {
 			continue
 		}
 		m := p.machine(id)
 		m.Picked = picked
+		m.WayUnknown = wayUnknown
 		p.resp.Behind = append(p.resp.Behind, m)
 	}
 	slices.SortStableFunc(p.resp.Behind, func(a, b *apiv1.WhatIfPulledResponse_Machine) int {
-		return cmp.Or(oldLast(a.GetPicked(), b.GetPicked()), cmp.Compare(b.GetDevices(), a.GetDevices()), strings.Compare(a.GetName(), b.GetName()))
+		return cmp.Or(oldLast(a.GetPicked(), b.GetPicked()), oldLast(!a.GetWayUnknown(), !b.GetWayUnknown()), cmp.Compare(b.GetDevices(), a.GetDevices()), strings.Compare(a.GetName(), b.GetName()))
 	})
 }
 

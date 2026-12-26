@@ -1118,6 +1118,39 @@ func TestIntegrationNobodyRepairsIt(t *testing.T) {
 	w.want("the matches", w.lines(`SELECT cve_id, confidence, caveats::text FROM vuln_matches ORDER BY 1`), "CVE-2024-0001 possible {packaged}", "CVE-2024-0002 likely {}")
 }
 
+// Attackers use a flaw in HTTP/2. Whoever has it off isn't woken, and hears of it once somebody turns it on.
+func TestIntegrationOnlyWithHTTP2(t *testing.T) {
+	t.Parallel()
+	const reset = "CVE-2023-44487"
+	w := newWorld(t)
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	c := w.record(reset, "", "", "high")
+	c.Configurations = []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{
+		{Vulnerable: true, Criteria: "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*", EndExcluding: "1.25.3"}, {Vulnerable: true, Criteria: "cpe:2.3:a:eclipse:jetty:*:*:*:*:*:*:*:*", EndExcluding: "9.4.53"},
+	}}}}}
+	w.load(c)
+	w.kev(reset)
+	web := func(port int, cpe string, alpn ...string) {
+		t.Helper()
+		whole, err := proto.Marshal(&enrichv1.Service{Protocol: "http", Http: &enrichv1.Http{Status: 200}, Ssl: &enrichv1.Ssl{Alpn: alpn}, Data: "HTTP/1.1 200 OK"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.serve("192.0.2.1", port, w.long(), "", "server:1.4")
+		w.exec(`UPDATE active_services SET protocol = 'http', cpes = ARRAY[$2], service = $3 WHERE port = $1`, port, cpe, whole)
+	}
+	const why = `SELECT port, confidence, caveats::text FROM vuln_matches ORDER BY 1`
+	web(80, "cpe:2.3:a:f5:nginx:1.20.0:*:*:*:*:*:*:*")
+	web(8080, "cpe:2.3:a:eclipse:jetty:8.1.8:*:*:*:*:*:*:*")
+	w.want("nothing offers HTTP/2", w.drain())
+	w.want("the old Jetty can't have it", w.lines(why), "80 possible {http2}")
+
+	web(443, "cpe:2.3:a:f5:nginx:1.20.0:*:*:*:*:*:*:*", "h2")
+	w.want("one port does", w.drain(), "d1 vuln.kev false "+reset, "d1 vuln.new false "+reset)
+	w.want("the matches", w.lines(why), "80 possible {http2}", "443 likely {}")
+}
+
 // If the rules have changed, and there's much new data as well, it's the data that people hear of.
 func TestIntegrationRulesAndData(t *testing.T) {
 	t.Parallel()

@@ -35,6 +35,20 @@ export const portKey = (port: string): string => `port ${port}`;
 const line = (path: Point[]) => path.map(({ x, y }, i) => `${i === 0 ? "M" : "L"}${x} ${y}`).join("");
 const at = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({ left: x, top: y, width, height }) as CSSProperties;
 
+/** Midpoint of the longest vertical drop below the switch face, for the spanning-tree break mark. */
+function breakAt(path: Point[], minY: number): Point | undefined {
+  let best: { x: number; y: number; len: number } | undefined;
+  for (let i = 0; i < path.length - 1; i++) {
+    const [a, b] = [path[i]!, path[i + 1]!];
+    if (a.x !== b.x) continue;
+    const top = Math.max(Math.min(a.y, b.y), minY + 14);
+    const bottom = Math.max(a.y, b.y) - 14;
+    const len = bottom - top;
+    if (len >= 10 && (!best || len > best.len)) best = { x: a.x, y: Math.round((top + bottom) / 2), len };
+  }
+  return best && { x: best.x, y: best.y };
+}
+
 /** The switch as it is, with a cable from each port to what's connected there. */
 export function Board({ root, fronts, all, connections, neighbors, cables, trouble, only, vlan, width, cut, chosen, onChoose }: Props) {
   const board = useMemo(() => layOutBoard({ fronts, neighbors, cables, width }), [fronts, neighbors, cables, width]);
@@ -50,7 +64,9 @@ export function Board({ root, fronts, all, connections, neighbors, cables, troub
       <svg width={board.width} height={board.height} aria-hidden="true">
         {inOrder.map(({ id, path, stems, connection }) => {
           const { link } = connection;
-          const className = ["wire", `wire--${look(link)}`, link.cables > 1 && "wire--many", id === chosen ? "wire--chosen" : (somebody || cut?.node(connection.node.id) || cut?.node(root.id) || (vlan !== undefined && !carries(root, connection, vlan))) && "wire--rest"].filter(Boolean).join(" ");
+          const blocked = link.current && link.stpState === "blocked";
+          const brk = blocked ? breakAt(path, board.faceHeight) : undefined;
+          const className = ["wire", `wire--${look(link)}`, blocked && "wire--blocked", link.cables > 1 && "wire--many", id === chosen ? "wire--chosen" : (somebody || cut?.node(connection.node.id) || cut?.node(root.id) || (vlan !== undefined && !carries(root, connection, vlan))) && "wire--rest"].filter(Boolean).join(" ");
           // Below the switch, where the cable is by itself.
           const [start, end] = [{ x: path.find((p) => p.y >= board.faceHeight)?.x ?? path[0]!.x, y: board.faceHeight }, path.at(-1)!];
           return (
@@ -59,6 +75,12 @@ export function Board({ root, fronts, all, connections, neighbors, cables, troub
                 <path key={i} className="wire__stem" d={line(stem)} />
               ))}
               <path d={line(path)} />
+              {brk && (
+                <>
+                  <path className="wire__gap" d={`M${brk.x} ${brk.y - 4}V${brk.y + 4}`} />
+                  <path className="wire__break" d={`M${brk.x - 6} ${brk.y - 3}H${brk.x + 6}M${brk.x - 6} ${brk.y + 3}H${brk.x + 6}`} />
+                </>
+              )}
               {id === chosen && [start, end].map(({ x, y }, i) => <rect key={i} className="wire__end" x={x - 6} y={i === 0 ? y + 3 : y - 15} width="12" height="12" />)}
               {/* The line is too thin to hit. Whoever has no pointer uses the box that it leads to. */}
               <path className="wire__hit" d={line(path)} onClick={() => onChoose(id)} />
@@ -128,7 +150,7 @@ const narrow = (text: string, fit: number, wide: number): CSSProperties | undefi
 
 /** What the lines to a neighbor say, in words. */
 export function wired(connections: Connection[]): string {
-  const ports = connections.map(({ here, link }) => `${here.port ? visible(here.port) : "a port that isn't known"}${link.current ? "" : ", but not any more"}`);
+  const ports = connections.map(({ here, link }) => `${here.port ? visible(here.port) : "a port that isn't known"}${!link.current ? ", but not any more" : link.stpState === "blocked" ? ", blocked by spanning tree" : ""}`);
   return `${kinds[connections[0]!.node.kind].one.toLowerCase()} on ${new Intl.ListFormat("en").format(ports)}`;
 }
 
@@ -241,7 +263,7 @@ function Ports({ root, cells, cabled, trouble, only, cut, chosen, onChoose }: Po
         const says = [
           cell.uplink && labelOf(cell.name, cell.uplink), // it's what's written there
           visible(cell.name),
-          wire && `leads to ${visible(nameOf(wire.node))}${wire.link.current ? "" : ", which is gone"}`,
+          wire && `leads to ${visible(nameOf(wire.node))}${!wire.link.current ? ", which is gone" : wire.link.stpState === "blocked" ? ", blocked by spanning tree" : ""}`,
           !wire && devices > 0 && counted(devices, "device"),
           wrong && `${visible(wrong.names.join(", "))}: ${wrong.why}`,
           off && "would be cut off",

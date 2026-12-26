@@ -80,8 +80,7 @@ type limits struct {
 	// extras are how it went with what it was asked for if it had time to spare.
 	extras map[string]*extra
 	// tried is whether its interfaces have been read with these limits, and strained whether that was
-	// hard for it.
-	// fdbSlow is whether its MAC table took longer than fdbSlowLimit the last time.
+	// hard for it. fdbSlow is whether its MAC table took longer than fdbSlowLimit the last time.
 	tried, strained, fdbSlow bool
 	// firstLook says that it's only asked which device it is. That leaves out its modules, for example: a switch can have
 	// hundreds of those, and only its chassis say which one it is.
@@ -96,10 +95,13 @@ type limits struct {
 	// told is what its uptime was when it said its version, and later whenever that was checked. toldAt is when that was.
 	told   uint64
 	toldAt time.Time
-	// noIEEEVLANsAt and noIEEEFDBVLANsAt record when IEEE8021-Q-BRIDGE-MIB was confirmed absent,
-	// so devices without it aren't probed on every poll.
+	// noIEEEVLANsAt, noIEEEFDBVLANsAt, noMSTPAt and noSTPAt record when optional tables were confirmed
+	// absent, so devices without them aren't probed on every poll. stpAt is when STP was last read.
 	noIEEEVLANsAt    time.Time
 	noIEEEFDBVLANsAt time.Time
+	noMSTPAt         time.Time
+	noSTPAt          time.Time
+	stpAt            time.Time
 	// noMEDAt is when there was nothing in the tables of LLDP-MED, though it had neighbors.
 	noMEDAt time.Time
 	// caches are the tables of neighbors that it has been asked for, by place. For one that has never had any rows,
@@ -150,6 +152,27 @@ func (l *limits) noIEEEFDBVLANs() bool {
 	return l != nil && !l.noIEEEFDBVLANsAt.IsZero() && time.Since(l.noIEEEFDBVLANsAt) < rarely
 }
 
+func (l *limits) noMSTP() bool {
+	return l != nil && !l.noMSTPAt.IsZero() && time.Since(l.noMSTPAt) < rarely
+}
+
+func (l *limits) noSTP() bool {
+	return l != nil && !l.noSTPAt.IsZero() && time.Since(l.noSTPAt) < rarely
+}
+
+// stpThrottled reports whether spanning tree isn't asked for this time because the device has enough to do, and it was
+// read within the last hour. What was read then still stands, with its age.
+func (l *limits) stpThrottled() bool {
+	return l.busy() && !l.stpAt.IsZero() && time.Since(l.stpAt) < rarely
+}
+
+// stpDue reports whether spanning tree is asked for this time. Once a device has said that it has none, that's once an
+// hour. With a slow MAC table it's once an hour too. If reading the interfaces is hard for it, extra leaves it alone
+// after the first time, until the limits are learned again: about once a day.
+func (l *limits) stpDue() bool {
+	return l == nil || !l.noSTP() && !l.stpThrottled()
+}
+
 type refusal struct {
 	at  time.Time
 	why error
@@ -176,7 +199,7 @@ func (l *limits) turnedDown(at place) error {
 // for now and then.
 func (l *limits) forget() {
 	l.refused, l.vlans, l.extras, l.caches, l.wide = nil, nil, nil, nil, nil
-	l.noIEEEVLANsAt, l.noIEEEFDBVLANsAt, l.noMEDAt = time.Time{}, time.Time{}, time.Time{}
+	l.noIEEEVLANsAt, l.noIEEEFDBVLANsAt, l.noMSTPAt, l.noSTPAt, l.stpAt, l.noMEDAt = time.Time{}, time.Time{}, time.Time{}, time.Time{}, time.Time{}, time.Time{}
 	l.fdbSlow = false
 }
 

@@ -212,6 +212,50 @@ describe("a switch", () => {
     expect(screen.queryByRole("link", { name: "Set it by hand" })).toBeNull();
   });
 
+  test("shows spanning tree root, blocked ports, and unknown multi-tree state", async () => {
+    const user = userEvent.setup();
+    renderSearch("/device/dev_sw_office/network");
+    expect(await screen.findByText(/This switch is the spanning tree root\./)).toBeTruthy();
+    const blocked = await screen.findByRole("button", { name: /^Gi1\/0\/46, .*blocked by spanning tree/ });
+    expect(blocked.className).toContain("port--blocked");
+    expect(blocked.className).not.toContain("port--bad");
+    await user.click(blocked);
+    const details = screen.getByRole("region", { name: "Port Gi1/0/46" });
+    expect(details.textContent).toContain("Blocked by spanning tree: a second way to sw-lab");
+    cleanup();
+
+    renderSearch("/device/dev_sw_warehouse/network");
+    expect(await screen.findByText(/Spanning tree root:/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "sw-office" }).getAttribute("href")).toBe("/device/dev_sw_office/network");
+    const rootPort = await screen.findByRole("button", { name: /^Te1\/1\/2, .*root port/ });
+    await user.click(rootPort);
+    expect(screen.getByRole("region", { name: "Port Te1/1/2" }).textContent).toContain("Forwarding, root port");
+    cleanup();
+
+    const sample = createSampleApi();
+    const front = await sample.switchPorts("dev_sw_office");
+    renderSearch("/device/dev_sw_office/network", {
+      switchPorts: async () => ({
+        ...front,
+        spanningTree: { isRoot: false, rootMac: "02:00:5e:00:01:01", rootPort: "Gi1", multipleTrees: true, readAt: new Date(Date.now() - 40 * 60_000) },
+        ports: [port("Gi1", { spanningTree: { state: "unknown", rootPort: false } })],
+      }),
+    });
+    expect(await screen.findByText(/Runs several spanning trees\./)).toBeTruthy();
+    expect(screen.getByText(/As of/).textContent).toContain("As of 40 minutes ago.");
+    await user.click(await screen.findByRole("button", { name: /^Gi1, .*spanning tree state not known/ }));
+    const unknownDetails = screen.getByRole("region", { name: "Port Gi1" });
+    expect(unknownDetails.textContent).toContain("Not known (several spanning trees)");
+    expect(unknownDetails.textContent).not.toContain("Forwarding");
+  });
+
+  test("is only called the root of one tree if it has several", async () => {
+    const front = await createSampleApi().switchPorts("dev_sw_office");
+    renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, spanningTree: { ...front.spanningTree!, isRoot: true, multipleTrees: true } }) });
+    expect(await screen.findByText(/This switch is the root of one of its spanning trees\./)).toBeTruthy();
+    expect(screen.queryByText(/is the spanning tree root/)).toBeNull();
+  });
+
   test("what it says about itself is only text", async () => {
     const user = userEvent.setup();
     const sample = createSampleApi();

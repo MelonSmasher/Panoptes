@@ -2,6 +2,7 @@ import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { createClient, type Transport } from "@connectrpc/connect";
 import {
   TopologyLink_Seen as Seen,
+  TopologyLink_StpState as StpState,
   TopologyNode_Kind as Kind,
   TopologyService,
   type TopologyLink,
@@ -68,6 +69,12 @@ const node = (from: TopologyNode): t.MapNode => ({
 
 const end = (from?: TopologyLink_End): t.LinkEnd => ({ node: from?.nodeId ?? "", port: from?.port ?? "", members: from?.members ?? [], bitsPerSecond: Number(from?.speedBps ?? 0) });
 
+const stpStates: Partial<Record<StpState, t.LinkStpState>> = {
+  [StpState.FORWARDING]: "forwarding",
+  [StpState.BLOCKED]: "blocked",
+  [StpState.UNKNOWN]: "unknown",
+};
+
 const link = (from: TopologyLink): t.MapLink => ({
   a: end(from.a),
   b: end(from.b),
@@ -76,6 +83,9 @@ const link = (from: TopologyLink): t.MapLink => ({
   cables: from.cables,
   lastSeen: from.lastSeenAt && timestampDate(from.lastSeenAt),
   current: from.current,
+  stpState: stpStates[from.stpState],
+  blockedBy: from.blockedBy || undefined,
+  stpReadAt: from.stpReadAt && timestampDate(from.stpReadAt),
 });
 
 const reasons: Partial<Record<Reason, t.Pulled["unknown"][number]["reason"]>> = {
@@ -91,11 +101,11 @@ const reasons: Partial<Record<Reason, t.Pulled["unknown"][number]["reason"]>> = 
 };
 
 const machine = (m: WhatIfPulledResponse_Machine): t.PulledMachine => ({
-  node: m.nodeId, name: m.name, kind: kinds[m.kind] ?? "unknown", read: m.read, stale: m.stale, lastSeen: m.lastSeenAt && timestampDate(m.lastSeenAt), devices: m.devices, picked: m.picked, critical: m.critical,
+  node: m.nodeId, name: m.name, kind: kinds[m.kind] ?? "unknown", read: m.read, stale: m.stale, lastSeen: m.lastSeenAt && timestampDate(m.lastSeenAt), devices: m.devices, picked: m.picked, critical: m.critical, wayUnknown: m.wayUnknown,
 });
 
-const pulled = ({ devices, atLeast, critical, anotherWay, maybeAnotherWay, anotherGateway, alsoOnAnotherSwitch, alsoElsewhere, stillHasRouter, stack, down, lag, quiet, onlyRouterKnows, ...from }: WhatIfPulledResponse): t.Pulled => ({
-  devices, atLeast, critical, anotherWay, maybeAnotherWay, anotherGateway, alsoOnAnotherSwitch, alsoElsewhere, stillHasRouter, stack, down, quiet, onlyRouterKnows, vlansUnknown: from.anotherWayVlansUnknown,
+const pulled = ({ devices, atLeast, critical, anotherWay, maybeAnotherWay, anotherGateway, alsoOnAnotherSwitch, alsoElsewhere, stillHasRouter, stack, down, stpBlocked, lag, quiet, onlyRouterKnows, ...from }: WhatIfPulledResponse): t.Pulled => ({
+  devices, atLeast, critical, anotherWay, maybeAnotherWay, anotherGateway, alsoOnAnotherSwitch, alsoElsewhere, stillHasRouter, stack, down, stpBlocked, stpReadAt: from.stpReadAt && timestampDate(from.stpReadAt), quiet, onlyRouterKnows, vlansUnknown: from.anotherWayVlansUnknown,
   groups: from.groups.map((g) => ({
     node: g.nodeId, name: g.name, through: g.through, devices: g.devices, more: g.more, query: g.query, ports: g.ports,
     list: g.list.map((d) => ({ device: named(d.device), critical: d.critical, known: d.known, port: d.port })),
@@ -103,7 +113,7 @@ const pulled = ({ devices, atLeast, critical, anotherWay, maybeAnotherWay, anoth
   gateways: from.gateways.map((g) => ({ name: g.name, address: g.address, node: g.nodeId, port: g.port, networks: g.networks, lostBy: g.lostBy, onlyFor: g.onlyFor, virtual: g.virtual, onlySaysSo: g.onlySaysSo, measured: g.measured, guessedFor: g.guessedFor, pulled: g.pulled })),
   behind: from.behind.map(machine),
   goesBy: from.goesBy.map(machine),
-  ways: from.ways.map(({ name, port, to, workedOut }) => ({ name, port, to, workedOut })),
+  ways: from.ways.map(({ name, port, to, workedOut, stpBlocked: wayBlocked, stpUnknown }) => ({ name, port, to, workedOut, stpBlocked: wayBlocked, stpUnknown })),
   missingVlans: from.missingVlans.map(({ name, port, vlan: id }) => ({ name, port, vlan: id })),
   unknown: from.unknown.map((u) => ({ reason: reasons[u.reason] ?? "other", network: u.network, devices: u.devices })),
   eyes: from.eyes.map(({ name, unknown, networks, switches }) => ({ name, unknown, networks, switches })),

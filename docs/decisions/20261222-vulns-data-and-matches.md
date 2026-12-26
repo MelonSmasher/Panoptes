@@ -60,6 +60,10 @@ the result.
   ssh-agent. What was found on the port is sshd, so a CVE that's only about the others is possible, with the caveat
   `client`. The start of its text tells: `match/words.go` has how OpenSSH, Dropbear and Oracle write it, and a few that were
   read one by one. What doesn't fit counts as the server's. If only the text of a CVE changes later, nothing is compared again.
+- **What only matters with HTTP/2 is possible if the server doesn't offer it.** A scan offers HTTP/2 in every TLS handshake
+  and keeps what was agreed on, and Apache httpd announces it in its headers without TLS as well. So nothing more is
+  sent. nginx has no such sign on a port without TLS: asking it for an upgrade would always get a no, because it only takes HTTP/2 without
+  asking. `match/http2.go` lists the CVEs, by hand: each one's text says it. Versions from before a server could speak HTTP/2 don't have them at all.
 - **What to do is one line for each piece of software:** "Update X to at least Y." Y isn't the highest version in the
   list, but the lowest one that no record about the product is sure about, so that nobody updates and finds the next
   list. `match.RepairOf` asks the matcher itself, once for each version that a record names, so everything that holds for

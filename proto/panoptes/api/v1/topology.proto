@@ -151,6 +151,20 @@ message TopologyLink {
   // after a while. What a switch said before it went quiet doesn't count if the other end is still
   // read and doesn't agree.
   bool current = 8;
+  // Spanning tree state of this link, if either end reports it.
+  StpState stp_state = 9;
+  // The node_id of the switch blocking this link, when stp_state is STP_STATE_BLOCKED.
+  string blocked_by = 10;
+  // When that switch said so, if spanning tree was left out of its latest reading to spare it, or if that was more than
+  // half an hour ago. It's two hours old at most.
+  google.protobuf.Timestamp stp_read_at = 11;
+
+  enum StpState {
+    STP_STATE_UNSPECIFIED = 0;
+    STP_STATE_FORWARDING = 1;
+    STP_STATE_BLOCKED = 2;
+    STP_STATE_UNKNOWN = 3;
+  }
 
   message End {
     string node_id = 1;
@@ -201,8 +215,8 @@ message WhatIfPulledResponse {
   repeated Gateway gateways = 6;
   // What else on the map has no way to any gateway then.
   repeated Machine behind = 7;
-  // Devices that have another way, as far as is known. Whether it takes over depends on spanning tree,
-  // which isn't read. For maybe_another_way, it needs a link that's only worked out from forwarding tables.
+  // Devices that have another way, as far as is known. For maybe_another_way, it needs a link
+  // that's only worked out from forwarding tables.
   uint32 another_way = 8;
   uint32 maybe_another_way = 9;
   repeated Way ways = 10;
@@ -240,6 +254,11 @@ message WhatIfPulledResponse {
   // still has the address of. A router remembers for hours who has left. They aren't in devices. If nobody else looks
   // for them there, they can still be there.
   uint32 only_router_knows = 24;
+  // Spanning tree blocks what was picked, so nothing goes through it now.
+  bool stp_blocked = 25;
+  // When that was read, if spanning tree was left out of the switch's latest reading to spare it, or if that was more than half
+  // an hour ago. It may have changed since.
+  google.protobuf.Timestamp stp_read_at = 26;
 
   message Device {
     Named device = 1;
@@ -304,6 +323,9 @@ message WhatIfPulledResponse {
     bool picked = 8;
     // It has the tag "critical". It isn't among the devices, so it isn't in that number.
     bool critical = 9;
+    // Set when no active way to a gateway is known for this machine even now (only a blocked link on
+    // the map), so Panoptes can't say whether pulling what was picked would cut it off.
+    bool way_unknown = 10;
   }
 
   message Way {
@@ -316,6 +338,10 @@ message WhatIfPulledResponse {
     bool worked_out = 5;
     // Which VLANs are on it isn't known.
     bool vlans_unknown = 6;
+    // Spanning tree blocks this link now, holding it in reserve.
+    bool stp_blocked = 7;
+    // Spanning tree state on this link isn't known.
+    bool stp_unknown = 8;
   }
 
   message MissingVlan {

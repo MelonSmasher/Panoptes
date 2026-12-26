@@ -85,6 +85,10 @@ export const connected = (from: ListConnectedResponse): t.Connected => ({
   latelyCount: from.latelyCount,
 });
 
+const stpPortStates = new Set<t.PortStpState>(["disabled", "blocking", "listening", "learning", "forwarding", "broken", "unknown"]);
+
+const portStpState = (state: string): t.PortStpState => (stpPortStates.has(state as t.PortStpState) ? (state as t.PortStpState) : "unknown");
+
 export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
   name: from.systemName,
   description: from.description,
@@ -92,6 +96,16 @@ export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
   contact: from.contact,
   portsRead: maybeDate(from.portsReadAt),
   hostsRead: maybeDate(from.hostsReadAt),
+  spanningTree: from.spanningTree && {
+    root: from.spanningTree.root && named(from.spanningTree.root),
+    isRoot: from.spanningTree.isRoot,
+    rootMac: from.spanningTree.rootMac,
+    rootPriority: from.spanningTree.rootPriority,
+    rootPort: from.spanningTree.rootPort,
+    topologyChanged: maybeDate(from.spanningTree.topologyChangedAt),
+    multipleTrees: from.spanningTree.multipleTrees,
+    readAt: maybeDate(from.spanningTree.readAt),
+  },
   vlans: from.vlans.map(({ id, name }) => ({ id, name })),
   ports: from.ports.map((p) => ({
     name: p.name,
@@ -111,6 +125,9 @@ export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
     neighbors: p.neighbors.map(neighbor),
     attached: p.attached.map(({ device, mac, vlan, current, lastSeenAt }) => ({ device: named(device), mac, vlan, current, lastSeen: date(lastSeenAt) })),
     attachedCount: p.attachedCount,
+    spanningTree: p.spanningTree?.state
+      ? { state: portStpState(p.spanningTree.state), since: maybeDate(p.spanningTree.since), rootPort: p.spanningTree.rootPort }
+      : undefined,
   })),
 });
 

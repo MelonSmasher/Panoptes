@@ -109,6 +109,8 @@ const (
 	System Caveat = "system"
 	// Client means that only the programs that connect to others have it, and not the server that was found.
 	Client Caveat = "client"
+	// HTTP2 means that it only matters if the server speaks HTTP/2, and that it hasn't offered that.
+	HTTP2 Caveat = "http2"
 )
 
 // Platform is whether the software runs on what it has to for the vulnerability to matter.
@@ -160,6 +162,7 @@ type Software struct {
 	system system
 	// until is the last day on which the system repaired it, such as 2024-06-30. Empty: it still does, or nobody knows.
 	until string
+	http2 HTTP2State
 }
 
 // Service is what was found on one port.
@@ -175,6 +178,8 @@ type Service struct {
 	// PassedOn are those of the CPEs that a proxy on the port surely passes on from something behind it. That can run on another
 	// machine, or on this one.
 	PassedOn []string
+	// HTTP2 is whether the port has shown that it speaks HTTP/2.
+	HTTP2 HTTP2State
 }
 
 // New prepares what was found on a service. others are the device's other services. Names that can't
@@ -189,7 +194,7 @@ func Device(services []Service) []Software {
 	comes := make([]string, len(services)) // the system that each says the device has
 	count := map[string]int{}
 	for i, s := range services {
-		out[i].names = parse(s)
+		out[i].names, out[i].http2 = parse(s), s.HTTP2
 		out[i].system = systemOf(s.OS, out[i].names)
 		if s.Behind || len(s.PassedOn) > 0 {
 			continue // what it names can belong to a different machine
@@ -264,7 +269,7 @@ func parse(s Service) []name {
 // Rules stands for the rules in here. It has to go up whenever they give other results, so that
 // every device is compared again. The golden test notices. A process with a lower number leaves the
 // devices to those with a higher one.
-const Rules = 10
+const Rules = 11
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -275,7 +280,7 @@ func Unchecked(cpes []string) bool {
 
 // Key is the same for two services of a device if every comparison gives the same for both.
 func (s Software) Key() string {
-	key := fmt.Sprintf("%+v %s", s.system, s.until)
+	key := fmt.Sprintf("%+v %s %s", s.system, s.until, s.http2)
 	for _, n := range s.names {
 		key += fmt.Sprintf("\n%t %t %q", n.packaged, n.passedOn, n.String())
 	}

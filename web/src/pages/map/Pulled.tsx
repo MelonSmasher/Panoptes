@@ -59,7 +59,7 @@ export interface Cut {
 
 export function cutBy({ behind, groups, gateways, eyes }: Pulled, map: SiteMap, root: string): Cut {
   const off = new Set(eyes.filter((e) => !e.unknown).map((e) => e.name));
-  const nodes = new Set([...behind.map((m) => m.node), ...map.nodes.filter((n) => n.kind === "eye" && off.has(n.name)).map((n) => n.id)]);
+  const nodes = new Set([...behind.filter((m) => !m.wayUnknown).map((m) => m.node), ...map.nodes.filter((n) => n.kind === "eye" && off.has(n.name)).map((n) => n.id)]);
   const ports = new Set(groups.filter((g) => g.node === root).flatMap((g) => g.ports));
   const measured = new Set(gateways.filter((g) => g.port === "" && g.measured).map((g) => g.node));
   return { node: (id) => nodes.has(id), port: (name) => nodes.has(root) || ports.has(name), measured: (id) => measured.has(id) };

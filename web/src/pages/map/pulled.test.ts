@@ -47,8 +47,36 @@ const cases: [what: string, of: Partial<Pulled>, says: string[]][] = [
   ]],
   ["another way", { anotherWay: 29, vlansUnknown: 29, ways: [way] }, [
     "As far as Panoptes knows, 29 devices depend on another way.",
-    "There's another way for 29 devices, through Te1/2 of sw-b to sw-c. Whether it takes over depends on spanning tree, which Panoptes doesn't read.",
+    "There's another way for 29 devices, through Te1/2 of sw-b to sw-c. Whether it takes over depends on spanning tree, which isn't known here.",
     "For 29 devices, it isn't known whether their VLAN is on all of the way that's left.",
+  ]],
+  ["another way held in reserve by spanning tree", { anotherWay: 6, ways: [{ ...way, stpBlocked: true }] }, [
+    "As far as Panoptes knows, 6 devices depend on another way.",
+    "There's another way for 6 devices, through Te1/2 of sw-b to sw-c. Spanning tree holds it in reserve, so it can take over.",
+  ]],
+  ["a link blocked by spanning tree", { stpBlocked: true }, [
+    "Spanning tree blocks this link, so nothing goes through it now.",
+    "Pulling it removes a backup way.",
+  ]],
+  ["a link that was blocked a while ago", { stpBlocked: true, stpReadAt: new Date(Date.now() - 40 * 60_000) }, [
+    "Spanning tree blocked this link when it was last read, 40 minutes ago. If it still does, nothing goes through it now.",
+    "Pulling it removes a backup way.",
+  ]],
+  ["a blocked link that's the only known way of a switch", { stpBlocked: true, stpReadAt: new Date(Date.now() - 55 * 60_000), behind: [{ ...machine, name: "sw-attic", critical: true, wayUnknown: true }] }, [
+    "Panoptes can't say whether sw-attic would be cut off.",
+    "Spanning tree blocked this link when it was last read, 55 minutes ago. But not everybody's way to a gateway is known, so traffic can go through it by now.",
+    "sw-attic is tagged critical.",
+    "No active way to a gateway is known for sw-attic even now.",
+  ]],
+  ["a blocked link that's the only known way of some devices", { stpBlocked: true, unknown: [{ reason: "no_way", network: "192.0.2.0/24", devices: 6 }] }, [
+    "Panoptes can't say whether 6 devices would still have a way to a gateway.",
+    "Spanning tree blocks this link, as far as Panoptes knows. But not everybody's way to a gateway is known, so traffic can go through it by now.",
+    "For 6 devices in 192.0.2.0/24, no way to their gateway is known even now, so this can't be said.",
+  ]],
+  ["a switch whose active way isn't known", { behind: [{ ...machine, name: "sw-b", critical: true, wayUnknown: true }] }, [
+    "Panoptes can't say whether sw-b would be cut off.",
+    "sw-b is tagged critical.",
+    "No active way to a gateway is known for sw-b even now.",
   ]],
   ["maybe another way", { maybeAnotherWay: 7, ways: [{ ...way, workedOut: true }] }, [
     "As far as Panoptes knows, 7 devices depend on another way.",

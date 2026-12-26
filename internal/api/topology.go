@@ -18,6 +18,9 @@ const (
 	// quietSwitch is how long a polled device can go without an answer before the map shows it as
 	// stale, or three times as long as it's left alone between two looks.
 	quietSwitch = 2 * time.Hour
+	// stpNow is how old what a switch says about spanning tree can be without saying when that was. By default its interfaces are
+	// read every 15 minutes.
+	stpNow = 30 * time.Minute
 	// quietTalker is the same for those that eyes hear. They announce themselves every few minutes at
 	// least.
 	quietTalker = 2 * time.Hour
@@ -123,17 +126,24 @@ func loadWiring(ctx context.Context, q db.Querier, orgID string, sites []string,
 		SELECT d.infrastructure_device_id, d.name, s.site_id, s.name, coalesce(d.device_id, ''), host(d.address), coalesce(t.description, ''), t.answered_at, t.forwarding_at IS NOT NULL,
 			coalesce(t.carries <> '{}', false) OR EXISTS (SELECT 1 FROM forwarding_runs f WHERE f.org_id = $1 AND f.infrastructure_device_id = ids.id),
 			coalesce((SELECT n.type FROM device_types_now n WHERE n.org_id = $1 AND n.device_id = d.device_id), ''),
-			coalesce(t.answered_at < $3::timestamptz - greatest($4::interval, 3 * least(p.topology_every, p.fdb_every, p.neighbors_every)), false)
+			coalesce(t.answered_at < $3::timestamptz - greatest($4::interval, 3 * least(p.topology_every, p.fdb_every, p.neighbors_every)), false),
+			coalesce(t.stp_read_at IS NOT NULL AND t.stp_checked_at = t.interfaces_at AND t.stp_read_at >= $3::timestamptz - $4::interval AND t.answered_at IS NOT NULL, false),
+			coalesce(t.stp_multiple_trees, false), CASE WHEN t.stp_read_at < t.interfaces_at OR t.stp_read_at < $3::timestamptz - $5::interval THEN t.stp_read_at END
 		FROM ids JOIN infrastructure_devices d ON d.org_id = $1 AND d.infrastructure_device_id = ids.id AND `+inventory.InService("d")+` JOIN sites s ON s.org_id = $1 AND s.site_id = d.site_id
 		LEFT JOIN infrastructure_state t ON t.org_id = $1 AND t.infrastructure_device_id = ids.id
-		LEFT JOIN infrastructure_snmp p ON p.org_id = $1 AND p.infrastructure_device_id = ids.id`, orgID, sites, now, quietSwitch)
+		LEFT JOIN infrastructure_snmp p ON p.org_id = $1 AND p.infrastructure_device_id = ids.id`, orgID, sites, now, quietSwitch, stpNow)
 	var ids []string
+	stpFresh := []string{}
 	if _, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
 		d := mapDevice{site: &apiv1.Named{}}
 		var device string
-		err := row.Scan(&d.id, &d.name, &d.site.Id, &d.site.Name, &device, &d.address, &d.says, &d.lastSeen, &d.switching, &d.learned, &d.typ, &d.stale)
+		var stpCurrent bool
+		err := row.Scan(&d.id, &d.name, &d.site.Id, &d.site.Name, &device, &d.address, &d.says, &d.lastSeen, &d.switching, &d.learned, &d.typ, &d.stale, &stpCurrent, &d.stpMultipleTrees, &d.stpReadAt)
 		if device != "" {
 			d.device = &apiv1.Named{Id: device, Name: d.name}
+		}
+		if stpCurrent && !d.stale {
+			stpFresh = append(stpFresh, d.id)
 		}
 		in.devices, ids = append(in.devices, d), append(ids, d.id)
 		return struct{}{}, err
@@ -142,10 +152,14 @@ func loadWiring(ctx context.Context, q db.Querier, orgID string, sites []string,
 	}
 
 	rows, _ = q.Query(ctx, `
-		SELECT infrastructure_device_id, name, least(if_index, 1000000000)::integer, alias, coalesce(lag, ''), trunc(least(speed_bps, 1e18))::bigint
-		FROM infrastructure_interfaces WHERE org_id = $1 AND infrastructure_device_id = ANY ($2)`, orgID, ids)
+		SELECT i.infrastructure_device_id, i.name, least(i.if_index, 1000000000)::integer, i.alias, coalesce(i.lag, ''), trunc(least(i.speed_bps, 1e18))::bigint,
+			coalesce(st.state, ''), coalesce(st.is_root_port, false)
+		FROM infrastructure_interfaces i
+		LEFT JOIN stp_port_states st ON st.org_id = i.org_id AND st.infrastructure_device_id = i.infrastructure_device_id AND st.port = i.name AND st.missing_since IS NULL
+			AND i.infrastructure_device_id = ANY ($3)
+		WHERE i.org_id = $1 AND i.infrastructure_device_id = ANY ($2)`, orgID, ids, stpFresh)
 	if in.ports, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (p mapPort, err error) {
-		return p, row.Scan(&p.device, &p.name, &p.order, &p.alias, &p.lag, &p.speed)
+		return p, row.Scan(&p.device, &p.name, &p.order, &p.alias, &p.lag, &p.speed, &p.stpState, &p.stpRootPort)
 	}); err != nil {
 		return fail("the ports", err)
 	}

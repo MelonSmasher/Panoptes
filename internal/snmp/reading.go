@@ -68,15 +68,16 @@ type reading struct {
 	place   place // that the run is about
 	started time.Time
 
-	stopped error                       // why nothing more is read from the device
-	closed  error                       // why nothing more is read from the place
-	broken  []*envelopev1.SnapshotError // the tables that weren't read to the end
-	notes   []*envelopev1.SnapshotError // what's worth knowing about a complete run
-	odd     map[string]int              // values that make no sense, by table
-	lenient bool                        // whether what's read now is something to do without
-	brittle bool                        // whether it's over with the first thing that goes wrong
-	expect  int                         // how many rows the table has that's read now, if that's known
-	peeks   bool                        // whether to find out if a column ended where it can't be read on
+	stopped        error                       // why nothing more is read from the device
+	closed         error                       // why nothing more is read from the place
+	broken         []*envelopev1.SnapshotError // the tables that weren't read to the end
+	notes          []*envelopev1.SnapshotError // what's worth knowing about a complete run
+	odd            map[string]int              // values that make no sense, by table
+	lenient        bool                        // whether what's read now is something to do without
+	brittle        bool                        // whether it's over with the first thing that goes wrong
+	expect         int                         // how many rows the table has that's read now, if that's known
+	peeks          bool                        // whether to find out if a column ended where it can't be read on
+	extremeVlanIDs map[uint32]uint32           // extremeVlanIfIndex -> vlanID, cached from extremeVLANs for stp
 }
 
 // expecting reads columns of a table that has this many rows, going by another column.
@@ -543,7 +544,8 @@ func (r *reading) stillUp(uptime value) bool {
 	if again {
 		l.vlans, l.caches, r.stopped = nil, nil, errRestarted
 		l.noIEEEVLANsAt, l.noIEEEFDBVLANsAt, l.noMEDAt = time.Time{}, time.Time{}, time.Time{}
-		delete(l.extras, unitsExtra) // it can have another version now, or another switch in its stack
+		l.stpAt, l.noSTPAt, l.noMSTPAt = time.Time{}, time.Time{}, time.Time{} // its ports start anew, too
+		delete(l.extras, unitsExtra)                                           // it can have another version now, or another switch in its stack
 	}
 	return !again
 }

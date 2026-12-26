@@ -13,7 +13,7 @@ import { useSearchApi } from "../data/context";
 import type { SwitchPort, SwitchPorts } from "../data/network";
 import { portsQuery } from "../data/queries";
 import { PullButton, PulledAnswer, usePull } from "../../map/Pulled";
-import { Ago } from "../parts/Ago";
+import { Ago, shortTime } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
 import { onPort } from "../parts/ports";
 import { namesOf, troubleOn, useDevicesOn, type Trouble } from "../parts/trouble";
@@ -64,7 +64,7 @@ export function Faceplate({ id }: { id: string }) {
                     <li key={p.name}>
                       <button
                         type="button"
-                        className={`port port--${look(p)}${wide.has(p.name) ? " port--wide" : ""}${p.role === "uplink" ? " port--leads" : ""}${trouble.has(p.name) ? " port--bad" : ""}`}
+                        className={`port port--${look(p)}${wide.has(p.name) ? " port--wide" : ""}${p.role === "uplink" ? " port--leads" : ""}${p.spanningTree?.state === "blocking" && !trouble.has(p.name) ? " port--blocked" : ""}${trouble.has(p.name) ? " port--bad" : ""}`}
                         aria-label={`${visible(p.name)}, ${say(p, trouble.get(p.name))}`}
                         aria-expanded={p.name === chosen}
                         aria-controls={p.name === chosen ? detailsId : undefined}
@@ -88,6 +88,11 @@ export function Faceplate({ id }: { id: string }) {
               <span className={`port port--${one}`} aria-hidden="true" /> {one === "leads" ? "Leads to another switch" : looks[one as Look]}
             </span>
           ))}
+          {physical.some((p) => p.spanningTree?.state === "blocking") && (
+            <span>
+              <span className="port port--blocked" aria-hidden="true" /> Blocked by spanning tree
+            </span>
+          )}
           {trouble.size > 0 && (
             <span>
               <span className="port port--bad" aria-hidden="true" /> New or wrong, in that port
@@ -95,7 +100,7 @@ export function Faceplate({ id }: { id: string }) {
           )}
         </p>
       )}
-      <div id={detailsId}>{port && <Details key={port.name} id={id} port={port} trouble={trouble.get(port.name)} vlans={data.vlans} pull={pull} close={close} />}</div>
+      <div id={detailsId}>{port && <Details key={port.name} id={id} port={port} trouble={trouble.get(port.name)} vlans={data.vlans} multipleTrees={data.spanningTree?.multipleTrees ?? false} pull={pull} close={close} />}</div>
       <OnPorts id={id} ports={data.ports} trouble={trouble} chosen={chosen} onChoose={choose} />
       {others.length > 0 && (
         <details className="service__more">
@@ -119,7 +124,7 @@ export function Faceplate({ id }: { id: string }) {
   );
 }
 
-function About({ ports: { description, location, contact, portsRead, hostsRead, ports } }: { ports: SwitchPorts }) {
+function About({ ports: { description, location, contact, portsRead, hostsRead, spanningTree, ports } }: { ports: SwitchPorts }) {
   return (
     <>
       {description && (
@@ -138,6 +143,54 @@ function About({ ports: { description, location, contact, portsRead, hostsRead, 
           {contact && (
             <>
               Contact: <Untrusted text={contact} />
+            </>
+          )}
+        </p>
+      )}
+      {spanningTree && (
+        <p>
+          {spanningTree.isRoot ? (
+            // With several trees, only one of them is read that far.
+            spanningTree.multipleTrees ? "This switch is the root of one of its spanning trees." : "This switch is the spanning tree root."
+          ) : spanningTree.root ? (
+            <>
+              Spanning tree root:{" "}
+              {spanningTree.root.id ? (
+                <Link to={`/device/${encodeURIComponent(spanningTree.root.id)}/network`}>
+                  <Untrusted text={called(spanningTree.root, "switch")} />
+                </Link>
+              ) : (
+                <Untrusted text={spanningTree.root.name} />
+              )}
+              {spanningTree.rootPort && (
+                <>
+                  , through port <Untrusted text={spanningTree.rootPort} />
+                </>
+              )}
+              .
+            </>
+          ) : spanningTree.rootMac ? (
+            <>
+              Spanning tree root: <Untrusted text={spanningTree.rootMac} />
+              {spanningTree.rootPort && (
+                <>
+                  , through port <Untrusted text={spanningTree.rootPort} />
+                </>
+              )}
+              .
+            </>
+          ) : null}
+          {spanningTree.topologyChanged && (
+            <>
+              {" "}
+              Topology last changed <Ago date={spanningTree.topologyChanged} />.
+            </>
+          )}
+          {spanningTree.multipleTrees && " Runs several spanning trees."}
+          {spanningTree.readAt && (
+            <>
+              {" "}
+              As of <Ago date={spanningTree.readAt} />.
             </>
           )}
         </p>
@@ -245,6 +298,9 @@ const state = (port: SwitchPort) => looks[look(port)];
 function say(port: SwitchPort, trouble?: Trouble): string {
   const parts = [state(port).toLowerCase()];
   if (port.role === "uplink") parts.push(port.leadsTo ? `leads to ${visible(port.leadsTo.name)}` : "leads to another switch");
+  if (port.spanningTree?.state === "blocking") parts.push("blocked by spanning tree");
+  else if (port.spanningTree?.rootPort) parts.push("root port");
+  else if (port.spanningTree?.state === "unknown") parts.push("spanning tree state not known");
   if (port.attachedCount > 0) parts.push(counted(port.attachedCount, "device"));
   if (port.alias) parts.push(visible(port.alias));
   if (trouble) parts.push(`${visible(trouble.names.join(", "))}: ${trouble.why}`);
@@ -268,7 +324,48 @@ const reasons: Record<string, string> = {
 
 const mostVlans = 12;
 
-function Details({ id, port, trouble, vlans, pull, close }: { id: string; port: SwitchPort; trouble?: Trouble; vlans: SwitchPorts["vlans"]; pull: ReturnType<typeof usePull>; close(): void }) {
+const stpLabels: Record<NonNullable<SwitchPort["spanningTree"]>["state"], string> = {
+  disabled: "Disabled",
+  blocking: "Blocked by spanning tree",
+  listening: "Listening",
+  learning: "Learning",
+  forwarding: "Forwarding",
+  broken: "Broken",
+  unknown: "Not known",
+};
+
+function stpFact(port: SwitchPort, multipleTrees: boolean): React.ReactNode {
+  const st = port.spanningTree!;
+  const other = port.leadsTo ? (
+    <Link to={`/device/${encodeURIComponent(port.leadsTo.id)}/network`}>
+      <Untrusted text={called(port.leadsTo, "switch")} />
+    </Link>
+  ) : port.neighbors[0]?.name ? (
+    <Untrusted text={port.neighbors[0].name} />
+  ) : null;
+  let words: React.ReactNode;
+  if (st.state === "blocking") {
+    words = other ? <>Blocked by spanning tree: a second way to {other}</> : "Blocked by spanning tree";
+  } else if (st.state === "forwarding" && st.rootPort) {
+    words = "Forwarding, root port";
+  } else if (st.state === "unknown") {
+    words = multipleTrees ? "Not known (several spanning trees)" : "Not known";
+  } else {
+    words = stpLabels[st.state];
+  }
+  return (
+    <>
+      {words}
+      {st.since && (
+        <>
+          , since <Ago date={st.since} words={shortTime(st.since)} />
+        </>
+      )}
+    </>
+  );
+}
+
+function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id: string; port: SwitchPort; trouble?: Trouble; vlans: SwitchPorts["vlans"]; multipleTrees: boolean; pull: ReturnType<typeof usePull>; close(): void }) {
   const admin = useSession().session.role === "admin";
   const named = (vlan: number) => {
     const name = vlans.find((v) => v.id === vlan)?.name;
@@ -301,6 +398,7 @@ function Details({ id, port, trouble, vlans, pull, close }: { id: string; port: 
               ] as [string, React.ReactNode][])
             : []),
           ...(port.lag ? ([["Part of", <Untrusted key="lag" text={port.lag} />]] as [string, React.ReactNode][]) : []),
+          ...(port.spanningTree ? ([["Spanning tree", stpFact(port, multipleTrees)]] as [string, React.ReactNode][]) : []),
           [
             "What it's for",
             <>

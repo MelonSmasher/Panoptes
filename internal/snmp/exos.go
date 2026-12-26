@@ -50,6 +50,9 @@ var exosBugs = []exosBug{
 	// "FDB process crash occurs when sending the SNMPGET with an invalid length."
 	{table: impossible, fixed: exosVersion{32, 7, 3, 66}, id: "CFD-16241", notes: notes327},
 	{table: impossible, since: exosVersion{33}, fixed: exosVersion{33, 6, 1}, id: "CFD-16077", notes: notes336},
+	// Checked against notes162, notes227, notes327 and notes336 for spanning tree reads:
+	// dot1dStp, extremeStpDomainTable, extremeStpPortTable and extremeStpVlanPortTable have no
+	// known read-only SNMP crash bugs in those releases (only a historical 12.5.3 SNMP SET issue on dot1dStp).
 }
 
 type exosBug struct {

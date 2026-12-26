@@ -120,6 +120,30 @@ export interface Med {
   asset: string;
 }
 
+export interface SwitchSpanningTree {
+  /** The known switch that is the root bridge. Not set if the root isn't a polled switch. */
+  root?: Named;
+  /** This switch is the root bridge itself. */
+  isRoot: boolean;
+  rootMac: string;
+  rootPriority?: number;
+  /** The port of this switch that leads toward the root. */
+  rootPort: string;
+  topologyChanged?: Date;
+  /** Several spanning trees run on this switch (MSTP, PVST+, or multiple domains). */
+  multipleTrees: boolean;
+  /** Set when spanning tree was read earlier than the latest ports reading. */
+  readAt?: Date;
+}
+
+export type PortStpState = "disabled" | "blocking" | "listening" | "learning" | "forwarding" | "broken" | "unknown";
+
+export interface PortSpanningTree {
+  state: PortStpState;
+  since?: Date;
+  rootPort: boolean;
+}
+
 export interface SwitchPorts {
   name: string;
   description: string;
@@ -128,6 +152,8 @@ export interface SwitchPorts {
   /** When the ports and what's plugged in were read. Not set if they never were. */
   portsRead?: Date;
   hostsRead?: Date;
+  /** Spanning tree summary for this switch. Not set if it doesn't report spanning tree. */
+  spanningTree?: SwitchSpanningTree;
   /** In the order that the device has them in. */
   ports: SwitchPort[];
   vlans: { id: number; name: string }[];
@@ -159,6 +185,8 @@ export interface SwitchPort {
   /** What's plugged in there now comes first. The server stops after a few. */
   attached: Attached[];
   attachedCount: number;
+  /** Spanning tree state of this port. Not set if not reported. */
+  spanningTree?: PortSpanningTree;
 }
 
 export interface Attached {

@@ -13,7 +13,8 @@ function names(all: string[], more = "more", most = 3): string {
 }
 
 const nameOf = (m: PulledMachine) => m.name || (m.kind === "access_point" ? "an access point" : "a switch");
-const cutOff = ({ behind }: Pulled) => behind.filter((m) => !m.picked);
+const cutOff = ({ behind }: Pulled) => behind.filter((m) => !m.picked && !m.wayUnknown);
+const unsureMachines = ({ behind }: Pulled) => behind.filter((m) => !m.picked && m.wayUnknown);
 const cant = (p: Pulled) => p.unknown.reduce((n, u) => n + u.devices, 0);
 const others = (p: Pulled) => p.anotherWay + p.maybeAnotherWay;
 const it = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -26,9 +27,17 @@ const share = (n: number, all: number, whole: boolean) => (n === all ? (n === 1 
 /** The gateways that somebody loses, the one that most lose first. */
 const lostTo = ({ gateways }: Pulled) => gateways.filter((g) => g.lostBy > 0).map((g) => g.name || g.address);
 
+/** The blocked link is the only known way of somebody. So it can have taken over since that was read, and isn't just a backup. */
+const onlyWay = (p: Pulled) => p.stpBlocked === true && (unsureMachines(p).length > 0 || p.unknown.some((u) => u.reason === "no_way" && u.devices > 0));
+
 /** What comes of it, in one sentence. */
 export function headline(p: Pulled): string {
   if (p.down) return "It's down or switched off, so nothing goes through it now.";
+  if (p.stpBlocked && !onlyWay(p)) {
+    return p.stpReadAt
+      ? `Spanning tree blocked this link when it was last read, ${forHowLong(p.stpReadAt)} ago. If it still does, nothing goes through it now.`
+      : "Spanning tree blocks this link, so nothing goes through it now.";
+  }
   if (p.devices > 0) {
     const to = lostTo(p);
     return `As far as Panoptes knows, ${p.atLeast ? "at least " : ""}${counted(p.devices, "device")} would be cut off from ${to.length > 0 ? names(to, "more gateways") : it(p.devices, "its gateway", "their gateway")}.`;
@@ -40,6 +49,8 @@ export function headline(p: Pulled): string {
   if (cut.length > 0) return `${names(cut.map(nameOf))} would be cut off. As far as Panoptes knows, no device is on ${it(cut.length, "it", "them")}.`;
   const untold = p.goesBy.filter(doesntSay);
   if (untold.length > 0) return `${names(untold.map(nameOf))} ${it(untold.length, "doesn't", "don't")} say who's on ${it(untold.length, "it", "them")}, so Panoptes can't tell who would be cut off.`;
+  const unsure = unsureMachines(p);
+  if (unsure.length > 0) return `Panoptes can't say whether ${names(unsure.map(nameOf))} would be cut off.`;
   if (p.anotherGateway > 0) return `As far as Panoptes knows, ${counted(p.anotherGateway, "device loses", "devices lose")} a gateway, and another one is left.`;
   if (others(p) > 0) return `As far as Panoptes knows, ${counted(others(p), "device depends", "devices depend")} on another way.`;
   return "As far as Panoptes knows, no device loses its way to its gateway.";
@@ -69,7 +80,7 @@ export function details(p: Pulled): string[] {
   say(p.onlyRouterKnows > 0, () => `${p.onlyRouterKnows.toLocaleString("en")} ${p.devices > 0 ? "more" : it(p.onlyRouterKnows, "device", "devices")} ${it(p.onlyRouterKnows, "was", "were")} on it before, and only a router still has ${it(p.onlyRouterKnows, "its", "their")} address.`);
 
   // Why it's only "at least". What's picked has a part in it, whether or not it's cut off itself.
-  const involved = [...p.behind, ...p.goesBy];
+  const involved = [...p.behind.filter((m) => !m.wayUnknown), ...p.goesBy];
   const mute = involved.filter((m) => m.kind !== "access_point" && !m.read && !m.stale);
   const some = mute.filter((m) => m.devices > 0);
   const none = mute.filter((m) => m.devices === 0);
@@ -101,7 +112,21 @@ export function details(p: Pulled): string[] {
   });
   say(p.anotherGateway > 0, () => `${counted(p.anotherGateway, "device loses", "devices lose")} one gateway, and still ${it(p.anotherGateway, "has", "have")} another as far as is known. Which one ${it(p.anotherGateway, "it uses", "they use")} isn't.`);
 
-  say(p.anotherWay > 0, () => `There's another way for ${counted(p.anotherWay, "device")}${through(p.ways.filter((w) => !w.workedOut))}. Whether it takes over depends on spanning tree, which Panoptes doesn't read.`);
+  say(onlyWay(p), () => {
+    const says = p.stpReadAt ? `Spanning tree blocked this link when it was last read, ${forHowLong(p.stpReadAt)} ago.` : "Spanning tree blocks this link, as far as Panoptes knows.";
+    return `${says} But not everybody's way to a gateway is known, so traffic can go through it by now.`;
+  });
+  say(p.stpBlocked && !onlyWay(p) && p.devices === 0, () => "Pulling it removes a backup way.");
+  say(p.anotherWay > 0, () => {
+    const ways = p.ways.filter((w) => !w.workedOut);
+    const tail =
+      ways.length > 0 && ways.every((w) => w.stpBlocked)
+        ? " Spanning tree holds it in reserve, so it can take over."
+        : ways.length > 0 && ways.every((w) => w.stpUnknown === false && !w.stpBlocked)
+          ? ""
+          : " Whether it takes over depends on spanning tree, which isn't known here.";
+    return `There's another way for ${counted(p.anotherWay, "device")}${through(ways)}.${tail}`;
+  });
   say(p.maybeAnotherWay > 0, () => `There's maybe another way for ${counted(p.maybeAnotherWay, "device")}${through(p.ways.filter((w) => w.workedOut))}. It's only worked out from where addresses are seen.`);
   say(p.vlansUnknown > 0, () => `For ${counted(p.vlansUnknown, "device")}, it isn't known whether ${it(p.vlansUnknown, "its", "their")} VLAN is on all of the way that's left.`);
   for (const [where, those] of Map.groupBy(p.missingVlans, port)) {
@@ -117,6 +142,12 @@ export function details(p: Pulled): string[] {
     say(u.reason === "not_ours", () => `${counted(u.devices, "device", "devices")}${where} ${it(u.devices, "is", "are")} only known to a router, at an address on the internet that isn't yours. That's most likely your internet provider's, on the far side of the router, so this can't be said.`);
     say(u.reason !== "no_place" && u.reason !== "not_ours", () => `For ${u.devices.toLocaleString("en")}${more} ${it(u.devices, "device", "devices")}${where}, ${why[u.reason]}, so this can't be said.`);
   }
+  const unsure = unsureMachines(p);
+  const unsureCritical = unsure.filter((m) => m.critical);
+  say(unsureCritical.length > 0, () => `${names(unsureCritical.map(nameOf))} ${it(unsureCritical.length, "is", "are")} tagged critical.`);
+  const unsureInHeadline = p.devices === 0 && cant(p) === 0 && cut.length === 0 && !p.goesBy.some(doesntSay);
+  say(unsure.length > 0 && !unsureInHeadline, () => `Panoptes can't say whether ${names(unsure.map(nameOf))} would be cut off, because no active way to a gateway is known for ${it(unsure.length, "it", "them")} even now.`);
+  say(unsure.length > 0 && unsureInHeadline, () => `No active way to a gateway is known for ${names(unsure.map(nameOf))} even now.`);
   for (const e of p.eyes.filter((e) => e.unknown)) say(true, () => `Where ${visible(e.name)} is plugged in isn't known, so it can't be said whether it would be cut off.`);
 
   const { lag } = p;

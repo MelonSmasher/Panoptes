@@ -155,6 +155,7 @@ func (r *reading) extremeVLANs(interfaces map[uint32]*envelopev1.InterfaceRow, b
 		rows[row.VlanId] = row
 	}
 	ids := r.extremeVLANIDs()
+	r.extremeVlanIDs = ids
 	for _, vlan := range ids {
 		if rows[vlan] == nil {
 			rows[vlan] = &envelopev1.VlanRow{VlanId: vlan}

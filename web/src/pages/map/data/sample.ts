@@ -70,12 +70,12 @@ export function createSampleMap({ now = Date.now(), empty = false, full = false 
             ...stairs.map((n) => node(`stairs${n}`, `sw-stairs-${n}`, "switch", { description: "Northgate NX-24, version 7.4" })),
           ],
           links: [
-            link("sw_office", "Te1/1/1", "sw_warehouse", "Te1/1/2", { bothEnds: true, a: { node: "sw_office", port: "Te1/1/1", members: [], bitsPerSecond: 1e10 } }),
+            link("sw_office", "Te1/1/1", "sw_warehouse", "Te1/1/2", { bothEnds: true, stpState: "forwarding", a: { node: "sw_office", port: "Te1/1/1", members: [], bitsPerSecond: 1e10 } }),
             link("sw_office", "lag1", "gw", "eth1", { cables: 2, sources: ["lldp", "forwarding"], a: { node: "sw_office", port: "lag1", members: ["Gi1/0/43", "Gi1/0/44"], bitsPerSecond: 1e9 } }),
             link("sw_office", portOf("dev_sw_office", "ap-lobby"), "ap1", "eth0"),
             link("sw_office", portOf("dev_sw_office", "ap-east"), "ap2", "eth0"),
             link("lab", "3", "ap3", "eth0", { sources: ["lldp"], current: false, lastSeen: ago(26 * 60 * minute) }),
-            link("sw_office", "Gi1/0/46", "lab", "24"),
+            link("sw_office", "Gi1/0/46", "lab", "24", { bothEnds: true, stpState: "blocked", blockedBy: "sw_office" }),
             link("sw_office", portOf("dev_sw_office", "ap-west"), "ap3", "", { sources: ["forwarding"], bothEnds: true }),
             link("sw_office", "Gi1/0/47", "eye", "eth0"),
             ...floors.map((n) => link("sw_office", portOf("dev_sw_office", `ap-floor-${n}`), `floor${n}`, "eth0")),
@@ -119,9 +119,16 @@ export function createSampleMap({ now = Date.now(), empty = false, full = false 
     const lag = pick.port ? links.map(at).find((end) => end && end.members.length > 0) : undefined;
     const left = lag && pick.port !== lag.port ? lag.members.length - 1 : 0;
     const whole = !pick.port && !other;
-    const stands = links.filter((l) => (whole ? l.a.node !== picked && l.b.node !== picked : left > 0 || !at(l)));
-    const reached = new Set(whole && picked === "gw" ? [] : ["gw"]);
-    for (const id of reached) for (const l of stands) for (const [a, b] of ends(l)) if (a.node === id) reached.add(b.node);
+    const pickedLink = !whole ? links.find((l) => at(l)) : undefined;
+    const stpBlocked = pickedLink?.stpState === "blocked";
+    const reach = (cables: MapLink[], from: string[]) => {
+      const found = new Set(from);
+      for (const id of found) for (const l of cables) for (const [a, b] of ends(l)) if (a.node === id) found.add(b.node);
+      return found;
+    };
+    const reached = reach(links.filter((l) => (whole ? l.a.node !== picked && l.b.node !== picked : left > 0 || !at(l))), whole && picked === "gw" ? [] : ["gw"]);
+    // Whoever is only reached over a cable that spanning tree blocks has another way, which isn't on the map.
+    const before = reach(links.filter((l) => l.stpState !== "blocked"), ["gw"]);
     const groups = new Map<string, PulledGroup>();
     for (const sw of [office, dock]) {
       for (const p of read(sw.device!.id).filter((p) => p.role !== "uplink")) {
@@ -156,12 +163,12 @@ export function createSampleMap({ now = Date.now(), empty = false, full = false 
       atLeast: cut.some((n) => n.stale || (!n.polled && n.kind === "switch")),
       gateways: [{ name: "gw-office", address: "192.0.2.1", node: "gw", port: "", networks: ["192.0.2.0/24", "198.51.100.0/24"], lostBy: lost, onlyFor: whole && picked === "gw" ? ["192.0.2.0/24", "198.51.100.0/24"] : [], virtual: false, onlySaysSo: false, measured: true, guessedFor: [], pulled: whole && picked === "gw" }],
       behind: cut.map((n) => ({
-        node: n.id, name: n.name, kind: n.kind, read: n.polled, stale: n.stale, lastSeen: n.lastSeen, picked: whole && n.id === picked, critical: false,
+        node: n.id, name: n.name, kind: n.kind, read: n.polled, stale: n.stale, lastSeen: n.lastSeen, picked: whole && n.id === picked, critical: false, wayUnknown: !(whole && n.id === picked) && !before.has(n.id),
         devices: list.filter((g) => (g.node === n.id && n.polled) || g.through === n.name).reduce((sum, g) => sum + g.devices, 0),
       })),
       anotherWay: 0, maybeAnotherWay: 0, ways: [], missingVlans: [], vlansUnknown: 0, quiet: 0, onlyRouterKnows: 0, goesBy: [], anotherGateway: 0, alsoOnAnotherSwitch: 0, alsoElsewhere: 0, stillHasRouter: 0, unknown: [],
       eyes: eyes.filter((e) => !reached.has(e.on)).map(({ name, networks, switches }) => ({ name, unknown: false, networks, switches })),
-      lag: lag && { cables: lag.members.length, up: lag.members.length, left }, stack: full && whole && picked === "sw_office" ? 2 : 0, down: false,
+      lag: lag && { cables: lag.members.length, up: lag.members.length, left }, stack: full && whole && picked === "sw_office" ? 2 : 0, down: false, stpBlocked,
     };
   }
 

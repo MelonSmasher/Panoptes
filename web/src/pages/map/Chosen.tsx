@@ -136,6 +136,19 @@ export function How({ connection: { link, node }, bothRead }: { connection: Conn
       ) : (
         `Only one end says so over ${heard}.${bothRead ? " Both are read, so the cable or something in between may be at fault." : ""}`
       )}
+      {link.current && link.stpState === "blocked" && (
+        <>
+          {" "}
+          Blocked by spanning tree: a second way to <Untrusted text={nameOf(node)} />.
+          {link.stpReadAt && (
+            <>
+              {" "}
+              That was read <Ago date={link.stpReadAt} />.
+            </>
+          )}
+        </>
+      )}
+      {link.current && link.stpState === "unknown" && " Spanning tree state isn't known here."}
     </>
   );
 }

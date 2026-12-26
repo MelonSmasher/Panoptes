@@ -234,6 +234,43 @@ func snmpExamples() []example {
 			}),
 		},
 		{
+			path: "snapshots/snmp_interfaces_stp.json",
+			note: "a switch with spanning tree: one root port forwarding, one redundant link blocked, and a port whose state across several trees isn't known",
+			msg: snapshot(40, &envelopev1.SnapshotChunk{
+				Header: deviceHeader(140, envelopev1.Method_METHOD_SNMP_INTERFACES, "switch-2", nil), ChunkCount: 1,
+				Rows: &envelopev1.SnapshotChunk_SnmpInterfaces{SnmpInterfaces: &envelopev1.SnmpInterfacesRows{
+					Interfaces: []*envelopev1.InterfaceRow{
+						{IfIndex: ifPort23, IfName: proto.String("1/23"), IfType: proto.Uint32(6), AdminStatus: up, OperStatus: operUp, SpeedBps: proto.Uint64(10e9)},
+						{IfIndex: ifPort24, IfName: proto.String("1/24"), IfType: proto.Uint32(6), AdminStatus: up, OperStatus: operUp, SpeedBps: proto.Uint64(10e9)},
+					},
+					BridgePorts: []*envelopev1.BridgePortRow{
+						{BridgePort: 23, IfIndex: ifPort23},
+						{BridgePort: 24, IfIndex: ifPort24},
+					},
+					StpBridgeMac:               mac("02:00:5e:00:02:02"),
+					StpRootMac:                 mac("02:00:5e:00:02:01"),
+					StpRootPriority:            proto.Uint32(4096),
+					StpRootPort:                proto.Uint32(23),
+					StpRootIfIndex:             proto.Uint32(ifPort23),
+					StpTimeSinceTopologyChange: proto.Uint32(360_000),
+					StpTopologyChanges:         proto.Uint32(3),
+					StpMultipleTrees:           proto.Bool(true),
+					StpSkipped:                 proto.Bool(false),
+					StpPorts: []*envelopev1.StpPortRow{
+						{
+							BridgePort: 23,
+							IfIndex:    proto.Uint32(ifPort23),
+							State:      envelopev1.StpPortState_STP_PORT_STATE_FORWARDING,
+						},
+						{
+							BridgePort: 24,
+							State:      envelopev1.StpPortState_STP_PORT_STATE_BLOCKING,
+						},
+					},
+				}},
+			}),
+		},
+		{
 			path: "snapshots/snmp_fdb_extreme.json",
 			note: "Extreme's own forwarding table, where every entry has its VLAN",
 			msg: snapshot(34, &envelopev1.SnapshotChunk{

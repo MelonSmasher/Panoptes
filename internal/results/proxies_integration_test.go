@@ -53,6 +53,37 @@ func proxyInFront(t *testing.T, onlyOS bool) {
 	}
 }
 
+// Somebody turns HTTP/2 on, and off again. Some vulnerabilities only matter with it.
+func TestIntegrationHTTP2IsTurnedOn(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	w.device("d1")
+	w.bind("d1", "lan", "192.0.2.10")
+	const queue = `SELECT device_id, rematch, baseline FROM vuln_queue`
+	for _, step := range []struct {
+		what  string
+		alpn  []string
+		again bool
+	}{
+		{"at first", nil, true}, {"the same", nil, false}, {"something older", []string{"http/1.1"}, false}, {"it's on", []string{"h2"}, true},
+		{"it still is", []string{"h2"}, false}, {"it's off", []string{"http/1.1"}, true},
+	} {
+		w.exec(`DELETE FROM vuln_queue`)
+		w.exec(`DELETE FROM vuln_news`)
+		s := &enrichv1.Service{
+			Protocol: "http", Product: "nginx", Version: "1.20.0", Cpes: []string{"cpe:2.3:a:f5:nginx:1.20.0:*:*:*:*:*:*:*"},
+			Data: "HTTP/1.1 200 OK\nServer: nginx/1.20.0", Http: &enrichv1.Http{Status: 200}, Ssl: &enrichv1.Ssl{Versions: []string{"tlsv1.3"}, Alpn: step.alpn},
+		}
+		w.apply(w.found(w.ask("d1", "lan"), 0, complete, map[uint16]*enrichv1.Service{443: s}, nil, nil))
+		if step.again {
+			w.want(step.what, queue, "d1 true false")
+		} else {
+			w.want(step.what, queue)
+		}
+		w.step(24 * time.Hour)
+	}
+}
+
 func TestADatabaseBehindAProxy(t *testing.T) {
 	t.Parallel()
 	usual := func() (bool, error) { return true, nil }

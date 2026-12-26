@@ -188,6 +188,27 @@
   stroke-dasharray: 7 5;
 }
 
+/* Held open by spanning tree: stepped back in grey with an ink open-circuit break, never red. */
+.wire--blocked:not(.wire--chosen) path:not(.wire__hit, .wire__break, .wire__gap) {
+  stroke: var(--cable);
+}
+
+.wire .wire__gap {
+  stroke: var(--paper);
+  stroke-width: 6;
+  stroke-dasharray: none;
+}
+
+.wire .wire__break {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
+.wire--rest .wire__break {
+  stroke: var(--cable);
+}
+
 .wire .wire__hit {
   stroke: transparent;
   stroke-width: 12;
@@ -196,7 +217,7 @@
   cursor: pointer;
 }
 
-.wire:hover path:not(.wire__hit) {
+.wire:hover path:not(.wire__hit, .wire__gap, .wire__break) {
   stroke-width: 4;
 }
 

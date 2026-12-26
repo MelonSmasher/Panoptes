@@ -372,6 +372,8 @@ type service struct {
 	behind bool
 	// passedOn are those of the cpes that a proxy on the port surely passes on.
 	passedOn []string
+	// http2 is whether it has shown that it speaks HTTP/2.
+	http2 match.HTTP2State
 	// fresh says that the address has only just been looked at for the first time, and news that something has
 	// happened to the service.
 	fresh, news bool
@@ -517,6 +519,7 @@ func (v *visit) load(ctx context.Context) error {
 		if x := (&enrichv1.Service{}); len(whole) > 0 && proto.Unmarshal(whole, x) == nil {
 			proxy := proxies.Of(x)
 			s.behind, s.passedOn = proxy.Behind(), proxy.PassedOn(s.cpes)
+			s.http2 = match.StateOfHTTP2(x.GetHttp() != nil, x.GetSsl().GetAlpn(), x.GetData())
 		}
 		return s, nil
 	})
@@ -573,7 +576,7 @@ type candidate struct {
 func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 	said := make([]match.Service, len(v.services))
 	for i, s := range v.services {
-		said[i] = match.Service{CPEs: s.cpes, OS: s.os, Banner: s.data, Behind: s.behind, PassedOn: s.passedOn}
+		said[i] = match.Service{CPEs: s.cpes, OS: s.os, Banner: s.data, Behind: s.behind, PassedOn: s.passedOn, HTTP2: s.http2}
 	}
 	software := match.Device(said)
 	names := make([][]string, len(v.services))
@@ -648,7 +651,9 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 			}
 			v.spent += compared
 			if m, ok := v.engine.weigh(software[i].At(c.words.Published), c.id, c.nvd, c.vendor); ok {
-				m = m.Reconsider(c.words)
+				if m, ok = software[i].Speaking(m.Reconsider(c.words), c.words); !ok {
+					continue
+				}
 				if c.exploited && m.WithoutRepair() {
 					m.Confidence = match.Likely // attackers don't wait until somebody names one
 				}

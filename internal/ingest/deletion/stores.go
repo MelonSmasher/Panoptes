@@ -296,7 +296,7 @@ var Stores = append([]Store{
 	stays("infrastructure_former_macs", ofGear, "infrastructure_device_id", "mac"),
 	stays("infrastructure_interfaces", ofGear, "infrastructure_device_id", "mac"),
 	stays("infrastructure_snmp", ofGear, "infrastructure_device_id", "credentials", "login_copy", "engine_id", "told_engine", "told_mac", "told_macs", "approved_macs"),
-	stays("infrastructure_state", ofGear, "infrastructure_device_id", "mlag_peers", "carries", "answered_mac"),
+	stays("infrastructure_state", ofGear, "infrastructure_device_id", "mlag_peers", "carries", "answered_mac", "stp_bridge_mac", "stp_root_mac", "stp_root_infrastructure_device_id"),
 	stays("infrastructure_units", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_vlans", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_vrfs", ofGear, "infrastructure_device_id", "snmp_community"),
@@ -309,6 +309,7 @@ var Stores = append([]Store{
 	stays("port_changes", ofGear, "infrastructure_device_id"),
 	stays("port_overrides", ofGear, "infrastructure_device_id"),
 	stays("port_states", ofGear, "infrastructure_device_id"),
+	stays("stp_port_states", ofGear, "infrastructure_device_id"),
 	stays("notification_subscription_ports", ofGear, "infrastructure_device_id"),
 
 	// Columns that look as if they had a device in them, and don't.

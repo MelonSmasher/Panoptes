@@ -96,6 +96,11 @@
       "note": "a device that lists a VLAN's ports by ifIndex, with a LAG that it shares with another switch, and a table that it can't read"
     },
     {
+      "path": "snapshots/snmp_interfaces_stp.json",
+      "source": "synthetic",
+      "note": "a switch with spanning tree: one root port forwarding, one redundant link blocked, and a port whose state across several trees isn't known"
+    },
+    {
       "path": "snapshots/snmp_fdb_extreme.json",
       "source": "synthetic",
       "note": "Extreme's own forwarding table, where every entry has its VLAN"

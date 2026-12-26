@@ -218,6 +218,7 @@ func (i *Ingest) tidySwitches(ctx context.Context, org string, now time.Time) er
 		{"tables of switches", `DELETE FROM infrastructure_snapshots WHERE org_id = $1 AND method = ANY ($2) AND received_at < $3`, []any{org, ofHosts, now.Add(-hostsKept)}},
 		{"changes of ports", `DELETE FROM port_changes WHERE org_id = $1 AND month + interval '1 month' < $2`, []any{org, now.Add(-i.cfg.HistoryKept)}},
 		{"ports that are gone", `DELETE FROM port_states WHERE org_id = $1 AND missing_since < $2`, []any{org, now.Add(-i.cfg.HistoryKept)}},
+		{"spanning tree ports that are gone", `DELETE FROM stp_port_states WHERE org_id = $1 AND missing_since < $2`, []any{org, now.Add(-i.cfg.HistoryKept)}},
 		{"units", `DELETE FROM infrastructure_units u USING infrastructure_state t WHERE u.org_id = $1 AND t.org_id = $1
 			AND t.infrastructure_device_id = u.infrastructure_device_id AND t.units_at < $2
 			AND NOT EXISTS (SELECT 1 FROM infrastructure_devices d WHERE d.org_id = $1 AND d.infrastructure_device_id = u.infrastructure_device_id AND NOT ` + inventory.InService("d") + `)`, []any{org, now.Add(-unitsKept)}},

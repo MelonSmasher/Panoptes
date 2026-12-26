@@ -82,7 +82,7 @@ test.each([
   if (chosen) fireEvent.click(await screen.findByRole("button", { name: chosen }, patient));
   fireEvent.click(await screen.findByRole("button", { name: "What if I pull this?" }, patient));
   const said = await screen.findByRole("region", { name: `If you pull ${what}` }, patient);
-  await waitFor(() => expect(said.textContent).toMatch(/^(As far as Panoptes knows|sw-lab would be cut off, and Panoptes can't tell)/), patient);
+  await waitFor(() => expect(said.textContent).toMatch(/^(As far as Panoptes knows|Panoptes can't say whether sw-lab would be cut off)/), patient);
   expect(document.activeElement).toBe(said);
   screen.getByText(`If you pull ${what}`);
   expect(await problems()).toEqual([]);

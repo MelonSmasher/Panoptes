@@ -1,7 +1,7 @@
 # Panoptes
 
-Search the devices on your own network the way Shodan searches the internet. You host it yourself: there's no account and no
-cloud service behind it.
+Panoptes keeps a searchable inventory of your network. You run it on your own server and create the first
+administrator account there. Try searches like these to find remote desktops or certificates about to expire.
 
 ![The start page: every address range as a strip with a bar for each device, what needs a look, and saved searches](docs/pictures/home.png)
 
@@ -12,25 +12,20 @@ vuln:CVE-2024-6387
 tag:camera status:stale
 ```
 
-## What it does
-
-- **Finds devices** by sweeping your address ranges, by listening to DHCP, mDNS, SSDP, NetBIOS, LLDP and CDP, and by
-  reading switches and routers over SNMP. A device stays the same one when its address changes.
-- **Knows where they are:** which switch, port and VLAN, or which access point. It keeps the history too.
-- **Looks at what runs on them:** open ports, banners, certificates, and screenshots of web pages if you turn that on. From
-  all of it, Panoptes works out the maker, the model and the operating system.
-- **Checks software for known vulnerabilities.** The ones that attackers already use come first.
-- **Draws your switches** port by port, with the cables between them, and shows who loses the network if you pull one.
-- **Tells you** by email, Slack, Teams, Matrix or webhook when something is new, gone or wrong.
+To find a device, start with its name, address or an open port. If you give Panoptes a read-only SNMP
+login for your switches, you can follow the device back to a port or access point and see where it was before.
+You can also ask for an alert when a new device appears.
 
 ![The map: the front of a switch with its ports, and lines to access points, a router and another switch](docs/pictures/map.png)
 
-It reads and never configures anything: no SNMP SET, no login on a switch, no guessing of passwords. You can exclude
-devices that must be left alone, and printers, controllers and medical devices are treated with care from the start.
+Before you add a range, exclude devices that need to be left alone. An eye can send pings and try TCP
+ports through a router even without a worker. [What an eye sends](docs/install.md#8-add-the-eye) explains
+how to limit it. Workers look at services in more detail. Screenshots are optional.
 
 ## Try it
 
-You need an x86-64 Linux host with Docker, 6 GB of free memory and 20 GB of disk.
+You need an x86-64 Linux host with Docker Engine 28+, Compose 2.24+, Git and OpenSSL. Allow 6 GB of free memory
+and 20 GB of disk for 500 devices. Replace `192.0.2.10` with the host's management address.
 
 ```sh
 git clone https://github.com/MelonSmasher/Panoptes.git panoptes && cd panoptes
@@ -39,8 +34,8 @@ docker compose -f deploy/compose/compose.yaml up -d --wait
 docker compose -f deploy/compose/compose.yaml logs panoptes | grep -o '"setup_code":"[^"]*"'
 ```
 
-Open `https://192.0.2.10:8443` and enter the code. Then add an eye, which is what finds devices:
-[Installing Panoptes](docs/install.md) goes through all of it.
+Open `https://192.0.2.10:8443` at your address and enter the last code in the log. Follow the
+[installation guide from step 5](docs/install.md#5-sign-in) to back up the keys and add your first eye.
 
 ## How it's built
 
@@ -48,13 +43,13 @@ Open `https://192.0.2.10:8443` and enter the code. Then add an eye, which is wha
 |---|---|---|
 | **Eyes** | sweep, listen, and read switches | in each network, as many as you like |
 | **Workers** | connect to open ports and look at what's there | anywhere that reaches the devices |
-| **Central services** | merge what comes in, and serve the web UI and the API | one host. They never touch your devices |
+| **Central services** | merge what comes in, and serve the web UI and the API | one host. They do no device scans |
 
 Go, PostgreSQL, OpenSearch and NATS JetStream, with a web UI in React and TypeScript.
 
 ## Status
 
-Early development. There are no releases yet, and things still change. `deploy/compose/backup.sh` makes a backup. Use it.
+Panoptes is in early development. [Back up the installation](docs/operations.md#backups) before you [upgrade](docs/operations.md#upgrading).
 
 ## Documentation
 

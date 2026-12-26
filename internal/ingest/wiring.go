@@ -114,15 +114,14 @@ func (s *switches) rewire(ctx context.Context) error {
 		devices, ports = append(devices, x.device), append(ports, x.port.Name)
 		roles, reasons, leads = append(roles, string(is.Role)), append(reasons, string(is.Reason)), append(leads, to)
 	}
-	if len(ports) == 0 {
-		return nil
+	if len(ports) > 0 {
+		if _, err := s.Exec(ctx, `UPDATE infrastructure_interfaces i SET role = n.role, role_reason = n.reason, leads_to = n.leads_to
+			FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS n (device, port, role, reason, leads_to)
+			WHERE i.org_id = $1 AND i.infrastructure_device_id = n.device AND i.name = n.port`, s.org, devices, ports, roles, reasons, leads); err != nil {
+			return fmt.Errorf("ingest: storing what ports are: %w", err)
+		}
 	}
-	if _, err := s.Exec(ctx, `UPDATE infrastructure_interfaces i SET role = n.role, role_reason = n.reason, leads_to = n.leads_to
-		FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS n (device, port, role, reason, leads_to)
-		WHERE i.org_id = $1 AND i.infrastructure_device_id = n.device AND i.name = n.port`, s.org, devices, ports, roles, reasons, leads); err != nil {
-		return fmt.Errorf("ingest: storing what ports are: %w", err)
-	}
-	return nil
+	return s.resolveSTPRoots(ctx)
 }
 
 // owner returns the polled device that has a MAC on one of its interfaces, or "".

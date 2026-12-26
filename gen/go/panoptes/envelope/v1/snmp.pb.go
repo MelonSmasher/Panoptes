@@ -78,6 +78,73 @@ func (PhysicalClass) EnumDescriptor() ([]byte, []int) {
 	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{0}
 }
 
+// The numbers 1..6 match dot1dStpPortState in BRIDGE-MIB (RFC 4188).
+type StpPortState int32
+
+const (
+	StpPortState_STP_PORT_STATE_UNSPECIFIED StpPortState = 0
+	StpPortState_STP_PORT_STATE_DISABLED    StpPortState = 1
+	StpPortState_STP_PORT_STATE_BLOCKING    StpPortState = 2
+	StpPortState_STP_PORT_STATE_LISTENING   StpPortState = 3
+	StpPortState_STP_PORT_STATE_LEARNING    StpPortState = 4
+	StpPortState_STP_PORT_STATE_FORWARDING  StpPortState = 5
+	StpPortState_STP_PORT_STATE_BROKEN      StpPortState = 6
+	// Not known: e.g. several spanning trees are active and the state across all of them isn't
+	// certain, so the port must not be reported as forwarding.
+	StpPortState_STP_PORT_STATE_UNKNOWN StpPortState = 7
+)
+
+// Enum value maps for StpPortState.
+var (
+	StpPortState_name = map[int32]string{
+		0: "STP_PORT_STATE_UNSPECIFIED",
+		1: "STP_PORT_STATE_DISABLED",
+		2: "STP_PORT_STATE_BLOCKING",
+		3: "STP_PORT_STATE_LISTENING",
+		4: "STP_PORT_STATE_LEARNING",
+		5: "STP_PORT_STATE_FORWARDING",
+		6: "STP_PORT_STATE_BROKEN",
+		7: "STP_PORT_STATE_UNKNOWN",
+	}
+	StpPortState_value = map[string]int32{
+		"STP_PORT_STATE_UNSPECIFIED": 0,
+		"STP_PORT_STATE_DISABLED":    1,
+		"STP_PORT_STATE_BLOCKING":    2,
+		"STP_PORT_STATE_LISTENING":   3,
+		"STP_PORT_STATE_LEARNING":    4,
+		"STP_PORT_STATE_FORWARDING":  5,
+		"STP_PORT_STATE_BROKEN":      6,
+		"STP_PORT_STATE_UNKNOWN":     7,
+	}
+)
+
+func (x StpPortState) Enum() *StpPortState {
+	p := new(StpPortState)
+	*p = x
+	return p
+}
+
+func (x StpPortState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (StpPortState) Descriptor() protoreflect.EnumDescriptor {
+	return file_panoptes_envelope_v1_snmp_proto_enumTypes[1].Descriptor()
+}
+
+func (StpPortState) Type() protoreflect.EnumType {
+	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[1]
+}
+
+func (x StpPortState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use StpPortState.Descriptor instead.
+func (StpPortState) EnumDescriptor() ([]byte, []int) {
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{1}
+}
+
 // The numbers are those of dot3StatsDuplexStatus in EtherLike-MIB.
 type InterfaceDuplex int32
 
@@ -115,11 +182,11 @@ func (x InterfaceDuplex) String() string {
 }
 
 func (InterfaceDuplex) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_envelope_v1_snmp_proto_enumTypes[1].Descriptor()
+	return file_panoptes_envelope_v1_snmp_proto_enumTypes[2].Descriptor()
 }
 
 func (InterfaceDuplex) Type() protoreflect.EnumType {
-	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[1]
+	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[2]
 }
 
 func (x InterfaceDuplex) Number() protoreflect.EnumNumber {
@@ -128,7 +195,7 @@ func (x InterfaceDuplex) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InterfaceDuplex.Descriptor instead.
 func (InterfaceDuplex) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{1}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{2}
 }
 
 // The numbers are IF-MIB's.
@@ -168,11 +235,11 @@ func (x InterfaceAdminStatus) String() string {
 }
 
 func (InterfaceAdminStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_envelope_v1_snmp_proto_enumTypes[2].Descriptor()
+	return file_panoptes_envelope_v1_snmp_proto_enumTypes[3].Descriptor()
 }
 
 func (InterfaceAdminStatus) Type() protoreflect.EnumType {
-	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[2]
+	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[3]
 }
 
 func (x InterfaceAdminStatus) Number() protoreflect.EnumNumber {
@@ -181,7 +248,7 @@ func (x InterfaceAdminStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InterfaceAdminStatus.Descriptor instead.
 func (InterfaceAdminStatus) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{2}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{3}
 }
 
 // The numbers are IF-MIB's.
@@ -233,11 +300,11 @@ func (x InterfaceOperStatus) String() string {
 }
 
 func (InterfaceOperStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_envelope_v1_snmp_proto_enumTypes[3].Descriptor()
+	return file_panoptes_envelope_v1_snmp_proto_enumTypes[4].Descriptor()
 }
 
 func (InterfaceOperStatus) Type() protoreflect.EnumType {
-	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[3]
+	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[4]
 }
 
 func (x InterfaceOperStatus) Number() protoreflect.EnumNumber {
@@ -246,7 +313,7 @@ func (x InterfaceOperStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InterfaceOperStatus.Descriptor instead.
 func (InterfaceOperStatus) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{3}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{4}
 }
 
 // The numbers are BRIDGE-MIB's.
@@ -295,11 +362,11 @@ func (x FdbStatus) String() string {
 }
 
 func (FdbStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_envelope_v1_snmp_proto_enumTypes[4].Descriptor()
+	return file_panoptes_envelope_v1_snmp_proto_enumTypes[5].Descriptor()
 }
 
 func (FdbStatus) Type() protoreflect.EnumType {
-	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[4]
+	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[5]
 }
 
 func (x FdbStatus) Number() protoreflect.EnumNumber {
@@ -308,7 +375,7 @@ func (x FdbStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FdbStatus.Descriptor instead.
 func (FdbStatus) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{4}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{5}
 }
 
 // FdbTable is the table that forwarding entries were read from.
@@ -352,11 +419,11 @@ func (x FdbTable) String() string {
 }
 
 func (FdbTable) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_envelope_v1_snmp_proto_enumTypes[5].Descriptor()
+	return file_panoptes_envelope_v1_snmp_proto_enumTypes[6].Descriptor()
 }
 
 func (FdbTable) Type() protoreflect.EnumType {
-	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[5]
+	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[6]
 }
 
 func (x FdbTable) Number() protoreflect.EnumNumber {
@@ -365,7 +432,7 @@ func (x FdbTable) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FdbTable.Descriptor instead.
 func (FdbTable) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{5}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{6}
 }
 
 // The numbers are IP-MIB's.
@@ -413,11 +480,11 @@ func (x RouterNeighborType) String() string {
 }
 
 func (RouterNeighborType) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_envelope_v1_snmp_proto_enumTypes[6].Descriptor()
+	return file_panoptes_envelope_v1_snmp_proto_enumTypes[7].Descriptor()
 }
 
 func (RouterNeighborType) Type() protoreflect.EnumType {
-	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[6]
+	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[7]
 }
 
 func (x RouterNeighborType) Number() protoreflect.EnumNumber {
@@ -426,7 +493,7 @@ func (x RouterNeighborType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RouterNeighborType.Descriptor instead.
 func (RouterNeighborType) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{6}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{7}
 }
 
 // The numbers are those of ipNetToPhysicalState in IP-MIB. It has some more, for entries that aren't
@@ -475,11 +542,11 @@ func (x RouterNeighborState) String() string {
 }
 
 func (RouterNeighborState) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_envelope_v1_snmp_proto_enumTypes[7].Descriptor()
+	return file_panoptes_envelope_v1_snmp_proto_enumTypes[8].Descriptor()
 }
 
 func (RouterNeighborState) Type() protoreflect.EnumType {
-	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[7]
+	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[8]
 }
 
 func (x RouterNeighborState) Number() protoreflect.EnumNumber {
@@ -488,7 +555,7 @@ func (x RouterNeighborState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RouterNeighborState.Descriptor instead.
 func (RouterNeighborState) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{7}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{8}
 }
 
 // RouterNeighborTable is the table that an entry was read from. One snapshot can use several,
@@ -540,11 +607,11 @@ func (x RouterNeighborTable) String() string {
 }
 
 func (RouterNeighborTable) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_envelope_v1_snmp_proto_enumTypes[8].Descriptor()
+	return file_panoptes_envelope_v1_snmp_proto_enumTypes[9].Descriptor()
 }
 
 func (RouterNeighborTable) Type() protoreflect.EnumType {
-	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[8]
+	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[9]
 }
 
 func (x RouterNeighborTable) Number() protoreflect.EnumNumber {
@@ -553,7 +620,7 @@ func (x RouterNeighborTable) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RouterNeighborTable.Descriptor instead.
 func (RouterNeighborTable) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{8}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{9}
 }
 
 // The numbers are IP-MIB's.
@@ -593,11 +660,11 @@ func (x InterfaceAddressType) String() string {
 }
 
 func (InterfaceAddressType) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_envelope_v1_snmp_proto_enumTypes[9].Descriptor()
+	return file_panoptes_envelope_v1_snmp_proto_enumTypes[10].Descriptor()
 }
 
 func (InterfaceAddressType) Type() protoreflect.EnumType {
-	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[9]
+	return &file_panoptes_envelope_v1_snmp_proto_enumTypes[10]
 }
 
 func (x InterfaceAddressType) Number() protoreflect.EnumNumber {
@@ -606,7 +673,7 @@ func (x InterfaceAddressType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InterfaceAddressType.Descriptor instead.
 func (InterfaceAddressType) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{9}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{10}
 }
 
 // SnmpSystemRows is the system group. It has one row, so its columns are fields here.
@@ -1020,7 +1087,30 @@ type SnmpInterfacesRows struct {
 	EngineTime *uint32 `protobuf:"varint,10,opt,name=engine_time,json=engineTime,proto3,oneof" json:"engine_time,omitempty"`
 	// The bridge's own address, dot1dBaseBridgeAddress. Some switches say no address of any port, and then it's all that
 	// tells one from another. Unset if the device doesn't say.
-	BaseMac       []byte `protobuf:"bytes,11,opt,name=base_mac,json=baseMac,proto3,oneof" json:"base_mac,omitempty"`
+	BaseMac []byte `protobuf:"bytes,11,opt,name=base_mac,json=baseMac,proto3,oneof" json:"base_mac,omitempty"`
+	// Spanning tree for the switch as a whole, from BRIDGE-MIB dot1dStp (or a vendor table).
+	// Unset if spanning tree wasn't read or isn't running.
+	StpBridgeMac    []byte  `protobuf:"bytes,20,opt,name=stp_bridge_mac,json=stpBridgeMac,proto3,oneof" json:"stp_bridge_mac,omitempty"`
+	StpRootMac      []byte  `protobuf:"bytes,12,opt,name=stp_root_mac,json=stpRootMac,proto3,oneof" json:"stp_root_mac,omitempty"`
+	StpRootPriority *uint32 `protobuf:"varint,13,opt,name=stp_root_priority,json=stpRootPriority,proto3,oneof" json:"stp_root_priority,omitempty"`
+	// The bridge port that leads to the root (dot1dStpRootPort). 0 means this switch is the root.
+	StpRootPort *uint32 `protobuf:"varint,14,opt,name=stp_root_port,json=stpRootPort,proto3,oneof" json:"stp_root_port,omitempty"`
+	// The ifIndex of the root port when a vendor table gives it directly instead of a bridge port.
+	StpRootIfIndex *uint32 `protobuf:"varint,15,opt,name=stp_root_if_index,json=stpRootIfIndex,proto3,oneof" json:"stp_root_if_index,omitempty"`
+	// dot1dStpTimeSinceTopologyChange, in hundredths of a second.
+	StpTimeSinceTopologyChange *uint32 `protobuf:"varint,16,opt,name=stp_time_since_topology_change,json=stpTimeSinceTopologyChange,proto3,oneof" json:"stp_time_since_topology_change,omitempty"`
+	// dot1dStpTopChanges: how many topology changes the switch has counted since it started.
+	StpTopologyChanges *uint32 `protobuf:"varint,17,opt,name=stp_topology_changes,json=stpTopologyChanges,proto3,oneof" json:"stp_topology_changes,omitempty"`
+	// Set to true when the switch runs more than one spanning tree (MSTP with non-CIST instances,
+	// Cisco PVST+/Rapid-PVST+ on multiple VLANs, or multiple Extreme STP domains).
+	StpMultipleTrees *bool `protobuf:"varint,18,opt,name=stp_multiple_trees,json=stpMultipleTrees,proto3,oneof" json:"stp_multiple_trees,omitempty"`
+	// Spanning tree state of each port, mapped to interfaces via bridge_ports (or directly by
+	// if_index when a vendor table uses it). Empty if spanning tree wasn't read or isn't running.
+	StpPorts []*StpPortRow `protobuf:"bytes,19,rep,name=stp_ports,json=stpPorts,proto3" json:"stp_ports,omitempty"`
+	// Set to true when spanning tree was intentionally not asked on this reading (for example on a
+	// slow switch that is only asked once an hour), so ingest keeps the previous state within its
+	// age limit instead of treating spanning tree as turned off.
+	StpSkipped    *bool `protobuf:"varint,21,opt,name=stp_skipped,json=stpSkipped,proto3,oneof" json:"stp_skipped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1132,6 +1222,143 @@ func (x *SnmpInterfacesRows) GetBaseMac() []byte {
 	return nil
 }
 
+func (x *SnmpInterfacesRows) GetStpBridgeMac() []byte {
+	if x != nil {
+		return x.StpBridgeMac
+	}
+	return nil
+}
+
+func (x *SnmpInterfacesRows) GetStpRootMac() []byte {
+	if x != nil {
+		return x.StpRootMac
+	}
+	return nil
+}
+
+func (x *SnmpInterfacesRows) GetStpRootPriority() uint32 {
+	if x != nil && x.StpRootPriority != nil {
+		return *x.StpRootPriority
+	}
+	return 0
+}
+
+func (x *SnmpInterfacesRows) GetStpRootPort() uint32 {
+	if x != nil && x.StpRootPort != nil {
+		return *x.StpRootPort
+	}
+	return 0
+}
+
+func (x *SnmpInterfacesRows) GetStpRootIfIndex() uint32 {
+	if x != nil && x.StpRootIfIndex != nil {
+		return *x.StpRootIfIndex
+	}
+	return 0
+}
+
+func (x *SnmpInterfacesRows) GetStpTimeSinceTopologyChange() uint32 {
+	if x != nil && x.StpTimeSinceTopologyChange != nil {
+		return *x.StpTimeSinceTopologyChange
+	}
+	return 0
+}
+
+func (x *SnmpInterfacesRows) GetStpTopologyChanges() uint32 {
+	if x != nil && x.StpTopologyChanges != nil {
+		return *x.StpTopologyChanges
+	}
+	return 0
+}
+
+func (x *SnmpInterfacesRows) GetStpMultipleTrees() bool {
+	if x != nil && x.StpMultipleTrees != nil {
+		return *x.StpMultipleTrees
+	}
+	return false
+}
+
+func (x *SnmpInterfacesRows) GetStpPorts() []*StpPortRow {
+	if x != nil {
+		return x.StpPorts
+	}
+	return nil
+}
+
+func (x *SnmpInterfacesRows) GetStpSkipped() bool {
+	if x != nil && x.StpSkipped != nil {
+		return *x.StpSkipped
+	}
+	return false
+}
+
+// StpPortRow is the spanning tree state of one port.
+type StpPortRow struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Bridge port number (dot1dStpPort), mapped to an interface via bridge_ports. 0 if if_index is
+	// given directly by a vendor table.
+	BridgePort uint32 `protobuf:"varint,1,opt,name=bridge_port,json=bridgePort,proto3" json:"bridge_port,omitempty"`
+	// Set when a vendor table indexes ports by ifIndex instead of bridge port.
+	IfIndex *uint32 `protobuf:"varint,2,opt,name=if_index,json=ifIndex,proto3,oneof" json:"if_index,omitempty"`
+	// Current spanning tree state of the port. On a switch with several trees whose other trees
+	// couldn't be verified, a port that forwards in the common tree is reported as
+	// STP_PORT_STATE_UNKNOWN ("not known"), never forwarding.
+	State         StpPortState `protobuf:"varint,3,opt,name=state,proto3,enum=panoptes.envelope.v1.StpPortState" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StpPortRow) Reset() {
+	*x = StpPortRow{}
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StpPortRow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StpPortRow) ProtoMessage() {}
+
+func (x *StpPortRow) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StpPortRow.ProtoReflect.Descriptor instead.
+func (*StpPortRow) Descriptor() ([]byte, []int) {
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *StpPortRow) GetBridgePort() uint32 {
+	if x != nil {
+		return x.BridgePort
+	}
+	return 0
+}
+
+func (x *StpPortRow) GetIfIndex() uint32 {
+	if x != nil && x.IfIndex != nil {
+		return *x.IfIndex
+	}
+	return 0
+}
+
+func (x *StpPortRow) GetState() StpPortState {
+	if x != nil {
+		return x.State
+	}
+	return StpPortState_STP_PORT_STATE_UNSPECIFIED
+}
+
 // InterfaceRow is a row of ifTable, joined with the same interface's row of ifXTable.
 type InterfaceRow struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
@@ -1161,7 +1388,7 @@ type InterfaceRow struct {
 
 func (x *InterfaceRow) Reset() {
 	*x = InterfaceRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[6]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1173,7 +1400,7 @@ func (x *InterfaceRow) String() string {
 func (*InterfaceRow) ProtoMessage() {}
 
 func (x *InterfaceRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[6]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1186,7 +1413,7 @@ func (x *InterfaceRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterfaceRow.ProtoReflect.Descriptor instead.
 func (*InterfaceRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{6}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *InterfaceRow) GetIfIndex() uint32 {
@@ -1285,7 +1512,7 @@ type InterfaceStackRow struct {
 
 func (x *InterfaceStackRow) Reset() {
 	*x = InterfaceStackRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[7]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1297,7 +1524,7 @@ func (x *InterfaceStackRow) String() string {
 func (*InterfaceStackRow) ProtoMessage() {}
 
 func (x *InterfaceStackRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[7]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1310,7 +1537,7 @@ func (x *InterfaceStackRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterfaceStackRow.ProtoReflect.Descriptor instead.
 func (*InterfaceStackRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{7}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *InterfaceStackRow) GetHigherIfIndex() uint32 {
@@ -1338,7 +1565,7 @@ type LagMemberRow struct {
 
 func (x *LagMemberRow) Reset() {
 	*x = LagMemberRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[8]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1350,7 +1577,7 @@ func (x *LagMemberRow) String() string {
 func (*LagMemberRow) ProtoMessage() {}
 
 func (x *LagMemberRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[8]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1363,7 +1590,7 @@ func (x *LagMemberRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LagMemberRow.ProtoReflect.Descriptor instead.
 func (*LagMemberRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{8}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *LagMemberRow) GetPortIfIndex() uint32 {
@@ -1395,7 +1622,7 @@ type BridgePortRow struct {
 
 func (x *BridgePortRow) Reset() {
 	*x = BridgePortRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[9]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1407,7 +1634,7 @@ func (x *BridgePortRow) String() string {
 func (*BridgePortRow) ProtoMessage() {}
 
 func (x *BridgePortRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[9]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1420,7 +1647,7 @@ func (x *BridgePortRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BridgePortRow.ProtoReflect.Descriptor instead.
 func (*BridgePortRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{9}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *BridgePortRow) GetBridgePort() uint32 {
@@ -1456,7 +1683,7 @@ type VlanRow struct {
 
 func (x *VlanRow) Reset() {
 	*x = VlanRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[10]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1468,7 +1695,7 @@ func (x *VlanRow) String() string {
 func (*VlanRow) ProtoMessage() {}
 
 func (x *VlanRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[10]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1481,7 +1708,7 @@ func (x *VlanRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VlanRow.ProtoReflect.Descriptor instead.
 func (*VlanRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{10}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *VlanRow) GetVlanId() uint32 {
@@ -1523,7 +1750,7 @@ type VlanPorts struct {
 
 func (x *VlanPorts) Reset() {
 	*x = VlanPorts{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[11]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1535,7 +1762,7 @@ func (x *VlanPorts) String() string {
 func (*VlanPorts) ProtoMessage() {}
 
 func (x *VlanPorts) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[11]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1548,7 +1775,7 @@ func (x *VlanPorts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VlanPorts.ProtoReflect.Descriptor instead.
 func (*VlanPorts) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{11}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *VlanPorts) GetEgressBridgePorts() []uint32 {
@@ -1594,7 +1821,7 @@ type MlagPortRow struct {
 
 func (x *MlagPortRow) Reset() {
 	*x = MlagPortRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[12]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1606,7 +1833,7 @@ func (x *MlagPortRow) String() string {
 func (*MlagPortRow) ProtoMessage() {}
 
 func (x *MlagPortRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[12]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1619,7 +1846,7 @@ func (x *MlagPortRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlagPortRow.ProtoReflect.Descriptor instead.
 func (*MlagPortRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{12}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *MlagPortRow) GetIfIndex() uint32 {
@@ -1656,7 +1883,7 @@ type MlagPeerRow struct {
 
 func (x *MlagPeerRow) Reset() {
 	*x = MlagPeerRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[13]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1668,7 +1895,7 @@ func (x *MlagPeerRow) String() string {
 func (*MlagPeerRow) ProtoMessage() {}
 
 func (x *MlagPeerRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[13]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1681,7 +1908,7 @@ func (x *MlagPeerRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MlagPeerRow.ProtoReflect.Descriptor instead.
 func (*MlagPeerRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{13}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *MlagPeerRow) GetName() string {
@@ -1715,7 +1942,7 @@ type SnmpFdbRows struct {
 
 func (x *SnmpFdbRows) Reset() {
 	*x = SnmpFdbRows{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[14]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1727,7 +1954,7 @@ func (x *SnmpFdbRows) String() string {
 func (*SnmpFdbRows) ProtoMessage() {}
 
 func (x *SnmpFdbRows) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[14]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1740,7 +1967,7 @@ func (x *SnmpFdbRows) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnmpFdbRows.ProtoReflect.Descriptor instead.
 func (*SnmpFdbRows) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{14}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SnmpFdbRows) GetEntries() []*FdbRow {
@@ -1799,7 +2026,7 @@ type FdbRow struct {
 
 func (x *FdbRow) Reset() {
 	*x = FdbRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[15]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1811,7 +2038,7 @@ func (x *FdbRow) String() string {
 func (*FdbRow) ProtoMessage() {}
 
 func (x *FdbRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[15]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1824,7 +2051,7 @@ func (x *FdbRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FdbRow.ProtoReflect.Descriptor instead.
 func (*FdbRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{15}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *FdbRow) GetMac() []byte {
@@ -1873,7 +2100,7 @@ type FdbVlanRow struct {
 
 func (x *FdbVlanRow) Reset() {
 	*x = FdbVlanRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[16]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1885,7 +2112,7 @@ func (x *FdbVlanRow) String() string {
 func (*FdbVlanRow) ProtoMessage() {}
 
 func (x *FdbVlanRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[16]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1898,7 +2125,7 @@ func (x *FdbVlanRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FdbVlanRow.ProtoReflect.Descriptor instead.
 func (*FdbVlanRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{16}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *FdbVlanRow) GetFdbId() uint32 {
@@ -1925,7 +2152,7 @@ type SnmpNeighborsRows struct {
 
 func (x *SnmpNeighborsRows) Reset() {
 	*x = SnmpNeighborsRows{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[17]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1937,7 +2164,7 @@ func (x *SnmpNeighborsRows) String() string {
 func (*SnmpNeighborsRows) ProtoMessage() {}
 
 func (x *SnmpNeighborsRows) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[17]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1950,7 +2177,7 @@ func (x *SnmpNeighborsRows) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnmpNeighborsRows.ProtoReflect.Descriptor instead.
 func (*SnmpNeighborsRows) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{17}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SnmpNeighborsRows) GetEntries() []*RouterNeighborRow {
@@ -1987,7 +2214,7 @@ type RouterNeighborRow struct {
 
 func (x *RouterNeighborRow) Reset() {
 	*x = RouterNeighborRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[18]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1999,7 +2226,7 @@ func (x *RouterNeighborRow) String() string {
 func (*RouterNeighborRow) ProtoMessage() {}
 
 func (x *RouterNeighborRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[18]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2012,7 +2239,7 @@ func (x *RouterNeighborRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouterNeighborRow.ProtoReflect.Descriptor instead.
 func (*RouterNeighborRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{18}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RouterNeighborRow) GetIp() []byte {
@@ -2075,7 +2302,7 @@ type SnmpLldpRows struct {
 
 func (x *SnmpLldpRows) Reset() {
 	*x = SnmpLldpRows{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[19]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2087,7 +2314,7 @@ func (x *SnmpLldpRows) String() string {
 func (*SnmpLldpRows) ProtoMessage() {}
 
 func (x *SnmpLldpRows) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[19]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2100,7 +2327,7 @@ func (x *SnmpLldpRows) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnmpLldpRows.ProtoReflect.Descriptor instead.
 func (*SnmpLldpRows) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{19}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SnmpLldpRows) GetNeighbors() []*LldpNeighborRow {
@@ -2132,7 +2359,7 @@ type LldpNeighborRow struct {
 
 func (x *LldpNeighborRow) Reset() {
 	*x = LldpNeighborRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[20]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2144,7 +2371,7 @@ func (x *LldpNeighborRow) String() string {
 func (*LldpNeighborRow) ProtoMessage() {}
 
 func (x *LldpNeighborRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[20]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2157,7 +2384,7 @@ func (x *LldpNeighborRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LldpNeighborRow.ProtoReflect.Descriptor instead.
 func (*LldpNeighborRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{20}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *LldpNeighborRow) GetLocalPortNum() uint32 {
@@ -2195,7 +2422,7 @@ type LldpLocalPortRow struct {
 
 func (x *LldpLocalPortRow) Reset() {
 	*x = LldpLocalPortRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[21]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2207,7 +2434,7 @@ func (x *LldpLocalPortRow) String() string {
 func (*LldpLocalPortRow) ProtoMessage() {}
 
 func (x *LldpLocalPortRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[21]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2220,7 +2447,7 @@ func (x *LldpLocalPortRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LldpLocalPortRow.ProtoReflect.Descriptor instead.
 func (*LldpLocalPortRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{21}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LldpLocalPortRow) GetLocalPortNum() uint32 {
@@ -2255,7 +2482,7 @@ type SnmpCdpRows struct {
 
 func (x *SnmpCdpRows) Reset() {
 	*x = SnmpCdpRows{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[22]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2267,7 +2494,7 @@ func (x *SnmpCdpRows) String() string {
 func (*SnmpCdpRows) ProtoMessage() {}
 
 func (x *SnmpCdpRows) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[22]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2280,7 +2507,7 @@ func (x *SnmpCdpRows) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnmpCdpRows.ProtoReflect.Descriptor instead.
 func (*SnmpCdpRows) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{22}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SnmpCdpRows) GetNeighbors() []*CdpNeighborRow {
@@ -2312,7 +2539,7 @@ type CdpNeighborRow struct {
 
 func (x *CdpNeighborRow) Reset() {
 	*x = CdpNeighborRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[23]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2324,7 +2551,7 @@ func (x *CdpNeighborRow) String() string {
 func (*CdpNeighborRow) ProtoMessage() {}
 
 func (x *CdpNeighborRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[23]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2337,7 +2564,7 @@ func (x *CdpNeighborRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CdpNeighborRow.ProtoReflect.Descriptor instead.
 func (*CdpNeighborRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{23}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *CdpNeighborRow) GetLocalIfIndex() uint32 {
@@ -2372,7 +2599,7 @@ type CdpLocalPortRow struct {
 
 func (x *CdpLocalPortRow) Reset() {
 	*x = CdpLocalPortRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[24]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2384,7 +2611,7 @@ func (x *CdpLocalPortRow) String() string {
 func (*CdpLocalPortRow) ProtoMessage() {}
 
 func (x *CdpLocalPortRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[24]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2397,7 +2624,7 @@ func (x *CdpLocalPortRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CdpLocalPortRow.ProtoReflect.Descriptor instead.
 func (*CdpLocalPortRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{24}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CdpLocalPortRow) GetLocalIfIndex() uint32 {
@@ -2425,7 +2652,7 @@ type SnmpEdpRows struct {
 
 func (x *SnmpEdpRows) Reset() {
 	*x = SnmpEdpRows{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[25]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2437,7 +2664,7 @@ func (x *SnmpEdpRows) String() string {
 func (*SnmpEdpRows) ProtoMessage() {}
 
 func (x *SnmpEdpRows) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[25]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2450,7 +2677,7 @@ func (x *SnmpEdpRows) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnmpEdpRows.ProtoReflect.Descriptor instead.
 func (*SnmpEdpRows) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{25}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SnmpEdpRows) GetNeighbors() []*EdpNeighborRow {
@@ -2479,7 +2706,7 @@ type EdpNeighborRow struct {
 
 func (x *EdpNeighborRow) Reset() {
 	*x = EdpNeighborRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[26]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2491,7 +2718,7 @@ func (x *EdpNeighborRow) String() string {
 func (*EdpNeighborRow) ProtoMessage() {}
 
 func (x *EdpNeighborRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[26]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2504,7 +2731,7 @@ func (x *EdpNeighborRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EdpNeighborRow.ProtoReflect.Descriptor instead.
 func (*EdpNeighborRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{26}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *EdpNeighborRow) GetLocalIfIndex() uint32 {
@@ -2563,7 +2790,7 @@ type SnmpAddressesRows struct {
 
 func (x *SnmpAddressesRows) Reset() {
 	*x = SnmpAddressesRows{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[27]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2575,7 +2802,7 @@ func (x *SnmpAddressesRows) String() string {
 func (*SnmpAddressesRows) ProtoMessage() {}
 
 func (x *SnmpAddressesRows) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[27]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2588,7 +2815,7 @@ func (x *SnmpAddressesRows) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnmpAddressesRows.ProtoReflect.Descriptor instead.
 func (*SnmpAddressesRows) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{27}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SnmpAddressesRows) GetAddresses() []*InterfaceAddressRow {
@@ -2620,7 +2847,7 @@ type DefaultRouteRow struct {
 
 func (x *DefaultRouteRow) Reset() {
 	*x = DefaultRouteRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[28]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2632,7 +2859,7 @@ func (x *DefaultRouteRow) String() string {
 func (*DefaultRouteRow) ProtoMessage() {}
 
 func (x *DefaultRouteRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[28]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2645,7 +2872,7 @@ func (x *DefaultRouteRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefaultRouteRow.ProtoReflect.Descriptor instead.
 func (*DefaultRouteRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{28}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *DefaultRouteRow) GetIfIndex() uint32 {
@@ -2686,7 +2913,7 @@ type InterfaceAddressRow struct {
 
 func (x *InterfaceAddressRow) Reset() {
 	*x = InterfaceAddressRow{}
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[29]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2698,7 +2925,7 @@ func (x *InterfaceAddressRow) String() string {
 func (*InterfaceAddressRow) ProtoMessage() {}
 
 func (x *InterfaceAddressRow) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[29]
+	mi := &file_panoptes_envelope_v1_snmp_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2711,7 +2938,7 @@ func (x *InterfaceAddressRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterfaceAddressRow.ProtoReflect.Descriptor instead.
 func (*InterfaceAddressRow) Descriptor() ([]byte, []int) {
-	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{29}
+	return file_panoptes_envelope_v1_snmp_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *InterfaceAddressRow) GetIp() []byte {
@@ -2796,7 +3023,8 @@ const file_panoptes_envelope_v1_snmp_proto_rawDesc = "" +
 	"\x06_modelB\x10\n" +
 	"\x0e_serial_numberB\x13\n" +
 	"\x11_software_versionB\x13\n" +
-	"\x11_firmware_version\"\xb3\x05\n" +
+	"\x11_firmware_version\"\xec\n" +
+	"\n" +
 	"\x12SnmpInterfacesRows\x12B\n" +
 	"\n" +
 	"interfaces\x18\x01 \x03(\v2\".panoptes.envelope.v1.InterfaceRowR\n" +
@@ -2815,12 +3043,41 @@ const file_panoptes_envelope_v1_snmp_proto_rawDesc = "" +
 	"\vengine_time\x18\n" +
 	" \x01(\rH\x02R\n" +
 	"engineTime\x88\x01\x01\x12\x1e\n" +
-	"\bbase_mac\x18\v \x01(\fH\x03R\abaseMac\x88\x01\x01B\n" +
+	"\bbase_mac\x18\v \x01(\fH\x03R\abaseMac\x88\x01\x01\x12)\n" +
+	"\x0estp_bridge_mac\x18\x14 \x01(\fH\x04R\fstpBridgeMac\x88\x01\x01\x12%\n" +
+	"\fstp_root_mac\x18\f \x01(\fH\x05R\n" +
+	"stpRootMac\x88\x01\x01\x12/\n" +
+	"\x11stp_root_priority\x18\r \x01(\rH\x06R\x0fstpRootPriority\x88\x01\x01\x12'\n" +
+	"\rstp_root_port\x18\x0e \x01(\rH\aR\vstpRootPort\x88\x01\x01\x12.\n" +
+	"\x11stp_root_if_index\x18\x0f \x01(\rH\bR\x0estpRootIfIndex\x88\x01\x01\x12G\n" +
+	"\x1estp_time_since_topology_change\x18\x10 \x01(\rH\tR\x1astpTimeSinceTopologyChange\x88\x01\x01\x125\n" +
+	"\x14stp_topology_changes\x18\x11 \x01(\rH\n" +
+	"R\x12stpTopologyChanges\x88\x01\x01\x121\n" +
+	"\x12stp_multiple_trees\x18\x12 \x01(\bH\vR\x10stpMultipleTrees\x88\x01\x01\x12=\n" +
+	"\tstp_ports\x18\x13 \x03(\v2 .panoptes.envelope.v1.StpPortRowR\bstpPorts\x12$\n" +
+	"\vstp_skipped\x18\x15 \x01(\bH\fR\n" +
+	"stpSkipped\x88\x01\x01B\n" +
 	"\n" +
 	"\b_up_timeB\x15\n" +
 	"\x13_up_time_read_afterB\x0e\n" +
 	"\f_engine_timeB\v\n" +
-	"\t_base_mac\"\x90\x05\n" +
+	"\t_base_macB\x11\n" +
+	"\x0f_stp_bridge_macB\x0f\n" +
+	"\r_stp_root_macB\x14\n" +
+	"\x12_stp_root_priorityB\x10\n" +
+	"\x0e_stp_root_portB\x14\n" +
+	"\x12_stp_root_if_indexB!\n" +
+	"\x1f_stp_time_since_topology_changeB\x17\n" +
+	"\x15_stp_topology_changesB\x15\n" +
+	"\x13_stp_multiple_treesB\x0e\n" +
+	"\f_stp_skipped\"\x94\x01\n" +
+	"\n" +
+	"StpPortRow\x12\x1f\n" +
+	"\vbridge_port\x18\x01 \x01(\rR\n" +
+	"bridgePort\x12\x1e\n" +
+	"\bif_index\x18\x02 \x01(\rH\x00R\aifIndex\x88\x01\x01\x128\n" +
+	"\x05state\x18\x03 \x01(\x0e2\".panoptes.envelope.v1.StpPortStateR\x05stateB\v\n" +
+	"\t_if_index\"\x90\x05\n" +
 	"\fInterfaceRow\x12\x19\n" +
 	"\bif_index\x18\x01 \x01(\rR\aifIndex\x12\x1c\n" +
 	"\aif_name\x18\x02 \x01(\tH\x00R\x06ifName\x88\x01\x01\x12\x1e\n" +
@@ -2982,7 +3239,16 @@ const file_panoptes_envelope_v1_snmp_proto_rawDesc = "" +
 	"\x1aPHYSICAL_CLASS_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16PHYSICAL_CLASS_CHASSIS\x10\x03\x12\x19\n" +
 	"\x15PHYSICAL_CLASS_MODULE\x10\t\x12\x18\n" +
-	"\x14PHYSICAL_CLASS_STACK\x10\v*\x87\x01\n" +
+	"\x14PHYSICAL_CLASS_STACK\x10\v*\xf9\x01\n" +
+	"\fStpPortState\x12\x1e\n" +
+	"\x1aSTP_PORT_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17STP_PORT_STATE_DISABLED\x10\x01\x12\x1b\n" +
+	"\x17STP_PORT_STATE_BLOCKING\x10\x02\x12\x1c\n" +
+	"\x18STP_PORT_STATE_LISTENING\x10\x03\x12\x1b\n" +
+	"\x17STP_PORT_STATE_LEARNING\x10\x04\x12\x1d\n" +
+	"\x19STP_PORT_STATE_FORWARDING\x10\x05\x12\x19\n" +
+	"\x15STP_PORT_STATE_BROKEN\x10\x06\x12\x1a\n" +
+	"\x16STP_PORT_STATE_UNKNOWN\x10\a*\x87\x01\n" +
 	"\x0fInterfaceDuplex\x12 \n" +
 	"\x1cINTERFACE_DUPLEX_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18INTERFACE_DUPLEX_UNKNOWN\x10\x01\x12\x19\n" +
@@ -3053,96 +3319,100 @@ func file_panoptes_envelope_v1_snmp_proto_rawDescGZIP() []byte {
 	return file_panoptes_envelope_v1_snmp_proto_rawDescData
 }
 
-var file_panoptes_envelope_v1_snmp_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_panoptes_envelope_v1_snmp_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_panoptes_envelope_v1_snmp_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
+var file_panoptes_envelope_v1_snmp_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_panoptes_envelope_v1_snmp_proto_goTypes = []any{
 	(PhysicalClass)(0),            // 0: panoptes.envelope.v1.PhysicalClass
-	(InterfaceDuplex)(0),          // 1: panoptes.envelope.v1.InterfaceDuplex
-	(InterfaceAdminStatus)(0),     // 2: panoptes.envelope.v1.InterfaceAdminStatus
-	(InterfaceOperStatus)(0),      // 3: panoptes.envelope.v1.InterfaceOperStatus
-	(FdbStatus)(0),                // 4: panoptes.envelope.v1.FdbStatus
-	(FdbTable)(0),                 // 5: panoptes.envelope.v1.FdbTable
-	(RouterNeighborType)(0),       // 6: panoptes.envelope.v1.RouterNeighborType
-	(RouterNeighborState)(0),      // 7: panoptes.envelope.v1.RouterNeighborState
-	(RouterNeighborTable)(0),      // 8: panoptes.envelope.v1.RouterNeighborTable
-	(InterfaceAddressType)(0),     // 9: panoptes.envelope.v1.InterfaceAddressType
-	(*SnmpSystemRows)(nil),        // 10: panoptes.envelope.v1.SnmpSystemRows
-	(*SnmpEngine)(nil),            // 11: panoptes.envelope.v1.SnmpEngine
-	(*EngineDiscoveryRows)(nil),   // 12: panoptes.envelope.v1.EngineDiscoveryRows
-	(*EngineDiscoveryRow)(nil),    // 13: panoptes.envelope.v1.EngineDiscoveryRow
-	(*PhysicalUnitRow)(nil),       // 14: panoptes.envelope.v1.PhysicalUnitRow
-	(*SnmpInterfacesRows)(nil),    // 15: panoptes.envelope.v1.SnmpInterfacesRows
-	(*InterfaceRow)(nil),          // 16: panoptes.envelope.v1.InterfaceRow
-	(*InterfaceStackRow)(nil),     // 17: panoptes.envelope.v1.InterfaceStackRow
-	(*LagMemberRow)(nil),          // 18: panoptes.envelope.v1.LagMemberRow
-	(*BridgePortRow)(nil),         // 19: panoptes.envelope.v1.BridgePortRow
-	(*VlanRow)(nil),               // 20: panoptes.envelope.v1.VlanRow
-	(*VlanPorts)(nil),             // 21: panoptes.envelope.v1.VlanPorts
-	(*MlagPortRow)(nil),           // 22: panoptes.envelope.v1.MlagPortRow
-	(*MlagPeerRow)(nil),           // 23: panoptes.envelope.v1.MlagPeerRow
-	(*SnmpFdbRows)(nil),           // 24: panoptes.envelope.v1.SnmpFdbRows
-	(*FdbRow)(nil),                // 25: panoptes.envelope.v1.FdbRow
-	(*FdbVlanRow)(nil),            // 26: panoptes.envelope.v1.FdbVlanRow
-	(*SnmpNeighborsRows)(nil),     // 27: panoptes.envelope.v1.SnmpNeighborsRows
-	(*RouterNeighborRow)(nil),     // 28: panoptes.envelope.v1.RouterNeighborRow
-	(*SnmpLldpRows)(nil),          // 29: panoptes.envelope.v1.SnmpLldpRows
-	(*LldpNeighborRow)(nil),       // 30: panoptes.envelope.v1.LldpNeighborRow
-	(*LldpLocalPortRow)(nil),      // 31: panoptes.envelope.v1.LldpLocalPortRow
-	(*SnmpCdpRows)(nil),           // 32: panoptes.envelope.v1.SnmpCdpRows
-	(*CdpNeighborRow)(nil),        // 33: panoptes.envelope.v1.CdpNeighborRow
-	(*CdpLocalPortRow)(nil),       // 34: panoptes.envelope.v1.CdpLocalPortRow
-	(*SnmpEdpRows)(nil),           // 35: panoptes.envelope.v1.SnmpEdpRows
-	(*EdpNeighborRow)(nil),        // 36: panoptes.envelope.v1.EdpNeighborRow
-	(*SnmpAddressesRows)(nil),     // 37: panoptes.envelope.v1.SnmpAddressesRows
-	(*DefaultRouteRow)(nil),       // 38: panoptes.envelope.v1.DefaultRouteRow
-	(*InterfaceAddressRow)(nil),   // 39: panoptes.envelope.v1.InterfaceAddressRow
-	(*timestamppb.Timestamp)(nil), // 40: google.protobuf.Timestamp
-	(*LldpSystem)(nil),            // 41: panoptes.envelope.v1.LldpSystem
-	(*LldpPortId)(nil),            // 42: panoptes.envelope.v1.LldpPortId
-	(*CdpSystem)(nil),             // 43: panoptes.envelope.v1.CdpSystem
+	(StpPortState)(0),             // 1: panoptes.envelope.v1.StpPortState
+	(InterfaceDuplex)(0),          // 2: panoptes.envelope.v1.InterfaceDuplex
+	(InterfaceAdminStatus)(0),     // 3: panoptes.envelope.v1.InterfaceAdminStatus
+	(InterfaceOperStatus)(0),      // 4: panoptes.envelope.v1.InterfaceOperStatus
+	(FdbStatus)(0),                // 5: panoptes.envelope.v1.FdbStatus
+	(FdbTable)(0),                 // 6: panoptes.envelope.v1.FdbTable
+	(RouterNeighborType)(0),       // 7: panoptes.envelope.v1.RouterNeighborType
+	(RouterNeighborState)(0),      // 8: panoptes.envelope.v1.RouterNeighborState
+	(RouterNeighborTable)(0),      // 9: panoptes.envelope.v1.RouterNeighborTable
+	(InterfaceAddressType)(0),     // 10: panoptes.envelope.v1.InterfaceAddressType
+	(*SnmpSystemRows)(nil),        // 11: panoptes.envelope.v1.SnmpSystemRows
+	(*SnmpEngine)(nil),            // 12: panoptes.envelope.v1.SnmpEngine
+	(*EngineDiscoveryRows)(nil),   // 13: panoptes.envelope.v1.EngineDiscoveryRows
+	(*EngineDiscoveryRow)(nil),    // 14: panoptes.envelope.v1.EngineDiscoveryRow
+	(*PhysicalUnitRow)(nil),       // 15: panoptes.envelope.v1.PhysicalUnitRow
+	(*SnmpInterfacesRows)(nil),    // 16: panoptes.envelope.v1.SnmpInterfacesRows
+	(*StpPortRow)(nil),            // 17: panoptes.envelope.v1.StpPortRow
+	(*InterfaceRow)(nil),          // 18: panoptes.envelope.v1.InterfaceRow
+	(*InterfaceStackRow)(nil),     // 19: panoptes.envelope.v1.InterfaceStackRow
+	(*LagMemberRow)(nil),          // 20: panoptes.envelope.v1.LagMemberRow
+	(*BridgePortRow)(nil),         // 21: panoptes.envelope.v1.BridgePortRow
+	(*VlanRow)(nil),               // 22: panoptes.envelope.v1.VlanRow
+	(*VlanPorts)(nil),             // 23: panoptes.envelope.v1.VlanPorts
+	(*MlagPortRow)(nil),           // 24: panoptes.envelope.v1.MlagPortRow
+	(*MlagPeerRow)(nil),           // 25: panoptes.envelope.v1.MlagPeerRow
+	(*SnmpFdbRows)(nil),           // 26: panoptes.envelope.v1.SnmpFdbRows
+	(*FdbRow)(nil),                // 27: panoptes.envelope.v1.FdbRow
+	(*FdbVlanRow)(nil),            // 28: panoptes.envelope.v1.FdbVlanRow
+	(*SnmpNeighborsRows)(nil),     // 29: panoptes.envelope.v1.SnmpNeighborsRows
+	(*RouterNeighborRow)(nil),     // 30: panoptes.envelope.v1.RouterNeighborRow
+	(*SnmpLldpRows)(nil),          // 31: panoptes.envelope.v1.SnmpLldpRows
+	(*LldpNeighborRow)(nil),       // 32: panoptes.envelope.v1.LldpNeighborRow
+	(*LldpLocalPortRow)(nil),      // 33: panoptes.envelope.v1.LldpLocalPortRow
+	(*SnmpCdpRows)(nil),           // 34: panoptes.envelope.v1.SnmpCdpRows
+	(*CdpNeighborRow)(nil),        // 35: panoptes.envelope.v1.CdpNeighborRow
+	(*CdpLocalPortRow)(nil),       // 36: panoptes.envelope.v1.CdpLocalPortRow
+	(*SnmpEdpRows)(nil),           // 37: panoptes.envelope.v1.SnmpEdpRows
+	(*EdpNeighborRow)(nil),        // 38: panoptes.envelope.v1.EdpNeighborRow
+	(*SnmpAddressesRows)(nil),     // 39: panoptes.envelope.v1.SnmpAddressesRows
+	(*DefaultRouteRow)(nil),       // 40: panoptes.envelope.v1.DefaultRouteRow
+	(*InterfaceAddressRow)(nil),   // 41: panoptes.envelope.v1.InterfaceAddressRow
+	(*timestamppb.Timestamp)(nil), // 42: google.protobuf.Timestamp
+	(*LldpSystem)(nil),            // 43: panoptes.envelope.v1.LldpSystem
+	(*LldpPortId)(nil),            // 44: panoptes.envelope.v1.LldpPortId
+	(*CdpSystem)(nil),             // 45: panoptes.envelope.v1.CdpSystem
 }
 var file_panoptes_envelope_v1_snmp_proto_depIdxs = []int32{
-	14, // 0: panoptes.envelope.v1.SnmpSystemRows.units:type_name -> panoptes.envelope.v1.PhysicalUnitRow
-	13, // 1: panoptes.envelope.v1.EngineDiscoveryRows.rows:type_name -> panoptes.envelope.v1.EngineDiscoveryRow
-	11, // 2: panoptes.envelope.v1.EngineDiscoveryRow.engine:type_name -> panoptes.envelope.v1.SnmpEngine
-	40, // 3: panoptes.envelope.v1.EngineDiscoveryRow.answered_at:type_name -> google.protobuf.Timestamp
+	15, // 0: panoptes.envelope.v1.SnmpSystemRows.units:type_name -> panoptes.envelope.v1.PhysicalUnitRow
+	14, // 1: panoptes.envelope.v1.EngineDiscoveryRows.rows:type_name -> panoptes.envelope.v1.EngineDiscoveryRow
+	12, // 2: panoptes.envelope.v1.EngineDiscoveryRow.engine:type_name -> panoptes.envelope.v1.SnmpEngine
+	42, // 3: panoptes.envelope.v1.EngineDiscoveryRow.answered_at:type_name -> google.protobuf.Timestamp
 	0,  // 4: panoptes.envelope.v1.PhysicalUnitRow.class:type_name -> panoptes.envelope.v1.PhysicalClass
-	16, // 5: panoptes.envelope.v1.SnmpInterfacesRows.interfaces:type_name -> panoptes.envelope.v1.InterfaceRow
-	17, // 6: panoptes.envelope.v1.SnmpInterfacesRows.stack:type_name -> panoptes.envelope.v1.InterfaceStackRow
-	18, // 7: panoptes.envelope.v1.SnmpInterfacesRows.lag_members:type_name -> panoptes.envelope.v1.LagMemberRow
-	19, // 8: panoptes.envelope.v1.SnmpInterfacesRows.bridge_ports:type_name -> panoptes.envelope.v1.BridgePortRow
-	20, // 9: panoptes.envelope.v1.SnmpInterfacesRows.vlans:type_name -> panoptes.envelope.v1.VlanRow
-	22, // 10: panoptes.envelope.v1.SnmpInterfacesRows.mlag_ports:type_name -> panoptes.envelope.v1.MlagPortRow
-	23, // 11: panoptes.envelope.v1.SnmpInterfacesRows.mlag_peers:type_name -> panoptes.envelope.v1.MlagPeerRow
-	2,  // 12: panoptes.envelope.v1.InterfaceRow.admin_status:type_name -> panoptes.envelope.v1.InterfaceAdminStatus
-	3,  // 13: panoptes.envelope.v1.InterfaceRow.oper_status:type_name -> panoptes.envelope.v1.InterfaceOperStatus
-	1,  // 14: panoptes.envelope.v1.InterfaceRow.duplex:type_name -> panoptes.envelope.v1.InterfaceDuplex
-	21, // 15: panoptes.envelope.v1.VlanRow.ports:type_name -> panoptes.envelope.v1.VlanPorts
-	25, // 16: panoptes.envelope.v1.SnmpFdbRows.entries:type_name -> panoptes.envelope.v1.FdbRow
-	26, // 17: panoptes.envelope.v1.SnmpFdbRows.vlans:type_name -> panoptes.envelope.v1.FdbVlanRow
-	19, // 18: panoptes.envelope.v1.SnmpFdbRows.bridge_ports:type_name -> panoptes.envelope.v1.BridgePortRow
-	5,  // 19: panoptes.envelope.v1.SnmpFdbRows.table:type_name -> panoptes.envelope.v1.FdbTable
-	4,  // 20: panoptes.envelope.v1.FdbRow.status:type_name -> panoptes.envelope.v1.FdbStatus
-	28, // 21: panoptes.envelope.v1.SnmpNeighborsRows.entries:type_name -> panoptes.envelope.v1.RouterNeighborRow
-	6,  // 22: panoptes.envelope.v1.RouterNeighborRow.type:type_name -> panoptes.envelope.v1.RouterNeighborType
-	8,  // 23: panoptes.envelope.v1.RouterNeighborRow.table:type_name -> panoptes.envelope.v1.RouterNeighborTable
-	7,  // 24: panoptes.envelope.v1.RouterNeighborRow.state:type_name -> panoptes.envelope.v1.RouterNeighborState
-	30, // 25: panoptes.envelope.v1.SnmpLldpRows.neighbors:type_name -> panoptes.envelope.v1.LldpNeighborRow
-	31, // 26: panoptes.envelope.v1.SnmpLldpRows.local_ports:type_name -> panoptes.envelope.v1.LldpLocalPortRow
-	41, // 27: panoptes.envelope.v1.LldpNeighborRow.system:type_name -> panoptes.envelope.v1.LldpSystem
-	42, // 28: panoptes.envelope.v1.LldpLocalPortRow.port_id:type_name -> panoptes.envelope.v1.LldpPortId
-	33, // 29: panoptes.envelope.v1.SnmpCdpRows.neighbors:type_name -> panoptes.envelope.v1.CdpNeighborRow
-	34, // 30: panoptes.envelope.v1.SnmpCdpRows.local_ports:type_name -> panoptes.envelope.v1.CdpLocalPortRow
-	43, // 31: panoptes.envelope.v1.CdpNeighborRow.system:type_name -> panoptes.envelope.v1.CdpSystem
-	36, // 32: panoptes.envelope.v1.SnmpEdpRows.neighbors:type_name -> panoptes.envelope.v1.EdpNeighborRow
-	39, // 33: panoptes.envelope.v1.SnmpAddressesRows.addresses:type_name -> panoptes.envelope.v1.InterfaceAddressRow
-	38, // 34: panoptes.envelope.v1.SnmpAddressesRows.default_routes:type_name -> panoptes.envelope.v1.DefaultRouteRow
-	9,  // 35: panoptes.envelope.v1.InterfaceAddressRow.type:type_name -> panoptes.envelope.v1.InterfaceAddressType
-	36, // [36:36] is the sub-list for method output_type
-	36, // [36:36] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	18, // 5: panoptes.envelope.v1.SnmpInterfacesRows.interfaces:type_name -> panoptes.envelope.v1.InterfaceRow
+	19, // 6: panoptes.envelope.v1.SnmpInterfacesRows.stack:type_name -> panoptes.envelope.v1.InterfaceStackRow
+	20, // 7: panoptes.envelope.v1.SnmpInterfacesRows.lag_members:type_name -> panoptes.envelope.v1.LagMemberRow
+	21, // 8: panoptes.envelope.v1.SnmpInterfacesRows.bridge_ports:type_name -> panoptes.envelope.v1.BridgePortRow
+	22, // 9: panoptes.envelope.v1.SnmpInterfacesRows.vlans:type_name -> panoptes.envelope.v1.VlanRow
+	24, // 10: panoptes.envelope.v1.SnmpInterfacesRows.mlag_ports:type_name -> panoptes.envelope.v1.MlagPortRow
+	25, // 11: panoptes.envelope.v1.SnmpInterfacesRows.mlag_peers:type_name -> panoptes.envelope.v1.MlagPeerRow
+	17, // 12: panoptes.envelope.v1.SnmpInterfacesRows.stp_ports:type_name -> panoptes.envelope.v1.StpPortRow
+	1,  // 13: panoptes.envelope.v1.StpPortRow.state:type_name -> panoptes.envelope.v1.StpPortState
+	3,  // 14: panoptes.envelope.v1.InterfaceRow.admin_status:type_name -> panoptes.envelope.v1.InterfaceAdminStatus
+	4,  // 15: panoptes.envelope.v1.InterfaceRow.oper_status:type_name -> panoptes.envelope.v1.InterfaceOperStatus
+	2,  // 16: panoptes.envelope.v1.InterfaceRow.duplex:type_name -> panoptes.envelope.v1.InterfaceDuplex
+	23, // 17: panoptes.envelope.v1.VlanRow.ports:type_name -> panoptes.envelope.v1.VlanPorts
+	27, // 18: panoptes.envelope.v1.SnmpFdbRows.entries:type_name -> panoptes.envelope.v1.FdbRow
+	28, // 19: panoptes.envelope.v1.SnmpFdbRows.vlans:type_name -> panoptes.envelope.v1.FdbVlanRow
+	21, // 20: panoptes.envelope.v1.SnmpFdbRows.bridge_ports:type_name -> panoptes.envelope.v1.BridgePortRow
+	6,  // 21: panoptes.envelope.v1.SnmpFdbRows.table:type_name -> panoptes.envelope.v1.FdbTable
+	5,  // 22: panoptes.envelope.v1.FdbRow.status:type_name -> panoptes.envelope.v1.FdbStatus
+	30, // 23: panoptes.envelope.v1.SnmpNeighborsRows.entries:type_name -> panoptes.envelope.v1.RouterNeighborRow
+	7,  // 24: panoptes.envelope.v1.RouterNeighborRow.type:type_name -> panoptes.envelope.v1.RouterNeighborType
+	9,  // 25: panoptes.envelope.v1.RouterNeighborRow.table:type_name -> panoptes.envelope.v1.RouterNeighborTable
+	8,  // 26: panoptes.envelope.v1.RouterNeighborRow.state:type_name -> panoptes.envelope.v1.RouterNeighborState
+	32, // 27: panoptes.envelope.v1.SnmpLldpRows.neighbors:type_name -> panoptes.envelope.v1.LldpNeighborRow
+	33, // 28: panoptes.envelope.v1.SnmpLldpRows.local_ports:type_name -> panoptes.envelope.v1.LldpLocalPortRow
+	43, // 29: panoptes.envelope.v1.LldpNeighborRow.system:type_name -> panoptes.envelope.v1.LldpSystem
+	44, // 30: panoptes.envelope.v1.LldpLocalPortRow.port_id:type_name -> panoptes.envelope.v1.LldpPortId
+	35, // 31: panoptes.envelope.v1.SnmpCdpRows.neighbors:type_name -> panoptes.envelope.v1.CdpNeighborRow
+	36, // 32: panoptes.envelope.v1.SnmpCdpRows.local_ports:type_name -> panoptes.envelope.v1.CdpLocalPortRow
+	45, // 33: panoptes.envelope.v1.CdpNeighborRow.system:type_name -> panoptes.envelope.v1.CdpSystem
+	38, // 34: panoptes.envelope.v1.SnmpEdpRows.neighbors:type_name -> panoptes.envelope.v1.EdpNeighborRow
+	41, // 35: panoptes.envelope.v1.SnmpAddressesRows.addresses:type_name -> panoptes.envelope.v1.InterfaceAddressRow
+	40, // 36: panoptes.envelope.v1.SnmpAddressesRows.default_routes:type_name -> panoptes.envelope.v1.DefaultRouteRow
+	10, // 37: panoptes.envelope.v1.InterfaceAddressRow.type:type_name -> panoptes.envelope.v1.InterfaceAddressType
+	38, // [38:38] is the sub-list for method output_type
+	38, // [38:38] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_envelope_v1_snmp_proto_init() }
@@ -3155,25 +3425,26 @@ func file_panoptes_envelope_v1_snmp_proto_init() {
 	file_panoptes_envelope_v1_snmp_proto_msgTypes[4].OneofWrappers = []any{}
 	file_panoptes_envelope_v1_snmp_proto_msgTypes[5].OneofWrappers = []any{}
 	file_panoptes_envelope_v1_snmp_proto_msgTypes[6].OneofWrappers = []any{}
-	file_panoptes_envelope_v1_snmp_proto_msgTypes[9].OneofWrappers = []any{}
+	file_panoptes_envelope_v1_snmp_proto_msgTypes[7].OneofWrappers = []any{}
 	file_panoptes_envelope_v1_snmp_proto_msgTypes[10].OneofWrappers = []any{}
-	file_panoptes_envelope_v1_snmp_proto_msgTypes[12].OneofWrappers = []any{}
+	file_panoptes_envelope_v1_snmp_proto_msgTypes[11].OneofWrappers = []any{}
 	file_panoptes_envelope_v1_snmp_proto_msgTypes[13].OneofWrappers = []any{}
 	file_panoptes_envelope_v1_snmp_proto_msgTypes[14].OneofWrappers = []any{}
 	file_panoptes_envelope_v1_snmp_proto_msgTypes[15].OneofWrappers = []any{}
-	file_panoptes_envelope_v1_snmp_proto_msgTypes[18].OneofWrappers = []any{}
-	file_panoptes_envelope_v1_snmp_proto_msgTypes[21].OneofWrappers = []any{}
-	file_panoptes_envelope_v1_snmp_proto_msgTypes[24].OneofWrappers = []any{}
-	file_panoptes_envelope_v1_snmp_proto_msgTypes[26].OneofWrappers = []any{}
-	file_panoptes_envelope_v1_snmp_proto_msgTypes[28].OneofWrappers = []any{}
+	file_panoptes_envelope_v1_snmp_proto_msgTypes[16].OneofWrappers = []any{}
+	file_panoptes_envelope_v1_snmp_proto_msgTypes[19].OneofWrappers = []any{}
+	file_panoptes_envelope_v1_snmp_proto_msgTypes[22].OneofWrappers = []any{}
+	file_panoptes_envelope_v1_snmp_proto_msgTypes[25].OneofWrappers = []any{}
+	file_panoptes_envelope_v1_snmp_proto_msgTypes[27].OneofWrappers = []any{}
 	file_panoptes_envelope_v1_snmp_proto_msgTypes[29].OneofWrappers = []any{}
+	file_panoptes_envelope_v1_snmp_proto_msgTypes[30].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_envelope_v1_snmp_proto_rawDesc), len(file_panoptes_envelope_v1_snmp_proto_rawDesc)),
-			NumEnums:      10,
-			NumMessages:   30,
+			NumEnums:      11,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

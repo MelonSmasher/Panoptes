@@ -44,7 +44,7 @@ func TestVersionsInWords(t *testing.T) {
 // Whoever reads a caveat doesn't know our words for them.
 func TestEveryCaveatIsExplained(t *testing.T) {
 	t.Parallel()
-	for _, c := range []match.Caveat{match.Packaged, match.PartOfVersion, match.Update, match.Edition, match.Unspecific, match.EveryVersion, match.Conditional, match.Branches, match.Unrepaired, match.Disputed, match.OtherNumbers, match.System, match.Client, match.PassedOn} {
+	for _, c := range []match.Caveat{match.Packaged, match.PartOfVersion, match.Update, match.Edition, match.Unspecific, match.EveryVersion, match.Conditional, match.Branches, match.Unrepaired, match.Disputed, match.OtherNumbers, match.System, match.Client, match.PassedOn, match.HTTP2} {
 		if caveatText(c) == string(c) {
 			t.Errorf("nothing explains %q", c)
 		}

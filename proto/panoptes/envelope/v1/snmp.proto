@@ -125,6 +125,56 @@ message SnmpInterfacesRows {
   // The bridge's own address, dot1dBaseBridgeAddress. Some switches say no address of any port, and then it's all that
   // tells one from another. Unset if the device doesn't say.
   optional bytes base_mac = 11;
+  // Spanning tree for the switch as a whole, from BRIDGE-MIB dot1dStp (or a vendor table).
+  // Unset if spanning tree wasn't read or isn't running.
+  optional bytes stp_bridge_mac = 20;
+  optional bytes stp_root_mac = 12;
+  optional uint32 stp_root_priority = 13;
+  // The bridge port that leads to the root (dot1dStpRootPort). 0 means this switch is the root.
+  optional uint32 stp_root_port = 14;
+  // The ifIndex of the root port when a vendor table gives it directly instead of a bridge port.
+  optional uint32 stp_root_if_index = 15;
+  // dot1dStpTimeSinceTopologyChange, in hundredths of a second.
+  optional uint32 stp_time_since_topology_change = 16;
+  // dot1dStpTopChanges: how many topology changes the switch has counted since it started.
+  optional uint32 stp_topology_changes = 17;
+  // Set to true when the switch runs more than one spanning tree (MSTP with non-CIST instances,
+  // Cisco PVST+/Rapid-PVST+ on multiple VLANs, or multiple Extreme STP domains).
+  optional bool stp_multiple_trees = 18;
+  // Spanning tree state of each port, mapped to interfaces via bridge_ports (or directly by
+  // if_index when a vendor table uses it). Empty if spanning tree wasn't read or isn't running.
+  repeated StpPortRow stp_ports = 19;
+  // Set to true when spanning tree was intentionally not asked on this reading (for example on a
+  // slow switch that is only asked once an hour), so ingest keeps the previous state within its
+  // age limit instead of treating spanning tree as turned off.
+  optional bool stp_skipped = 21;
+}
+
+// StpPortRow is the spanning tree state of one port.
+message StpPortRow {
+  // Bridge port number (dot1dStpPort), mapped to an interface via bridge_ports. 0 if if_index is
+  // given directly by a vendor table.
+  uint32 bridge_port = 1;
+  // Set when a vendor table indexes ports by ifIndex instead of bridge port.
+  optional uint32 if_index = 2;
+  // Current spanning tree state of the port. On a switch with several trees whose other trees
+  // couldn't be verified, a port that forwards in the common tree is reported as
+  // STP_PORT_STATE_UNKNOWN ("not known"), never forwarding.
+  StpPortState state = 3;
+}
+
+// The numbers 1..6 match dot1dStpPortState in BRIDGE-MIB (RFC 4188).
+enum StpPortState {
+  STP_PORT_STATE_UNSPECIFIED = 0;
+  STP_PORT_STATE_DISABLED = 1;
+  STP_PORT_STATE_BLOCKING = 2;
+  STP_PORT_STATE_LISTENING = 3;
+  STP_PORT_STATE_LEARNING = 4;
+  STP_PORT_STATE_FORWARDING = 5;
+  STP_PORT_STATE_BROKEN = 6;
+  // Not known: e.g. several spanning trees are active and the state across all of them isn't
+  // certain, so the port must not be reported as forwarding.
+  STP_PORT_STATE_UNKNOWN = 7;
 }
 
 // InterfaceRow is a row of ifTable, joined with the same interface's row of ifXTable.

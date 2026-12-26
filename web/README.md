@@ -90,7 +90,8 @@ same on every page, in alerts and in the guides, and `test/access.test.tsx` look
 | A switch has it on a port with an access point | connected through ap-lobby, this can be Wi-Fi or a cable | on Wi-Fi, unless the access point itself has it on a radio |
 | It went from one access point to another, any number of times | moved from ap-east to ap-lobby; moved between ap-east and ap-lobby 5 times, and ended up on ap-lobby | plugged in elsewhere |
 | Somebody asks what would happen without a cable, and their gateway can't be reached over any other one that's known | as far as Panoptes knows, at least 12 devices would be cut off from gw-office | will go offline, are affected. "At least" goes if everything behind it is read and can be told |
-| There's another way for them | whether it takes over depends on spanning tree, which Panoptes doesn't read | stays online, redundant |
+| There's another way for them | spanning tree holds it in reserve, so it can take over; or whether it takes over depends on spanning tree, which isn't known here | stays online, redundant |
+| Spanning tree blocks a cable, and it's the only known way of somebody | can't say whether they would be cut off, because traffic can go through it by now | a backup way, nothing goes through it |
 | It isn't known how they reach their gateway now | this can't be said | 0, not affected, or leaving them out |
 
 What only would be is hollow too, without red. A black bar that starts with "If you pull" stays in sight until it's

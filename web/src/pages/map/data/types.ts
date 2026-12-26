@@ -84,6 +84,8 @@ export interface MapVlan {
   query: string;
 }
 
+export type LinkStpState = "forwarding" | "blocked" | "unknown";
+
 export interface MapLink {
   a: LinkEnd;
   b: LinkEnd;
@@ -96,6 +98,12 @@ export interface MapLink {
   lastSeen?: Date;
   /** It was there the last time that anyone looked. */
   current: boolean;
+  /** Spanning tree state, if either end reports it. */
+  stpState?: LinkStpState;
+  /** Node ID of the switch blocking this link, when stpState is "blocked". */
+  blockedBy?: string;
+  /** When that switch said so, if spanning tree was left out of its latest reading. */
+  stpReadAt?: Date;
 }
 
 export interface LinkEnd {
@@ -148,6 +156,10 @@ export interface Pulled {
   stack: number;
   /** Nothing goes through it now. */
   down: boolean;
+  /** Spanning tree blocks it, so nothing goes through it now. */
+  stpBlocked?: boolean;
+  /** When that was read, if spanning tree was left out of the latest reading. */
+  stpReadAt?: Date;
 }
 
 export interface PulledGroup {
@@ -197,6 +209,8 @@ export interface PulledMachine {
   picked: boolean;
   /** It isn't among the devices, so it's said apart. */
   critical: boolean;
+  /** No active way to a gateway is known even now, so Panoptes can't say whether it would be cut off. */
+  wayUnknown?: boolean;
 }
 
 export interface PulledWay {
@@ -204,4 +218,8 @@ export interface PulledWay {
   port: string;
   to: string;
   workedOut: boolean;
+  /** Spanning tree blocks this backup link now, holding it in reserve. */
+  stpBlocked?: boolean;
+  /** Spanning tree state on this link isn't known. */
+  stpUnknown?: boolean;
 }

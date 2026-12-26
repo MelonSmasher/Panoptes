@@ -559,6 +559,8 @@ func caveatText(c match.Caveat) string {
 		return "Passed on by this proxy. This may run on another machine, or on this one."
 	case match.System:
 		return "It only matters on some systems, or together with other software, and Panoptes doesn't know whether that's so here."
+	case match.HTTP2:
+		return "It's only affected if HTTP/2 is on, and it didn't offer that here."
 	case match.Client:
 		return "Only the programs that connect to other servers have it, and not the server that was found here. It matters if somebody uses them on this device."
 	case match.OtherNumbers:

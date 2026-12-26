@@ -227,7 +227,7 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
             ))}
           </ul>
         )}
-        {drawn && connections.length > 0 && <Legend looks={looks} many={connections.some((c) => c.link.cables > 1)} bad={trouble.size > 0} gone={looks.has("old")} />}
+        {drawn && connections.length > 0 && <Legend looks={looks} many={connections.some((c) => c.link.cables > 1)} blocked={connections.some((c) => c.link.current && c.link.stpState === "blocked")} bad={trouble.size > 0} gone={looks.has("old")} />}
       </div>
       <Elsewhere map={map} root={root} onTop={onTop} />
     </>
@@ -285,7 +285,7 @@ function About({ map, vlan }: { map: SiteMap; vlan?: number }) {
   );
 }
 
-function Legend({ looks, many, bad, gone }: { looks: Set<ReturnType<typeof look>>; many: boolean; bad: boolean; gone: boolean }) {
+function Legend({ looks, many, blocked, bad, gone }: { looks: Set<ReturnType<typeof look>>; many: boolean; blocked: boolean; bad: boolean; gone: boolean }) {
   const entries: [className: string, words: string][] = [
     ...(looks.has("one") ? [["wire--one", "Only one end says so"] as [string, string]] : []),
     ...(looks.has("guess") ? [["wire--guess", "Worked out from where addresses are seen"] as [string, string]] : []),
@@ -301,6 +301,16 @@ function Legend({ looks, many, bad, gone }: { looks: Set<ReturnType<typeof look>
           {words}
         </li>
       ))}
+      {blocked && (
+        <li>
+          <svg className="wire wire--blocked" viewBox="0 0 38 12" width="38" height="12" aria-hidden="true">
+            <path d="M0 6H38" />
+            <path className="wire__gap" d="M16 6H22" />
+            <path className="wire__break" d="M16 1V11M22 1V11" />
+          </svg>
+          Blocked by spanning tree
+        </li>
+      )}
       {bad && (
         <li>
           <span className="socket socket--bad" aria-hidden="true" />
@@ -387,6 +397,8 @@ function PortList({ root, fronts, all, connections, trouble, vlan, cut, chosen, 
                     <span className="quiet">
                       <Untrusted text={aboutNode(c.node, onPort(root, c, vlan), vlan)} />
                       {doubt && `. ${doubt}`}
+                      {c.link.current && c.link.stpState === "blocked" && ". Blocked by spanning tree"}
+                      {c.link.current && c.link.stpState === "unknown" && ". Spanning tree state isn't known"}
                     </span>
                   )}
                   {off && <span>Would be cut off</span>}
@@ -453,7 +465,18 @@ function Elsewhere({ map, root, onTop }: { map: SiteMap; root: MapNode; onTop(no
                     <span>
                       {end(a, link.a)} to {end(b, link.b)}
                     </span>
-                    {link.current ? <span className="quiet">{{ both: "Both ends say so", one: "Only one end says so", guess: "Worked out from where addresses are seen", old: "" }[look(link)]}</span> : <span className="flag">{wrongWith({ key: "", link, here: link.a, there: link.b, node: b })}</span>}
+                    {link.current ? (
+                      <span className="quiet">
+                        {[
+                          { both: "Both ends say so", one: "Only one end says so", guess: "Worked out from where addresses are seen", old: "" }[look(link)],
+                          link.stpState === "blocked" && "Blocked by spanning tree",
+                        ]
+                          .filter(Boolean)
+                          .join(". ")}
+                      </span>
+                    ) : (
+                      <span className="flag">{wrongWith({ key: "", link, here: link.a, there: link.b, node: b })}</span>
+                    )}
                   </li>
                 );
               })}

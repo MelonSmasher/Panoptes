@@ -100,6 +100,8 @@ type profile interface {
 	fdbPlaces(r *reading) []place
 	// lldpPorts stands in for a table of local ports that the device doesn't have.
 	lldpPorts(r *reading) []*envelopev1.LldpLocalPortRow
+	// stp reads spanning tree bridge and port states into rows, returning false if cut short.
+	stp(r *reading, rows *envelopev1.SnmpInterfacesRows, interfaces map[uint32]*envelopev1.InterfaceRow) bool
 }
 
 var profiles = map[Profile]profile{
@@ -233,6 +235,14 @@ func readInterfaces(p profile, r *reading, chunk *envelopev1.SnapshotChunk) {
 	rows.Vlans, rows.BridgePorts = p.vlans(r, interfaces)
 	r.minor(func() { rows.MlagPorts, rows.MlagPeers = p.mlag(r, rows.LagMembers) })
 	r.changes(rows, interfaces)
+	if r.session.limits.stpThrottled() {
+		rows.StpSkipped = proto.Bool(true)
+	} else if r.session.limits.stpDue() {
+		r.extra("spanning tree", 0, func(x *reading) bool {
+			x.extremeVlanIDs = r.extremeVlanIDs
+			return p.stp(x, rows, interfaces)
+		})
+	}
 }
 
 // interfaces reads ifTable and ifXTable. It takes the names, the types and the addresses to place

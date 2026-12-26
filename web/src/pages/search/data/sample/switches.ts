@@ -92,7 +92,14 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
       if (i === 43 && router >= 0) return port(name, { status: "up", bitsPerSecond: 1e9, lag: "lag1" });
       // These two lead to a switch and an eye, as the map says too.
       const cable = plan.ports > 24 ? { 45: ["sw-lab", "bridge", "24"], 46: ["eye-office", "station", "eth0"] }[i] : undefined;
-      if (cable) return port(name, { status: "up", bitsPerSecond: 1e9, neighbors: [{ protocol: "lldp", name: cable[0]!, description: "", capabilities: [cable[1]!], port: cable[2]!, mac: "", ips: [], device: undefined }] });
+      if (cable) {
+        return port(name, {
+          status: "up",
+          bitsPerSecond: 1e9,
+          ...(i === 45 ? { role: "uplink", roleReason: "neighbor", spanningTree: { state: "blocking", since: ago(4 * day), rootPort: false } } : {}),
+          neighbors: [{ protocol: "lldp", name: cable[0]!, description: "", capabilities: [cable[1]!], port: cable[2]!, mac: "", ips: [], device: undefined }],
+        });
+      }
       // A telephone in the hall, in a network that no eye looks at.
       const hall = { maker: "Meridian", model: "M9 Conference", hardware: "2", firmware: "2.1.0", software: "5.9.2", serial: "MRD9-0007-0031", asset: "IT-1907" };
       if (plan.ports > 24 && i === 44) return port(name, { status: "up", bitsPerSecond: 1e8, neighbors: [{ protocol: "lldp", name: "hall", description: "", capabilities: ["telephone"], port: "", mac: "", ips: [], device: undefined, med: hall }] });
@@ -141,6 +148,7 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
       role: "uplink",
       roleReason: "neighbor",
       leadsTo: ref(far.device),
+      spanningTree: { state: "forwarding", since: ago(30 * day), rootPort: plan.site !== "Office" },
       neighbors: [{ protocol: "lldp", name: other.name, description: "Northgate NX-48, version 7.4", capabilities: ["bridge"], port: far.port, mac: "", ips: [other.ip], device: far }],
     });
     ports.set(plan.id, {
@@ -150,6 +158,15 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
       contact: "",
       portsRead: ago(9 * minute),
       hostsRead: ago(3 * minute),
+      spanningTree: {
+        root: { id: "dev_sw_office", name: "sw-office" },
+        isRoot: plan.site === "Office",
+        rootMac: "00:00:5e:00:53:f1",
+        rootPriority: 4096,
+        rootPort: plan.site === "Office" ? "" : uplink(plan.ports),
+        topologyChanged: ago(4 * day),
+        multipleTrees: false,
+      },
       vlans: [{ id: 10, name: "clients" }, { id: 30, name: "warehouse" }, { id: 50, name: "guests" }],
       ports: [...all, link, port(uplink(plan.ports).replace(/.$/, (n) => (n === "1" ? "2" : "1"))), port(`Vlan${plan.vlan}`, { physical: false, status: "up", role: undefined })],
     });

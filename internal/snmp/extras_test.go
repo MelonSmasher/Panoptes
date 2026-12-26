@@ -36,6 +36,9 @@ func asksFor(r snmptest.Request) string {
 func essentials(c *envelopev1.SnapshotChunk) *envelopev1.SnmpInterfacesRows {
 	rows := proto.CloneOf(c.GetSnmpInterfaces())
 	rows.UpTime, rows.UpTimeReadAfter, rows.EngineTime = nil, nil, nil
+	rows.StpBridgeMac, rows.StpRootMac, rows.StpRootPriority = nil, nil, nil
+	rows.StpRootPort, rows.StpRootIfIndex, rows.StpTimeSinceTopologyChange = nil, nil, nil
+	rows.StpTopologyChanges, rows.StpMultipleTrees, rows.StpPorts, rows.StpSkipped = nil, nil, nil, nil
 	for _, i := range rows.Interfaces {
 		i.LastChange, i.Duplex = nil, nil
 	}
@@ -176,7 +179,7 @@ func TestExtrasAreCheap(t *testing.T) {
 					a.SetFaults(snmptest.Slow(answer))
 					s := open(t, testDevice(), a)
 					if without {
-						s.limits.extras = map[string]*extra{"last change": {failures: maxExtraFailures}, "duplex mode": {failures: maxExtraFailures}}
+						s.limits.extras = map[string]*extra{"last change": {failures: maxExtraFailures}, "duplex mode": {failures: maxExtraFailures}, "spanning tree": {failures: maxExtraFailures}}
 					}
 					started := time.Now()
 					if chunk, _ := s.read(t.Context(), interfaces, standard{}, place{}); !chunk.Header.Complete {

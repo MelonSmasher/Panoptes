@@ -130,6 +130,14 @@ func (p *Ports) ByIndex(ifIndex uint32) *Port {
 	return nil
 }
 
+// ByBridgePort returns the port mapped to a BRIDGE-MIB dot1dBasePort, or nil.
+func (p *Ports) ByBridgePort(port uint32) *Port {
+	if ifIndex, ok := p.bridge[port]; ok {
+		return p.ByIndex(ifIndex)
+	}
+	return nil
+}
+
 // MACs returns the addresses of the device's own interfaces, in order, without repeats.
 func (p *Ports) MACs() []identity.MAC {
 	set := map[identity.MAC]bool{}

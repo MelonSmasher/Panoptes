@@ -483,6 +483,7 @@ func TestPropertyNonsense(t *testing.T) {
 		lldpLocPortTable, lldpRemTable, lldpRemManAddrTable, cdpInterfaceTable, cdpCacheTable,
 		vtpVersion, vtpVlanTable, vlanTrunkPortTable, vmMembershipTable, vmVoiceVlanTable, pagpEtherChannelTable, clagAggPortListTable,
 		extremeVlanIfTable, extremeVlanOpaqueTable, extremePortLoadshare2Table, extremeFdbMacFdbTable, extremeMlagPeerTable, extremeMlagPortTable,
+		dot1dStp, dot1dStpPortTable, ieee8021MstpTable, ieee8021MstpPortTable, stpxPVSTVlanTable, extremeStpDomainTable, extremeStpPortTable, extremeStpVlanPortTable,
 	}
 	for seed := range seeds(t, 24) {
 		synctest.Test(t, func(t *testing.T) {

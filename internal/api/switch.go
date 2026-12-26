@@ -202,12 +202,26 @@ func (s deviceService) GetSwitch(ctx context.Context, req *connect.Request[apiv1
 	resp := &apiv1.GetSwitchResponse{Device: &apiv1.Named{Id: id}}
 	var polledID string
 	var answered, portsAt, hostsAt, started *time.Time
+	var stpFresh bool
+	var stpTCAt, stpOlderAt *time.Time
+	var stpRootPrio *int32
+	var stpIsRoot, stpMultiple bool
+	var stpRootMAC, stpRootPort, stpRootDevID, stpRootName string
 	err = s.pool.QueryRow(ctx, `
 		SELECT d.infrastructure_device_id, d.name, coalesce(s.system_name, ''), coalesce(s.description, ''), coalesce(s.location, ''), coalesce(s.contact, ''),
-			s.answered_at, s.interfaces_at, s.forwarding_at, s.started_at
+			s.answered_at, s.interfaces_at, s.forwarding_at, s.started_at,
+			coalesce(s.stp_read_at IS NOT NULL AND s.stp_checked_at = s.interfaces_at
+				AND s.stp_read_at >= $3::timestamptz - $4::interval
+				AND s.answered_at >= $3::timestamptz - greatest($4::interval, 3 * least(sn.topology_every, sn.fdb_every, sn.neighbors_every)), false),
+			CASE WHEN s.stp_read_at < s.interfaces_at OR s.stp_read_at < $3::timestamptz - $5::interval THEN s.stp_read_at END,
+			coalesce(s.stp_is_root, false), coalesce(s.stp_root_mac::text, ''), s.stp_root_priority, coalesce(s.stp_root_port, ''),
+			s.stp_topology_changed_at, coalesce(s.stp_multiple_trees, false), coalesce(r.device_id, ''), coalesce(r.name, '')
 		FROM infrastructure_devices d LEFT JOIN infrastructure_state s USING (org_id, infrastructure_device_id)
-		WHERE d.org_id = $1 AND d.device_id = $2`, orgID, id).
-		Scan(&polledID, &resp.Device.Name, &resp.SystemName, &resp.Description, &resp.Location, &resp.Contact, &answered, &portsAt, &hostsAt, &started)
+		LEFT JOIN infrastructure_snmp sn USING (org_id, infrastructure_device_id)
+		LEFT JOIN infrastructure_devices r ON r.org_id = d.org_id AND r.infrastructure_device_id = s.stp_root_infrastructure_device_id
+		WHERE d.org_id = $1 AND d.device_id = $2`, orgID, id, s.now(), quietSwitch, stpNow).
+		Scan(&polledID, &resp.Device.Name, &resp.SystemName, &resp.Description, &resp.Location, &resp.Contact, &answered, &portsAt, &hostsAt, &started,
+			&stpFresh, &stpOlderAt, &stpIsRoot, &stpRootMAC, &stpRootPrio, &stpRootPort, &stpTCAt, &stpMultiple, &stpRootDevID, &stpRootName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, refuse(connect.CodeFailedPrecondition, "this device isn't a switch that's polled")
 	}
@@ -215,6 +229,24 @@ func (s deviceService) GetSwitch(ctx context.Context, req *connect.Request[apiv1
 		return nil, fmt.Errorf("reading a switch: %w", err)
 	}
 	resp.AnsweredAt, resp.PortsReadAt, resp.HostsReadAt, resp.StartedAt = timestamp(answered), timestamp(portsAt), timestamp(hostsAt), timestamp(started)
+	if stpFresh {
+		st := &apiv1.GetSwitchResponse_SpanningTree{
+			IsRoot:            stpIsRoot,
+			RootMac:           stpRootMAC,
+			RootPort:          stpRootPort,
+			TopologyChangedAt: timestamp(stpTCAt),
+			MultipleTrees:     stpMultiple,
+			ReadAt:            timestamp(stpOlderAt),
+		}
+		if stpRootPrio != nil && *stpRootPrio >= 0 {
+			v := uint32(*stpRootPrio) //nolint:gosec // bounded >= 0
+			st.RootPriority = &v
+		}
+		if stpRootDevID != "" || stpRootName != "" {
+			st.Root = &apiv1.Named{Id: stpRootDevID, Name: stpRootName}
+		}
+		resp.SpanningTree = st
+	}
 
 	rows, err := s.pool.Query(ctx, `SELECT vlan, name FROM infrastructure_vlans WHERE org_id = $1 AND infrastructure_device_id = $2 ORDER BY vlan`, orgID, polledID)
 	if err != nil {
@@ -243,7 +275,7 @@ func (s deviceService) GetSwitch(ctx context.Context, req *connect.Request[apiv1
 	}); err != nil {
 		return nil, fmt.Errorf("reading what a switch is made of: %w", err)
 	}
-	if err := s.ports(ctx, orgID, polledID, resp); err != nil {
+	if err := s.ports(ctx, orgID, polledID, stpFresh, resp); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(resp), nil
@@ -269,27 +301,34 @@ func sinceWhen(after, by *time.Time, basis string) *apiv1.Since {
 }
 
 // ports fills in a switch's ports, and what's on them.
-func (s *Server) ports(ctx context.Context, orgID, polledID string, resp *apiv1.GetSwitchResponse) error {
+func (s *Server) ports(ctx context.Context, orgID, polledID string, stpFresh bool, resp *apiv1.GetSwitchResponse) error {
 	neighbors, err := s.neighbors(ctx, orgID, polledID)
 	if err != nil {
 		return err
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT p.name, p.description, p.alias, p.physical, coalesce(p.lag, ''), p.admin_status, p.oper_status, p.speed_bps::text, p.pvid, p.tagged_vlans, p.untagged_vlans,
-			p.role, p.role_reason, coalesce(t.device_id, ''), coalesce(t.name, ''), p.duplex, s.link_after, s.link_by, coalesce(s.link_basis, ''), s.enabled_after, s.enabled_by
+			p.role, p.role_reason, coalesce(t.device_id, ''), coalesce(t.name, ''), p.duplex, s.link_after, s.link_by, coalesce(s.link_basis, ''), s.enabled_after, s.enabled_by,
+			-- Some say that a port blocks if nothing is plugged into it.
+			CASE WHEN $3 AND st.state IS NOT NULL AND (st.state <> 'blocking' OR p.oper_status = 'up') THEN st.state ELSE '' END,
+			CASE WHEN $3 AND st.since > st.first_read THEN st.since END,
+			coalesce($3 AND st.is_root_port, false)
 		FROM infrastructure_interfaces p LEFT JOIN infrastructure_devices t ON t.org_id = p.org_id AND t.infrastructure_device_id = p.leads_to
 		LEFT JOIN port_states s ON s.org_id = p.org_id AND s.infrastructure_device_id = p.infrastructure_device_id AND s.port = p.name
-		WHERE p.org_id = $1 AND p.infrastructure_device_id = $2 ORDER BY p.if_index, p.name COLLATE "C"`, orgID, polledID)
+		LEFT JOIN stp_port_states st ON st.org_id = p.org_id AND st.infrastructure_device_id = p.infrastructure_device_id AND st.port = p.name AND st.missing_since IS NULL
+		WHERE p.org_id = $1 AND p.infrastructure_device_id = $2 ORDER BY p.if_index, p.name COLLATE "C"`, orgID, polledID, stpFresh)
 	if err != nil {
 		return fmt.Errorf("reading a switch's ports: %w", err)
 	}
 	byName := map[string]*apiv1.GetSwitchResponse_Port{}
 	if resp.Ports, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*apiv1.GetSwitchResponse_Port, error) {
 		p := &apiv1.GetSwitchResponse_Port{}
-		var speed, role, leadsID, leadsName, basis string
-		var after, by, enabledAfter, enabledBy *time.Time
+		var speed, role, leadsID, leadsName, basis, stpState string
+		var after, by, enabledAfter, enabledBy, stpSince *time.Time
+		var stpRootPort bool
 		err := row.Scan(&p.Name, &p.Description, &p.Alias, &p.Physical, &p.Lag, &p.AdminStatus, &p.Status, &speed, &p.Pvid, &p.TaggedVlans, &p.UntaggedVlans,
-			&role, &p.RoleReason, &leadsID, &leadsName, &p.Duplex, &after, &by, &basis, &enabledAfter, &enabledBy)
+			&role, &p.RoleReason, &leadsID, &leadsName, &p.Duplex, &after, &by, &basis, &enabledAfter, &enabledBy,
+			&stpState, &stpSince, &stpRootPort)
 		if err != nil {
 			return nil, err
 		}
@@ -300,6 +339,13 @@ func (s *Server) ports(ctx context.Context, orgID, polledID string, resp *apiv1.
 		p.LinkSince, p.AdminStatusSince = sinceWhen(after, by, basis), sinceWhen(enabledAfter, enabledBy, "first")
 		if leadsID != "" {
 			p.LeadsTo = &apiv1.Named{Id: leadsID, Name: leadsName}
+		}
+		if stpState != "" {
+			p.SpanningTree = &apiv1.GetSwitchResponse_PortSpanningTree{
+				State:    stpState,
+				Since:    timestamp(stpSince),
+				RootPort: stpRootPort,
+			}
 		}
 		byName[p.Name] = p
 		return p, nil

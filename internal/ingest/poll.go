@@ -125,6 +125,7 @@ type polled struct {
 	ports  *topology.Ports
 	rows   *envelopev1.SnmpInterfacesRows
 	loaded bool
+	stp    stpSwitchState
 }
 
 type systemRow struct{ Name, Description, Location, Contact, ObjectID string }
@@ -214,6 +215,9 @@ func (s *switches) device(ctx context.Context, id string) (*polled, error) {
 		p.baselineUntil = until.UTC()
 	}
 	if err := s.loadClock(ctx, p); err != nil {
+		return nil, err
+	}
+	if err := s.loadSTPState(ctx, p); err != nil {
 		return nil, err
 	}
 	s.devices[id] = p
@@ -752,6 +756,9 @@ func (s *switches) takeInterfaces(ctx context.Context, p *polled, header *envelo
 	if err := s.takePortStates(ctx, p, before); err != nil {
 		return err
 	}
+	if err := s.takeSTP(ctx, p, rows, before, at); err != nil {
+		return err
+	}
 
 	// What was read before can mean something else with these interfaces, or something at last.
 	for _, m := range []struct {
@@ -819,6 +826,8 @@ func (s *switches) renamePorts(ctx context.Context, p *polled, doc []byte) error
 		`UPDATE port_states o SET port = n.is ` + names + `AND o.port = n.was`,
 		`UPDATE port_changes o SET port = n.is ` + names + `AND o.port = n.was AND NOT EXISTS (SELECT 1 FROM port_changes x
 			WHERE (x.org_id, x.infrastructure_device_id, x.port, x.month) = (o.org_id, o.infrastructure_device_id, n.is, o.month))`,
+		`DELETE FROM stp_port_states o USING unnest($3::text[], $4::text[]) AS n (was, "is") WHERE o.org_id = $1 AND o.infrastructure_device_id = $2 AND o.port = n.is`,
+		`UPDATE stp_port_states o SET port = n.is ` + names + `AND o.port = n.was`,
 		// The new name can be one that another port had long ago.
 		`UPDATE forwarding_runs o SET port = n.is ` + names + `AND o.port = n.was AND NOT EXISTS (SELECT 1 FROM forwarding_runs x
 			WHERE (x.org_id, x.infrastructure_device_id, x.context, x.mac, x.vlan, x.port, x.first_at) = (o.org_id, o.infrastructure_device_id, o.context, o.mac, o.vlan, n.is, o.first_at))`,
@@ -1252,23 +1261,59 @@ func (s *switches) storeState(ctx context.Context, p *polled) error {
 			return fmt.Errorf("ingest: %w", err)
 		}
 	}
+	var stpBridgeMAC, stpRootMAC *string
+	if p.stp.read {
+		if !p.stp.bridgeMAC.IsZero() {
+			v := p.stp.bridgeMAC.String()
+			stpBridgeMAC = &v
+		}
+		if !p.stp.rootMAC.IsZero() {
+			v := p.stp.rootMAC.String()
+			stpRootMAC = &v
+		}
+	}
+	var stpRootPrio *int32
+	var stpIsRoot, stpMulti bool
+	var stpRootPort string
+	var stpTCAt, stpReadAt, stpCheckedAt *time.Time
+	var stpTCCount *int64
+	if p.stp.read {
+		stpRootPrio, stpIsRoot, stpRootPort = p.stp.rootPriority, p.stp.isRoot, p.stp.rootPort
+		stpTCAt, stpTCCount, stpMulti, stpReadAt, stpCheckedAt = nilOr(p.stp.topologyChanged), p.stp.topologyChanges, p.stp.multipleTrees, nilOr(p.stp.readAt), nilOr(p.stp.checkedAt)
+	} else if p.stp.skipped {
+		stpCheckedAt = nilOr(p.stp.checkedAt)
+	}
 	var changed bool
 	if err := s.QueryRow(ctx, `
 		WITH old AS (SELECT * FROM infrastructure_state WHERE org_id = $1 AND infrastructure_device_id = $2),
 		put AS (INSERT INTO infrastructure_state AS o (org_id, infrastructure_device_id, system_name, description, location, contact, object_id,
-				system_at, interfaces_at, addresses_at, neighbors_at, forwarding_at, answered_at, read_here_at, mlag_peers, baseline_until, interfaces_first_at, interfaces_before, addresses_before)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, coalesce($14::jsonb, '[]'), $15, $16, $17, $18)
+				system_at, interfaces_at, addresses_at, neighbors_at, forwarding_at, answered_at, read_here_at, mlag_peers, baseline_until, interfaces_first_at, interfaces_before, addresses_before,
+				stp_bridge_mac, stp_root_mac, stp_root_priority, stp_is_root, stp_root_port, stp_topology_changed_at, stp_topology_changes, stp_multiple_trees, stp_read_at, stp_checked_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, coalesce($14::jsonb, '[]'), $15, $16, $17, $18,
+				$20::macaddr, $21::macaddr, $22, $23, $24, $25, $26, $27, $28, $30)
 			ON CONFLICT (org_id, infrastructure_device_id) DO UPDATE SET system_name = EXCLUDED.system_name, description = EXCLUDED.description,
 				location = EXCLUDED.location, contact = EXCLUDED.contact, object_id = EXCLUDED.object_id, system_at = EXCLUDED.system_at,
 				interfaces_at = EXCLUDED.interfaces_at, addresses_at = EXCLUDED.addresses_at, neighbors_at = EXCLUDED.neighbors_at, forwarding_at = EXCLUDED.forwarding_at,
 				answered_at = greatest(o.answered_at, EXCLUDED.answered_at), read_here_at = greatest(o.read_here_at, EXCLUDED.read_here_at),
 				mlag_peers = coalesce($14::jsonb, o.mlag_peers), baseline_until = EXCLUDED.baseline_until,
-				interfaces_first_at = EXCLUDED.interfaces_first_at, interfaces_before = EXCLUDED.interfaces_before, addresses_before = EXCLUDED.addresses_before
+				interfaces_first_at = EXCLUDED.interfaces_first_at, interfaces_before = EXCLUDED.interfaces_before, addresses_before = EXCLUDED.addresses_before,
+				stp_bridge_mac = CASE WHEN $19 THEN EXCLUDED.stp_bridge_mac ELSE o.stp_bridge_mac END,
+				stp_root_mac = CASE WHEN $19 THEN EXCLUDED.stp_root_mac ELSE o.stp_root_mac END,
+				stp_root_priority = CASE WHEN $19 THEN EXCLUDED.stp_root_priority ELSE o.stp_root_priority END,
+				stp_is_root = CASE WHEN $19 THEN EXCLUDED.stp_is_root ELSE o.stp_is_root END,
+				stp_root_port = CASE WHEN $19 THEN EXCLUDED.stp_root_port ELSE o.stp_root_port END,
+				stp_topology_changed_at = CASE WHEN $19 THEN EXCLUDED.stp_topology_changed_at ELSE o.stp_topology_changed_at END,
+				stp_topology_changes = CASE WHEN $19 THEN EXCLUDED.stp_topology_changes ELSE o.stp_topology_changes END,
+				stp_multiple_trees = CASE WHEN $19 THEN EXCLUDED.stp_multiple_trees ELSE o.stp_multiple_trees END,
+				stp_read_at = CASE WHEN $19 THEN EXCLUDED.stp_read_at ELSE o.stp_read_at END,
+				stp_checked_at = CASE WHEN $29 THEN EXCLUDED.stp_checked_at ELSE o.stp_checked_at END
 			RETURNING system_name, description, location, contact)
 		SELECT (put.system_name, put.description, put.location, put.contact) IS DISTINCT FROM (old.system_name, old.description, old.location, old.contact)
 		FROM put LEFT JOIN old ON true`,
 		s.org, p.ID, p.system.Name, p.system.Description, p.system.Location, p.system.Contact, p.system.ObjectID,
-		at("system_at"), at("interfaces_at"), at("addresses_at"), at("neighbors_at"), at("forwarding_at"), p.answered, peers, until, at("interfaces_first_at"), at("interfaces_before"), at("addresses_before")).Scan(&changed); err != nil {
+		at("system_at"), at("interfaces_at"), at("addresses_at"), at("neighbors_at"), at("forwarding_at"), p.answered, peers, until, at("interfaces_first_at"), at("interfaces_before"), at("addresses_before"),
+		p.stp.read, stpBridgeMAC, stpRootMAC, stpRootPrio, stpIsRoot, stpRootPort, stpTCAt, stpTCCount, stpMulti, stpReadAt,
+		p.stp.read || p.stp.skipped, stpCheckedAt).Scan(&changed); err != nil {
 		return fmt.Errorf("ingest: storing the state of a device: %w", err)
 	}
 	if changed && p.Device != "" {

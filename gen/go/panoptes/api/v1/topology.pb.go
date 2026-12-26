@@ -78,6 +78,58 @@ func (TopologyNode_Kind) EnumDescriptor() ([]byte, []int) {
 	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{5, 0}
 }
 
+type TopologyLink_StpState int32
+
+const (
+	TopologyLink_STP_STATE_UNSPECIFIED TopologyLink_StpState = 0
+	TopologyLink_STP_STATE_FORWARDING  TopologyLink_StpState = 1
+	TopologyLink_STP_STATE_BLOCKED     TopologyLink_StpState = 2
+	TopologyLink_STP_STATE_UNKNOWN     TopologyLink_StpState = 3
+)
+
+// Enum value maps for TopologyLink_StpState.
+var (
+	TopologyLink_StpState_name = map[int32]string{
+		0: "STP_STATE_UNSPECIFIED",
+		1: "STP_STATE_FORWARDING",
+		2: "STP_STATE_BLOCKED",
+		3: "STP_STATE_UNKNOWN",
+	}
+	TopologyLink_StpState_value = map[string]int32{
+		"STP_STATE_UNSPECIFIED": 0,
+		"STP_STATE_FORWARDING":  1,
+		"STP_STATE_BLOCKED":     2,
+		"STP_STATE_UNKNOWN":     3,
+	}
+)
+
+func (x TopologyLink_StpState) Enum() *TopologyLink_StpState {
+	p := new(TopologyLink_StpState)
+	*p = x
+	return p
+}
+
+func (x TopologyLink_StpState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TopologyLink_StpState) Descriptor() protoreflect.EnumDescriptor {
+	return file_panoptes_api_v1_topology_proto_enumTypes[1].Descriptor()
+}
+
+func (TopologyLink_StpState) Type() protoreflect.EnumType {
+	return &file_panoptes_api_v1_topology_proto_enumTypes[1]
+}
+
+func (x TopologyLink_StpState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TopologyLink_StpState.Descriptor instead.
+func (TopologyLink_StpState) EnumDescriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{8, 0}
+}
+
 type TopologyLink_Seen int32
 
 const (
@@ -111,11 +163,11 @@ func (x TopologyLink_Seen) String() string {
 }
 
 func (TopologyLink_Seen) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_api_v1_topology_proto_enumTypes[1].Descriptor()
+	return file_panoptes_api_v1_topology_proto_enumTypes[2].Descriptor()
 }
 
 func (TopologyLink_Seen) Type() protoreflect.EnumType {
-	return &file_panoptes_api_v1_topology_proto_enumTypes[1]
+	return &file_panoptes_api_v1_topology_proto_enumTypes[2]
 }
 
 func (x TopologyLink_Seen) Number() protoreflect.EnumNumber {
@@ -124,7 +176,7 @@ func (x TopologyLink_Seen) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TopologyLink_Seen.Descriptor instead.
 func (TopologyLink_Seen) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{8, 0}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{8, 1}
 }
 
 type WhatIfPulledResponse_Unknown_Reason int32
@@ -191,11 +243,11 @@ func (x WhatIfPulledResponse_Unknown_Reason) String() string {
 }
 
 func (WhatIfPulledResponse_Unknown_Reason) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_api_v1_topology_proto_enumTypes[2].Descriptor()
+	return file_panoptes_api_v1_topology_proto_enumTypes[3].Descriptor()
 }
 
 func (WhatIfPulledResponse_Unknown_Reason) Type() protoreflect.EnumType {
-	return &file_panoptes_api_v1_topology_proto_enumTypes[2]
+	return &file_panoptes_api_v1_topology_proto_enumTypes[3]
 }
 
 func (x WhatIfPulledResponse_Unknown_Reason) Number() protoreflect.EnumNumber {
@@ -875,7 +927,14 @@ type TopologyLink struct {
 	// It was there the last time that anyone looked. If not, it's how things were, and it goes away
 	// after a while. What a switch said before it went quiet doesn't count if the other end is still
 	// read and doesn't agree.
-	Current       bool `protobuf:"varint,8,opt,name=current,proto3" json:"current,omitempty"`
+	Current bool `protobuf:"varint,8,opt,name=current,proto3" json:"current,omitempty"`
+	// Spanning tree state of this link, if either end reports it.
+	StpState TopologyLink_StpState `protobuf:"varint,9,opt,name=stp_state,json=stpState,proto3,enum=panoptes.api.v1.TopologyLink_StpState" json:"stp_state,omitempty"`
+	// The node_id of the switch blocking this link, when stp_state is STP_STATE_BLOCKED.
+	BlockedBy string `protobuf:"bytes,10,opt,name=blocked_by,json=blockedBy,proto3" json:"blocked_by,omitempty"`
+	// When that switch said so, if spanning tree was left out of its latest reading to spare it, or if that was more than
+	// half an hour ago. It's two hours old at most.
+	StpReadAt     *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=stp_read_at,json=stpReadAt,proto3" json:"stp_read_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -964,6 +1023,27 @@ func (x *TopologyLink) GetCurrent() bool {
 		return x.Current
 	}
 	return false
+}
+
+func (x *TopologyLink) GetStpState() TopologyLink_StpState {
+	if x != nil {
+		return x.StpState
+	}
+	return TopologyLink_STP_STATE_UNSPECIFIED
+}
+
+func (x *TopologyLink) GetBlockedBy() string {
+	if x != nil {
+		return x.BlockedBy
+	}
+	return ""
+}
+
+func (x *TopologyLink) GetStpReadAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StpReadAt
+	}
+	return nil
 }
 
 // WhatIfPulledRequest picks a switch or anything else on the map, one of its ports, or a cable.
@@ -1074,8 +1154,8 @@ type WhatIfPulledResponse struct {
 	Gateways []*WhatIfPulledResponse_Gateway `protobuf:"bytes,6,rep,name=gateways,proto3" json:"gateways,omitempty"`
 	// What else on the map has no way to any gateway then.
 	Behind []*WhatIfPulledResponse_Machine `protobuf:"bytes,7,rep,name=behind,proto3" json:"behind,omitempty"`
-	// Devices that have another way, as far as is known. Whether it takes over depends on spanning tree,
-	// which isn't read. For maybe_another_way, it needs a link that's only worked out from forwarding tables.
+	// Devices that have another way, as far as is known. For maybe_another_way, it needs a link
+	// that's only worked out from forwarding tables.
 	AnotherWay      uint32                      `protobuf:"varint,8,opt,name=another_way,json=anotherWay,proto3" json:"another_way,omitempty"`
 	MaybeAnotherWay uint32                      `protobuf:"varint,9,opt,name=maybe_another_way,json=maybeAnotherWay,proto3" json:"maybe_another_way,omitempty"`
 	Ways            []*WhatIfPulledResponse_Way `protobuf:"bytes,10,rep,name=ways,proto3" json:"ways,omitempty"`
@@ -1113,8 +1193,13 @@ type WhatIfPulledResponse struct {
 	// still has the address of. A router remembers for hours who has left. They aren't in devices. If nobody else looks
 	// for them there, they can still be there.
 	OnlyRouterKnows uint32 `protobuf:"varint,24,opt,name=only_router_knows,json=onlyRouterKnows,proto3" json:"only_router_knows,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Spanning tree blocks what was picked, so nothing goes through it now.
+	StpBlocked bool `protobuf:"varint,25,opt,name=stp_blocked,json=stpBlocked,proto3" json:"stp_blocked,omitempty"`
+	// When that was read, if spanning tree was left out of the switch's latest reading to spare it, or if that was more than half
+	// an hour ago. It may have changed since.
+	StpReadAt     *timestamppb.Timestamp `protobuf:"bytes,26,opt,name=stp_read_at,json=stpReadAt,proto3" json:"stp_read_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhatIfPulledResponse) Reset() {
@@ -1313,6 +1398,20 @@ func (x *WhatIfPulledResponse) GetOnlyRouterKnows() uint32 {
 		return x.OnlyRouterKnows
 	}
 	return 0
+}
+
+func (x *WhatIfPulledResponse) GetStpBlocked() bool {
+	if x != nil {
+		return x.StpBlocked
+	}
+	return false
+}
+
+func (x *WhatIfPulledResponse) GetStpReadAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StpReadAt
+	}
+	return nil
 }
 
 type TopologyLink_End struct {
@@ -1716,7 +1815,10 @@ type WhatIfPulledResponse_Machine struct {
 	// It's what was picked.
 	Picked bool `protobuf:"varint,8,opt,name=picked,proto3" json:"picked,omitempty"`
 	// It has the tag "critical". It isn't among the devices, so it isn't in that number.
-	Critical      bool `protobuf:"varint,9,opt,name=critical,proto3" json:"critical,omitempty"`
+	Critical bool `protobuf:"varint,9,opt,name=critical,proto3" json:"critical,omitempty"`
+	// Set when no active way to a gateway is known for this machine even now (only a blocked link on
+	// the map), so Panoptes can't say whether pulling what was picked would cut it off.
+	WayUnknown    bool `protobuf:"varint,10,opt,name=way_unknown,json=wayUnknown,proto3" json:"way_unknown,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1814,6 +1916,13 @@ func (x *WhatIfPulledResponse_Machine) GetCritical() bool {
 	return false
 }
 
+func (x *WhatIfPulledResponse_Machine) GetWayUnknown() bool {
+	if x != nil {
+		return x.WayUnknown
+	}
+	return false
+}
+
 type WhatIfPulledResponse_Way struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	NodeId string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -1824,7 +1933,11 @@ type WhatIfPulledResponse_Way struct {
 	// It's only worked out from forwarding tables.
 	WorkedOut bool `protobuf:"varint,5,opt,name=worked_out,json=workedOut,proto3" json:"worked_out,omitempty"`
 	// Which VLANs are on it isn't known.
-	VlansUnknown  bool `protobuf:"varint,6,opt,name=vlans_unknown,json=vlansUnknown,proto3" json:"vlans_unknown,omitempty"`
+	VlansUnknown bool `protobuf:"varint,6,opt,name=vlans_unknown,json=vlansUnknown,proto3" json:"vlans_unknown,omitempty"`
+	// Spanning tree blocks this link now, holding it in reserve.
+	StpBlocked bool `protobuf:"varint,7,opt,name=stp_blocked,json=stpBlocked,proto3" json:"stp_blocked,omitempty"`
+	// Spanning tree state on this link isn't known.
+	StpUnknown    bool `protobuf:"varint,8,opt,name=stp_unknown,json=stpUnknown,proto3" json:"stp_unknown,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1897,6 +2010,20 @@ func (x *WhatIfPulledResponse_Way) GetWorkedOut() bool {
 func (x *WhatIfPulledResponse_Way) GetVlansUnknown() bool {
 	if x != nil {
 		return x.VlansUnknown
+	}
+	return false
+}
+
+func (x *WhatIfPulledResponse_Way) GetStpBlocked() bool {
+	if x != nil {
+		return x.StpBlocked
+	}
+	return false
+}
+
+func (x *WhatIfPulledResponse_Way) GetStpUnknown() bool {
+	if x != nil {
+		return x.StpUnknown
 	}
 	return false
 }
@@ -2222,7 +2349,7 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
 	"\adevices\x18\x03 \x01(\rR\adevices\x12\x14\n" +
 	"\x05query\x18\x04 \x01(\tR\x05queryB\a\n" +
-	"\x05_vlan\"\xa1\x04\n" +
+	"\x05_vlan\"\xb0\x06\n" +
 	"\fTopologyLink\x12/\n" +
 	"\x01a\x18\x01 \x01(\v2!.panoptes.api.v1.TopologyLink.EndR\x01a\x12/\n" +
 	"\x01b\x18\x02 \x01(\v2!.panoptes.api.v1.TopologyLink.EndR\x01b\x126\n" +
@@ -2232,12 +2359,22 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\rfirst_seen_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vfirstSeenAt\x12<\n" +
 	"\flast_seen_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"lastSeenAt\x12\x18\n" +
-	"\acurrent\x18\b \x01(\bR\acurrent\x1ai\n" +
+	"\acurrent\x18\b \x01(\bR\acurrent\x12C\n" +
+	"\tstp_state\x18\t \x01(\x0e2&.panoptes.api.v1.TopologyLink.StpStateR\bstpState\x12\x1d\n" +
+	"\n" +
+	"blocked_by\x18\n" +
+	" \x01(\tR\tblockedBy\x12:\n" +
+	"\vstp_read_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tstpReadAt\x1ai\n" +
 	"\x03End\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\tR\x04port\x12\x18\n" +
 	"\amembers\x18\x03 \x03(\tR\amembers\x12\x1b\n" +
-	"\tspeed_bps\x18\x04 \x01(\x04R\bspeedBps\"B\n" +
+	"\tspeed_bps\x18\x04 \x01(\x04R\bspeedBps\"m\n" +
+	"\bStpState\x12\x19\n" +
+	"\x15STP_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14STP_STATE_FORWARDING\x10\x01\x12\x15\n" +
+	"\x11STP_STATE_BLOCKED\x10\x02\x12\x15\n" +
+	"\x11STP_STATE_UNKNOWN\x10\x03\"B\n" +
 	"\x04Seen\x12\x14\n" +
 	"\x10SEEN_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eSEEN_BOTH_ENDS\x10\x01\x12\x10\n" +
@@ -2249,7 +2386,7 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x04port\x18\x04 \x01(\tR\x04port\x12\"\n" +
 	"\rother_node_id\x18\x05 \x01(\tR\votherNodeId\x12\x1d\n" +
 	"\n" +
-	"other_port\x18\x06 \x01(\tR\totherPort\"\xa0\x17\n" +
+	"other_port\x18\x06 \x01(\tR\totherPort\"\xe0\x18\n" +
 	"\x14WhatIfPulledResponse\x12\x18\n" +
 	"\adevices\x18\x01 \x01(\rR\adevices\x12\x19\n" +
 	"\bat_least\x18\x02 \x01(\bR\aatLeast\x12\x1a\n" +
@@ -2276,7 +2413,10 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x05quiet\x18\x15 \x01(\rR\x05quiet\x129\n" +
 	"\x19another_way_vlans_unknown\x18\x16 \x01(\rR\x16anotherWayVlansUnknown\x12F\n" +
 	"\agoes_by\x18\x17 \x03(\v2-.panoptes.api.v1.WhatIfPulledResponse.MachineR\x06goesBy\x12*\n" +
-	"\x11only_router_knows\x18\x18 \x01(\rR\x0fonlyRouterKnows\x1a~\n" +
+	"\x11only_router_knows\x18\x18 \x01(\rR\x0fonlyRouterKnows\x12\x1f\n" +
+	"\vstp_blocked\x18\x19 \x01(\bR\n" +
+	"stpBlocked\x12:\n" +
+	"\vstp_read_at\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\tstpReadAt\x1a~\n" +
 	"\x06Device\x12.\n" +
 	"\x06device\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x1a\n" +
 	"\bcritical\x18\x02 \x01(\bR\bcritical\x12\x14\n" +
@@ -2306,7 +2446,7 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	" \x01(\bR\x06pulled\x12\x1a\n" +
 	"\bmeasured\x18\v \x01(\bR\bmeasured\x12\x1f\n" +
 	"\vguessed_for\x18\f \x03(\tR\n" +
-	"guessedFor\x1a\xa4\x02\n" +
+	"guessedFor\x1a\xc5\x02\n" +
 	"\aMachine\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x126\n" +
@@ -2317,7 +2457,10 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"lastSeenAt\x12\x18\n" +
 	"\adevices\x18\a \x01(\rR\adevices\x12\x16\n" +
 	"\x06picked\x18\b \x01(\bR\x06picked\x12\x1a\n" +
-	"\bcritical\x18\t \x01(\bR\bcritical\x1a\x9a\x01\n" +
+	"\bcritical\x18\t \x01(\bR\bcritical\x12\x1f\n" +
+	"\vway_unknown\x18\n" +
+	" \x01(\bR\n" +
+	"wayUnknown\x1a\xdc\x01\n" +
 	"\x03Way\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -2325,7 +2468,11 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x02to\x18\x04 \x01(\tR\x02to\x12\x1d\n" +
 	"\n" +
 	"worked_out\x18\x05 \x01(\bR\tworkedOut\x12#\n" +
-	"\rvlans_unknown\x18\x06 \x01(\bR\fvlansUnknown\x1aI\n" +
+	"\rvlans_unknown\x18\x06 \x01(\bR\fvlansUnknown\x12\x1f\n" +
+	"\vstp_blocked\x18\a \x01(\bR\n" +
+	"stpBlocked\x12\x1f\n" +
+	"\vstp_unknown\x18\b \x01(\bR\n" +
+	"stpUnknown\x1aI\n" +
 	"\vMissingVlan\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\tR\x04port\x12\x12\n" +
@@ -2373,80 +2520,84 @@ func file_panoptes_api_v1_topology_proto_rawDescGZIP() []byte {
 	return file_panoptes_api_v1_topology_proto_rawDescData
 }
 
-var file_panoptes_api_v1_topology_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_panoptes_api_v1_topology_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
 var file_panoptes_api_v1_topology_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_panoptes_api_v1_topology_proto_goTypes = []any{
 	(TopologyNode_Kind)(0),                   // 0: panoptes.api.v1.TopologyNode.Kind
-	(TopologyLink_Seen)(0),                   // 1: panoptes.api.v1.TopologyLink.Seen
-	(WhatIfPulledResponse_Unknown_Reason)(0), // 2: panoptes.api.v1.WhatIfPulledResponse.Unknown.Reason
-	(*ListTopologySitesRequest)(nil),         // 3: panoptes.api.v1.ListTopologySitesRequest
-	(*ListTopologySitesResponse)(nil),        // 4: panoptes.api.v1.ListTopologySitesResponse
-	(*TopologySite)(nil),                     // 5: panoptes.api.v1.TopologySite
-	(*GetTopologyRequest)(nil),               // 6: panoptes.api.v1.GetTopologyRequest
-	(*GetTopologyResponse)(nil),              // 7: panoptes.api.v1.GetTopologyResponse
-	(*TopologyNode)(nil),                     // 8: panoptes.api.v1.TopologyNode
-	(*TopologyPort)(nil),                     // 9: panoptes.api.v1.TopologyPort
-	(*TopologyVlan)(nil),                     // 10: panoptes.api.v1.TopologyVlan
-	(*TopologyLink)(nil),                     // 11: panoptes.api.v1.TopologyLink
-	(*WhatIfPulledRequest)(nil),              // 12: panoptes.api.v1.WhatIfPulledRequest
-	(*WhatIfPulledResponse)(nil),             // 13: panoptes.api.v1.WhatIfPulledResponse
-	(*TopologyLink_End)(nil),                 // 14: panoptes.api.v1.TopologyLink.End
-	(*WhatIfPulledResponse_Device)(nil),      // 15: panoptes.api.v1.WhatIfPulledResponse.Device
-	(*WhatIfPulledResponse_Group)(nil),       // 16: panoptes.api.v1.WhatIfPulledResponse.Group
-	(*WhatIfPulledResponse_Gateway)(nil),     // 17: panoptes.api.v1.WhatIfPulledResponse.Gateway
-	(*WhatIfPulledResponse_Machine)(nil),     // 18: panoptes.api.v1.WhatIfPulledResponse.Machine
-	(*WhatIfPulledResponse_Way)(nil),         // 19: panoptes.api.v1.WhatIfPulledResponse.Way
-	(*WhatIfPulledResponse_MissingVlan)(nil), // 20: panoptes.api.v1.WhatIfPulledResponse.MissingVlan
-	(*WhatIfPulledResponse_Unknown)(nil),     // 21: panoptes.api.v1.WhatIfPulledResponse.Unknown
-	(*WhatIfPulledResponse_Eye)(nil),         // 22: panoptes.api.v1.WhatIfPulledResponse.Eye
-	(*WhatIfPulledResponse_Lag)(nil),         // 23: panoptes.api.v1.WhatIfPulledResponse.Lag
-	(*Named)(nil),                            // 24: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil),            // 25: google.protobuf.Timestamp
+	(TopologyLink_StpState)(0),               // 1: panoptes.api.v1.TopologyLink.StpState
+	(TopologyLink_Seen)(0),                   // 2: panoptes.api.v1.TopologyLink.Seen
+	(WhatIfPulledResponse_Unknown_Reason)(0), // 3: panoptes.api.v1.WhatIfPulledResponse.Unknown.Reason
+	(*ListTopologySitesRequest)(nil),         // 4: panoptes.api.v1.ListTopologySitesRequest
+	(*ListTopologySitesResponse)(nil),        // 5: panoptes.api.v1.ListTopologySitesResponse
+	(*TopologySite)(nil),                     // 6: panoptes.api.v1.TopologySite
+	(*GetTopologyRequest)(nil),               // 7: panoptes.api.v1.GetTopologyRequest
+	(*GetTopologyResponse)(nil),              // 8: panoptes.api.v1.GetTopologyResponse
+	(*TopologyNode)(nil),                     // 9: panoptes.api.v1.TopologyNode
+	(*TopologyPort)(nil),                     // 10: panoptes.api.v1.TopologyPort
+	(*TopologyVlan)(nil),                     // 11: panoptes.api.v1.TopologyVlan
+	(*TopologyLink)(nil),                     // 12: panoptes.api.v1.TopologyLink
+	(*WhatIfPulledRequest)(nil),              // 13: panoptes.api.v1.WhatIfPulledRequest
+	(*WhatIfPulledResponse)(nil),             // 14: panoptes.api.v1.WhatIfPulledResponse
+	(*TopologyLink_End)(nil),                 // 15: panoptes.api.v1.TopologyLink.End
+	(*WhatIfPulledResponse_Device)(nil),      // 16: panoptes.api.v1.WhatIfPulledResponse.Device
+	(*WhatIfPulledResponse_Group)(nil),       // 17: panoptes.api.v1.WhatIfPulledResponse.Group
+	(*WhatIfPulledResponse_Gateway)(nil),     // 18: panoptes.api.v1.WhatIfPulledResponse.Gateway
+	(*WhatIfPulledResponse_Machine)(nil),     // 19: panoptes.api.v1.WhatIfPulledResponse.Machine
+	(*WhatIfPulledResponse_Way)(nil),         // 20: panoptes.api.v1.WhatIfPulledResponse.Way
+	(*WhatIfPulledResponse_MissingVlan)(nil), // 21: panoptes.api.v1.WhatIfPulledResponse.MissingVlan
+	(*WhatIfPulledResponse_Unknown)(nil),     // 22: panoptes.api.v1.WhatIfPulledResponse.Unknown
+	(*WhatIfPulledResponse_Eye)(nil),         // 23: panoptes.api.v1.WhatIfPulledResponse.Eye
+	(*WhatIfPulledResponse_Lag)(nil),         // 24: panoptes.api.v1.WhatIfPulledResponse.Lag
+	(*Named)(nil),                            // 25: panoptes.api.v1.Named
+	(*timestamppb.Timestamp)(nil),            // 26: google.protobuf.Timestamp
 }
 var file_panoptes_api_v1_topology_proto_depIdxs = []int32{
-	5,  // 0: panoptes.api.v1.ListTopologySitesResponse.sites:type_name -> panoptes.api.v1.TopologySite
-	24, // 1: panoptes.api.v1.TopologySite.site:type_name -> panoptes.api.v1.Named
-	24, // 2: panoptes.api.v1.GetTopologyResponse.site:type_name -> panoptes.api.v1.Named
-	8,  // 3: panoptes.api.v1.GetTopologyResponse.nodes:type_name -> panoptes.api.v1.TopologyNode
-	11, // 4: panoptes.api.v1.GetTopologyResponse.links:type_name -> panoptes.api.v1.TopologyLink
-	10, // 5: panoptes.api.v1.GetTopologyResponse.vlans:type_name -> panoptes.api.v1.TopologyVlan
+	6,  // 0: panoptes.api.v1.ListTopologySitesResponse.sites:type_name -> panoptes.api.v1.TopologySite
+	25, // 1: panoptes.api.v1.TopologySite.site:type_name -> panoptes.api.v1.Named
+	25, // 2: panoptes.api.v1.GetTopologyResponse.site:type_name -> panoptes.api.v1.Named
+	9,  // 3: panoptes.api.v1.GetTopologyResponse.nodes:type_name -> panoptes.api.v1.TopologyNode
+	12, // 4: panoptes.api.v1.GetTopologyResponse.links:type_name -> panoptes.api.v1.TopologyLink
+	11, // 5: panoptes.api.v1.GetTopologyResponse.vlans:type_name -> panoptes.api.v1.TopologyVlan
 	0,  // 6: panoptes.api.v1.TopologyNode.kind:type_name -> panoptes.api.v1.TopologyNode.Kind
-	24, // 7: panoptes.api.v1.TopologyNode.device:type_name -> panoptes.api.v1.Named
-	24, // 8: panoptes.api.v1.TopologyNode.other_site:type_name -> panoptes.api.v1.Named
-	25, // 9: panoptes.api.v1.TopologyNode.last_seen_at:type_name -> google.protobuf.Timestamp
-	9,  // 10: panoptes.api.v1.TopologyNode.ports:type_name -> panoptes.api.v1.TopologyPort
-	10, // 11: panoptes.api.v1.TopologyNode.vlans:type_name -> panoptes.api.v1.TopologyVlan
-	10, // 12: panoptes.api.v1.TopologyPort.vlans:type_name -> panoptes.api.v1.TopologyVlan
-	14, // 13: panoptes.api.v1.TopologyLink.a:type_name -> panoptes.api.v1.TopologyLink.End
-	14, // 14: panoptes.api.v1.TopologyLink.b:type_name -> panoptes.api.v1.TopologyLink.End
-	1,  // 15: panoptes.api.v1.TopologyLink.seen:type_name -> panoptes.api.v1.TopologyLink.Seen
-	25, // 16: panoptes.api.v1.TopologyLink.first_seen_at:type_name -> google.protobuf.Timestamp
-	25, // 17: panoptes.api.v1.TopologyLink.last_seen_at:type_name -> google.protobuf.Timestamp
-	16, // 18: panoptes.api.v1.WhatIfPulledResponse.groups:type_name -> panoptes.api.v1.WhatIfPulledResponse.Group
-	17, // 19: panoptes.api.v1.WhatIfPulledResponse.gateways:type_name -> panoptes.api.v1.WhatIfPulledResponse.Gateway
-	18, // 20: panoptes.api.v1.WhatIfPulledResponse.behind:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machine
-	19, // 21: panoptes.api.v1.WhatIfPulledResponse.ways:type_name -> panoptes.api.v1.WhatIfPulledResponse.Way
-	20, // 22: panoptes.api.v1.WhatIfPulledResponse.missing_vlans:type_name -> panoptes.api.v1.WhatIfPulledResponse.MissingVlan
-	21, // 23: panoptes.api.v1.WhatIfPulledResponse.unknown:type_name -> panoptes.api.v1.WhatIfPulledResponse.Unknown
-	22, // 24: panoptes.api.v1.WhatIfPulledResponse.eyes:type_name -> panoptes.api.v1.WhatIfPulledResponse.Eye
-	23, // 25: panoptes.api.v1.WhatIfPulledResponse.lag:type_name -> panoptes.api.v1.WhatIfPulledResponse.Lag
-	18, // 26: panoptes.api.v1.WhatIfPulledResponse.goes_by:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machine
-	24, // 27: panoptes.api.v1.WhatIfPulledResponse.Device.device:type_name -> panoptes.api.v1.Named
-	15, // 28: panoptes.api.v1.WhatIfPulledResponse.Group.list:type_name -> panoptes.api.v1.WhatIfPulledResponse.Device
-	0,  // 29: panoptes.api.v1.WhatIfPulledResponse.Machine.kind:type_name -> panoptes.api.v1.TopologyNode.Kind
-	25, // 30: panoptes.api.v1.WhatIfPulledResponse.Machine.last_seen_at:type_name -> google.protobuf.Timestamp
-	2,  // 31: panoptes.api.v1.WhatIfPulledResponse.Unknown.reason:type_name -> panoptes.api.v1.WhatIfPulledResponse.Unknown.Reason
-	3,  // 32: panoptes.api.v1.TopologyService.ListTopologySites:input_type -> panoptes.api.v1.ListTopologySitesRequest
-	6,  // 33: panoptes.api.v1.TopologyService.GetTopology:input_type -> panoptes.api.v1.GetTopologyRequest
-	12, // 34: panoptes.api.v1.TopologyService.WhatIfPulled:input_type -> panoptes.api.v1.WhatIfPulledRequest
-	4,  // 35: panoptes.api.v1.TopologyService.ListTopologySites:output_type -> panoptes.api.v1.ListTopologySitesResponse
-	7,  // 36: panoptes.api.v1.TopologyService.GetTopology:output_type -> panoptes.api.v1.GetTopologyResponse
-	13, // 37: panoptes.api.v1.TopologyService.WhatIfPulled:output_type -> panoptes.api.v1.WhatIfPulledResponse
-	35, // [35:38] is the sub-list for method output_type
-	32, // [32:35] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	25, // 7: panoptes.api.v1.TopologyNode.device:type_name -> panoptes.api.v1.Named
+	25, // 8: panoptes.api.v1.TopologyNode.other_site:type_name -> panoptes.api.v1.Named
+	26, // 9: panoptes.api.v1.TopologyNode.last_seen_at:type_name -> google.protobuf.Timestamp
+	10, // 10: panoptes.api.v1.TopologyNode.ports:type_name -> panoptes.api.v1.TopologyPort
+	11, // 11: panoptes.api.v1.TopologyNode.vlans:type_name -> panoptes.api.v1.TopologyVlan
+	11, // 12: panoptes.api.v1.TopologyPort.vlans:type_name -> panoptes.api.v1.TopologyVlan
+	15, // 13: panoptes.api.v1.TopologyLink.a:type_name -> panoptes.api.v1.TopologyLink.End
+	15, // 14: panoptes.api.v1.TopologyLink.b:type_name -> panoptes.api.v1.TopologyLink.End
+	2,  // 15: panoptes.api.v1.TopologyLink.seen:type_name -> panoptes.api.v1.TopologyLink.Seen
+	26, // 16: panoptes.api.v1.TopologyLink.first_seen_at:type_name -> google.protobuf.Timestamp
+	26, // 17: panoptes.api.v1.TopologyLink.last_seen_at:type_name -> google.protobuf.Timestamp
+	1,  // 18: panoptes.api.v1.TopologyLink.stp_state:type_name -> panoptes.api.v1.TopologyLink.StpState
+	26, // 19: panoptes.api.v1.TopologyLink.stp_read_at:type_name -> google.protobuf.Timestamp
+	17, // 20: panoptes.api.v1.WhatIfPulledResponse.groups:type_name -> panoptes.api.v1.WhatIfPulledResponse.Group
+	18, // 21: panoptes.api.v1.WhatIfPulledResponse.gateways:type_name -> panoptes.api.v1.WhatIfPulledResponse.Gateway
+	19, // 22: panoptes.api.v1.WhatIfPulledResponse.behind:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machine
+	20, // 23: panoptes.api.v1.WhatIfPulledResponse.ways:type_name -> panoptes.api.v1.WhatIfPulledResponse.Way
+	21, // 24: panoptes.api.v1.WhatIfPulledResponse.missing_vlans:type_name -> panoptes.api.v1.WhatIfPulledResponse.MissingVlan
+	22, // 25: panoptes.api.v1.WhatIfPulledResponse.unknown:type_name -> panoptes.api.v1.WhatIfPulledResponse.Unknown
+	23, // 26: panoptes.api.v1.WhatIfPulledResponse.eyes:type_name -> panoptes.api.v1.WhatIfPulledResponse.Eye
+	24, // 27: panoptes.api.v1.WhatIfPulledResponse.lag:type_name -> panoptes.api.v1.WhatIfPulledResponse.Lag
+	19, // 28: panoptes.api.v1.WhatIfPulledResponse.goes_by:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machine
+	26, // 29: panoptes.api.v1.WhatIfPulledResponse.stp_read_at:type_name -> google.protobuf.Timestamp
+	25, // 30: panoptes.api.v1.WhatIfPulledResponse.Device.device:type_name -> panoptes.api.v1.Named
+	16, // 31: panoptes.api.v1.WhatIfPulledResponse.Group.list:type_name -> panoptes.api.v1.WhatIfPulledResponse.Device
+	0,  // 32: panoptes.api.v1.WhatIfPulledResponse.Machine.kind:type_name -> panoptes.api.v1.TopologyNode.Kind
+	26, // 33: panoptes.api.v1.WhatIfPulledResponse.Machine.last_seen_at:type_name -> google.protobuf.Timestamp
+	3,  // 34: panoptes.api.v1.WhatIfPulledResponse.Unknown.reason:type_name -> panoptes.api.v1.WhatIfPulledResponse.Unknown.Reason
+	4,  // 35: panoptes.api.v1.TopologyService.ListTopologySites:input_type -> panoptes.api.v1.ListTopologySitesRequest
+	7,  // 36: panoptes.api.v1.TopologyService.GetTopology:input_type -> panoptes.api.v1.GetTopologyRequest
+	13, // 37: panoptes.api.v1.TopologyService.WhatIfPulled:input_type -> panoptes.api.v1.WhatIfPulledRequest
+	5,  // 38: panoptes.api.v1.TopologyService.ListTopologySites:output_type -> panoptes.api.v1.ListTopologySitesResponse
+	8,  // 39: panoptes.api.v1.TopologyService.GetTopology:output_type -> panoptes.api.v1.GetTopologyResponse
+	14, // 40: panoptes.api.v1.TopologyService.WhatIfPulled:output_type -> panoptes.api.v1.WhatIfPulledResponse
+	38, // [38:41] is the sub-list for method output_type
+	35, // [35:38] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_topology_proto_init() }
@@ -2462,7 +2613,7 @@ func file_panoptes_api_v1_topology_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_topology_proto_rawDesc), len(file_panoptes_api_v1_topology_proto_rawDesc)),
-			NumEnums:      3,
+			NumEnums:      4,
 			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,

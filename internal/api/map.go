@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/query"
 )
@@ -45,6 +47,10 @@ type mapDevice struct {
 	switching, learned bool
 	// typ is what kind of device it is, by what the rules or a user say.
 	typ string
+	// stpMultipleTrees is true when the switch runs several spanning trees (MSTP/PVST+/multiple EXOS domains).
+	stpMultipleTrees bool
+	// stpReadAt is when it said what its ports' states are, if that was before they were last read, or longer ago than stpNow.
+	stpReadAt *time.Time
 }
 
 // mapPort is an interface of a polled device.
@@ -53,6 +59,8 @@ type mapPort struct {
 	order        int
 	alias, lag   string
 	speed        uint64
+	stpState     string
+	stpRootPort  bool
 }
 
 // mapCarry says that a device's forwarding table has an address of another polled device on a port.
@@ -729,7 +737,83 @@ func (m *mapMaker) finishLink(l *mapLink) *apiv1.TopologyLink {
 	if len(said) > 1 && (len(l.sources) > 1 || !l.sources[forwarding]) {
 		out.Seen = apiv1.TopologyLink_SEEN_BOTH_ENDS
 	}
+	if out.GetCurrent() {
+		if out.StpState, out.BlockedBy = m.linkSTP(l); out.GetBlockedBy() != "" {
+			out.StpReadAt = m.stpReadAt(out.GetBlockedBy())
+		}
+	}
 	return out
+}
+
+// stpReadAt returns when a switch said what its ports' states are, if that isn't as good as now.
+func (m *mapMaker) stpReadAt(node string) *timestamppb.Timestamp {
+	if d := m.devices[node]; d != nil {
+		return timestamp(d.stpReadAt)
+	}
+	return nil
+}
+
+// linkSTP works out the spanning tree state of a link from the states reported on either end.
+// For a LAG, the LAG port's own state takes precedence over its members; otherwise all active
+// members must agree. Across the link, blocking on either end blocks the link; forwarding is
+// only reported when both ends forward or when the sole read end is its switch's root port.
+func (m *mapMaker) linkSTP(l *mapLink) (apiv1.TopologyLink_StpState, string) {
+	endSTP := func(at place, members map[string]bool) (string, bool) {
+		if p := m.ports[at]; p != nil && p.stpState != "" {
+			return p.stpState, p.stpRootPort
+		}
+		var total, seen, blocking, forwarding int
+		var rootPort bool
+		for name, now := range members {
+			if !now || name == at.port {
+				continue
+			}
+			total++
+			p := m.ports[place{at.node, name}]
+			if p == nil || p.stpState == "" {
+				continue
+			}
+			seen++
+			switch p.stpState {
+			case "blocking":
+				blocking++
+			case "forwarding":
+				forwarding++
+				rootPort = rootPort || p.stpRootPort
+			}
+		}
+		if seen == 0 {
+			return "", false
+		}
+		if blocking == total {
+			return "blocking", false
+		}
+		if forwarding == total {
+			return "forwarding", rootPort
+		}
+		return "unknown", false
+	}
+
+	aState, aRoot := endSTP(l.a, l.aMembers)
+	bState, bRoot := endSTP(l.b, l.bMembers)
+	aSingle := m.devices[l.a.node] == nil || !m.devices[l.a.node].stpMultipleTrees
+	bSingle := m.devices[l.b.node] == nil || !m.devices[l.b.node].stpMultipleTrees
+	switch {
+	case aState == "blocking":
+		return apiv1.TopologyLink_STP_STATE_BLOCKED, l.a.node
+	case bState == "blocking":
+		return apiv1.TopologyLink_STP_STATE_BLOCKED, l.b.node
+	case aState == "" && bState == "":
+		return apiv1.TopologyLink_STP_STATE_UNSPECIFIED, ""
+	case aState == "forwarding" && bState == "forwarding":
+		return apiv1.TopologyLink_STP_STATE_FORWARDING, ""
+	case aState == "forwarding" && aRoot && aSingle && bState == "":
+		return apiv1.TopologyLink_STP_STATE_FORWARDING, ""
+	case bState == "forwarding" && bRoot && bSingle && aState == "":
+		return apiv1.TopologyLink_STP_STATE_FORWARDING, ""
+	default:
+		return apiv1.TopologyLink_STP_STATE_UNKNOWN, ""
+	}
 }
 
 func (m *mapMaker) end(at place, members map[string]bool) *apiv1.TopologyLink_End {

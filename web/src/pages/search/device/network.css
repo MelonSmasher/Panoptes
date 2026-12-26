@@ -77,6 +77,14 @@
   color: var(--quiet);
 }
 
+/* Blocked by spanning tree: dashed ink frame on paper, never red. */
+.port--blocked {
+  background: var(--paper);
+  box-shadow: none;
+  border: 2px dashed var(--ink);
+  color: var(--ink);
+}
+
 /* As on the map. */
 .port--bad {
   background: linear-gradient(225deg, var(--paper) var(--corner), var(--look) calc(var(--corner) + 0.5px));

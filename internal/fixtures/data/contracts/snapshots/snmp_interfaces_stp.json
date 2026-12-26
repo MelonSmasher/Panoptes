@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "SCHEMA_VERSION_1",
+  "messageId": "01KF0HJ0800000000000000018",
+  "producer": {
+    "type": "PRODUCER_TYPE_EYE",
+    "orgId": "org-example",
+    "siteId": "site-example",
+    "producerId": "eye-1"
+  },
+  "createdAt": "2026-01-15T10:00:03Z",
+  "configVersion": "7",
+  "kind": "KIND_SNAPSHOT",
+  "snapshot": {
+    "header": {
+      "snapshotId": "01KF0HJ080000000000000004C",
+      "method": "METHOD_SNMP_INTERFACES",
+      "target": {
+        "device": {
+          "infrastructureDeviceId": "switch-2"
+        }
+      },
+      "startedAt": "2026-01-15T10:00:00Z",
+      "completedAt": "2026-01-15T10:00:02Z",
+      "complete": true
+    },
+    "chunkCount": 1,
+    "snmpInterfaces": {
+      "interfaces": [
+        {
+          "ifIndex": 123,
+          "ifName": "1/23",
+          "ifType": 6,
+          "adminStatus": "INTERFACE_ADMIN_STATUS_UP",
+          "operStatus": "INTERFACE_OPER_STATUS_UP",
+          "speedBps": "10000000000"
+        },
+        {
+          "ifIndex": 124,
+          "ifName": "1/24",
+          "ifType": 6,
+          "adminStatus": "INTERFACE_ADMIN_STATUS_UP",
+          "operStatus": "INTERFACE_OPER_STATUS_UP",
+          "speedBps": "10000000000"
+        }
+      ],
+      "bridgePorts": [
+        {
+          "bridgePort": 23,
+          "ifIndex": 123
+        },
+        {
+          "bridgePort": 24,
+          "ifIndex": 124
+        }
+      ],
+      "stpBridgeMac": "AgBeAAIC",
+      "stpRootMac": "AgBeAAIB",
+      "stpRootPriority": 4096,
+      "stpRootPort": 23,
+      "stpRootIfIndex": 123,
+      "stpTimeSinceTopologyChange": 360000,
+      "stpTopologyChanges": 3,
+      "stpMultipleTrees": true,
+      "stpPorts": [
+        {
+          "bridgePort": 23,
+          "ifIndex": 123,
+          "state": "STP_PORT_STATE_FORWARDING"
+        },
+        {
+          "bridgePort": 24,
+          "state": "STP_PORT_STATE_BLOCKING"
+        }
+      ],
+      "stpSkipped": false
+    }
+  }
+}

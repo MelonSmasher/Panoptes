@@ -39,8 +39,8 @@ test("starts with the site that has the most to show, and the switch with the mo
   expect((await neighbor("ap-lobby")).textContent).toBe("ap-lobby13 behind it, access point on Gi1/0/24");
   expect((await neighbor("gw-office")).textContent).toBe("gw-officeRouter, router on lag1");
   const drawn = (await board()).querySelectorAll(".wire");
-  expect([...drawn].map((g) => g.getAttribute("class")).toSorted()).toEqual([...Array(4).fill("wire wire--one"), "wire wire--both", "wire wire--guess", "wire wire--one wire--many"].toSorted());
-  expect(screen.getByRole("list", { name: "What the lines mean" }).textContent).toBe("Only one end says soWorked out from where addresses are seenSeveral cables as oneNew or wrong, in that port");
+  expect([...drawn].map((g) => g.getAttribute("class")).toSorted()).toEqual([...Array(3).fill("wire wire--one"), "wire wire--both", "wire wire--both wire--blocked", "wire wire--guess", "wire wire--one wire--many"].toSorted());
+  expect(screen.getByRole("list", { name: "What the lines mean" }).textContent).toBe("Only one end says soWorked out from where addresses are seenSeveral cables as oneBlocked by spanning treeNew or wrong, in that port");
 });
 
 describe("a cable", () => {
@@ -80,6 +80,33 @@ describe("a cable", () => {
     expect(said.textContent).toContain("Nobody says so. It's worked out from where addresses are seen, so something else can be in between.");
     expect(said.textContent).toContain("A port that isn't known");
     expect(said.textContent).toContain("Nobody reads it, so there can be more behind it.");
+  });
+
+  test("that's blocked by spanning tree is drawn with a break, named in the legend, and says so when chosen or pulled", async () => {
+    const user = userEvent.setup();
+    renderMap("/map/site_office");
+    const blocked = (await board()).querySelectorAll(".wire--blocked");
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0]!.querySelectorAll(".wire__break")).toHaveLength(1);
+    await user.click(await neighbor("sw-lab"));
+    const said = screen.getByRole("region", { name: "The cable between sw-office and sw-lab" });
+    expect(said.textContent).toContain("Blocked by spanning tree: a second way to sw-lab.");
+    await user.click(within(said).getByRole("button", { name: /^What if I pull this/ }));
+    const pulled = await screen.findByRole("region", { name: "If you pull the cable to sw-lab" });
+    // It's the only cable to sw-lab on the map. So it isn't just a backup, whatever spanning tree said.
+    expect(pulled.textContent).toContain("Panoptes can't say whether sw-lab would be cut off.");
+    expect(pulled.textContent).toContain("Spanning tree blocks this link, as far as Panoptes knows.");
+    expect(pulled.textContent).not.toMatch(/backup|nothing goes through it/);
+    expect((await neighbor("sw-lab")).textContent).not.toContain("would be cut off");
+  });
+
+  test("that was blocked when a slow switch was last asked says when that was", async () => {
+    const user = userEvent.setup();
+    const stpReadAt = new Date(Date.now() - 40 * 60_000);
+    renderMap("/map/site_office", showing(({ links }) => ({ links: links.map((l) => (l.stpState === "blocked" ? { ...l, stpReadAt } : l)) })));
+    await user.click(await neighbor("sw-lab"));
+    const said = screen.getByRole("region", { name: "The cable between sw-office and sw-lab" });
+    expect(said.textContent).toContain("Blocked by spanning tree: a second way to sw-lab. That was read 40 minutes ago.");
   });
 
   test("that's gone is red at both ends, and says since when", async () => {
@@ -155,6 +182,7 @@ describe("on a phone, the list", () => {
     renderMap("/map/site_office");
     await screen.findByText(/^Behind it/);
     expect((await rows()).find((r) => r.includes("ap-west"))).toContain("Worked out");
+    expect((await rows()).find((r) => r.includes("sw-lab"))).toContain("Blocked by spanning tree");
     expect((await rows()).find((r) => r.includes("sw-warehouse"))).not.toMatch(/Worked out|Only one end/);
     const more = await screen.findByRole("link", { name: /^\d+ more ports in use$/ });
     expect(more.getAttribute("href")).toBe("/device/dev_sw_office/network");

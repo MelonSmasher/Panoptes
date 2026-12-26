@@ -96,8 +96,12 @@ func TestListeningAtAPace(t *testing.T) {
 				send(t, east, "east", make([]byte, 10_000))
 				sent++
 				if time.Now().After(next) {
-					next = next.Add(time.Second)
+					// Counted from now: on a busy machine, two could otherwise go out in one look, and then only the newer one is heard.
+					next = time.Now().Add(time.Second)
 					send(t, west, "west", nil)
+					if err := west.Flush(); err != nil {
+						t.Fatal(err)
+					}
 					others++
 				}
 				if sent%100 == 0 {

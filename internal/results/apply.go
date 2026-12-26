@@ -27,6 +27,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/results/arrivals"
 	"github.com/melonsmasher/panoptes/internal/results/commonports"
+	"github.com/melonsmasher/panoptes/internal/vulns/match"
 )
 
 // refusal is why a result can't be used, now or ever.
@@ -1692,10 +1693,11 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 		s.GetData(), hash, access, b, notAfter, a.worker, first, since, at, picture, kept, own); err != nil {
 		return fmt.Errorf("results: writing a service: %w", err)
 	}
-	if old == nil || len(cpes) == 0 && s.GetOs() == "" || proxies.Of(old.service) == proxies.Of(s) {
+	if old == nil || len(cpes) == 0 && s.GetOs() == "" || proxies.Of(old.service) == proxies.Of(s) && http2(old.service) == http2(s) {
 		return nil
 	}
-	// The software is the same, so the trigger hasn't noticed: a proxy is in front of it now, or no longer.
+	// The software is the same, so the trigger hasn't noticed: a proxy is in front of it now, or no longer, or somebody has
+	// turned HTTP/2 on or off.
 	if _, err := a.Exec(ctx, `
 		WITH changed AS (SELECT s.org_id, vuln_owner(s) AS device_id, vuln_place(s) AS what FROM active_services s
 				WHERE s.org_id = $1 AND s.address_space_id = $2 AND s.ip = $3 AND s.transport = $4 AND s.port = $5),
@@ -1707,4 +1709,9 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 		return fmt.Errorf("results: having vulnerabilities compared again: %w", err)
 	}
 	return nil
+}
+
+// http2 returns whether a service has shown that it speaks HTTP/2.
+func http2(s *enrichv1.Service) match.HTTP2State {
+	return match.StateOfHTTP2(s.GetHttp() != nil, s.GetSsl().GetAlpn(), s.GetData())
 }

@@ -672,6 +672,39 @@ message GetSwitchResponse {
   google.protobuf.Timestamp started_at = 11;
   // What it's made of, by its own numbers. Empty if it doesn't say.
   repeated Unit units = 12;
+  // What it says about spanning tree. Unset if it doesn't report spanning tree.
+  SpanningTree spanning_tree = 13;
+
+  // SpanningTree is what the switch says about the spanning tree as a whole.
+  message SpanningTree {
+    // The known switch that is the root bridge. Unset if the root isn't a polled switch in the inventory.
+    Named root = 1;
+    // This switch is the root bridge itself.
+    bool is_root = 2;
+    // The MAC address of the root bridge, if known.
+    string root_mac = 3;
+    // The priority of the root bridge, if known.
+    optional uint32 root_priority = 4;
+    // The port of this switch that leads toward the root, if any.
+    string root_port = 5;
+    // When the spanning tree topology last changed, if known.
+    google.protobuf.Timestamp topology_changed_at = 6;
+    // Several spanning trees run on this switch (MSTP, PVST+, or multiple domains).
+    bool multiple_trees = 7;
+    // When spanning tree was read, if it was left out of the latest reading of the ports to spare a slow switch, or if
+    // that was more than half an hour ago.
+    google.protobuf.Timestamp read_at = 8;
+  }
+
+  // PortSpanningTree is the spanning tree state of one port.
+  message PortSpanningTree {
+    // disabled, blocking, listening, learning, forwarding, broken, or unknown.
+    string state = 1;
+    // Since when the port has been in this state.
+    google.protobuf.Timestamp since = 2;
+    // This port is the switch's root port.
+    bool root_port = 3;
+  }
 
   // Unit is a switch of a stack, or a module in one. Any of the texts can be empty.
   message Unit {
@@ -733,6 +766,8 @@ message GetSwitchResponse {
     Since link_since = 19;
     // Since when it's been switched on or off. Unset if the switch doesn't say whether it is.
     Since admin_status_since = 20;
+    // Spanning tree state of this port. Unset if not reported.
+    PortSpanningTree spanning_tree = 21;
   }
 
   enum Role {
