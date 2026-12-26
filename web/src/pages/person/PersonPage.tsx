@@ -90,7 +90,7 @@ function Loaded({ person: { name, accountId, counts, decided, devices, total, to
         )}
         {counts === false && (
           <p className="device__know">
-            <strong>This account is left out.</strong> It counts nowhere, so nothing is theirs unless somebody says so.{" "}
+            <strong>This account is left out.</strong> Nothing is theirs unless somebody says so.{" "}
             {decided && <><Untrusted text={decided.by || "Somebody"} /> said so <Ago date={decided.at} />. </>}
             <Link to="/settings/whose">See the settings</Link>
           </p>
@@ -101,7 +101,7 @@ function Loaded({ person: { name, accountId, counts, decided, devices, total, to
           </p>
         )}
       </header>
-      <Part title="Their devices" empty={`Nothing says that a device is theirs, or that they mainly use one.${others.length > 0 && counts !== false ? " It takes 5 days with a sign-in, and most of them." : ""}`} devices={theirs}>
+      <Part title="Their devices" empty="Nothing says that a device is theirs, or that they mainly use one." devices={theirs}>
         {theirs.length > 0 && (
           <p className="somebody__search">
             <Link to={searchPath(search)}>Show in the search</Link> <span className="quiet">only those seen lately</span>

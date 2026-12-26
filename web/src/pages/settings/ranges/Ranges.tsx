@@ -26,7 +26,7 @@ export function Ranges() {
   return (
     <Section
       title="Ranges"
-      intro="A range is a network that an eye scans. Nothing outside of them is ever sent anything."
+      intro="The networks that your eyes scan."
       add={{ name: "Add a range", panel: (close) => <AddRange eyeId={params.get("eye") ?? ""} close={close} /> }}
       adding={adding}
     >
@@ -42,7 +42,7 @@ export function Ranges() {
               </Entries>
             ) : (
               <Notice title="Nothing is scanned yet">
-                <p>Add the network that your eye is on. Its devices show up within minutes.</p>
+                <p>Devices appear minutes after the first network is added.</p>
               </Notice>
             )}
             <Offers spaces={network.spaces.length} />
@@ -178,7 +178,7 @@ function LastSweep({ range: { lastSweep: sweep, sweepSeconds } }: { range: Range
       )}
       {sweep.blanketResponder && (
         <p className="entry__alarm">
-          Something answers for every address, such as a firewall. An answer over TCP isn't taken for a device there.
+          Something there answers for every address, such as a firewall.
         </p>
       )}
     </>
@@ -201,7 +201,7 @@ function DeleteRange({ range, close }: { range: Range; close: () => void }) {
       }}
     >
       <p>
-        <Untrusted text={range.eye.name} /> stops scanning {range.settings.cidr} within seconds. The devices found there stay, and go stale.
+        <Untrusted text={range.eye.name} /> stops scanning {range.settings.cidr}, and the devices found there stay.
       </p>
     </Form>
   );
@@ -212,7 +212,7 @@ function Owned({ networks }: { networks: OwnedNetwork[] }) {
   return (
     <Part
       title="Public networks you own"
-      intro="Nothing on the internet is swept or scanned, so that nobody else's devices are ever touched. If you have public networks of your own, list them here."
+      intro="The only addresses on the internet that may be scanned."
       add={{ name: "Add a network", panel: (close) => <AddOwned close={close} /> }}
     >
       {networks.length > 0 && (

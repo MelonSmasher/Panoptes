@@ -17,13 +17,13 @@ test("a port that isn't counted, once for both transports", async () => {
   renderSearch(at, showing({ inPlace: [dns, { ...dns, transport: "tcp" }] }));
   const words = (await screen.findByText(/isn't counted/)).closest("p")!.textContent;
   expect(words).toBe(
-    "DNS on port 53 isn't counted. An address in the same network that nobody has gave the same answer over TCP and UDP, last on January 4, so something in between may be answering, such as the router. Whether this device has it too can't be told from here.",
+    "DNS on port 53 isn't counted. An address in the same network that nobody has gave the same answer over TCP and UDP, last on January 4, so something in between may be answering, such as the router.",
   );
 });
 
 test("one that stays listed has nothing to say about it", async () => {
   renderSearch(at, showing({ inPlace: [{ ...dns, listed: true }] }));
-  expect((await screen.findByText(/can't be checked since January 2/)).closest("p")!.textContent).toMatch(/It stays listed as it was before\.$/);
+  expect((await screen.findByText(/can't be checked since January 2/)).closest("p")!.textContent).toMatch(/such as the router\.$/);
   expect(screen.queryByRole("button", { name: "This device really has it" })).toBeNull();
 });
 

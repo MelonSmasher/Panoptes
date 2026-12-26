@@ -51,7 +51,7 @@ export function InPlace({ id, scans: { inPlace, forNetworks, ownPorts } }: { id:
       {forNetworks.length > 0 && (
         <div>
           <p>
-            <strong>Something may answer here in place of other devices.</strong> It can be this router, or something else on the way from the worker. Their ports aren't counted where an address that nobody has gave the same answer.
+            <strong>Something may answer here in place of other devices.</strong> Their ports aren't counted where an address that nobody has gave the same answer.
           </p>
           <ul className="inplace__networks">
             {forNetworks.map(({ network, transport, port, protocol, addresses }) => (
@@ -72,8 +72,7 @@ export function InPlace({ id, scans: { inPlace, forNetworks, ownPorts } }: { id:
               <strong>
                 <Untrusted text={named(port, protocol)} /> {listed ? `can't be checked since ${dayWords(since)}.` : "isn't counted."}
               </strong>{" "}
-              An address in the same network that nobody has gave the same answer over {over(transports)}, last on {dayWords(last)}, so something in between may be answering, such as the router.{" "}
-              {listed ? "It stays listed as it was before." : "Whether this device has it too can't be told from here."}
+              An address in the same network that nobody has gave the same answer over {over(transports)}, last on {dayWords(last)}, so something in between may be answering, such as the router.
             </p>
             {edits && !listed && (
               <button className="button button--quiet" type="button" disabled={say.isPending} onClick={() => say.mutate({ port, transports: [...new Set(transports)], own: true })}>
@@ -85,7 +84,7 @@ export function InPlace({ id, scans: { inPlace, forNetworks, ownPorts } }: { id:
       })}
       {everything && (
         <p>
-          <strong>TCP ports that say nothing aren't counted, unless they were found before.</strong> At an address that nobody has, even a port that nobody uses took connections. A firewall in between may do that. So a new port that says nothing by itself can be missing here, such as a printer's port 9100.
+          <strong>TCP ports that say nothing aren't counted, unless they were found before.</strong> At an address that nobody has, even unused ports took connections.
         </p>
       )}
       {own.map((same) => (

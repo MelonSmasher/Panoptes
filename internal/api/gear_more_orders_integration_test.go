@@ -638,7 +638,7 @@ func TestIntegrationGearIsHandedOver(t *testing.T) {
 	if is := y.one(`SELECT infrastructure_device_id FROM infrastructure_devices WHERE by_network`); is != ids["10.0.0.3"] {
 		t.Errorf("it's %s, and was %s", is, ids["10.0.0.3"])
 	}
-	y.state("the other one", "10.0.0.4", apiv1.GearState_GEAR_STATE_READ, "turned down every login of the network")
+	y.state("the other one", "10.0.0.4", apiv1.GearState_GEAR_STATE_READ, "refused every login of the network")
 	if g := y.gear("10.0.0.3"); g.GetHandOverKey() != "" || g.GetWhy() != "" {
 		t.Errorf("the one that's the network's: %v", g)
 	}

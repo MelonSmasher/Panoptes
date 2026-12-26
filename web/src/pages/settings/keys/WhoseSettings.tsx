@@ -23,7 +23,7 @@ export function WhoseSettings() {
   return (
     <Section
       title="Whose devices are"
-      intro="Panoptes only calls a device the company's or personal if something says so. This is what it can go by. What you say on a device's own page always counts more."
+      intro="How Panoptes tells the company's devices from personal ones."
     >
       {error ? (
         <ErrorNotice error={error} onRetry={() => void refetch()} />
@@ -63,25 +63,14 @@ const other = "(other)";
 
 const soon = "The devices follow within a few minutes.";
 
-/** What somebody needn't read each time. */
-const More = ({ about, children }: { about: string; children: ReactNode }) => (
-  <details className="more">
-    <summary>{about}</summary>
-    <p>{children}</p>
-  </details>
-);
-
 function Policies({ policies }: { policies: Data["policies"] }) {
   const api = useWhose();
   const change = useChange();
   return (
     <Part
       title="Policies for personal devices"
-      intro="Mark the policies that only personal devices use."
+      intro="A device that's only used through marked policies is personal, and belongs to whoever signs in."
     >
-      <More about="Which ones to mark">
-        If everybody on a device signs in through marked policies, it's personal, and it belongs to whoever signs in. Policies often go by who signs in: one for students may only have their own devices in it, and one for employees has the company's as well, so it can't be marked. With one policy for everything, leave this as it is.
-      </More>
       {policies.length === 0 ? (
         <p>No person has signed in yet.</p>
       ) : (
@@ -103,7 +92,7 @@ function Policies({ policies }: { policies: Data["policies"] }) {
                 },
               ]}
             >
-              {p.name === other && <p>A device used more policies in one day than are kept apart. Nobody can tell which ones these were, so whoever used them has no personal device.</p>}
+              {p.name === other && <p>Some devices used more policies in one day than are kept apart, so these don't count.</p>}
               <p>{p.personal ? <strong>Only for personal devices.</strong> : "Doesn't say whose a device is."}{p.marked && <> {said(p.marked)}</>}</p>
               <p className="entry__aside">
                 {p.lastDay ? `${count(p.devices, "device", "devices")} and ${count(p.people, "person", "people")} in the last 90 days, last ${dayOf(p.lastDay)}` : "No device is left that it was used on, but it still counts for the next one"}, through <Untrusted text={p.server} />
@@ -140,7 +129,7 @@ function Mark({ policy: { serverId, name, personal }, close, save }: { policy: P
         </p>
         {!personal && (
           <p className="entry__aside">
-            The company's own phones, tablets and PCs that only ever use this policy become personal, too. That goes for PCs that are only joined to Entra ID: they have no account in the domain that would prove whose they are. Say it by hand for those.
+            The company's own phones, tablets and PCs that only ever use this policy become personal, too.
           </p>
         )}
       </div>
@@ -168,15 +157,9 @@ function Computers({ data: { onlyCompanyComputers: only, answered, computers } }
           </p>
           <details className="more">
             <summary>How to find out</summary>
-            <p>A computer of the domain signs in with an account of its own. That only proves that it's the company's if nobody else's can join. Three things let others in:</p>
-            <ul>
-              <li>
-                By default, anybody with an account may join up to 10 computers. The domain's <code>ms-DS-MachineAccountQuota</code> says how many: with 0, nobody can just like that. <code>Get-ADDomain | Get-ADObject -Properties ms-DS-MachineAccountQuota</code>
-              </li>
-              <li>Somebody may have the right to add computers to one of its units, whatever that number is.</li>
-              <li>Computers that joined before that, and those of other domains that yours trusts, sign in as well.</li>
-            </ul>
-            <p>If you aren't sure, choose "Others, too".</p>
+            <p>
+              Others can join if <code>Get-ADDomain | Get-ADObject -Properties ms-DS-MachineAccountQuota</code> shows more than 0, or if somebody may add computers to one of the domain's units.
+            </p>
           </details>
         </Entry>
       </Entries>
@@ -213,9 +196,8 @@ function IntroducedDevices({ list, total }: { list: Introduced[]; total: number 
   return (
     <Part
       title="Devices with a computer's name"
-      intro="Nobody has checked these names. Look at each before you say that it's the company's."
+      intro="They introduced themselves as computers of the domain, and the sign-in server refused them."
     >
-      <More about="Where they come from">They introduced themselves as computers of the domain, and the sign-in server refused them. Anybody can choose such a name.</More>
       <fieldset className="introduced" aria-describedby={`${id}-count`}>
         <legend className="visually-hidden">Devices with a computer's name</legend>
         <ul className="entries">
@@ -268,11 +250,8 @@ function Accounts({ offered }: { offered: Account[] }) {
   return (
     <Part
       title="Accounts to leave out"
-      intro="Leave out accounts that aren't a person, such as a copier's."
+      intro="An account that's left out, such as a copier's, says nothing about whose a device is."
     >
-      <More about="What that does">
-        A room's, a copier's or the help desk's account says little about whose a device is. Once it's left out, it counts nowhere and isn't named anywhere, and no device that it was on becomes personal by itself. If somebody has a device only for that account, say so on its page.
-      </More>
       <TextField label="Find an account" name="account" type="search" autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />
       {error ? <p role="alert">Couldn't look for accounts.</p> : search && !found ? <p role="status">Looking…</p> : accounts?.length === 0 && <p role="status">{search ? "No account that has signed in is called that." : "None is left out, and none has signed in on more than 10 devices within a week."}</p>}
       {accounts && accounts.length > 0 && (
@@ -290,7 +269,7 @@ function OneAccount({ account: { id, name, devices, some, person, decided } }: {
   const api = useWhose();
   const change = useChange();
   const many = devices > 10;
-  const says: ReactNode = person === false ? <strong>Left out.</strong> : person ? <strong>It counts.</strong> : many ? "On more than 10 devices within a week. Nobody has decided yet, so it counts." : "It counts.";
+  const says: ReactNode = person === false ? <strong>Left out.</strong> : person ? <strong>It counts.</strong> : many ? "On more than 10 devices within a week, and it counts." : "It counts.";
   return (
     <Entry
       name={name}

@@ -59,8 +59,7 @@ test("testing one: it answers, somebody signs in there, and then it can be turne
   ]);
 
   await user.click(screen.getByRole("button", { name: "Turn on Partner login" }));
-  expect(screen.getByText(/only hears from the provider when somebody signs in/).textContent).toContain("disable them under People too");
-  expect(screen.queryByText(/second factor/)).toBeNull();
+  expect(screen.getByText("Whoever is shut out there stays signed in here for up to 12 hours.")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Turn on" }));
   await screen.findByText(/^People can sign in with Partner login now/);
 });
@@ -101,7 +100,7 @@ test("adding one says what each provider needs", async () => {
   const createSignInDraft = vi.fn(sample.createSignInDraft);
   renderSettings("/settings/sign-in", { api: { ...sample, createSignInDraft } });
   await user.click(await screen.findByRole("button", { name: "Add a provider" }));
-  expect(screen.getByText(/secret's value, and not its ID/)).toBeTruthy();
+  expect(screen.getByText(/optional claim auth_time/)).toBeTruthy();
   expect(screen.getByLabelText<HTMLInputElement>("Address").placeholder).toBe("https://login.microsoftonline.com/your-tenant-id/v2.0");
   // Nobody is asked for a claim before there's a group that it's for.
   expect(screen.queryByLabelText("Claim with the groups")).toBeNull();
@@ -138,7 +137,7 @@ test("Google takes a domain, and nothing that it can't do", async () => {
   await user.selectOptions(screen.getByLabelText("Provider"), "Google");
   expect(screen.queryByLabelText("Address")).toBeNull();
   expect(screen.queryByText("Roles by group")).toBeNull();
-  expect(screen.getByText(/can't ask somebody again who they are/)).toBeTruthy();
+  expect(screen.getByText(/can't confirm changes such as making a key/)).toBeTruthy();
   await user.type(screen.getByLabelText("Name"), "Google");
   await user.type(screen.getByLabelText("Your organization's domain"), "example.com");
   await user.type(screen.getByLabelText("Client ID"), "abc");
@@ -167,7 +166,7 @@ test("turning one off says that keys go on, and doesn't offer to pause what noth
   const turnOffDirectory = vi.fn(createSampleSettings().turnOffDirectory);
   renderSettings("/settings/sign-in", { api: { turnOffDirectory } });
   await user.click(await screen.findByRole("button", { name: "Turn off Fernwood ID" }));
-  expect(screen.getByText(/made 2 keys and tokens that work/).textContent).toContain("disable them under People");
+  expect(screen.getByText(/made 2 keys and tokens that go on working/)).toBeTruthy();
   expect(screen.queryByLabelText("Have them pause")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Turn off" }));
   await waitFor(() => expect(turnOffDirectory).toHaveBeenCalledWith("provider_1", false));
@@ -211,7 +210,7 @@ test("another client ID can make strangers of everybody, and it says so before",
   }
   renderSettings("/settings/sign-in", { api: { signIn: () => drafts("entra") } });
   await user.click(await screen.findByRole("button", { name: "Edit Partner login" }));
-  expect(screen.getByText(/^Keep the one that it has\./)).toBeTruthy();
+  expect(screen.getByText(/^With another one, nobody here may be recognized/)).toBeTruthy();
   // The address is what people are known by.
   expect(screen.getByLabelText<HTMLInputElement>("Address").readOnly).toBe(true);
   cleanup();
@@ -230,7 +229,7 @@ test("says if Panoptes is open at another address than people are sent back to",
     return { ...all, fromFiles: { ...all.fromFiles!, returnAddress: `${origin}/api/v1/sign-on/return` }, directories: all.directories.map((d) => ({ ...d, returnAddress: d.returnAddress && returnAddress })), drafts: all.drafts.map((d) => ({ ...d, returnAddress: d.returnAddress && returnAddress })) };
   };
   renderSettings("/settings/sign-in", { api: { ...sample, signIn: at("https://panoptes.example.com") } });
-  for (const name of ["Example Login", "Fernwood ID", "Partner login"]) expect((await row(name)).textContent).toMatch(new RegExp(`opened Panoptes at ${window.location.origin}, and the provider sends people back to https://panoptes\\.example\\.com\\..*PANOPTES_PUBLIC_URL`));
+  for (const name of ["Example Login", "Fernwood ID", "Partner login"]) expect((await row(name)).textContent).toMatch(new RegExp(`opened Panoptes at ${window.location.origin}, and the provider sends people back to https://panoptes\\.example\\.com\\. To sign in with it, open Panoptes there`));
   // The changes to one that's on don't say it again.
   await userEvent.setup().click(screen.getByRole("button", { name: "Edit Fernwood ID" }));
   await screen.findByRole("group", { name: "Edit Fernwood ID" });
@@ -251,7 +250,7 @@ test("without any groups left, it says who stays out", async () => {
   };
   renderSettings("/settings/sign-in", { api: { signIn } });
   await user.click(await screen.findByRole("button", { name: "Turn on Partner login" }));
-  expect(screen.getByText(/^3 people have their role by group now/).textContent).toMatch(/They keep it.*in none of the groups stays out until an administrator enables them/);
+  expect(screen.getByText(/^3 people have their role by group now/).textContent).toMatch(/They keep it\.$/);
 });
 
 test("says at Google that it won't send anybody back to an address like this", async () => {

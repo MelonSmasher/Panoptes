@@ -447,7 +447,7 @@ test("what Panoptes can't know for sure is said below the name", async () => {
   expect((await screen.findByRole("link", { name: "add its network" })).getAttribute("href")).toBe("/settings/ranges");
   expect(document.querySelector(".device__now")!.textContent).toMatch(/^Here now, seen /); // and not at one of our sites
   expect(known()).toEqual([
-    "It's probably not yours. Only gw-lab and gw-office know it, at an address on the internet that's in none of your networks. It's most likely your internet provider's router. It isn't scanned, and nobody gets an alert when it comes or goes. If it's yours, add its network.",
+    "It's probably not yours. Only gw-lab and gw-office know it, at an address on the internet that's in none of your networks. If it's yours, add its network.",
   ]);
   cleanup();
 
@@ -478,14 +478,14 @@ test("what Panoptes can't know for sure is said below the name", async () => {
   showing({ speaksForOthers: [repeats, answers, { ...answers, where: "" }] });
   await screen.findByText("It answers for others.");
   expect(known()).toEqual([
-    expect.stringMatching(/^It answers for others\. In a sweep .+, it answered for 40 addresses in 192\.0\.2\.0\/24, as some routers .* isn't in the inventory\. It does the same in 1 more place\.$/),
-    expect.stringMatching(/^It repeats what others announce\. eye-north last heard that on vlan20 .+\. .* aren't taken for its own\.$/),
+    expect.stringMatching(/^It answers for others\. In a sweep .+, it answered for 40 addresses in 192\.0\.2\.0\/24\. It does the same in 1 more place\.$/),
+    expect.stringMatching(/^It repeats what others announce\. eye-north last heard that on vlan20 [^.]+\.$/),
   ]);
   cleanup();
 
   showing({ searchGap: "details" });
   await screen.findByText(/only has the outline of this device/);
-  expect(known()[0]).toContain("That's a mistake in Panoptes");
+  expect(known()[0]).toContain("about its services or names");
   cleanup();
 
   // Usually there's nothing to say.

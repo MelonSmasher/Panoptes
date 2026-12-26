@@ -70,7 +70,7 @@ export function Offers({ spaces }: { spaces: number }) {
   }
   return (
     <div id={place}>
-      <Part title="Networks your routers know" intro="The routers that Panoptes reads are in these networks, and no range has them. Nothing is sent there until you add them.">
+      <Part title="Networks your routers know" intro="Your routers are in these networks, and no eye scans them yet.">
         {open.length > 0 && (
           <>
             <Entries>
@@ -102,8 +102,7 @@ export function Offers({ spaces }: { spaces: number }) {
         )}
         {known.provider.length > 0 && (
           <p className="entry__aside">
-            {list(known.provider)} {known.provider.length === 1 ? "isn't" : "aren't"} offered, because a router reaches the internet through {known.provider.length === 1 ? "it" : "them"}. If you want{" "}
-            {known.provider.length === 1 ? "it" : "them"} scanned anyway, add a range.
+            {list(known.provider)} {known.provider.length === 1 ? "isn't" : "aren't"} offered, because a router reaches the internet through {known.provider.length === 1 ? "it" : "them"}.
           </p>
         )}
         {dismissed.length > 0 && (

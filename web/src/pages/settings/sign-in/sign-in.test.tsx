@@ -10,7 +10,7 @@ const row = async (name: string) => (await screen.findByRole("heading", { name }
 
 test("says what there is, and what doesn't work", async () => {
   renderSettings("/settings/sign-in");
-  expect((await row("Example Login")).textContent).toContain("can only be changed there");
+  expect((await row("Example Login")).textContent).toContain("set up in the files on this server");
   expect((await row("Fernwood directory")).textContent).toMatch(/Active Directory at dc1\.fernwood\.example, dc2\.fernwood\.example.*14 people sign in through it/);
   expect((await row("Fernwood, with a third server")).textContent).toMatch(/Changes to Fernwood directory, not turned on yet\. Active Directory at .*Passed its test/);
   expect((await row("Old campus")).textContent).toContain("Not tested since it was saved");
@@ -107,7 +107,6 @@ test("turning one on, which takes somebody who signed in as a test", async () =>
 
   await user.click(screen.getByRole("button", { name: "Turn on Fernwood, with a third server" }));
   expect(screen.getByText(/take the place of the ones that are on/)).toBeTruthy();
-  expect(screen.getByText(/doesn.t ask for a second factor/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Turn on" }));
   await screen.findByText(/^People can sign in with Fernwood, with a third server now/);
   expect((await row("Fernwood, with a third server")).textContent).toContain("14 people sign in through it");
@@ -118,7 +117,7 @@ test("turning one off says who's affected, and it can only be removed without pe
   renderSettings("/settings/sign-in");
   await user.click(await screen.findByRole("button", { name: "Turn off Fernwood directory" }));
   expect(screen.getByText(/^14 people can't sign in any more/)).toBeTruthy();
-  expect(screen.getByText(/made 3 keys and tokens that work/).textContent).toContain("they go on for good");
+  expect(screen.getByText(/made 3 keys and tokens that go on working/)).toBeTruthy();
   // Programs that stop are nothing to decide for somebody.
   expect(screen.getByLabelText<HTMLInputElement>("Have them pause").checked).toBe(false);
   await user.click(screen.getByLabelText("Have them pause"));
@@ -202,8 +201,8 @@ test("before a draft is on, it says which groups give what, and who loses someth
   renderSettings("/settings/sign-in", { auth: fakeAuth({ signedIn: {} }), api: { ...sample, signIn } });
   expect((await row("Fernwood, with a third server")).textContent).toContain("Roles by group: IT (administrator) and Help desk (editor).");
   await turnOn();
-  expect(screen.getByText(/^14 people have their role by group now\./).textContent).toMatch(/whoever is in none of them is out.*keys and tokens pause/);
-  expect(screen.getByText(/whose role somebody has chosen, keeps that one/)).toBeTruthy();
+  expect(screen.getByText(/^14 people have their role by group now\./).textContent).toMatch(/whoever is in none of them is out/);
+  expect(screen.getByText(/given a role under People keeps it/)).toBeTruthy();
   expect(screen.queryByText(/become viewers/)).toBeNull();
   cleanup();
 
@@ -211,7 +210,7 @@ test("before a draft is on, it says which groups give what, and who loses someth
   renderSettings("/settings/sign-in", { auth: fakeAuth({ signedIn: {} }), api: { ...sample, signIn } });
   await turnOn();
   expect(screen.getByText(/^3 administrators become viewers right away, and so do you\./).textContent).toContain("keys and tokens pause");
-  expect(screen.getByText(/^14 people have their role by group now\./).textContent).toMatch(/All others keep it.*stays out until an administrator enables them/);
+  expect(screen.getByText(/^14 people have their role by group now\./).textContent).toMatch(/All others keep it\.$/);
 });
 
 test("what few people change is folded, unless somebody has, or it's wrong", async () => {

@@ -19,7 +19,7 @@ const defaultPerMinute = 6000;
 const mostPerMinute = 1_000_000;
 
 const extras: { value: KeyExtra; label: string; hint: string; short: string }[] = [
-  { value: "services", label: "Open ports, protocols and software", hint: "As CPEs, and only what a worker has found. Never banners, titles or certificates.", short: "open ports with their software" },
+  { value: "services", label: "Open ports, protocols and software", hint: "As CPEs, without banners, titles or certificates.", short: "open ports with their software" },
   { value: "vulnerabilities", label: "Known vulnerabilities", hint: "Without those that somebody has dismissed.", short: "known vulnerabilities" },
 ];
 
@@ -29,7 +29,7 @@ export function Keys() {
   return (
     <Section
       title="Lookup keys"
-      intro="Firewalls, log collectors and scripts ask the lookup API which device has an address. Each one needs a key, which only looks where you let it."
+      intro="With a key, a firewall, log collector or script can ask which device has an address."
       add={{ name: "Create a key", panel: (close) => <CreateKey close={close} /> }}
     >
       <Loaded query={partQuery(api, "keys")} what="the lookup keys">
@@ -44,9 +44,7 @@ export function Keys() {
                   ))}
                 </Entries>
               ) : (
-                <Notice title="No program can look anything up">
-                  <p>Create a key for each program that should. You can then revoke one without breaking the others.</p>
-                </Notice>
+                <Notice title="No program can look anything up" />
               )}
               {revoked.length > 0 && (
                 <details className="more">
@@ -84,7 +82,7 @@ function Key({ of: key }: { of: LookupKey }) {
         . Up to {key.perMinute.toLocaleString("en")} addresses a minute.
         {key.extras.length > 0 && ` It also sees ${list(extras.filter((e) => key.extras.includes(e.value)).map((e) => e.short))}.`}
       </p>
-      {key.paused && !key.revoked && <p className="entry__alarm">It pauses: the directory has shut out whoever made it or hasn't been asked about them yet, or their groups don't make them an administrator any more. It goes on once that's different, or once somebody decides about them under People. If a program needs it now, make another one.</p>}
+      {key.paused && !key.revoked && <p className="entry__alarm">It pauses until whoever made it is an administrator again.</p>}
       <p className="entry__aside">
         Created <Ago date={key.created} />, {key.lastUsed ? <>last used <Ago date={key.lastUsed} /></> : "never used"}
         {key.revoked && (
@@ -110,7 +108,7 @@ function CreateKey({ close }: { close: () => void }) {
   }
   const { spaces } = network.data;
   if (spaces.length === 0) {
-    return <p>A key looks in an address space, and there isn't one yet. Adding a site makes the first one.</p>;
+    return <p>A key looks in an address space, and the first one comes with the first site.</p>;
   }
   return <KeyForm spaces={spaces} onCreated={setCreated} close={close} />;
 }
@@ -163,7 +161,7 @@ function KeyForm({ spaces, onCreated, close }: { spaces: Named[]; onCreated(crea
         value={seen}
         onChange={setSeen}
         options={extras}
-        hint="Whoever gets hold of the key sees it too. A key can't be changed later, but you can create another one."
+        hint="This can't be changed later."
       />
       <TextField
         label="Addresses it can look up in a minute"
@@ -180,5 +178,5 @@ function KeyForm({ spaces, onCreated, close }: { spaces: Named[]; onCreated(crea
 
 function RevokeKey({ of: key, close }: { of: LookupKey; close: () => void }) {
   const revoke = useChange((api, id: string) => api.revokeKey(id));
-  return <Revoke name={key.name} revoke={() => revoke(key.id)} close={close} what="Whatever uses it gets no more answers, starting now." />;
+  return <Revoke name={key.name} revoke={() => revoke(key.id)} close={close} what="Whatever uses it gets no more answers." />;
 }

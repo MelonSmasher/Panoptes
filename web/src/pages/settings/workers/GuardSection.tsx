@@ -29,7 +29,7 @@ export function GuardSection({ worker, close }: { worker: Worker; close: () => v
         return (
           <div className="guard">
             <p>
-              <Untrusted text={worker.name} /> only gets scans for its sites. If its host shouldn't let it anywhere else either, the firewall guard there can see to that. Only somebody with root on that host can set it, so that nobody can send the worker elsewhere from here.
+              <Untrusted text={worker.name} /> only gets scans for its sites, and with this its host doesn't let it anywhere else either.
             </p>
             {networks.length === 0 ? (
               <p>
@@ -44,9 +44,6 @@ export function GuardSection({ worker, close }: { worker: Worker; close: () => v
                 <CopyText label="The sections for its networks" text={section(networks)} />
                 <p>Then have the guard check it, and use it:</p>
                 <CopyText label="The command that applies it" text={applyGuard} />
-                <p className="entry__aside">
-                  Do this again when a range is added to its sites. With <code>PANOPTES_WORKER_NEEDS_GUARD=true</code> in <code>.env</code> on that host, the worker scans nothing unless the guard is in place.
-                </p>
               </>
             )}
             <div className="form__buttons">

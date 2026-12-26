@@ -22,10 +22,10 @@ test("somebody allows it, knowing what it can do, and takes it back", async () =
     vnc = allowed ? on : { ...off, by: on.by, at: on.at };
   });
   renderSearch(at, { scans: async () => ({ ...none, vnc }), allowVnc });
-  expect(await says(/It shares its screen over VNC, on port 5900/)).toMatch(/It never tries a password\.$/);
+  expect(await says(/It shares its screen over VNC, on port 5900/)).toMatch(/once a day\.$/);
   const button = screen.getByRole("button", { name: "Allow pictures of its screen" });
   // The warning belongs to the button, also for whoever can't see that it's next to it.
-  expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toMatch(/shows what's on the screen at that moment, and its text can be found in the search.*end when a viewer leaves, such as x11vnc without -forever.*RealVNC and macOS haven't been tested/);
+  expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toMatch(/^Some VNC servers end when a viewer leaves/);
   await user.click(button);
   expect(await says(/Nobody has looked at its VNC screen yet/)).toMatch(/The next scan does that/);
   expect(screen.getByText(/allowed this/).textContent).toBe("alma allowed this on January 2.");
@@ -53,7 +53,7 @@ test("a server that ended takes another yes", async () => {
   renderSearch(at, showing({ ...on, ports: [], looks: [{ ...look, gone: true }] }));
   expect(await says(/stopped answering after the last picture/)).toMatch(/Nobody looks again until somebody allows it once more\.$/);
   expect(screen.getByRole("button", { name: "Allow pictures again" })).toBeTruthy();
-  expect(screen.getByText(/haven't been tested/)).toBeTruthy();
+  expect(screen.getByText(/end when a viewer leaves/)).toBeTruthy();
 });
 
 test("others see how it stands, and can't change it", async () => {

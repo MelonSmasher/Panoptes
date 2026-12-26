@@ -21,7 +21,7 @@ export function Eyes() {
   return (
     <Section
       title="Eyes"
-      intro="Eyes do the looking. Each one runs on a host in your networks, and reports what it finds there."
+      intro="Each eye runs on a host in your networks, and reports what it finds there."
       add={{ name: "Add an eye", to: "/settings/eyes/add" }}
     >
       <Loaded query={eyesQuery(api)} what="the eyes">
@@ -44,7 +44,7 @@ export function Eyes() {
                     </Link>
                   }
                 >
-                  <p>Without an eye, no device is ever found. One is enough for a small network.</p>
+                  <p>Devices appear once an eye has a network to scan.</p>
                 </Notice>
               )}
               <Tokens />
@@ -111,7 +111,7 @@ function Tokens() {
   const { data: tokens } = useQuery(partQuery(useSettingsApi(), "tokens"));
   if (!tokens?.length) return null;
   return (
-    <Part title="Unused tokens" intro="Whoever has one of these can add an eye. They stop working after a while.">
+    <Part title="Unused tokens" intro="Whoever has one of these can add an eye.">
       <Entries>
         {tokens.map((token) => (
           <TokenEntry key={token.id} token={token} />
@@ -150,7 +150,7 @@ function RevokeToken({ token, name, close }: { token: EnrollmentToken; name: str
         close();
       }}
     >
-      <p>Nobody can use it any more. An eye that has already used it isn't affected.</p>
+      <p>Nobody can use it any more.</p>
     </Form>
   );
 }

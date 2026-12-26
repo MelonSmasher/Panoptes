@@ -98,8 +98,8 @@ describe("adding one", () => {
     await user.click(screen.getByRole("button", { name: "Add the worker" }));
 
     const enroll = await command("The command that enrolls the worker");
-    expect(screen.getByRole("link", { name: "Exclude it" }).getAttribute("href")).toBe("/settings/exclusions");
-    expect(screen.getByText(/^Any Linux host with Docker/).textContent).toContain("It needs the directory eye-host, which step 6 of the installation guide gets there");
+    expect(screen.getByRole("link", { name: "exclude those first" }).getAttribute("href")).toBe("/settings/exclusions");
+    expect(screen.getByText(/^Run these on a Linux host with Docker/).textContent).toContain("in the directory eye-host that step 6 of the installation guide gets there");
     expect(enroll).toContain("--server https://panoptes.example:8444");
     expect(enroll).toMatch(/--token panoptes1_\S+$/);
     expect(screen.queryByRole("group", { name: "The command that stops the worker" })).toBeNull();

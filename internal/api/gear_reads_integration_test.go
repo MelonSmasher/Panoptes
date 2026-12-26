@@ -410,7 +410,7 @@ func TestIntegrationALoginThatIsTurnedDown(t *testing.T) {
 		y.ends(fmt.Sprintf("10.0.0.%d", n), "refused")
 	}
 	y.tend()
-	y.state("turned down", "10.0.0.1", apiv1.GearState_GEAR_STATE_REFUSED, "turned down every login")
+	y.state("turned down", "10.0.0.1", apiv1.GearState_GEAR_STATE_REFUSED, "refused every login")
 	for range 3 {
 		y.clock.advance(10 * time.Minute)
 		y.answers("10.0.0.1", engineNo(1001)) // another engine ID doesn't make it another device

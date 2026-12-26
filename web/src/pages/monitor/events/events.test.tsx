@@ -115,7 +115,7 @@ test("every kind of event is a sentence", async () => {
     { type: "device.rounds_off", device: tank, detail: { kind: "rounds_off", usualScans: false, times: 3 } },
     { type: "device.rounds_off", device: tank, detail: { kind: "rounds_off", usualScans: true, times: 0 } },
     { type: "switch.unread", detail: { kind: "unread", switch: { id: "core", name: "core" }, why: "two devices have its address", help: "give one of them another", since: hoursAgo(1) } },
-    { type: "gear.question", detail: { kind: "gear", network: "192.0.2.0/24", cause: "refused", gear: [{ address: "192.0.2.7", name: "attic", why: "" }], total: 1, why: "it has turned down every login of the network", help: "check the passphrases" } },
+    { type: "gear.question", detail: { kind: "gear", network: "192.0.2.0/24", cause: "refused", gear: [{ address: "192.0.2.7", name: "attic", why: "" }], total: 1, why: "it has refused every login of the network", help: "check the passphrases" } },
     { type: "switch.read_again", detail: { kind: "unread", switch: { id: "core", name: "core" }, why: "", help: "" } },
     { type: "bus.suspended", site: office, detail: { kind: "suspended", eye: north, until: hoursAgo(1), messages: 60000, bytes: 7_500_000 } },
     { type: "bus.suspended", site: office, detail: { kind: "suspended", eye: north, until: hoursAgo(1), messages: 100, bytes: 0, heartbeats: true } },
@@ -222,7 +222,7 @@ test("every kind of event is a sentence", async () => {
     "tank: Stopped answering 3 times now while all of its ports were being scanned. Check that it works. Only the usual ports are scanned until an administrator allows the others again",
     "tank: Stopped answering in three usual scans in a row, so only the usual ports are scanned until an administrator allows the others again. Check that it works",
     "core: Isn't read now, because two devices have its address",
-    "attic: It has turned down every login of the network",
+    "attic: It has refused every login of the network",
     "core: Is read again",
     "eye-north: Was shut out for flooding the message bus. It sent 60,000 messages and 7 MB a second, was cut off, and did it again. It's let in again after a while",
     "eye-north: Was shut out for flooding the message bus. It sent 100 heartbeats a second. It's let in again after a while",
@@ -310,8 +310,10 @@ describe("filters", () => {
   test("a type that the server doesn't list stays chosen", async () => {
     const { api } = showing([]);
     renderMonitor("/monitor/events?type=service.opened", { api });
-    await screen.findByRole("heading", { name: "Nothing like that happened" });
+    await screen.findByRole("heading", { name: "No events match these filters" });
     expect(screen.getByLabelText<HTMLSelectElement>("What").value).toBe("service.opened");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Clear filters" }));
+    await screen.findByRole("heading", { name: "No events yet" });
   });
 
   test("choosing one asks for that, and clicking a site narrows to it", async () => {
@@ -482,7 +484,8 @@ test("older events come on request", async () => {
 test("an empty log says when there will be something", async () => {
   const { api } = showing([]);
   renderMonitor("/monitor/events", { api });
-  await screen.findByRole("heading", { name: "Nothing has happened yet" });
+  await screen.findByRole("heading", { name: "No events yet" });
+  expect(screen.getByText(/once something changes after the first scan/)).toBeTruthy();
 });
 
 test("a failure can be tried again", async () => {

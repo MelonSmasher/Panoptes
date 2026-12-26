@@ -141,8 +141,8 @@ describe("making one", () => {
     await user.selectOptions(await screen.findByLabelText("Search", { selector: "select" }), "Mine");
     const preview = within(await screen.findByRole("region", { name: "What matches now" }));
     await waitFor(() => expect(preview.getByRole("status").textContent).toMatch(says || query.startsWith("tag") ? /device/ : /service/));
-    if (says) await preview.findByText(/so this rule is about devices/);
-    else expect(preview.queryByText(/so this rule is about devices/)).toBeNull();
+    if (says) await preview.findByText(/^This rule is about devices/);
+    else expect(preview.queryByText(/^This rule is about devices/)).toBeNull();
   });
 
   test("that nobody could be told isn't a reason to make it twice", async () => {
@@ -324,4 +324,9 @@ test("the preview explains when an existing battery or overdue device alerts", a
   await screen.findByText(/The rule alerts if the next reading still shows battery power/);
   await userEvent.click(screen.getByLabelText("Readings have stopped"));
   await screen.findByText(/The rule alerts about devices that are still overdue when it checks/);
+});
+
+test("the alerts that are there anyway don't take a rule", async () => {
+  renderMonitor("/monitor/rules", { api: { rules: async () => [] } });
+  await screen.findByText(/work without a rule/);
 });

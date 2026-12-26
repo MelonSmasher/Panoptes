@@ -26,7 +26,7 @@ export function Visitors() {
   return (
     <Section
       title="Visitors"
-      intro="Mark the networks your guests use. By default, visitors stay out of searches, scans and new device alerts. If a visitor joins an ordinary network, you hear about it as a new device."
+      intro="Devices on your guests' networks stay out of searches and alerts about new devices."
       add={ready && network && network.ranges.length > 0 ? { name: "Mark a network", panel: (close) => <Mark network={network} close={close} /> } : undefined}
     >
       <Loaded query={{ ...partQuery(api, "visitors"), refetchInterval: (q) => (q.state.data?.some((v) => !v.reviewed) ? 2000 : 60_000) }} what="the networks for visitors">
@@ -42,8 +42,8 @@ export function Visitors() {
               <p>Update the server to mark a network for visitors.</p>
             </Notice>
           ) : (
-            <Notice title="No network is for visitors">
-              <p>{network?.ranges.length === 0 ? "Networks are marked by their address. Add a range first, under Ranges." : "On a guests' Wi-Fi, every phone is news until you mark its network."}</p>
+            <Notice title="No networks are marked for visitors">
+              <p>{network?.ranges.length === 0 ? "One can be marked once a range has it." : "New phones on a guests' Wi-Fi set off alerts until its network is marked."}</p>
             </Notice>
           )
         }
@@ -74,7 +74,7 @@ function Marked({ of, spaces }: { of: VisitorNetwork; spaces: Named[] }) {
         <p role="status">Going through the devices that are there…</p>
       )}
       <p className="entry__aside">
-        {vlans.length > 0 ? `VLAN ${list(vlans.map(String))}` : "Nobody has said which VLAN it is, so a guest that only a switch has seen can still set off an alert"}
+        {vlans.length > 0 ? `VLAN ${list(vlans.map(String))}` : "VLAN unknown, so a guest that only a switch has seen can set off an alert"}
         {spaces.length > 1 && <Untrusted text={`, in ${space.name}`} />}
         {eyes.length > 0 ? <Untrusted text={`, seen by ${list(eyes.map((e) => e.name))}`} /> : ". No range is in it any more"}
       </p>
@@ -154,8 +154,7 @@ function Found({ check: { visitors, ordinary, vlans, residents } }: { check: Vis
     <>
       <p role="status">
         <strong>{counted(visitors, "device")}</strong> {visitors === 1 ? "becomes a visitor" : "become visitors"}.
-        {ordinary > 0 && ` ${ordinary === 1 ? "Another one has" : `${ordinary.toLocaleString("en")} others have`} been in another network too, and stay${ordinary === 1 ? "s" : ""} as ${ordinary === 1 ? "it is" : "they are"}.`}{" "}
-        An employee's phone that only ever uses this network is a visitor as well.
+        {ordinary > 0 && ` ${ordinary === 1 ? "Another one has" : `${ordinary.toLocaleString("en")} others have`} been in another network too, and stay${ordinary === 1 ? "s" : ""} as ${ordinary === 1 ? "it is" : "they are"}.`}
       </p>
       {residents.length > 0 && (
         <fieldset className="field choices visitors__residents">
@@ -174,7 +173,7 @@ function Found({ check: { visitors, ordinary, vlans, residents } }: { check: Vis
               }
             />
           ))}
-          <small>What you choose is marked as known. It stays in the lists, and is scanned as before.</small>
+          <small>These stay in the lists, and are scanned as before.</small>
         </fieldset>
       )}
       <How vlans={vlans} suggested={vlans.length > 0} />
@@ -191,9 +190,9 @@ function How({ vlans, scan = false, askNames = false, suggested = false }: Parti
         name="vlans"
         placeholder="50"
         defaultValue={vlans?.join(", ")}
-        hint={suggested ? "That's what your switches say. A switch sees a guest before anybody knows its address." : "A switch sees a guest before anybody knows its address. With this, it can tell that it's one."}
+        hint={suggested ? "As your switches say." : "With this, a switch can tell that a device is a guest."}
       />
-      <CheckField label="Scan visitors" name="scan" defaultChecked={scan} hint="Otherwise nobody connects to them. The network's own switches, routers and access points are scanned either way." />
+      <CheckField label="Scan visitors" name="scan" defaultChecked={scan} hint="Otherwise only the network's own switches, routers and access points are scanned." />
       <CheckField label="Ask what they're called" name="askNames" defaultChecked={askNames} hint="Otherwise the eyes only hear the names that devices announce by themselves." />
     </>
   );
@@ -239,10 +238,10 @@ function Unmark({ of: { id, cidr, now, marked, cameSince }, close }: { of: Visit
         close();
       }}
     >
-      <p>{now === 1 ? "The visitor there becomes an ordinary device" : `The ${now.toLocaleString("en")} visitors there become ordinary devices`}, and everybody after that is announced and scanned. Nobody is told of those who are there now.</p>
+      <p>{now === 1 ? "The visitor there becomes an ordinary device" : `The ${now.toLocaleString("en")} visitors there become ordinary devices`}.</p>
       {cameSince > 0 && (
         <p>
-          <Link to={searchPath(`visitor:true ${termFor("net", cidr)} first_seen:>=${marked.toISOString()}`)}>{counted(cameSince, "device")}</Link> came since it was marked, and nobody heard of {cameSince === 1 ? "it" : "them"}. If the mark was a mistake, look at {cameSince === 1 ? "it" : "them"} first, and at <Link to="/hidden?visitors=yes">those that are hidden</Link> by now.
+          <Link to={searchPath(`visitor:true ${termFor("net", cidr)} first_seen:>=${marked.toISOString()}`)}>{counted(cameSince, "device")}</Link> came since it was marked, and nobody heard of {cameSince === 1 ? "it" : "them"}.
         </p>
       )}
     </Form>

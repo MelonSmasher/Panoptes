@@ -50,11 +50,11 @@ export default function HiddenPage() {
         below={
           visiting ? (
             <>
-              They've only been in networks for visitors, and nobody has seen them for a day. When one turns up again, it's back with its history. <Link to={q ? `/hidden?${new URLSearchParams({ q })}` : "/hidden"}>Show the other hidden devices</Link>
+              They've only been in networks for visitors, and nobody has seen them for a day. <Link to={q ? `/hidden?${new URLSearchParams({ q })}` : "/hidden"}>Show the other hidden devices</Link>
             </>
           ) : (
             <>
-              Nobody has seen them for 90 days, for 30 if their MAC address is randomized, or for one if they never had an IP address either. When one turns up again, it's back in the lists with its history.
+              Nobody has seen them for 90 days, for 30 if their MAC address is randomized, or for one if they never had an IP address either.
               {data && data.visitors > 0 && (
                 <>
                   {" "}
@@ -80,7 +80,7 @@ export default function HiddenPage() {
           <Notice title="The list doesn't go this far" actions={<Link to={pathOf({})}>Back to the first page</Link>} />
         ) : q ? (
           <Notice title={`No hidden ${visiting ? "visitor" : "device"} matches`} actions={<Link to={visiting ? "/hidden?visitors=yes" : "/hidden"}>See all hidden {visiting ? "visitors" : "devices"}</Link>}>
-            <p>This looks for names, MAC addresses and the IP addresses that they had. A part is enough, such as the end of a MAC address.</p>
+            <p>This looks for names, MAC addresses and the IP addresses that they had.</p>
           </Notice>
         ) : (
           <Notice title={visiting ? "No visitor is hidden" : data.visitors > 0 ? "Only visitors are hidden" : "Nothing is hidden"}>

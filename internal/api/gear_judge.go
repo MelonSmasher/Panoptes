@@ -753,10 +753,10 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		f.Help = "find out what's there, or have it tried again"
 		return
 	case login == nil && allPaused:
-		f.Why, f.Help = "too many devices have turned down the network's login lately, so it isn't tried on anything new for now", "check the login, and have it tried again"
+		f.Why, f.Help = "too many devices have refused the network's login lately, so it isn't tried on anything new for now", "check the login, and have it tried again"
 		return
 	case login == nil:
-		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_REFUSED, "it has turned down every login of the network"+f.said(last), "check the user name and the passphrases on the device, and have it tried again"
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_REFUSED, "it has refused every login of the network"+f.said(last), "check the user name and the passphrases on the device, and have it tried again"
 		return
 	case silent >= maxSilent:
 		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_UNREACHABLE, "it answers when it's asked who it is, and not once it gets the login", "check on the device whether that user may read it, with encryption, and have it tried again"

@@ -82,6 +82,18 @@ foreach ($required in 'FileShare]::None', 'MainModule.FileName', '-bor [Net.Secu
     if (-not $originalText.Contains($required)) { throw "Missing $required" }
 }
 
+# PowerShell hands a bare -1 to a command as text. Windows PowerShell 5.1 sorts that by the digit, so '-1' is not below 1 there.
+foreach ($file in Get-ChildItem -Path "$PSScriptRoot/../*/*.ps1" -File) {
+    $script = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
+    foreach ($command in $script.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] }, $true)) {
+        foreach ($part in $command.CommandElements) {
+            if ($part -is [Management.Automation.Language.StringConstantExpressionAst] -and $part.StringConstantType -eq 'BareWord' -and $part.Value -match '^-[0-9.]') {
+                throw "$($file.Name):$($part.Extent.StartLineNumber) hands over $($part.Value) as text. Put it in parentheses"
+            }
+        }
+    }
+}
+
 # Bare Windows PowerShell 5.1. Keep the set of explicit dependencies small.
 foreach ($assembly in 'System.Net.Http','System.Runtime.Serialization') {
     if (-not $originalText.Contains("Add-Type -AssemblyName $assembly")) { throw "Missing $assembly" }

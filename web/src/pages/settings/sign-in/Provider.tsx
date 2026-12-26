@@ -32,7 +32,7 @@ export function Providers({ fromFiles, providers, drafts, editing, onEdit }: Pro
   return (
     <Part
       title="Single sign-on (OpenID Connect)"
-      intro="People sign in at a provider such as Entra ID, Google or Keycloak, and come back. Whatever you change is a draft first, as with a directory."
+      intro="People sign in at a provider such as Entra ID, Google or Keycloak."
       add={{ name: "Add a provider", panel: (close) => <ProviderForm close={close} fromFiles={fromFiles} /> }}
     >
       {fromFiles || providers.length + drafts.length > 0 ? (
@@ -49,7 +49,7 @@ export function Providers({ fromFiles, providers, drafts, editing, onEdit }: Pro
               </p>
               {!instead && <OtherAddress returnAddress={fromFiles.returnAddress} />}
               <p className="entry__aside">
-                It's set up in the files on this server, and can only be changed there. The provider sends people back to <Untrusted text={fromFiles.returnAddress} />
+                It's set up in the files on this server. The provider sends people back to <Untrusted text={fromFiles.returnAddress} />
               </p>
             </Entry>
           )}
@@ -61,9 +61,7 @@ export function Providers({ fromFiles, providers, drafts, editing, onEdit }: Pro
           ))}
         </Entries>
       ) : (
-        <Notice title="No provider yet">
-          <p>You need its address, and a client ID and a secret that it gives out for Panoptes.</p>
-        </Notice>
+        <Notice title="No provider yet" />
       )}
     </Part>
   );
@@ -121,7 +119,7 @@ function OtherAddress({ returnAddress }: { returnAddress?: string }) {
   if (sample || !returnAddress || !URL.canParse(returnAddress) || new URL(returnAddress).origin === here) return null;
   return (
     <p className="entry__alarm">
-      You have opened Panoptes at <Untrusted text={here} />, and the provider sends people back to <Untrusted text={new URL(returnAddress).origin} />. Whoever begins here can't sign in with it. Open Panoptes there, or set <span className="mono">PANOPTES_PUBLIC_URL</span> on the server to the address that people use, and then enter the new return address at the provider.
+      You have opened Panoptes at <Untrusted text={here} />, and the provider sends people back to <Untrusted text={new URL(returnAddress).origin} />. To sign in with it, open Panoptes there.
     </p>
   );
 }
@@ -200,7 +198,7 @@ function Test({ draft, close }: { draft: ProviderDraft; close: () => void }) {
   return answers ? (
     <div className="sign-in__there" role="group" aria-label={`Sign in at ${name}`}>
       <p>
-        <strong>The provider answers.</strong> Now sign in there with your own account, as people will. Nobody is signed in here by that.
+        <strong>The provider answers.</strong> Now sign in there with your own account.
       </p>
       <Away
         provider={name}
@@ -228,7 +226,7 @@ function Test({ draft, close }: { draft: ProviderDraft; close: () => void }) {
         else close();
       }}
     >
-      <p>First, Panoptes asks the provider about itself. Then you sign in there, in a window of its own.</p>
+      <p>First Panoptes asks the provider about itself, then you sign in there.</p>
     </Form>
   );
 }
@@ -246,7 +244,7 @@ function NotForGoogle({ address }: { address: string }) {
   if (!refusedByGoogle(address)) return null;
   return (
     <p className="entry__alarm">
-      People open Panoptes at <Untrusted text={new URL(address).origin} />. Google doesn't send anybody back to an IP address, or to a name with an ending that isn't public, such as .lan. Give Panoptes another name first, and set <span className="mono">PANOPTES_PUBLIC_URL</span> on the server to it.
+      People open Panoptes at <Untrusted text={new URL(address).origin} />. Google doesn't send anybody back there: it takes a public name in <span className="mono">PANOPTES_PUBLIC_URL</span> on the server.
     </p>
   );
 }
@@ -275,21 +273,21 @@ const presets: Record<Preset, PresetWords> = {
   entra: {
     name: "Entra ID",
     issuer: "https://login.microsoftonline.com/your-tenant-id/v2.0",
-    find: "Make an app registration for the web. Its overview has the client ID, and the tenant ID for the address. Under Certificates & secrets, take the secret's value, and not its ID, and note when it expires. Under Token configuration, add the optional claim auth_time to the ID token: without it, nobody who signs in like this can confirm changes.",
-    groups: { claim: "roles", example: "Panoptes.Admin", hint: "Use app roles, and enter their values here. Nobody has one until you assign it, under Enterprise apps, Users and groups. With the claim groups instead, Entra ID sends the IDs of groups, and none at all for people who are in more than 200. Test with an account that's in one of them." },
+    find: "Make an app registration for the web. Give it a client secret, and the optional claim auth_time in the ID token.",
+    groups: { claim: "roles", example: "Panoptes.Admin", hint: "Use app roles, and enter their values here." },
   },
   google: { name: "Google", issuer: googleIssuer, find: "Make an OAuth client for a web application in the Google Cloud console. It shows the client ID and the secret." },
   okta: {
     name: "Okta",
     issuer: "https://example.okta.com",
-    find: "Make an app integration for a web application with OpenID Connect. Its General tab has the client ID and the secret. For roles by group, the address has to be a custom authorization server's, such as https://example.okta.com/oauth2/default.",
-    groups: { claim: "groups", example: "it-admins", hint: "Okta's own server leaves groups out here. A custom authorization server sends them: under Security, API, give it a claim with this name, for the ID token, always, with the groups as its value. In production, that takes Okta's product API Access Management." },
+    find: "Make an app integration for a web application with OpenID Connect. Its General tab has the client ID and the secret.",
+    groups: { claim: "groups", example: "it-admins", hint: "This takes a custom authorization server, with this claim in the ID token." },
   },
   keycloak: {
     name: "Keycloak",
     issuer: "https://login.example.com/realms/example",
     find: "Make a client with client authentication and the standard flow. Its Credentials tab has the secret.",
-    groups: { claim: "groups", example: "it-admins", hint: "The client needs a mapper of the type Group Membership, with this claim, that adds it to the ID token. It goes under Client scopes, into the client's own scope, whose name ends in dedicated. With full paths, names begin with a slash." },
+    groups: { claim: "groups", example: "it-admins", hint: "The client needs a mapper of the type Group Membership, with this claim, that adds it to the ID token." },
   },
   authentik: {
     name: "Authentik",
@@ -301,7 +299,7 @@ const presets: Record<Preset, PresetWords> = {
     name: "AD FS",
     issuer: "https://adfs.example.com/adfs",
     find: "Make an application group with a server application and a web API. It takes AD FS 2016 or later.",
-    groups: { claim: "group", example: "IT-Admins", hint: "The web API's identifier has to be the client ID. It needs a rule that sends this claim, and the client has to be allowed the scope allatclaims: add that below, too. Microsoft's documentation also asks for a kind of answer that Panoptes doesn't use, so only the test says whether it works." },
+    groups: { claim: "group", example: "IT-Admins", hint: "The web API's identifier has to be the client ID. It needs a rule that sends this claim, and the scope allatclaims, also below." },
   },
   other: {
     name: "Another provider",
@@ -348,10 +346,10 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
         options={(Object.keys(presets) as Preset[]).map((value) => ({ value, label: presets[value].name }))}
         hint={words.find}
       />
-      {!draft && <p className="sign-in__limits">Leave out the return address, also called redirect URI, when you make it there. You get it here as soon as this draft is saved.</p>}
+      {!draft && <p className="sign-in__limits">The return address, also called redirect URI, appears here once this draft is saved.</p>}
       <TextField label="Name" name="name" placeholder="Example Login" autoFocus={!!draft} defaultValue={was?.name} hint="It will be on the sign-in page." maxLength={40} required />
       {preset === "google" ? (
-        <CodeField label="Your organization's domain" name="domain" placeholder="example.com" defaultValue={was?.domain} hint="Only accounts of this Google Workspace or Cloud organization come in. Anybody can have one of the others." required />
+        <CodeField label="Your organization's domain" name="domain" placeholder="example.com" defaultValue={was?.domain} hint="Only accounts of this Google Workspace or Cloud organization come in." required />
       ) : (
         <CodeField label="Address" name="issuer" type="url" placeholder={words.issuer} defaultValue={was?.preset === "google" ? undefined : was?.issuer} hint={draft?.directory ? "It stays the same. Another address is another provider." : "Exactly as the provider says it itself, under issuer."} readOnly={!!draft?.directory} required />
       )}
@@ -361,10 +359,10 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
         defaultValue={was?.clientId}
         hint={
           draft?.directory ? (
-            "Keep the one that it has. With another one, some providers, such as Entra ID, call everybody something else, and nobody here would know them any more."
+            "With another one, nobody here may be recognized any more."
           ) : fromFiles ? (
             <>
-              To move <Untrusted text={fromFiles.name} /> here, take the same client ID. With another one, some providers, such as Entra ID, call everybody something else.
+              To move <Untrusted text={fromFiles.name} /> here, take the same client ID.
             </>
           ) : undefined
         }
@@ -374,20 +372,20 @@ function ProviderForm({ draft, close, fromFiles }: { draft?: ProviderDraft; clos
       {preset === "google" ? (
         <>
           <NotForGoogle address={draft?.returnAddress ?? fromFiles?.returnAddress ?? window.location.origin} />
-          <p className="sign-in__limits">{googleCant} Google doesn't say either which groups somebody is in, so everybody waits until you give them a role.</p>
+          <p className="sign-in__limits">{googleCant} Everybody waits until you give them a role.</p>
         </>
       ) : (
         words.groups && (
-          <GroupRoles example={words.groups.example} groups={groups} onChange={setGroups} hint="The provider only says which groups somebody is in when they sign in, so that's when a role changes.">
-            <CodeField key={preset} label="Claim with the groups" name="claim" defaultValue={(was?.preset === preset && was.groupsClaim) || words.groups.claim} hint={`${words.groups.hint} The test shows what comes.`} required />
+          <GroupRoles example={words.groups.example} groups={groups} onChange={setGroups} hint="A role changes when somebody signs in.">
+            <CodeField key={preset} label="Claim with the groups" name="claim" defaultValue={(was?.preset === preset && was.groupsClaim) || words.groups.claim} hint={`${words.groups.hint}`} required />
           </GroupRoles>
         )
       )}
       <details className="more sign-in__more" ref={more} open={!!was && was.scopes.length + was.hosts.length > 0} onInvalidCapture={unfold}>
         <summary>Scopes and other hosts</summary>
         <div className="sign-in__details">
-          <LinesField label="More scopes" name="scopes" rows={2} defaultValue={was?.scopes.join("\n")} hint="One on each line, up to five. Panoptes always asks for openid, profile and email." />
-          <LinesField label="Other hosts" name="hosts" rows={2} placeholder="keys.example.com" defaultValue={was?.hosts.join("\n")} hint="For a provider that has some of its addresses elsewhere. The test says which ones it takes." />
+          <LinesField label="More scopes" name="scopes" rows={2} defaultValue={was?.scopes.join("\n")} hint="One on each line, up to five." />
+          <LinesField label="Other hosts" name="hosts" rows={2} placeholder="keys.example.com" defaultValue={was?.hosts.join("\n")} hint="For a provider that has some of its addresses elsewhere." />
         </div>
       </details>
     </Form>

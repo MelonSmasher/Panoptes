@@ -19,7 +19,7 @@ export function Exclusions() {
   return (
     <Section
       title="Exclusions"
-      intro="Eyes never send anything to these, whatever the ranges say. They still notice what an excluded device sends by itself. A change reaches them within seconds. Only an eye that can't reach this server goes by what it last heard."
+      intro="Eyes and workers never send anything to these addresses."
       add={{ name: "Exclude something", panel: (close) => <AddExclusion close={close} /> }}
     >
       <Loaded query={partQuery(useSettingsApi(), "network")} what="the exclusions">
@@ -31,9 +31,7 @@ export function Exclusions() {
               ))}
             </Entries>
           ) : (
-            <Notice title="Nothing is excluded">
-              <p>Exclude what can't take being scanned, such as old printers, or medical and industrial equipment.</p>
-            </Notice>
+            <Notice title="Nothing is excluded" />
           )
         }
       </Loaded>
@@ -116,7 +114,7 @@ function useStops() {
       if (data && now.cidr === cidr && now.spaceId === spaceId) return;
       setAsked(now);
       const { stopped } = await queries.fetchQuery(exclusionPreviewQuery(api, now.cidr, now.spaceId));
-      if (stopped.length > 0) throw new Mistake("This stops something from being read. Look at it, and press again if that's what you want.");
+      if (stopped.length > 0) throw new Mistake("This stops something from being read. Press again to exclude it anyway.");
     },
   };
 }
@@ -130,8 +128,7 @@ function Stops({ stopped, more }: StoppedSwitches) {
       <p className="excludes" role="status">
         <strong>
           <Untrusted text={first!.switch.name} name /> won't be read any more{first!.address !== first!.excluded && <>, not at <span className="mono">{visible(first!.address)}</span> either</>}.
-        </strong>{" "}
-        What's known of it stays, and goes stale.
+        </strong>
       </p>
     );
   }
@@ -142,7 +139,7 @@ function Stops({ stopped, more }: StoppedSwitches) {
       <strong>
         {stopped.length + more} switches, routers or access points won't be read any more:
       </strong>{" "}
-      <Untrusted text={rest > 0 ? `${names.join(", ")} and ${rest} more` : list(names)} name />. What's known of them stays, and goes stale.
+      <Untrusted text={rest > 0 ? `${names.join(", ")} and ${rest} more` : list(names)} name />.
     </p>
   );
 }
@@ -162,7 +159,7 @@ function AddExclusion({ close }: { close: () => void }) {
           submit={async (field) => {
             await stops.confirm({ cidr: field("cidr").trim(), spaceId: field("space") });
             const { cidr } = await create({ cidr: field("cidr").trim(), spaceId: field("space"), reason: field("reason").trim() });
-            done(`Nothing is sent to ${cidr} any more, as soon as the eyes have heard about it.`);
+            done(`Nothing is sent to ${cidr} any more.`);
             close();
           }}
         >
@@ -217,7 +214,7 @@ function DeleteExclusion({ exclusion, close }: { exclusion: Exclusion; close: ()
         close();
       }}
     >
-      <p>If {exclusion.cidr} is in a range, it's scanned from the next sweep on.</p>
+      <p>If {exclusion.cidr} is in a range, it's scanned again.</p>
     </Form>
   );
 }

@@ -15,7 +15,7 @@ import (
 )
 
 // siteWaits is how long the devices of a site wait for its own workers when none of them is heard any more. After that, workers without
-// sites do them. The function scan_workers in the database has it too.
+// sites do them. The functions scan_workers and note_worker_joined in the database have it too.
 const siteWaits = time.Hour
 
 // lane is where a job waits for a worker: an address space, or what the own workers of one site there do. Jobs of a lane without a site are for
@@ -31,6 +31,8 @@ type member struct {
 	spaces, sites []string
 	// heard is when it was last heard, and since the time from which on it has been, without a break of two minutes.
 	heard, since time.Time
+	// steadyUntil is until when it had last been there for at least an hour, before a break. 1970 if it never has.
+	steadyUntil time.Time
 	// silent: it has been let in, and has never said anything.
 	silent bool
 	// ignores: it has sites, and its version doesn't know that yet.
@@ -41,12 +43,12 @@ func loadCrew(ctx context.Context, q db.Querier, org string, now time.Time) (cre
 	rows, _ := q.Query(ctx, `
 		SELECT w.worker_id, CASE WHEN w.checked_at > $2 AND w.waits_for_guard = '' THEN CASE WHEN w.places > 0 THEN w.places ELSE $3 END ELSE 0 END, a.spaces,
 			CASE WHEN w.knows_sites OR w.checked_at IS NULL THEN ARRAY(SELECT s.site_id FROM worker_sites s WHERE s.org_id = w.org_id AND s.worker_id = w.worker_id ORDER BY 1) ELSE '{}' END,
-			least(greatest(w.checked_at, k.enrolled_at), $4), coalesce(w.joined_at, k.enrolled_at), w.checked_at IS NULL, w.checked_at IS NOT NULL AND NOT w.knows_sites AND EXISTS (SELECT 1 FROM worker_sites s WHERE s.org_id = w.org_id AND s.worker_id = w.worker_id)
+			least(greatest(w.checked_at, k.enrolled_at), $4), coalesce(w.joined_at, k.enrolled_at), coalesce(w.steady_until, 'epoch'), w.checked_at IS NULL, w.checked_at IS NOT NULL AND NOT w.knows_sites AND EXISTS (SELECT 1 FROM worker_sites s WHERE s.org_id = w.org_id AND s.worker_id = w.worker_id)
 		FROM workers w JOIN worker_keys k ON k.org_id = w.org_id AND k.worker_id = w.worker_id AND k.revoked_at IS NULL
 		JOIN LATERAL (SELECT array_agg(x.address_space_id ORDER BY x.address_space_id) AS spaces FROM worker_address_spaces x WHERE x.org_id = w.org_id AND x.worker_id = w.worker_id) a ON a.spaces IS NOT NULL
 		WHERE w.org_id = $1 ORDER BY w.worker_id`, org, now.Add(-live), usualPlaces, now)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (m member, err error) {
-		return m, row.Scan(&m.id, &m.places, &m.spaces, &m.sites, &m.heard, &m.since, &m.silent, &m.ignores)
+		return m, row.Scan(&m.id, &m.places, &m.spaces, &m.sites, &m.heard, &m.since, &m.steadyUntil, &m.silent, &m.ignores)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("results: listing the workers: %w", err)
@@ -60,24 +62,35 @@ func (c crew) bySite() bool {
 }
 
 // laneOf returns where a device at a site goes. ok is false while it waits for its site's own workers. They have to have been away for an hour before
-// others step in, and one of those has to have been there for all of it: or else it could be the center that was away, and nobody knows
-// anything about the site's own.
+// others step in, and one of those has to have been there for all of such an hour: or else it could be the center that was away, and nobody knows
+// anything about the site's own. After that, a break of the center's or of the others changes nothing, until one of the site's own is heard.
 func (c crew) laneOf(space, site string, now time.Time) (l lane, ok bool) {
-	own, heard, there, steady := false, false, false, false
-	hour := now.Add(-siteWaits)
+	own, there := false, false
+	var heard, steady time.Time // the last of the site's own, and until when one of the others was there for an hour
 	for _, m := range c {
 		switch {
 		case !slices.Contains(m.spaces, space):
-		case len(m.sites) == 0:
-			steady = steady || m.places > 0 && !m.since.After(hour) && !m.ignores
+		case len(m.sites) == 0 && m.places > 0 && !m.ignores:
+			until := m.steadyUntil
+			if !m.since.After(now.Add(-siteWaits)) {
+				until = now
+			}
+			steady = later(steady, until)
 		case site != "" && slices.Contains(m.sites, site):
-			own, heard, there = true, heard || m.heard.After(hour), there || m.places > 0
+			own, heard, there = true, later(heard, m.heard), there || m.places > 0
 		}
 	}
-	if own && (heard || !steady) {
+	if own && steady.Before(heard.Add(siteWaits)) {
 		return lane{space, site}, there
 	}
 	return lane{space: space}, true
+}
+
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // serves reports whether anybody will still get the jobs of a lane. For one with a site, that's only until its devices go to others.

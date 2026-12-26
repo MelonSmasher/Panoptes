@@ -136,8 +136,8 @@ const knownTo = (bindings: Binding[]): string[] => [...new Set(bindings.flatMap(
 
 const missed: Record<SearchGap, [what: string, means: string]> = {
   some: ["There's more about this device than the search can hold.", "Searches and alert rules go by a part of it."],
-  details: ["The search only has the outline of this device.", "Searches and alert rules miss it if they're about its services or names. That's a mistake in Panoptes, and its log has the reason."],
-  all: ["The search doesn't have this device as it is now.", "Searches and alert rules may miss it. That's a mistake in Panoptes, and its log has the reason."],
+  details: ["The search only has the outline of this device.", "Searches and alert rules miss it if they're about its services or names."],
+  all: ["The search doesn't have this device as it is now.", "Searches and alert rules may miss it."],
 };
 
 /** Why it seems to have so many addresses or services, and why none of them are here. */
@@ -147,13 +147,11 @@ function ForOthers({ said: [last, ...others] }: { said: SpeaksForOthers[] }) {
     <p className="device__know">
       {last.how === "answers" ? (
         <>
-          <strong>It answers for others.</strong> In a sweep <Ago date={last.last} />, it answered for {counted(last.addresses, "address", "addresses")}{last.where && <> in <Pivot filter="net" value={last.where} /></>}, as some
-          routers and wireless controllers do. That doesn't prove that anybody is there, so a device that only this one answers for isn't in the inventory.
+          <strong>It answers for others.</strong> In a sweep <Ago date={last.last} />, it answered for {counted(last.addresses, "address", "addresses")}{last.where && <> in <Pivot filter="net" value={last.where} /></>}.
         </>
       ) : (
         <>
-          <strong>It repeats what others announce.</strong> <Untrusted text={called(last.eye, "eye")} /> last heard that on <Untrusted text={last.where} /> <Ago date={last.last} />. Some routers pass on mDNS and SSDP from other
-          networks like this. Names that arrive this way don't count, and the services aren't taken for its own.
+          <strong>It repeats what others announce.</strong> <Untrusted text={called(last.eye, "eye")} /> last heard that on <Untrusted text={last.where} /> <Ago date={last.last} />.
         </>
       )}
       {others.length > 0 && ` It does the same in ${counted(others.length, "more place")}.`}
@@ -170,13 +168,12 @@ function ToKnow({ device: { hidden, unwatchedBy, disputes, speaksForOthers, sear
     <>
       {notOurs && (
         <p className="device__know">
-          <strong>It's probably not yours.</strong> Only <Untrusted text={list(routers)} /> {routers.length > 1 ? "know" : "knows"} it, at an address on the internet that's in none of your networks. It's most likely your internet provider's router.
-          It isn't scanned, and nobody gets an alert when it comes or goes. If it's yours, {admin ? <Link to="/settings/ranges">add its network</Link> : "an administrator can add its network"}.
+          <strong>It's probably not yours.</strong> Only <Untrusted text={list(routers)} /> {routers.length > 1 ? "know" : "knows"} it, at an address on the internet that's in none of your networks. If it's yours, {admin ? <Link to="/settings/ranges">add its network</Link> : "an administrator can add its network"}.
         </p>
       )}
       {hidden && (
         <p className="device__know">
-          <strong>It's hidden.</strong> Lists and the search have left it out since {dayWords(hidden)}, because nobody had seen it for a while. When it turns up again, it's back with its history. <Link to="/hidden">See all hidden devices</Link>
+          <strong>It's hidden.</strong> Lists and the search have left it out since {dayWords(hidden)}. <Link to="/hidden">See all hidden devices</Link>
         </p>
       )}
       {unwatchedBy.length > 0 && (

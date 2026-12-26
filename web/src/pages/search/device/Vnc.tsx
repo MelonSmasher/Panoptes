@@ -47,7 +47,7 @@ export function Vnc({ id, vnc, pictured }: { id: string; vnc?: State; pictured?:
     <div className="inplace">
       {ports.length > 0 && !allowed && (
         <p>
-          <strong>It shares its screen over VNC, on {ports.length === 1 ? "port" : "ports"} {list(ports.map(String))}.</strong> If that takes no password, Panoptes can take a picture of it once a day. It never tries a password.
+          <strong>It shares its screen over VNC, on {ports.length === 1 ? "port" : "ports"} {list(ports.map(String))}.</strong> If that takes no password, Panoptes can take a picture of it once a day.
         </p>
       )}
       {allowed && looks.length === 0 && (
@@ -59,7 +59,7 @@ export function Vnc({ id, vnc, pictured }: { id: string; vnc?: State; pictured?:
       {admin && (!allowed || gone) && ports.length + looks.length > 0 && (
         <div>
           <p className="scans__aside" id="vnc-warning">
-            A picture shows what's on the screen at that moment, and its text can be found in the search. Some VNC servers end when a viewer leaves, such as x11vnc without <code>-forever</code>, or disconnect whoever is watching. RealVNC and macOS haven't been tested, and may ask the person at the screen.
+            Some VNC servers end when a viewer leaves, or disconnect whoever is watching.
           </p>
           <button className="button button--quiet" type="button" aria-describedby="vnc-warning" disabled={say.isPending} onClick={() => say.mutate(true)}>
             {gone ? "Allow pictures again" : "Allow pictures of its screen"}

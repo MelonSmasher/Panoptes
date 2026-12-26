@@ -1172,7 +1172,7 @@ func (t *tender) pause(ctx context.Context) error {
 		}
 		t.ask(gearQuestion{cause: causePaused, network: m.Network, about: m.Login + " " + t.at.Format(time.RFC3339),
 			addresses: m.Addresses,
-			why:       fmt.Sprintf("%d devices have turned down the login %s within an hour, so it isn't tried on anything new for now", m.By, m.Name),
+			why:       fmt.Sprintf("%d devices have refused the login %s within an hour, so it isn't tried on anything new for now", m.By, m.Name),
 			help:      "check the user name and the passphrases, and have it tried again"})
 	}
 	return nil

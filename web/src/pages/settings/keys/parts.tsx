@@ -63,7 +63,7 @@ export function Revoke({ name, what, revoke, close }: RevokeProps) {
         close();
       }}
     >
-      <p>{what} This can't be undone, but you can create another key.</p>
+      <p>{what} This can't be undone.</p>
     </Form>
   );
 }

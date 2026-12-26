@@ -68,7 +68,7 @@ test("one press, from the offer to the one that turned the login down", whole, a
   // The one that turned it down is offered again as well, and says so. The one that nobody has added is read by now, as was said.
   await then(server, "tried");
   const network = await again();
-  await within(network).findByText(/^It has turned down every login of the network/, {}, slow);
+  await within(network).findByText(/^It has refused every login of the network/, {}, slow);
   await screen.findByRole("region", { name: "2 are set up by hand" }, slow);
   expect(network.textContent).toContain("7 are read");
   expect(network.textContent).toContain("ap-9");

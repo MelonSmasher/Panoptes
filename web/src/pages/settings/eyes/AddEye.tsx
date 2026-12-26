@@ -23,7 +23,7 @@ export function AddEye() {
   return (
     <Section
       title="Add an eye"
-      intro="An eye runs on any x86-64 Linux host with Docker and systemd. It looks at the networks that the host is on, and at those that it can reach through a router."
+      intro="An eye runs on any x86-64 Linux host with Docker and systemd."
     >
       <Loaded query={partQuery(api, "network")} what="the sites">
         {({ sites }) =>
@@ -121,7 +121,7 @@ export function EnrollEye({ sites, at, next, Heading }: { sites: Site[]; /** The
           label="VLAN interfaces to look at"
           name="interfaces"
           placeholder="vlan10 vlan20"
-          hint="Their names on the host, with spaces between them. Leave this empty if the host only has the interface that you reach it through."
+          hint="Their names on the host, with spaces between them."
         />
       </Form>
     </div>
@@ -173,8 +173,7 @@ export function Enrollment({ created, name, interfaces, isIt, again, next, Headi
               <li>
                 <Heading>Put up the guard</Heading>
                 <p className="addeye__aside">
-                  A firewall that keeps the networks you scan from reaching the host, or each other through it. An eye collects
-                  nothing without it.
+                  A firewall on the host. An eye collects nothing without it.
                 </p>
                 <CopyText label="The command that installs the guard" text={guardCommand(interfaces)} />
               </li>
@@ -182,7 +181,7 @@ export function Enrollment({ created, name, interfaces, isIt, again, next, Headi
             <li>
               <Heading>Enroll the eye</Heading>
               <p className="addeye__aside">
-                The token in it works once, until <Until date={token.expires} />. It isn't shown again after you leave this page.
+                The token in it works once, until <Until date={token.expires} />, and isn't shown again.
               </p>
               {!serverUrl && (
                 <p>

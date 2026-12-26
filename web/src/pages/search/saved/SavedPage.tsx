@@ -162,7 +162,7 @@ function DeleteSaved({ search, close }: { search: SavedSearch; close: () => void
         close();
       }}
     >
-      <p>{search.settings.shared ? "It's gone for everybody." : "Only you had it."} The devices that it finds aren't touched.</p>
+      <p>{search.settings.shared ? "It's gone for everybody." : "Only you had it."}</p>
       {trend ? (
         <p className="entry__alarm">
           {trend.firstDay ? `Its daily numbers since ${longDay(trend.firstDay)} are deleted too, and nobody can work them out again.` : "It isn't counted every day any more, either."}

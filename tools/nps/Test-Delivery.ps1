@@ -208,7 +208,19 @@ try {
         if ($cut -gt $source.LastIndexOf('            Commit-Position')) { Check-State 3 } else { Check-State 2 }
         Write-Output "Killed before $mark passed"
     }
+} catch {
+    # The sender may still run then and hold its lock, so say it before anything else goes wrong.
+    Write-Output "FAILED with $env:LOG_CASE. $_"
+    throw
 } finally {
     $listener.Close()
-    [IO.Directory]::Delete($dir, $true)
+    # Without an answer it ends by itself, within its limit of 45 seconds.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ([IO.Directory]::Exists($dir)) {
+        try { [IO.Directory]::Delete($dir, $true) }
+        catch {
+            if ($clock.Elapsed.TotalSeconds -gt 50) { Write-Warning "Could not remove $dir. $_"; break }
+            Start-Sleep -Milliseconds 500
+        }
+    }
 }

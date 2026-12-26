@@ -66,8 +66,10 @@ describe("the filters", () => {
     expect(app.location()).toBe("/settings/changes?kind=user&action=user.role_changed&by=user_sam");
     // Another kind has other actions.
     await user.selectOptions(screen.getByLabelText("About"), "Sites");
-    await screen.findByRole("heading", { name: "Nothing like that was done" });
+    await screen.findByRole("heading", { name: "Nothing in the log matches these filters" });
     expect(app.location()).toBe("/settings/changes?kind=site&by=user_sam");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(app.location()).toBe("/settings/changes");
   });
 
   test("can be one thing, whatever was done to it", async () => {
@@ -142,4 +144,9 @@ test("what happens to a script's key is said in words", () => {
     ["Made the script key", "Revoked the script key", "Woke the script key"].map((s) => expect.stringContaining(s) as unknown as string),
   );
   expect(kindName(kindOf("script_key.created"))).toBe("Script keys");
+});
+
+test("an empty log explains what goes into it", async () => {
+  renderSettings("/settings/changes", { api: { changes: async () => ({ entries: [], actions: [] }) } });
+  await screen.findByText(/The first entry appears once/);
 });

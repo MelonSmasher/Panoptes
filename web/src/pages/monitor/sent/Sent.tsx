@@ -36,7 +36,7 @@ export function Sent() {
   const deliveries = data?.pages.flatMap((page) => page.deliveries) ?? [];
   const channels = notifications?.channels ?? [];
   return (
-    <Section title="Sent" intro="The alerts that went out, one for each recipient and room, and what became of them.">
+    <Section title="Sent" intro="Each alert that was sent, and whether it arrived.">
       <form className="filterbar" role="search" aria-label="Filter the alerts" onSubmit={(event) => event.preventDefault()}>
         <SelectField label="What became of it" name="state" value={state} onChange={(e) => choose("state", e.target.value)}>
           <option value="">Anything</option>
@@ -76,12 +76,14 @@ export function Sent() {
             {(delivery) => <Row key={`${delivery.alertId} ${delivery.channel.id} ${delivery.target}`} delivery={delivery} />}
           </Log>
         ) : state || channel ? (
-          <Notice title="No such alerts">
-            <p>Choose something else above.</p>
+          <Notice title="No alerts match these filters">
+            <button type="button" className="word" onClick={() => choose({ state: "", channel: "" })}>
+              Clear filters
+            </button>
           </Notice>
         ) : (
-          <Notice title="Nothing was sent yet">
-            <p>Alerts show up here once something happens that a channel is told about.</p>
+          <Notice title="No alerts yet">
+            <p>Alerts appear here once a channel is told about something.</p>
           </Notice>
         )
       ) : error ? (

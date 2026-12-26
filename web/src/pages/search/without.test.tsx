@@ -75,7 +75,7 @@ test.each([resultsFor("port:22"), "/report?q=&by=vendor", "/images?q="])("a link
   const { refuse, calls } = noIndex();
   renderSearch(at, calls, without());
   await screen.findByRole("heading", { level: 1, name: "Search is off here" });
-  expect(screen.getByRole("main").textContent).toContain("can turn that on with setup.sh --search");
+  expect(screen.getByRole("main").textContent).toContain("which setup.sh --search turns on");
   const works = screen.getByRole("list", { name: "What works without it" });
   expect(within(works).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/map", "/trends", "/monitor/events", "/settings"]);
   noSearch();

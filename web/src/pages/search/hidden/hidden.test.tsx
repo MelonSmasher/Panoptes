@@ -17,7 +17,7 @@ test("lists the devices that nobody has seen for long, by the day on which they 
   expect(days[0]).toMatch(/^Since [A-Z][a-z]+ \d+$/);
   const [first] = screen.getAllByRole("listitem");
   expect(first!.textContent).toMatch(/^ws-gorse192\.0\.2\.171 in main00:00:5e:00:5.:..Corvid SystemsLast seen [A-Z][a-z]+ \d+$/);
-  expect(screen.getByText(/back in the lists with its history/)).toBeTruthy();
+  expect(screen.getByText(/^Nobody has seen them for 90 days/)).toBeTruthy();
   expect(within(first!).getByRole("link", { name: "192.0.2.171" }).getAttribute("href")).toBe("/address/192.0.2.171");
 });
 
@@ -61,12 +61,12 @@ test("goes through the pages, and shows what a device calls itself as text", asy
   expect(document.body.textContent).toContain("evil\\u202egnp");
 });
 
-test("a hidden device says so on its page, and what brings it back", async () => {
+test("a hidden device says so on its page", async () => {
   const [one] = (await createSampleApi().hidden({ search: "gorse", page: 1, pageSize: 1 })).devices;
   renderSearch(`/device/${one!.id}`);
   await heading("ws-gorse");
   expect(screen.getByText("Hidden, not seen for 3 months")).toBeTruthy();
-  expect(screen.getByText("It's hidden.").closest("p")!.textContent).toMatch(/^It's hidden\. Lists and the search have left it out since .*When it turns up again, it's back with its history\. See all hidden devices$/);
+  expect(screen.getByText("It's hidden.").closest("p")!.textContent).toMatch(/^It's hidden\. Lists and the search have left it out since [^.]+\. See all hidden devices$/);
 });
 
 test("searches lead here, with what they were for", async () => {

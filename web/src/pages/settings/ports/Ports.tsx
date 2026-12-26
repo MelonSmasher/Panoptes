@@ -16,7 +16,7 @@ export function Ports() {
       title="Common ports"
       intro={
         <>
-          Open ports that are nothing special. The <Link to="/monitor/alerts">alert about uncommon ports</Link> goes off for any other one.
+          Any other open port sets off the <Link to="/monitor/alerts">alert about uncommon ports</Link>.
         </>
       }
       add={{ name: "Add a list for a site", panel: (close) => <AddList close={close} /> }}

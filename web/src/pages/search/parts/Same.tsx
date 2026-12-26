@@ -185,7 +185,7 @@ function Why({ hint }: { hint: LikelySame }) {
           {listed && <> <Lists hint={hint} /></>}
           {name && <> Both call themselves {called}.</>}
         </p>
-        <p>Nobody but the eye can tell, and somebody who has broken into it could have it say anything. Only say yes if this is the computer that you've installed it on.</p>
+        <p>Only say yes if this is the computer that you've installed it on.</p>
       </>
     );
   }
@@ -197,7 +197,7 @@ function Why({ hint }: { hint: LikelySame }) {
           {listed && <> <Lists hint={hint} /></>}
           {name && <> They also call themselves {called}.</>}
         </p>
-        <p>Somebody who wants to take over an address could be faking just that, so only say yes if you know that it's one. Until then, these addresses count as a conflict, and aren't scanned.</p>
+        <p>Only say yes if you know that it's one: somebody taking over an address looks just the same.</p>
       </>
     );
   }
@@ -209,8 +209,7 @@ function Why({ hint }: { hint: LikelySame }) {
           {name && <> Both call themselves {called}.</>}
         </p>
         <p>
-          That's so for a router with an address in each network, for example. But only {listed.byOther ? "the other one" : "this device"} says that the interface is its own, and one that somebody has broken into can list any device. Only
-          say yes if you know that it's one.
+          Only {listed.byOther ? "the other one" : "this device"} says so, so only say yes if you know that it's one.
         </p>
       </>
     );
@@ -218,7 +217,7 @@ function Why({ hint }: { hint: LikelySame }) {
   return (
     <p>
       Both call themselves {called}, {atOnce ? "and both are here at the same time, as a laptop's cable and Wi-Fi are" : "and they haven't been here at the same time, as with a phone that has randomized its address again"}.
-      Any device can take that name, so it's no proof. Only say yes if you know that it's one.
+      Any device can take that name, so only say yes if you know that it's one.
     </p>
   );
 }

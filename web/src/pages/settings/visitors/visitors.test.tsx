@@ -73,7 +73,7 @@ test("a VLAN that can't be is pointed out where it was typed", async () => {
   await user.click(screen.getByRole("button", { name: "Save it" }));
   await screen.findByText("Saved 203.0.113.0/24.");
   const guests = await row("203.0.113.0/24");
-  expect(guests.textContent).toContain("Nobody has said which VLAN it is");
+  expect(guests.textContent).toContain("VLAN unknown");
   expect(guests.textContent).toContain("Visitors there are asked what they're called.");
 });
 
@@ -84,12 +84,12 @@ test("taking the mark off says what becomes of them", async () => {
   await screen.findByText(/The 12 visitors there become ordinary devices/);
   await user.click(screen.getByRole("button", { name: "Take the mark off" }));
   await screen.findByText("203.0.113.0/24 is a network like the others again.");
-  expect(await screen.findByRole("heading", { name: "No network is for visitors" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "No networks are marked for visitors" })).toBeTruthy();
 });
 
 test("without a range there's nothing to mark", async () => {
   renderSettings("/settings/visitors", { api: createSampleSettings({ empty: true }) });
-  await screen.findByText(/Add a range first/);
+  await screen.findByText(/One can be marked once a range has it/);
   expect(screen.queryByRole("button", { name: "Mark a network" })).toBeNull();
 });
 
@@ -98,7 +98,7 @@ test("before a mark is taken off, it says who came meanwhile without anybody hea
   renderSettings("/settings/visitors");
   await user.click(await screen.findByRole("button", { name: /Take the mark off/ }));
   const link = screen.getByRole("link", { name: "431 devices" });
-  expect(link.parentElement!.textContent).toBe("431 devices came since it was marked, and nobody heard of them. If the mark was a mistake, look at them first, and at those that are hidden by now.");
+  expect(link.parentElement!.textContent).toBe("431 devices came since it was marked, and nobody heard of them.");
   const query = new URL(link.getAttribute("href")!, "http://x").searchParams.get("q")!;
   expect(query).toMatch(/^visitor:true net:203\.0\.113\.0\/24 first_seen:>=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/); // those from earlier that day don't count
   expect(parseQuery(query).parsed.errors).toEqual([]);

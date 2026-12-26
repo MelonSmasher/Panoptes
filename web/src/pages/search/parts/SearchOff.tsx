@@ -9,7 +9,7 @@ export const offTitle = "Search is off here";
 export function WhyOff() {
   return (
     <p>
-      This installation runs without a search index, which saves memory. Whoever runs it can turn that on with <code>setup.sh --search</code>, and the operations guide says what else to do.
+      This installation runs without a search index, which <code>setup.sh --search</code> turns on.
     </p>
   );
 }

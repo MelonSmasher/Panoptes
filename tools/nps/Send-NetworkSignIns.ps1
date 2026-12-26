@@ -66,7 +66,7 @@ if (-not $Worker) {
     return
 }
 
-function Get-LogGap($previous, $through, $first, $last, $earliest, $now) {
+function Get-LogGap([long]$previous, $through, $first, $last, $earliest, $now) {
     if ($previous -ge $first -and $previous -le $last -and $through -ge $earliest) { return $null }
     $since = $through
     if ($since -lt $now.AddDays(-89)) { $since = $now.AddDays(-89) }
@@ -294,7 +294,7 @@ try {
             $gap = Get-LogGap $previous $through $bounds.First $bounds.Last $bounds.Earliest $now
             if ($gap) { $mark = $null }
         } catch {
-            $gap = Get-LogGap -1 ([IO.File]::GetLastWriteTimeUtc($bookmark)) $bounds.First $bounds.Last $now $now
+            $gap = Get-LogGap (-1) ([IO.File]::GetLastWriteTimeUtc($bookmark)) $bounds.First $bounds.Last $now $now
             $seed = $true
         }
     }
@@ -311,7 +311,7 @@ try {
             $time = if ($null -ne $marked -and $marked.Number -eq $previous) { $marked.Time }
         }
         if ($null -eq $time -or $time.Ticks -ne $through.Ticks) {
-            $gap = Get-LogGap -1 $through $bounds.First $bounds.Last $bounds.Earliest $now
+            $gap = Get-LogGap (-1) $through $bounds.First $bounds.Last $bounds.Earliest $now
             $mark = $null
         }
     }

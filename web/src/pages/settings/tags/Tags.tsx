@@ -25,7 +25,7 @@ export function Tags() {
   return (
     <Section
       title="Automatic tags"
-      intro="Everything that a search finds gets a tag by itself. A device loses it after seven days in which Panoptes looked and didn't find it. If you change the search, that counts right away. Unlike the tags that you give, these don't keep a device in the lists for ever."
+      intro="Everything that a search finds gets a tag by itself."
       add={admin ? { name: "Add a tag", panel: (close) => <AddTag close={close} /> } : undefined}
     >
       <Loaded query={{ ...partQuery(useSettingsApi(), "tagRules"), refetchInterval: (query) => (query.state.data?.some((r) => r.underway) ? 3_000 : 60_000) }} what="the automatic tags">
@@ -37,7 +37,7 @@ export function Tags() {
               ))}
             </Entries>
           ) : (
-            <p>There's none yet. With one, everything that <code>port:502</code> finds could have the tag industrial, for example.</p>
+            <p>There's none yet. Everything that <code>port:502</code> finds could have the tag industrial, for example.</p>
           )
         }
       </Loaded>
@@ -120,11 +120,7 @@ function TagForm({ rule, action, busyAction, save, close }: { rule?: TagRule; ac
           name="query"
           value={settings.query}
           onChange={(event) => setSettings({ ...settings, query: event.target.value })}
-          hint={
-            <>
-              Such as port:502. It only finds devices that were seen in the last 30 days, unless it says something about that, such as <span className="tagexample">last_seen:&lt;90d</span>.
-            </>
-          }
+          hint={"Such as port:502."}
         />
       </Refused>
       {!ready ? null : refusal ? (

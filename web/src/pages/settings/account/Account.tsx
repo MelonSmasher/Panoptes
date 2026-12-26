@@ -43,7 +43,7 @@ export function Account() {
         <button className="word" type="button" disabled={leavingAll.isPending} onClick={() => leavingAll.mutate()}>
           {leavingAll.isError ? "Sign out everywhere failed, try again" : "Sign out everywhere"}
         </button>
-        <p className="entry__aside">Ends your sessions in all browsers, in this one too. Do it if you left one open, or if somebody else may be using yours.</p>
+        <p className="entry__aside">Ends your sessions in all browsers, in this one too.</p>
       </div>
     </Section>
   );
@@ -55,7 +55,7 @@ function Linking({ result }: { result: string | null }) {
   if (session.link) {
     return (
       <p>
-        You sign in through <Untrusted text={session.link.issuer.startsWith("ldap:") ? placeOf(session.link.issuer, directories) : (provider ?? hostOf(session.link.issuer))} /> since {dayWords(session.link.since)}, and have no password here. An administrator can give you one again.
+        You sign in through <Untrusted text={session.link.issuer.startsWith("ldap:") ? placeOf(session.link.issuer, directories) : (provider ?? hostOf(session.link.issuer))} /> since {dayWords(session.link.since)}, and have no password here.
       </p>
     );
   }
@@ -99,7 +99,7 @@ function LinkAccount({ provider }: { provider: string }) {
         explain={wrongPassword("password")}
       >
         <p>
-          You sign in there once, and confirm here that it's you. After that your password is gone, and <Untrusted text={provider} /> is the only way in.
+          After that, your password is gone, and <Untrusted text={provider} /> is the only way in.
         </p>
         <TextField label="Your password" name="password" type="password" autoComplete="current-password" required autoFocus />
       </Form>
@@ -207,7 +207,7 @@ function Confirm() {
           ]}
         />
         <p>
-          Whoever is that there is <strong><Untrusted text={session.username} /></strong> here from now on. Your password is gone after this, and you're signed out everywhere else. Here, it lasts 12 hours.
+          Whoever is that there is <strong><Untrusted text={session.username} /></strong> here from now on. Your password is gone after this, and you're signed out everywhere else.
         </p>
       </Form>
     </div>

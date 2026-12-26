@@ -208,6 +208,58 @@ func TestIntegrationTheCenterWasAway(t *testing.T) {
 	}
 }
 
+// A worker without sites has stepped in. Then it's away for a few minutes itself, or the center is. That doesn't bring the site's own back, so it goes
+// on at once, until one of those is heard.
+func TestIntegrationAStandInStays(t *testing.T) {
+	t.Parallel()
+	w := twoSites(t)
+	w.comesTo("a", "192.0.2.10")
+	w.step(70 * time.Minute)
+	w.heard("w1")
+	if got := w.goTo(); got != "a=" {
+		t.Fatalf("after an hour, it goes to %q", got)
+	}
+	// joins is what the enrollment endpoint notes down when a worker is there again.
+	joins := func() {
+		t.Helper()
+		w.exec(`UPDATE workers SET steady_until = CASE WHEN checked_at - coalesce(joined_at, '2000-01-01') >= interval '1 hour' THEN checked_at ELSE steady_until END, joined_at = $1, checked_at = $1 WHERE worker_id = 'w1'`, w.now)
+	}
+	for range 3 { // the second break comes before an hour is over
+		w.again("a")
+		w.step(10 * time.Minute)
+		joins()
+		if got := w.goTo(); got != "a=" {
+			t.Fatalf("after a break of ten minutes, it goes to %q", got)
+		}
+	}
+	// The database has the same rule for whoever asks it.
+	charge := func(what, id string) {
+		t.Helper()
+		w.want(what, `SELECT worker_id FROM scan_workers('acme', 'lan', 'harbor', '`+w.now.Format(time.RFC3339Nano)+`')`, id)
+	}
+	charge("after the breaks", "w1")
+	w.heard("east")
+	w.again("a")
+	if got := w.goTo(); got != "a=harbor" {
+		t.Fatalf("once its own is back, it goes to %q", got)
+	}
+	charge("once its own is back", "east")
+
+	// What was before that doesn't count for the next time.
+	w.again("a")
+	w.step(70 * time.Minute)
+	joins()
+	if got := w.goTo(); got != "" {
+		t.Errorf("nobody was there for an hour without its own, and it goes to %q", got)
+	}
+	charge("nobody was there for an hour without its own", "east")
+	w.step(time.Hour)
+	w.heard("w1")
+	if got := w.goTo(); got != "a=" {
+		t.Errorf("an hour later, it goes to %q", got)
+	}
+}
+
 // Its site gets a worker of its own while the job is at one without sites, which could be at the other site.
 func TestIntegrationASiteGetsItsWorker(t *testing.T) {
 	t.Parallel()
@@ -354,7 +406,8 @@ func TestIntegrationWhoScansWhere(t *testing.T) {
 			ago := []time.Duration{0, 10 * time.Minute, 2 * time.Hour}[rnd.IntN(3)]
 			knows, revoked, waits, never := rnd.IntN(5) > 0, rnd.IntN(6) == 0, rnd.IntN(6) == 0, rnd.IntN(6) == 0
 			since := []time.Duration{10 * time.Minute, 5 * time.Hour}[rnd.IntN(2)]
-			w.exec(`UPDATE workers SET checked_at = $2, knows_sites = $3, joined_at = $4, waits_for_guard = CASE WHEN $5 THEN 'gone' ELSE '' END WHERE worker_id = $1`, id, w.now.Add(-ago), knows, w.now.Add(-since), waits)
+			before := []any{nil, w.now.Add(-30 * time.Minute), w.now.Add(-90 * time.Minute)}[rnd.IntN(3)]
+			w.exec(`UPDATE workers SET checked_at = $2, knows_sites = $3, joined_at = $4, waits_for_guard = CASE WHEN $5 THEN 'gone' ELSE '' END, steady_until = $6 WHERE worker_id = $1`, id, w.now.Add(-ago), knows, w.now.Add(-since), waits, before)
 			if never {
 				w.exec(`UPDATE workers SET checked_at = NULL, knows_sites = false, joined_at = NULL WHERE worker_id = $1`, id)
 			}
@@ -363,7 +416,7 @@ func TestIntegrationWhoScansWhere(t *testing.T) {
 				w.exec(`DELETE FROM worker_address_spaces WHERE worker_id = $1 AND address_space_id = 'lan' AND $2`, id, in == 2)
 			}
 			w.exec(`UPDATE worker_keys SET revoked_at = CASE WHEN $2 THEN now() END WHERE worker_id = $1`, id, revoked)
-			about = append(about, fmt.Sprintf("%s %v ago %s since %s knows %v revoked %v waits %v never %v", id, sites, ago, since, knows, revoked, waits, never))
+			about = append(about, fmt.Sprintf("%s %v ago %s since %s before %v knows %v revoked %v waits %v never %v", id, sites, ago, since, before, knows, revoked, waits, never))
 		}
 		list, err := loadCrew(t.Context(), w.pool, "acme", w.now)
 		if err != nil {

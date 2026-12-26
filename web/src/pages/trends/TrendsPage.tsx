@@ -45,7 +45,7 @@ export default function TrendsPage() {
             ) : (
               <>
                 <Notice title="Nothing has been counted yet">
-                  <p>Panoptes counts your devices every hour, from the first one on. Come back tomorrow for the first line.</p>
+                  <p>The first point appears tomorrow.</p>
                 </Notice>
                 <Tracked trends={trends.filter((t) => t.search)} />
               </>
@@ -214,16 +214,15 @@ function Notes({ course: { period, compared, changes }, trend, filter, firstDay 
   const phone = usePhone();
   const notes = (
     <ul className="trends__notes">
-      <li>Each chart has a scale of its own, from 0 up.{period.lines.length === 1 ? "" : " Point at one to see that day in all of them."}</li>
+      <li>Each chart has a scale of its own, from 0 up.</li>
       {trend.search ? (
         <li>
-          Each number is what the search found when it ran for the last time that day, just after midnight UTC. Devices that had stopped matching by then aren't in it, even if
-          they did earlier.
+          Each number is what the search found at the end of that day.
         </li>
       ) : (
         seenSeries.has(trend.id) && <li>A device counts for every day on which it was seen, however briefly.</li>
       )}
-      {trend.id === "visitors" && <li>That's hardware addresses, and phones make up another one now and then. So it isn't how many people there were.</li>}
+      {trend.id === "visitors" && <li>Phones change their address now and then, so this isn't how many people there were.</li>}
       {period.lines.length === mostLines && <li>These are the {mostLines} with the most devices in that time.</li>}
       {byWords.has(filter || trend.id) && <li>A search for a {filter || trend.id} goes by the words in its name, so it can find more devices than the number says.</li>}
       {compared && <li>The marks across the bars are the time before.</li>}
@@ -426,7 +425,7 @@ function Track({ close }: { close: () => void }) {
               <TrackForm searches={mine} tracked={new Map(trends.flatMap((t) => (t.search ? [[t.search.id, t]] : [])))} close={close} />
             ) : (
               <p>
-                There's no saved search that you may change. Search for something first, and save it. <Link to="/searches">Saved searches</Link>
+                There's no saved search that you may change. <Link to="/searches">Saved searches</Link>
               </p>
             );
           }}
@@ -529,7 +528,7 @@ function Untrack({ trend, close }: { trend: Trend; close: () => void }) {
         close();
       }}
     >
-      <p>Its numbers are deleted, and nobody can work them out again. The saved search stays.</p>
+      <p>Its numbers are deleted, and nobody can work them out again.</p>
     </Form>
   );
 }

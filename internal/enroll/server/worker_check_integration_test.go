@@ -618,3 +618,49 @@ func TestIntegrationAFirstWordSaysAllOfIt(t *testing.T) {
 		t.Errorf("it's there: %v, and it was there %d times before it was known that it goes by its sites", there, soon)
 	}
 }
+
+// A worker that comes back from a break keeps until when it had been there, if that was for at least an hour. Who's in charge of a site's devices
+// follows from that.
+func TestIntegrationUntilWhenAWorkerWasThere(t *testing.T) {
+	t.Parallel()
+	i := enrolltest.Start(t, enrolltest.Options{})
+	c := dial(t, i)
+	workerID, token := i.Worker(t, "One", "home")
+	k := newKeys(t)
+	if _, err := enrollWorker(t, c, k, token); err != nil {
+		t.Fatal(err)
+	}
+	owner := i.DB.Owner(t)
+	// comesBack returns how many minutes ago it had last been there for an hour, or -1. Before that, it was there from one time on, and then heard last
+	// at another, both in minutes ago.
+	comesBack := func(from, until int) (ago int) {
+		t.Helper()
+		if from > 0 {
+			if _, err := owner.Exec(t.Context(), `UPDATE workers SET joined_at = now() - $2 * interval '1 minute', checked_at = now() - $3 * interval '1 minute' WHERE worker_id = $1`, workerID, from, until); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := checkWorkerWith(t, c, k, enroll.WorkerCheckProof, proto.CloneOf(asks)); err != nil {
+			t.Fatal(err)
+		}
+		if err := owner.QueryRow(t.Context(), `SELECT coalesce(floor(extract(epoch FROM now() - steady_until) / 60), -1)::int FROM workers WHERE worker_id = $1`, workerID).Scan(&ago); err != nil {
+			t.Fatal(err)
+		}
+		return ago
+	}
+	for _, tt := range []struct {
+		what              string
+		from, until, want int
+	}{
+		{"it has never been there before", 0, 0, -1},
+		{"it was there for half an hour", 40, 10, -1},
+		{"for two hours", 150, 30, 30},
+		{"then for a few minutes, after that", 20, 5, 30},
+		{"without a break", 200, 1, 30},
+		{"and for two hours again", 125, 5, 5},
+	} {
+		if got := comesBack(tt.from, tt.until); got != tt.want {
+			t.Errorf("%s: it was last there for an hour until %d minutes ago, want %d", tt.what, got, tt.want)
+		}
+	}
+}

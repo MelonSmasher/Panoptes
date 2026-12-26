@@ -32,7 +32,7 @@ export function ScriptKeys() {
   return (
     <Section
       title="Script keys"
-      intro="With a key, a script can search, count and export devices, as people do on the search page. It can't change anything."
+      intro="With a key, a script can search, count and export devices."
       add={{ name: "Create a key", panel: (close) => <CreateKey close={close} /> }}
     >
       <Loaded query={partQuery(api, "scriptKeys")} what="the script keys">
@@ -47,9 +47,7 @@ export function ScriptKeys() {
                   ))}
                 </Entries>
               ) : (
-                <Notice title="No script can ask anything">
-                  <p>Create a key for each script that should. You can then revoke one without breaking the others.</p>
-                </Notice>
+                <Notice title="No script can ask anything" />
               )}
               {over.length > 0 && (
                 <details className="more">
@@ -72,7 +70,7 @@ export function ScriptKeys() {
                   ))}
                 </dl>
                 <p>
-                  The key goes in the header <code>Authorization: Bearer</code>. The guide is <code>docs/scripts.md</code>, which comes with Panoptes.
+                  The key goes in the header <code>Authorization: Bearer</code>, as <code>docs/scripts.md</code> shows.
                 </p>
               </details>
             </>
@@ -100,7 +98,7 @@ function Key({ of: key }: { of: ScriptKey }) {
     <Entry name={key.name} past={over} actions={over ? [] : actions}>
       {!over && asleep && (
         <p>
-          <strong>It's asleep,</strong> because nobody has used it for half a year. Whatever sends it is refused.
+          <strong>It's asleep,</strong> because nobody has used it for half a year.
         </p>
       )}
       {!over && drowsy && (
@@ -109,7 +107,7 @@ function Key({ of: key }: { of: ScriptKey }) {
         </p>
       )}
       <p>{sees(key)}</p>
-      {key.paused && !key.revoked && <p className="entry__alarm">It pauses: the directory has shut out whoever made it or hasn't been asked about them yet, or their groups don't make them an administrator any more. It goes on once that's different, or once somebody decides about them under People. If a program needs it now, make another one.</p>}
+      {key.paused && !key.revoked && <p className="entry__alarm">It pauses until whoever made it is an administrator again.</p>}
       <p className="entry__aside">
         Created <Ago date={key.created} />,{" "}
         {key.lastUsed ? (
@@ -142,8 +140,8 @@ function Key({ of: key }: { of: ScriptKey }) {
 }
 
 const extras = [
-  { value: "vulnerabilities", label: "Known vulnerabilities", hint: "Whoever has them knows where to attack. Without this, a search for them is refused too." },
-  { value: "notes", label: "Notes about devices", hint: "People write all sorts of things in there, such as passwords." },
+  { value: "vulnerabilities", label: "Known vulnerabilities", hint: "Without this, a search for them is refused." },
+  { value: "notes", label: "Notes about devices", hint: "Without this, a search for them is refused." },
 ];
 
 /** The end of a day that somebody has picked, where they are. */
@@ -183,14 +181,14 @@ function CreateKey({ close }: { close: () => void }) {
         name="until"
         type="date"
         min={today()}
-        hint="Leave this empty if it should work until somebody revokes it. Either way, it falls asleep if nothing uses it for half a year, and you can wake it."
+        hint="Leave this empty if it should work until somebody revokes it."
       />
       <p>
-        <strong>Treat it like a password.</strong> Whoever gets hold of it can find every device in every address space, with its names, addresses, software versions and where it's plugged in.
+        Whoever has it can find every device in every address space.
       </p>
       {window.location.protocol === "http:" && (
         <p>
-          <strong>This page doesn't use HTTPS.</strong> If scripts don't either, others on the way can read the key and all answers.
+          <strong>This page doesn't use HTTPS,</strong> so others on the way can read the key.
         </p>
       )}
     </Form>
@@ -199,7 +197,7 @@ function CreateKey({ close }: { close: () => void }) {
 
 function RevokeKey({ of: key, close }: { of: ScriptKey; close: () => void }) {
   const revoke = useChange((api, id: string) => api.revokeScriptKey(id));
-  return <Revoke name={key.name} revoke={() => revoke(key.id)} close={close} what="Scripts that use it get no more answers, starting now. An export that's running breaks off." />;
+  return <Revoke name={key.name} revoke={() => revoke(key.id)} close={close} what="Scripts that use it get no more answers." />;
 }
 
 function Wake({ of: key, asleep, close }: { of: ScriptKey; asleep: boolean; close: () => void }) {
@@ -218,8 +216,8 @@ function Wake({ of: key, asleep, close }: { of: ScriptKey; asleep: boolean; clos
     >
       <p>
         {asleep
-          ? "Whoever has it can use it again. If you don't know what it was for, revoke it instead."
-          : "It then has another half a year until it falls asleep, also if nothing uses it. If you don't know what it's for, revoke it instead."}
+          ? "Whoever has it can use it again."
+          : "It then stays awake for another half a year."}
       </p>
     </Form>
   );

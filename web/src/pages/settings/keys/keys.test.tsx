@@ -78,7 +78,7 @@ test("without an address space, it says where one comes from", async () => {
   const user = userEvent.setup();
   renderSettings("/settings/keys", { api: { network: async () => ({ ...(await createSampleSettings().network()), spaces: [] }) } });
   await user.click(await screen.findByRole("button", { name: "Create a key" }));
-  expect(await screen.findByText(/Adding a site makes the first one/)).toBeTruthy();
+  expect(await screen.findByText(/the first one comes with the first site/)).toBeTruthy();
 });
 
 test("revoking a key takes a second step", async () => {

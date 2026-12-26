@@ -28,7 +28,7 @@ export function EveryPort() {
   return (
     <Section
       title="Every port"
-      intro={`A usual scan covers about 1,300 of a device's ${allPorts.toLocaleString("en")} TCP ports each day. The others can be scanned too, a seventh of them a day, so what's open on an unusual port is found as well.`}
+      intro={`Scans all ${allPorts.toLocaleString("en")} TCP ports of each device, a seventh of them a day.`}
     >
       <Loaded query={everyPortQuery(useSettingsApi())} what="what it takes">
         {(all) =>
@@ -56,12 +56,12 @@ function Trial({ of, differs }: { of: NonNullable<Everything["trial"]>; differs:
   return (
     <div className="rounds__trial">
       <p>
-        <strong>This is a trial with {counted(total, "device")}.</strong> All others only get their usual scan, whatever is switched on here. What's below is about {total === 1 ? "that one" : "those"}.
+        <strong>This is a trial with {counted(total, "device")}.</strong> All others only get their usual scan.
       </p>
       {total > 0 && <Devices of={of} />}
       {differs && (
         <p id={differsId}>
-          <strong>The trial's setting has changed, and what sends the scans still goes by the one from before.</strong> So these may not be the devices that it names now. Restart all of Panoptes, and both go by the new one. Until then, this can't be switched on.
+          <strong>The trial's setting has changed.</strong> This can't be switched on until all of Panoptes is restarted.
         </p>
       )}
       {unknown > 0 && <p>{unknown === 1 ? "One ID in the trial's setting is" : `${unknown} IDs in the trial's setting are`} no device's.</p>}
@@ -70,11 +70,6 @@ function Trial({ of, differs }: { of: NonNullable<Everything["trial"]>; differs:
           {name ? <DeviceName text={name} name /> : "A device without a name"} was merged from several, and doesn't take part until <code>{id}</code> is in the trial's setting, too.
         </p>
       ))}
-      <p>
-        While this is on, devices in the same range as one of these get about 100 more ports in their daily scan, until one such scan has got to its end and something has answered. After that, their scans are as before. The worker only listens on those ports. That's how it finds out whether
-        there's a machine or a medical device next to these.
-      </p>
-      <p>A device that only has SSH open and drops everything else takes about three weeks for a round. If one stops answering, wake it before you call it harm: many only sleep.</p>
     </div>
   );
 }
@@ -91,12 +86,12 @@ function Switch({ all: { enabled, estimates, settingDiffers } }: { all: Everythi
         <button
           className={enabled ? "button button--quiet" : "button"}
           type="button"
-          aria-describedby={stuck ? `${differsId} ${warning}` : warning}
+          aria-describedby={stuck ? `${differsId} ${warning}` : enabled ? undefined : warning}
           disabled={busy || stuck}
           onClick={() =>
             void run(async () => {
               await decide(!enabled);
-              done(enabled ? "It's off. What's running ends within about a minute, and what was found stays." : "It's on. Each device's next daily scan looks whether it's one to leave out, and the first seventh comes with the scan after that.");
+              done(enabled ? "It's off, and what was found stays." : "It's on, and begins with each device's next daily scans.");
             })
           }
         >
@@ -107,15 +102,16 @@ function Switch({ all: { enabled, estimates, settingDiffers } }: { all: Everythi
       {failed}
       {estimates.length === 0 ? (
         <p className="rounds__what">
-          <b>Nobody would take part</b> {enabled ? "It's on, but" : "At the moment,"} no device is left that isn't left out, or none has been scanned yet.
+          <b>Nobody would take part</b> {enabled ? "It's on, but" : "At the moment,"} every device is left out or hasn't been scanned yet.
         </p>
       ) : (
         estimates.map((e) => <Estimate key={e.space.id} of={e} on={enabled} named={estimates.length > 1} />)
       )}
-      <p id={warning} className="rounds__warning">
-        {!enabled && 'Where "Scan every port" is chosen for a single device, this takes its place for good. '}
-        <strong>A security system may take this for an attack.</strong> If you have one, tell it about the worker's address first.
-      </p>
+      {!enabled && (
+        <p id={warning} className="rounds__warning">
+          <strong>A security system may take this for an attack.</strong> Where "Scan every port" is chosen for a single device, this takes its place for good.
+        </p>
+      )}
     </div>
   );
 }
@@ -166,18 +162,13 @@ function Estimate({ of, on, named }: { of: EveryPortEstimate; on: boolean; named
         <details className="more">
           <summary>What it means for your router</summary>
           <p>
-            About {perHour.toLocaleString("en")} connections an hour on average go through your router for this, and up to {Math.round(mostPerHour / 3600).toLocaleString("en")} a second while it runs, on top of the usual scans.{" "}
-            {routed < devices ? `That's for the ${counted(routed, "device")} that may be behind one.` : "It's less if a worker is in the same network as the devices."}
-          </p>
-          <p>
-            A router remembers each connection for some minutes, and a small one can run out of room. In that case, set <code>PANOPTES_ENRICH_ROUTED_RATE</code> to 10 or 15 a second first.
+            About {perHour.toLocaleString("en")} connections an hour go through your router for this, and up to {Math.round(mostPerHour / 3600).toLocaleString("en")} a second.
           </p>
         </details>
       )}
       {silent > 0 && (
         <p>
-          {devices > 0 ? "That doesn't count" : "There's only"} {counted(silent, "device")} that {silent === 1 ? "answers" : "answer"} nothing but an eye in the same network. Without an answer, nobody can tell whether it's too much for {silent === 1 ? "it" : "them"}, so it's
-          only 250 ports a day there, and a round takes about 9 months.
+          {counted(silent, "device")} {silent === 1 ? "answers" : "answer"} nothing but an eye, so a round takes about 9 months there.
         </p>
       )}
       {possible && !measured && <p className="rounds__aside">No scan has ended here yet, so this goes by how long they usually take.</p>}
@@ -208,7 +199,7 @@ function Why({ of: { days, limit, workers, workersNeeded, problem } }: { of: Eve
     const busy = workers === 1 ? "One worker is" : `${workers} workers are`;
     return (
       <p>
-        {days > 0 ? "The usual scans come first, so on some days there's no place free for a device's part, and it's left out." : `${busy} busy with the usual scans here, so there's no time for this.`} It takes{" "}
+        {days === 0 && `${busy} busy with the usual scans here, so there's no time for this. `}It takes{" "}
         {counted(workersNeeded, "worker")} for a round in about 7 days. {toWorkers}
       </p>
     );
@@ -216,7 +207,7 @@ function Why({ of: { days, limit, workers, workersNeeded, problem } }: { of: Eve
   if (limit === "routers")
     return (
       <p>
-        {days > 0 ? "It can't go faster, because everything that goes through routers shares one limit." : "The usual scans need all that may go through routers, so there's no room for this."} More workers don't help with that, but one in the same network as the devices does.
+        {days > 0 ? "It only goes faster with a worker in the same network as the devices." : "The usual scans need all that may go through routers, so this takes a worker in the same network as the devices."}
       </p>
     );
   return null;
@@ -229,7 +220,7 @@ function LeftOutByItself({ all: { machines, printers, troubled, unscanned, neigh
   return (
     <Part title="Left out by themselves" intro="They still get their usual scan each day.">
       {nobody ? (
-        <p>No device here is known to be a machine, a medical device or a printer. If one turns up, it's left out.</p>
+        <p>No device here is known to be a machine, a medical device or a printer.</p>
       ) : (
         <Entries>
           {machines.total > 0 && (
@@ -240,7 +231,7 @@ function LeftOutByItself({ all: { machines, printers, troubled, unscanned, neigh
           )}
           {because.length > 0 && (
             <Entry name={because.length === 1 ? "The network of one of them" : `${because.length} networks of theirs`}>
-              <p>Where there's one, there may be another that nobody has recognized{neighbors > 0 && `. That leaves out ${counted(neighbors, "more device", "more devices")}`}.</p>
+              {neighbors > 0 && <p>That leaves out {counted(neighbors, "more device", "more devices")}.</p>}
               <ul>
                 {because.map((r) => (
                   <li key={r.id}>
@@ -258,15 +249,14 @@ function LeftOutByItself({ all: { machines, printers, troubled, unscanned, neigh
           )}
           {troubled.total > 0 && (
             <Entry name={`${counted(troubled.total, "device")} with trouble`}>
-              <p>{troubled.total === 1 ? "It" : "They"} stopped answering, which may have been too much, or accepted every connection, which says nothing. Once somebody has seen to it, scanning every port can be allowed again on the device's page.</p>
+              <p>{troubled.total === 1 ? "It" : "They"} stopped answering or accepted every connection, and can be allowed again on the device's page.</p>
               <Devices of={troubled} />
             </Entry>
           )}
           {unscanned.total > 0 && (
             <Entry name={`${counted(unscanned.total, "device")} that no scan gets through`}>
               <p>
-                {unscanned.total === 1 ? "Its usual scan never gets" : "Their usual scans never get"} to the end, so nobody knows whether {unscanned.total === 1 ? "it's a machine" : "they're machines"}. The others in the same network waited three days for that, and now they're scanned on every port. If one of these
-                is a machine or a medical device, leave its network out below.
+                {unscanned.total === 1 ? "Its usual scan never gets" : "Their usual scans never get"} to the end, so nobody knows whether {unscanned.total === 1 ? "it's a machine" : "they're machines"}.
               </p>
               <Devices of={unscanned} />
             </Entry>

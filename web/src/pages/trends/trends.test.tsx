@@ -105,7 +105,7 @@ describe("the charts", () => {
 
   test("a tracked search has what it found when it ran", async () => {
     renderTrends("/trends?of=saved_remote");
-    await screen.findByText(/Each number is what the search found when it ran for the last time that day/);
+    await screen.findByText(/Each number is what the search found at the end of that day/);
     expect(screen.queryByText(/A device counts for every day/)).toBeNull();
     expect(screen.queryByText(/with the most devices/)).toBeNull();
   });
@@ -293,6 +293,7 @@ test("a new installation says when there will be something", async () => {
     trends: async () => ({ keptDays: 400, trends: [...(await sample.trends()).trends, { id: "s", name: "Mine", search: { id: "s", name: "Mine" }, filters: [], firstDay: "", lastDay: "" }] }),
   });
   await screen.findByRole("heading", { name: "Nothing has been counted yet" });
+  expect(screen.getByText(/The first point appears/)).toBeTruthy();
   // Somebody can change their mind before the first count.
   expect(screen.getByText("Not counted yet")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Stop tracking Mine" }));

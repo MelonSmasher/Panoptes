@@ -46,8 +46,7 @@ export function Services({ services, device, id, exploited = new Set(), was = fa
     return (
       <Notice title="Nothing known yet">
         <p>
-          Services show up here when the device's ports are probed, or when it announces them over mDNS, SSDP or NetBIOS. Many
-          devices offer none.
+          Services appear once a scan finds one, or the device announces one.
         </p>
       </Notice>
     );
@@ -57,7 +56,7 @@ export function Services({ services, device, id, exploited = new Set(), was = fa
     <>
       {wasCut(services) && (
         <p>
-          <strong>There may be more.</strong> Panoptes keeps {mostAnnounced} announced services of a device, which is far more than a real one has.
+          <strong>There may be more.</strong> Panoptes keeps {mostAnnounced} announced services of a device.
         </p>
       )}
       {inOrder(services).map((service) => (

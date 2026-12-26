@@ -96,7 +96,7 @@ describe("the list", () => {
     const network = await sample.network();
     network.ranges = [{ ...network.ranges[0]!, lastSweep: { finished: new Date(), blanketResponder: true } }];
     renderSettings("/settings/ranges", { api: { network: async () => network } });
-    await screen.findByText(/^Something answers for every address/);
+    await screen.findByText(/^Something there answers for every address/);
   });
 
   test("scans right away when asked", async () => {
@@ -187,7 +187,7 @@ describe("adding a range", () => {
     const said = () => document.getElementById(ask.getAttribute("aria-describedby")!)!.textContent;
     expect(said()).toMatch(/^Over mDNS/);
     await user.selectOptions(ask, "Never");
-    expect(said()).toBe("198.51.100.0/25 on the same interface still asks, so the eye does too. Set it to never as well.");
+    expect(said()).toBe("198.51.100.0/25 on the same interface still asks, so the eye does too.");
     await user.selectOptions(ask, "Every hour");
     expect(said()).toMatch(/^Over mDNS/);
     // Nobody else asks for IPv6 hosts on that interface.
@@ -278,7 +278,7 @@ test("deleting a range says what happens to its devices", async () => {
   const user = userEvent.setup();
   renderSettings("/settings/ranges");
   await user.click(await screen.findByRole("button", { name: "Delete 2001:db8:10::/64" }));
-  expect(screen.getByText(/The devices found there stay, and go stale/)).toBeTruthy();
+  expect(screen.getByText(/the devices found there stay\.$/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Delete the range" }));
   await screen.findByText("2001:db8:10::/64 isn't scanned any more.");
   expect(screen.queryByRole("heading", { name: "2001:db8:10::/64" })).toBeNull();

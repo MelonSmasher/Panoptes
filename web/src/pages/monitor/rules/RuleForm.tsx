@@ -139,11 +139,11 @@ export function RuleForm({ action, busyAction, searches, settings, searchId, rea
         {first && <p>This watches all your {target}.</p>}
         <p>{choice === "power"
           ? "The first reading on battery triggers an alert, even if power comes back before the alert goes out."
-          : choice === "stale" ? "Alert after five missed readings, at least 10 minutes since the last one. For printers, a full day of regular readings makes the next gap new."
+          : choice === "stale" ? "Alert after five missed readings, at least 10 minutes since the last one."
           : "Two readings in a row trigger an alert."}</p>
         {valid && (
           <p role="status">
-            {preview.error || preview.data?.parsed.errors.length ? "Couldn't check what matches. You can still add the rule." : !preview.data ? "Looking for what matches…" : (
+            {preview.error || preview.data?.parsed.errors.length ? "Couldn't check what matches." : !preview.data ? "Looking for what matches…" : (
               <>
                 <strong>{preview.data.devices === 0 ? "No device matches now" : preview.data.devices === 1 ? "1 device matches now" : `${counted(preview.data.devices, "device")} match now`}</strong>
                 {ignored.length > 0 && " before ignored addresses are excluded"}.
@@ -192,7 +192,7 @@ export function RuleForm({ action, busyAction, searches, settings, searchId, rea
           value={told}
           onChange={setTold}
           options={channels.map(({ id, settings: { name } }) => ({ value: id, label: <Untrusted text={name} /> }))}
-          hint="Without anybody, matches only show up under Events. The alerts page has more to choose from."
+          hint="Without anybody, matches only show up under Events."
         />
       )}
     </Form>
@@ -226,7 +226,7 @@ function Preview({ searchId, query, ignored, onIgnore }: { searchId: string; que
       </p>
       {!services && bareWords && (
         <p>
-          Words are also looked for in what devices are called, so this rule is about devices. To hear about each service that says them, write <code>service.text:</code> in front of them in the search.
+          This rule is about devices; with <code>service.text:</code> in front of the words, it's about each service.
         </p>
       )}
       <Incomplete devices={incomplete} />
@@ -350,7 +350,7 @@ function IgnoreList({ ignored, onChange }: { ignored: Ignored[]; onChange(ignore
           Ignore it
         </button>
       </div>
-      <p className="entry__aside">An address that's typed in is ignored in every address space, and one from the list above only in its own.</p>
+      <p className="entry__aside">An address that's typed in is ignored in every address space.</p>
       {mistake && (
         <p className="entry__alarm" role="alert">
           {mistake}

@@ -42,7 +42,7 @@ test("deleting one warns that it's scanned again", async () => {
   const user = userEvent.setup();
   renderSettings("/settings/exclusions");
   await user.click(await screen.findByRole("button", { name: "Delete 192.0.2.96/28" }));
-  expect(screen.getByText(/it's scanned from the next sweep on/)).toBeTruthy();
+  expect(screen.getByText(/it's scanned again/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Delete the exclusion" }));
   await screen.findByText("192.0.2.96/28 isn't excluded any more.");
 });
@@ -88,7 +88,7 @@ test("whoever is faster than the answer has to press again", async () => {
   await user.type(await screen.findByLabelText("Address or network"), "192.0.2.8");
   await user.click(screen.getByRole("button", { name: "Exclude it" }));
   answer({ stopped: [{ switch: { id: "s", name: "sw-office" }, address: "192.0.2.8", excluded: "192.0.2.8" }], more: 0 });
-  expect((await screen.findByRole("alert")).textContent).toContain("press again if that's what you want");
+  expect((await screen.findByRole("alert")).textContent).toContain("Press again to exclude it anyway");
   expect(createExclusion).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Exclude it" }));
   await waitFor(() => expect(createExclusion).toHaveBeenCalledTimes(1));

@@ -71,7 +71,7 @@ test("a new key sees nothing more unless somebody says so, and is shown once", a
   await user.click(await screen.findByRole("button", { name: "Create a key" }));
   await user.type(await screen.findByLabelText("What it's for"), "Inventory");
   expect(screen.getAllByRole<HTMLInputElement>("checkbox").map((c) => c.checked)).toEqual([false, false]);
-  expect(screen.getByText("This page doesn't use HTTPS.")).toBeTruthy();
+  expect(screen.getByText("This page doesn't use HTTPS,")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Create the key" }));
 
   const secret = await within(await screen.findByRole("group", { name: "The key" })).findByText(/^panoptes_script_/);
@@ -105,7 +105,7 @@ test("revoking takes a second step, and says what breaks", async () => {
   const user = userEvent.setup();
   renderSettings("/settings/script-keys");
   await user.click(within(await row("Nightly report")).getByRole("button", { name: /^Revoke/ }));
-  expect(screen.getByText(/An export that's running breaks off/)).toBeTruthy();
+  expect(screen.getByText(/Scripts that use it get no more answers/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Revoke the key" }));
   await screen.findByText("Keys that no longer work (2)");
   expect(screen.getByText("Revoked the key for Nightly report.")).toBeTruthy();

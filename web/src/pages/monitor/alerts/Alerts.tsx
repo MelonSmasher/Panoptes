@@ -19,7 +19,7 @@ import "./alerts.css";
 export function Alerts() {
   const { data: network } = useQuery(partQuery(useSettingsApi(), "network"));
   return (
-    <Section title="Alerts" intro="Everything that happens is under Events. Here you choose what somebody is told about right away, and how.">
+    <Section title="Alerts" intro="What somebody is told about right away, and how.">
       <Loaded query={notificationsQuery(useMonitorApi())} what="the alerts">
         {({ channels, triggers }) =>
           channels.length === 0 ? (
@@ -31,7 +31,7 @@ export function Alerts() {
                 </Link>
               }
             >
-              <p>A channel is a chat, a mailbox or a program of yours. Once there's one, you can choose what goes there.</p>
+              <p>A channel is a chat, a mailbox or a program of yours.</p>
             </Notice>
           ) : (
             <>
@@ -240,7 +240,7 @@ function Details({ channel, subscription, sites, perDevice, hasPorts, hasRoaming
           name="randomized"
           value={randomized}
           onChange={(event) => onChange({ ...subscription, randomized: event.target.value as Randomized })}
-          hint={explain && "Phones and laptops use a different, randomized MAC address in each network, so they look new more often than they are."}
+          hint={explain && "Phones use a different address in each network, so they often look new."}
         >
           <option value="digest">Sum them up in a digest</option>
           <option value="alert">Alert about each one</option>

@@ -36,7 +36,7 @@ export function Changes() {
   const kinds = [...new Set([...actions.map(kindOf), ...(kind ? [kind] : [])])];
   const filtered = Boolean(kind || action || by || since);
   return (
-    <Section title="Log of changes" intro="Who changed what, who signed in, and who downloaded something. It goes back two years, and nobody can change it.">
+    <Section title="Log of changes" intro="Who changed what, signed in or downloaded something in the last two years.">
       <form className="filterbar" role="search" aria-label="Filter the changes" onSubmit={(event) => event.preventDefault()}>
         <SelectField
           label="About"
@@ -121,7 +121,15 @@ export function Changes() {
             )}
           </Log>
         ) : (
-          <Notice title={filtered ? "Nothing like that was done" : "Nothing has been changed yet"}>{filtered && <p>Choose something else above, or a longer time.</p>}</Notice>
+          <Notice title={filtered ? "Nothing in the log matches these filters" : "Nothing in the log yet"}>
+            {filtered ? (
+              <button type="button" className="word" onClick={() => choose({ kind: "", action: "", by: "", since: "", object: "", name: "" })}>
+                Clear filters
+              </button>
+            ) : (
+              <p>The first entry appears once somebody signs in or changes something.</p>
+            )}
+          </Notice>
         )
       ) : error ? (
         <ErrorNotice error={error} onRetry={() => void refetch()} />

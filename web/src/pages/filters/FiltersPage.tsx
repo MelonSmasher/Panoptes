@@ -61,7 +61,7 @@ export default function FiltersPage() {
       <TopBar>
         <QueryBar />
       </TopBar>
-      <Section title="Filters" intro="Words on their own search what devices announce. Everything else is a filter: its name, a colon and a value. Capital letters make no difference.">
+      <Section title="Filters" intro="A filter is its name, a colon and a value, and any other word is looked for in what devices announce.">
         <div className="filters">
         <section aria-labelledby="rules">
           <h2 id="rules">Putting a query together</h2>

@@ -14,7 +14,9 @@ test("says what's known, and what somebody has added", async () => {
   const known = screen.getByRole("region", { name: "Built-in address blocks" });
   expect(within(known).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["02:42", "02:bf", "03:bf", "52:54:00"]);
   expect(within(known).queryByRole("button")).toBeNull();
-  expect(screen.getByRole("link", { name: "devices that do" }).getAttribute("href")).toContain("randomized");
+  // What's recognized by itself comes first.
+  expect(known.compareDocumentPosition(screen.getByRole("region", { name: "Your address blocks" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByRole("link", { name: "devices with one" }).getAttribute("href")).toContain("randomized");
 });
 
 test("adding one says from when it counts", async () => {
@@ -23,10 +25,9 @@ test("adding one says from when it counts", async () => {
   const addMacBlock = vi.fn(sample.addMacBlock);
   renderSettings("/settings/macs", { api: { ...sample, addMacBlock } });
   await user.click(await screen.findByRole("button", { name: "Add a block" }));
-  expect(screen.getByText(/goes by the old rule until it's seen again/)).toBeTruthy();
   await user.type(screen.getByLabelText("How the addresses begin"), " 0A-00-5E ");
   await user.type(screen.getByLabelText("Who gives them out"), "The hypervisor{Enter}");
-  await screen.findByText(/^Added 0a:00:5e\. Each device there counts as one of yours from the next time/);
+  await screen.findByText(/^Added 0a:00:5e\. Devices there are kept like any other/);
   expect(addMacBlock).toHaveBeenCalledWith("0A-00-5E", "The hypervisor");
   expect((await row("0a:00:5e")).textContent).toContain("The hypervisor");
 });
@@ -44,15 +45,15 @@ test("removing one says what happens to its devices", async () => {
   const user = userEvent.setup();
   renderSettings("/settings/macs");
   await user.click(await screen.findByRole("button", { name: "Remove 06:00:5e" }));
-  expect(screen.getByText(/count as randomized again.*hidden after 30 days.*come back with their history/)).toBeTruthy();
+  expect(screen.getByText(/hidden after 30 days away again/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Remove the block" }));
   await screen.findByText("Removed 06:00:5e.");
   expect(screen.queryByRole("heading", { name: "06:00:5e" })).toBeNull();
 });
 
-test("without any, it says when to add one", async () => {
+test("without any of your own, it says what they're for", async () => {
   const sample = createSampleSettings({ empty: true });
   renderSettings("/settings/macs", { api: sample });
-  expect(await screen.findByText(/second digit is 2, 6, a or e/)).toBeTruthy();
+  expect(await screen.findByText(/Addresses that your own equipment gives out/)).toBeTruthy();
   expect(await row("02:42")).toBeTruthy();
 });

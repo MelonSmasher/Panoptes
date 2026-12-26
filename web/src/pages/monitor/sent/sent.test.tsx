@@ -53,7 +53,9 @@ test("what was given up on can be tried again", async () => {
   renderMonitor("/monitor/sent?state=failed");
   await user.click(await screen.findByRole("button", { name: "Try again IP address conflict: 192.0.2.52" }));
   await screen.findByText("Trying again to deliver “IP address conflict: 192.0.2.52”.");
-  await screen.findByRole("heading", { name: "No such alerts" });
+  await screen.findByRole("heading", { name: "No alerts match these filters" });
+  await user.click(screen.getByRole("button", { name: "Clear filters" }));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "No alerts match these filters" })).toBeNull());
 });
 
 test("older ones come on request", async () => {
@@ -83,4 +85,9 @@ test("what the other side answers is only text", async () => {
   await screen.findByText(/^Given up on after/);
   expect(document.querySelector("main script")).toBeNull();
   expect(document.body.textContent).not.toContain("\u202e");
+});
+
+test("an empty log explains when alerts appear", async () => {
+  renderMonitor("/monitor/sent", { api: { deliveries: async () => ({ deliveries: [] }) } });
+  await screen.findByText(/Alerts appear here once a channel/);
 });

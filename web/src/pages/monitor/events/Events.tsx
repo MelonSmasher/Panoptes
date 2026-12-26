@@ -137,12 +137,14 @@ export function Events() {
             {(group) => <Row key={group.event.id} group={group} onSite={(id) => choose("site", id)} narrowed={site !== "" || device !== ""} />}
           </Log>
         ) : (
-          <Notice title={filtered ? "Nothing like that happened" : "Nothing has happened yet"}>
-            <p>
-              {filtered
-                ? "Choose something else above, or a longer time."
-                : "Once an eye has looked around for the first time, new devices and other changes show up here."}
-            </p>
+          <Notice title={filtered ? "No events match these filters" : "No events yet"}>
+            {filtered ? (
+              <button type="button" className="word" onClick={() => choose({ type: "", site: "", since: "", device: "" })}>
+                Clear filters
+              </button>
+            ) : (
+              <p>Events appear here once something changes after the first scan.</p>
+            )}
           </Notice>
         )
       ) : error ? (

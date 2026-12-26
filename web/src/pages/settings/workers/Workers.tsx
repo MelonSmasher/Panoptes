@@ -52,7 +52,7 @@ export function Workers() {
                 </>
               ) : (
                 <Notice title="Nobody looks at what runs on your devices">
-                  <p>With a worker, you can search for open ports, software and certificates. One is enough for most networks.</p>
+                  <p>Open ports, software and certificates appear once a worker has started.</p>
                 </Notice>
               )}
               {revoked.length > 0 && (
@@ -208,7 +208,7 @@ function WorkerFields({ worker, spaces, chosen, onChoose, sites, at, onSites }: 
         value={chosen}
         onChange={onChoose}
         options={spaces.map(({ id, name }) => ({ value: id, label: <Untrusted text={name} /> }))}
-        hint="The address spaces that its host can reach. It never connects to anything else."
+        hint="The address spaces that its host can reach."
       />
       {(sites.length > 1 || at.length > 0) && (
         <Checks label="Only at these sites" name="sites" value={at} onChange={onSites} options={sites.map(({ id, name }) => ({ value: id, label: <Untrusted text={name} /> }))} hint="Without any, it scans at every site that no other worker is for." />
@@ -282,10 +282,10 @@ function NewKeys({ worker, close }: { worker: Worker; close: () => void }) {
     <Form action="Make a token" busyAction="Making it…" onCancel={close} submit={async () => setCreated(await create(worker.id))}>
       <p>
         {worker.state === "revoked"
-          ? "Enrolling again gives the worker new keys, for the address spaces that it had."
+          ? "The worker gets new keys, and keeps its address spaces."
           : worker.state === "not_enrolled"
             ? "The worker enrolls with it, once."
-            : "For when it moves to another host, or its keys may have leaked. The old keys stop working once the new ones are in use."}
+            : "Its old keys stop working once the new ones are in use."}
       </p>
     </Form>
   );
@@ -305,13 +305,7 @@ function Setup({ first, close, Heading }: { first: CreatedWorker; close: () => v
       {!enrolled && (
         <>
           <p>
-            <strong>Is there anything that can't take a connection to its ports,</strong> such as an old printer or an industrial controller? <Link to="/settings/exclusions">Exclude it</Link> before you start the
-            worker.
-          </p>
-          <p>
-            Any Linux host with Docker that reaches the devices will do, such as an eye's. It needs the directory <code>eye-host</code>, which step 6 of the
-            installation guide gets there. Then run these in that directory. On a host with VLAN interfaces, set up the section{" "}
-            <code>[worker]</code> of the firewall guard's settings first, which says what the worker may reach.
+            Run these on a Linux host with Docker, in the directory <code>eye-host</code> that step 6 of the installation guide gets there. Some controllers stop working when a worker connects to them: <Link to="/settings/exclusions">exclude those first</Link>.
           </p>
           <ol className="addeye__steps">
             {replace && (
@@ -323,7 +317,7 @@ function Setup({ first, close, Heading }: { first: CreatedWorker; close: () => v
             <li>
               <Heading>Enroll the worker</Heading>
               <p className="addeye__aside">
-                The token in it works once, until <Until date={expires} />. It isn't shown again after you leave this page.
+                The token in it works once, until <Until date={expires} />, and isn't shown again.
               </p>
               {!serverUrl && (
                 <p>
@@ -373,8 +367,8 @@ function RevokeWorker({ worker, close }: { worker: Worker; close: () => void }) 
     >
       <p>
         {isNew
-          ? "Its token stops working. You can make another one later."
-          : "Within seconds, it's shut out and connects to nothing any more. What it found is still there, and you can let it back in later."}
+          ? "Its token stops working."
+          : "Within seconds, it's shut out and connects to nothing any more."}
       </p>
     </Form>
   );

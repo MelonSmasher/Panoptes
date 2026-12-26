@@ -21,7 +21,7 @@ test("a device that's probably another one says why, and what that doesn't prove
   const text = (await hint()).textContent;
   expect(text).toContain(`Probably the same device as ${laptop} at 192.0.2.161`);
   expect(text).toContain(`Both call themselves ${laptop}, and both are here at the same time`);
-  expect(text).toContain("Any device can take that name, so it's no proof.");
+  expect(text).toContain("Any device can take that name, so only say yes if you know that it's one.");
 });
 
 test("two that answer for each other's addresses are probably one, or somebody is faking it", async () => {
@@ -29,8 +29,7 @@ test("two that answer for each other's addresses are probably one, or somebody i
   const text = (await hint()).textContent;
   expect(text).toContain("Probably the same device as scale-4.dc.example.net at 198.51.100.204");
   expect(text).toContain("Both answer for 198.51.100.200 and 198.51.100.204, as a computer does that's connected twice to one network");
-  expect(text).toContain("could be faking just that");
-  expect(text).toContain("aren't scanned");
+  expect(text).toContain("somebody taking over an address looks just the same");
   expect(text).not.toContain("call themselves");
 });
 
@@ -39,7 +38,7 @@ test("the eye's own computer is asked about on the eye's word, and says so", asy
   renderSearch("/device/dev_0e");
   const text = (await hint()).textContent;
   expect(text).toContain("The eye eye-office says that both are network cards of the computer that it runs on.");
-  expect(text).toContain("Nobody but the eye can tell");
+  expect(text).toContain("Only say yes if this is the computer that you've installed it on.");
   await user.click(within(await hint()).getByRole("button", { name: "No, they're two" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Probably one device" })).toBeNull());
 });
@@ -67,11 +66,11 @@ test("one that a router lists as its own interface is asked about on the router'
   };
   const host = await on({ listed });
   expect(host).toMatch(/edge lists this device as an interface of its own, ge-0\/0\/1.*\. It also lists 192\.0\.2\.61, where an eye has seen that interface\./);
-  expect(host).toContain("only the other one says that the interface is its own");
+  expect(host).toContain("Only the other one says so");
   expect(host).not.toContain("\u202e");
   const router = await on({ listed: { ...listed, byOther: false, name: undefined } });
   expect(router).toContain("This device lists the other one as an interface of its own. It also lists 192.0.2.61");
-  expect(router).toContain("only this device says");
+  expect(router).toContain("Only this device says");
   // It goes along with a better reason.
   expect(await on({ listed, eye: { id: "e", name: "east" } })).toMatch(/The eye east says .* edge lists this device/);
 });

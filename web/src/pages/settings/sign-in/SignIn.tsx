@@ -22,7 +22,7 @@ export function SignIn() {
   return (
     <Section
       title="Signing in"
-      intro="Everybody can have a password here, and the owner always does. People can also sign in with an account from somewhere else."
+      intro="How people sign in, besides with a password of their own here."
     >
       <Loaded query={partQuery(useSettingsApi(), "signIn")} what="the ways to sign in">
         {({ fromFiles, ...all }) => {
@@ -33,7 +33,7 @@ export function SignIn() {
               <Providers fromFiles={fromFiles} providers={all.directories.filter(ofProvider)} drafts={all.drafts.filter(ofProvider)} editing={editing} onEdit={setEditing} />
               <Part
                 title="Directory (LDAP, Active Directory)"
-                intro="People sign in with the name and password that they have there. Whatever you change is a draft first: test it, and then turn it on."
+                intro="People sign in with the name and password that they have there."
                 add={{ name: "Add a directory", panel: (close) => <DraftForm close={close} /> }}
               >
                 {drafts.length + directories.length > 0 ? (
@@ -46,9 +46,7 @@ export function SignIn() {
                     ))}
                   </Entries>
                 ) : (
-                  <Notice title="No directory yet">
-                    <p>You need the name of a server, and an account there that may read. An administrator of the directory can give you both.</p>
-                  </Notice>
+                  <Notice title="No directory yet" />
                 )}
               </Part>
             </>
@@ -85,12 +83,12 @@ function DirectoryEntry({ directory, onEdit }: { directory: Directory; onEdit(dr
       {directory.secretLost && <SecretLost what="service account's password" on={on} />}
       {waitsUntil && (
         <p className="entry__alarm">
-          It refuses the service account, so nobody can sign in through it. Its password may have changed: edit the directory, and enter the new one. Panoptes doesn't try the old one again before <At date={waitsUntil} />, or the directory could lock the account.
+          It refuses the service account, so nobody can sign in through it. Panoptes tries its password again <At date={waitsUntil} />, or once a new one is entered.
         </p>
       )}
       {on && unaskedSince && (
         <p className="entry__alarm">
-          Panoptes hasn't been able to ask about everybody for {duration((Date.now() - unaskedSince.getTime()) / 1000)}. Whoever is shut out there still gets in here meanwhile{settings.groups.length > 0 && ", and nobody's role changes. A chosen group that's gone, or empty, can be enough for that: test the directory, which says so"}.
+          Panoptes hasn't been able to ask about everybody for {duration((Date.now() - unaskedSince.getTime()) / 1000)}. Whoever is shut out there still gets in here meanwhile.
         </p>
       )}
       <Groups groups={settings.groups} />
@@ -168,7 +166,7 @@ function Test({ draft, close, onResult }: { draft: DirectoryDraft; close: () => 
         close();
       }}
     >
-      <p>Sign in with your own account in the directory, as people will. Without that, only the connection is tested, and you can't turn it on.</p>
+      <p>It can only be turned on once somebody has signed in here with an account from there.</p>
       <TextField label="Your username there" name="somebody" autoCapitalize="off" spellCheck={false} autoFocus />
       <TextField label="Your password there" name="theirs" type="password" autoComplete="off" hint="It goes to the directory, and is never stored." />
     </Form>
@@ -220,7 +218,7 @@ function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void
       />
       {kind === "activeDirectory" && (
         <p className="sign-in__limits">
-          People in the group Protected Users probably can't sign in this way. Domain administrators often are in it. They can use single sign-on, or a password here.
+          People in the group Protected Users probably can't sign in this way.
         </p>
       )}
       <TextField label="Name" name="name" placeholder="Example directory" autoFocus={!!draft} defaultValue={was?.name} hint="It will be on the sign-in page." maxLength={40} required />
@@ -229,14 +227,14 @@ function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void
         name="servers"
         placeholder={"dc1.example.com\ndc2.example.com"}
         defaultValue={was?.servers.join("\n")}
-        hint="One on each line, up to five. If the first doesn't answer, it's the next one's turn. Write each as it's called in its certificate."
+        hint="One on each line, up to five, as they're called in their certificates."
         required
       />
       <SelectField label="Encryption" name="encryption" defaultValue={was?.startTls ? "starttls" : "tls"} hint="Panoptes never sends a password without it.">
         <option value="tls">From the start (LDAPS), on port 636</option>
         <option value="starttls">StartTLS, on port 389</option>
       </SelectField>
-      <CodeField label="Service account" name="serviceAccount" placeholder={hints[kind].account} defaultValue={was?.serviceAccount} hint="Panoptes looks people up with it. It only needs to read, so don't use an administrator's." required />
+      <CodeField label="Service account" name="serviceAccount" placeholder={hints[kind].account} defaultValue={was?.serviceAccount} hint="Panoptes looks people up with it, so it only needs to read." required />
       <NewSecretField
         label="Its password"
         name="password"
@@ -254,7 +252,7 @@ function DraftForm({ draft, close }: { draft?: DirectoryDraft; close: () => void
       <details className="more sign-in__more" ref={more} open={unusual} onInvalidCapture={unfold}>
         <summary>{kind === "activeDirectory" ? "Certificate, limits and domain" : "Certificate and limits"}</summary>
         <div className="sign-in__details">
-          <CheckField label="It uses a private certificate authority" name="ownCa" defaultChecked={!!was?.ca} hint="Then paste that authority's certificate below. No other authority counts for this directory." />
+          <CheckField label="It uses a private certificate authority" name="ownCa" defaultChecked={!!was?.ca} hint="Paste that authority's certificate below." />
           <LinesField label="Certificate of the authority" name="ca" className="input input--code sign-in__ca" placeholder={"-----BEGIN CERTIFICATE-----"} defaultValue={was?.ca} />
           <div className="form__pair">
             <TextField label="Wrong passwords for an account" name="tries" type="number" min={1} max={usual.tries} defaultValue={was?.tries ?? usual.tries} hint="Fewer than lock it in the directory." required />

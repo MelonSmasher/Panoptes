@@ -108,7 +108,7 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 	}
 	switch {
 	case i < 0:
-		f.Why, f.Help = "it has turned down every login of the network"+asBefore, "enter the network's user and passphrases on the device, and have the network look after it again"
+		f.Why, f.Help = "it has refused every login of the network"+asBefore, "enter the network's user and passphrases on the device, and have the network look after it again"
 		return true
 	case silent >= maxSilent:
 		f.Why, f.Help = "it hasn't answered with the network's login"+asBefore, "check on the device whether that user may read it, with encryption, and have the network look after it again"

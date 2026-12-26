@@ -13,7 +13,7 @@ import { useChange } from "../data/source";
 import type { GroupRole, OwnDirectory, Preset, SignInDraft, TestStep } from "../data/signIn";
 
 /** What to know before people sign in with Google. */
-export const googleCant = "Google can't ask somebody again who they are. So whoever signs in like this can't confirm changes that need that, such as making a key, deleting a device or changing the login of a switch. An administrator needs a password here for those.";
+export const googleCant = "People who sign in with Google can't confirm changes such as making a key or deleting a device.";
 
 const mostFirst: Record<Role, number> = { admin: 0, member: 1, viewer: 2 };
 
@@ -66,19 +66,19 @@ export function TurnOff({ directory: { id, settings, people, keys }, close }: { 
       }}
     >
       <p>
-        {people === 0 ? "Nobody signs in through it." : `${counted(people, "person", "people")} can't sign in any more, and whoever is signed in like that is signed out now.`} The owner always gets in with a password.
+        {people === 0 ? "Nobody signs in through it." : `${counted(people, "person", "people")} can't sign in any more, and whoever is signed in like that is signed out now.`}
       </p>
       {keys > 0 && provider && (
         <p>
-          They've made {counted(keys, "key or token", "keys and tokens")} that {keys === 1 ? "works, and goes" : "work, and go"} on for good. To stop somebody's, disable them under People.
+          They've made {counted(keys, "key or token", "keys and tokens")} that {keys === 1 ? "goes" : "go"} on working.
         </p>
       )}
       {keys > 0 && !provider && (
         <>
           <p>
-            They've made {counted(keys, "key or token", "keys and tokens")} that {keys === 1 ? "works" : "work"}. While the directory is off, nobody asks it who has left, so {keys === 1 ? "it goes" : "they go"} on for good.
+            They've made {counted(keys, "key or token", "keys and tokens")} that {keys === 1 ? "goes" : "go"} on working.
           </p>
-          <CheckField label={keys === 1 ? "Have it pause" : "Have them pause"} name="pauseKeys" hint="Programs that use them stop. They go on when the directory is on again, and says that whoever made them is still there." />
+          <CheckField label={keys === 1 ? "Have it pause" : "Have them pause"} name="pauseKeys" hint="Programs that use them stop until the directory is on again." />
         </>
       )}
     </Form>
@@ -100,7 +100,7 @@ export function RemoveDirectory({ directory: { id, settings }, close, then }: { 
         close();
       }}
     >
-      <p>Its settings are gone then. That only works once nobody is linked to it: give those people a password first, under People.</p>
+      <p>Its settings are gone then.</p>
       {then}
     </Form>
   );
@@ -110,7 +110,7 @@ export function RemoveDirectory({ directory: { id, settings }, close, then }: { 
 function strangers(preset: Preset, people: number): string {
   const they = people === 1 ? "they'd be a stranger" : "they'd all be strangers";
   if (preset === "google") return "Google calls everybody the same with each one, so they stay who they are.";
-  return preset === "entra" ? `Entra ID calls everybody something else for each one, so ${they} here, and the accounts that are here now would go on without anybody.` : `If the provider calls everybody something else for each one, ${they} here. Sign in as one of them before you rely on it.`;
+  return preset === "entra" ? `Entra ID calls everybody something else for each one, so ${they} here.` : `If the provider calls everybody something else for each one, ${they} here.`;
 }
 
 export function TurnOn({ draft, close }: { draft: SignInDraft; close: () => void }) {
@@ -132,10 +132,10 @@ export function TurnOn({ draft, close }: { draft: SignInDraft; close: () => void
       }}
     >
       {draft.directory ? (
-        <p>These settings take the place of the ones that are on. Whoever is signed in stays in.</p>
+        <p>These settings take the place of the ones that are on.</p>
       ) : (
         <p>
-          It appears on the sign-in page. {grouped ? "Whoever is in one of the groups comes in at once. Everybody else" : "Whoever comes for the first time"} waits until you give them a role, under People. Whoever has a password here can switch, under Your account.
+          It appears on the sign-in page. {grouped ? "Whoever is in one of the groups comes in at once. Everybody else" : "Whoever comes for the first time"} waits until you give them a role.
         </p>
       )}
       <Groups groups={draft.settings.groups} />
@@ -146,23 +146,19 @@ export function TurnOn({ draft, close }: { draft: SignInDraft; close: () => void
       )}
       {draft.loseAdmin > 0 && (
         <p className="entry__alarm">
-          {capital(counted(draft.loseAdmin, "administrator"))} {draft.loseAdmin === 1 ? "becomes a viewer" : "become viewers"} right away{draft.youLoseAdmin && (draft.loseAdmin === 1 ? ", and that's you" : ", and so do you")}. The group that made {draft.loseAdmin === 1 ? "them one doesn't" : "them that doesn't"} any more. Their keys and tokens pause until they're administrators again.{grouped && " That goes for whoever is in another group that makes administrators, too: they are one again once they sign in the next time."}
+          {capital(counted(draft.loseAdmin, "administrator"))} {draft.loseAdmin === 1 ? "becomes a viewer" : "become viewers"} right away{draft.youLoseAdmin && (draft.loseAdmin === 1 ? ", and that's you" : ", and so do you")}. Their keys and tokens pause until they're administrators again.
         </p>
       )}
       {draft.byGroup > 0 &&
         (grouped ? (
           <p>
-            {capital(counted(draft.byGroup, "person has", "people have"))} their role by group now. Whoever has less by these groups gets that {provider ? "with their next sign-in, which is after 12 hours at the latest" : "within half an hour"}, and whoever is in none of them is out{provider && " then"}. If somebody isn't an administrator any more, their keys and tokens pause.
+            {capital(counted(draft.byGroup, "person has", "people have"))} their role by group now. Whoever has less by these groups gets that {provider ? "with their next sign-in, which is after 12 hours at the latest" : "within half an hour"}, and whoever is in none of them is out{provider && " then"}.
           </p>
         ) : (
-          <p>{capital(counted(draft.byGroup, "person has", "people have"))} their role by group now. {draft.loseAdmin > 0 ? "All others keep" : "They keep"} it, and from then on only an administrator changes it. Whoever {provider ? "was shut out because they were in none of the groups" : "the directory has shut out"} stays out until an administrator enables them.</p>
+          <p>{capital(counted(draft.byGroup, "person has", "people have"))} their role by group now. {draft.loseAdmin > 0 ? "All others keep" : "They keep"} it.</p>
         ))}
-      {grouped && <p>Everybody who's here already, and whose role somebody has chosen, keeps that one. To leave it to their groups, choose "By group" under People.</p>}
-      <p className="sign-in__limits">
-        {provider
-          ? "Panoptes only hears from the provider when somebody signs in. Whoever is shut out there stays signed in here for up to 12 hours, and keys that they've made go on. So when somebody leaves, disable them under People too."
-          : "The directory doesn't ask for a second factor. And a stranger who enters wrong passwords can keep somebody from signing in here, and from confirming changes, for as long as they go on."}
-      </p>
+      {grouped && <p>Whoever was given a role under People keeps it.</p>}
+      {provider && <p className="sign-in__limits">Whoever is shut out there stays signed in here for up to 12 hours.</p>}
       {draft.settings.kind === "oidc" && draft.settings.preset === "google" && <p>{googleCant}</p>}
     </Form>
   );
@@ -221,7 +217,7 @@ export function GroupRoles({ hint, example, groups, onChange, children }: { hint
     <fieldset className="field choices group-roles">
       <legend>Roles by group</legend>
       <small>
-        Whoever is in one of these groups comes in without waiting, and has that role for as long as they are. In several, the highest counts. If you give somebody a role under People, that wins. {hint}
+        Whoever is in one of these groups comes in with that role, without waiting. {hint}
       </small>
       {groups.map((group) => (
         <div className="group-roles__row" key={group.key} role="group" aria-label={group.name || "A new group"}>
@@ -249,7 +245,7 @@ export function GroupRoles({ hint, example, groups, onChange, children }: { hint
               name={`administrators-${group.key}`}
               checked={group.administrators}
               onChange={(event) => change(group.key, { administrators: event.target.checked })}
-              hint="Whoever manages this group then decides who runs Panoptes, and so does whoever manages a group inside it. Until you allow it, the group gives no role."
+              hint="Whoever manages this group then decides who runs Panoptes."
             />
           )}
         </div>
@@ -284,7 +280,7 @@ export function DeleteDraft({ draft, close }: { draft: SignInDraft; close: () =>
         close();
       }}
     >
-      <p>Its settings and {kind === "oidc" ? "the client's secret" : "the password of its service account"} are gone then. Nobody signs in through it, so nobody loses anything.</p>
+      <p>Its settings and {kind === "oidc" ? "the client's secret" : "the password of its service account"} are gone then.</p>
     </Form>
   );
 }

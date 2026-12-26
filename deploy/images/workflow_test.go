@@ -108,6 +108,9 @@ func TestWindowsScripts(t *testing.T) {
 	if !strings.Contains(job, "runs-on: ${{ matrix.os }}") || !strings.Contains(job, "os: [windows-2022, windows-2025]") {
 		t.Fatal("run script checks on both Windows Server images")
 	}
+	if !strings.Contains(job, "fail-fast: false") || strings.Count(job, "if ($failed) { throw") != 2 {
+		t.Error("each image and each script says what it finds, also if another one fails")
+	}
 	for _, shell := range []string{"powershell", "pwsh"} {
 		_, commands, found := strings.Cut(job, "shell: "+shell+"\n")
 		commands, _, _ = strings.Cut(commands, "\n      - ")

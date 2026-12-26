@@ -39,7 +39,7 @@ export function Rules() {
             </Entries>
           ) : (
             <Notice title="No rules yet">
-              <p>Make one of any shared search, such as the devices of a guest network, or whatever still speaks telnet.</p>
+              <p>The alerts that Panoptes comes with work without a rule.</p>
             </Notice>
           )
         }
@@ -218,7 +218,7 @@ function DeleteRule({ rule, close }: { rule: Rule; close: () => void }) {
         close();
       }}
     >
-      <p>Nobody is alerted about it any more. The search stays, and so do its events.</p>
+      <p>Nobody is alerted about it any more.</p>
     </Form>
   );
 }

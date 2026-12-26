@@ -60,6 +60,7 @@ jobs:
 
   windows-scripts:
     strategy:
+      fail-fast: false # each says what it finds
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
@@ -77,10 +78,12 @@ jobs:
         run: |
           $tests = @(Get-ChildItem -Path './tools/*/Test-*.ps1' -File)
           if (!$tests.Count) { Write-Output 'No PowerShell tests found.' }
+          $failed = @()
           foreach ($test in $tests) {
             Write-Output $test.FullName
-            & $test.FullName
+            try { & $test.FullName } catch { $failed += $test.Name; Write-Output "FAILED $($test.Name): $_ $($_.ScriptStackTrace)" }
           }
+          if ($failed) { throw "Failed: $($failed -join ', ')" }
           if ($env:PANOPTES_NPS_INSTALL_TEST -ne 'done') { throw 'Test-ScheduledSignIns.ps1 did not run to its end.' }
       - name: Offline script checks with pwsh
         if: success() || failure()
@@ -88,10 +91,12 @@ jobs:
         run: |
           $tests = @(Get-ChildItem -Path './tools/*/Test-*.ps1' -File)
           if (!$tests.Count) { Write-Output 'No PowerShell tests found.' }
+          $failed = @()
           foreach ($test in $tests) {
             Write-Output $test.FullName
-            & $test.FullName
+            try { & $test.FullName } catch { $failed += $test.Name; Write-Output "FAILED $($test.Name): $_ $($_.ScriptStackTrace)" }
           }
+          if ($failed) { throw "Failed: $($failed -join ', ')" }
 
   image:
     needs: [go, web]

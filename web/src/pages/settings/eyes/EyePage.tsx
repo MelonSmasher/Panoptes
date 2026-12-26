@@ -97,7 +97,7 @@ function Details({ eye }: { eye: Eye }) {
           {eye.speaksForOthers.length > 0 && (
             <Part
               title="Who speaks for others there"
-              intro="Some routers and wireless controllers do. What they say about others proves nothing, so a device that only they answer for isn't in the inventory."
+              intro="A device that only they answer for isn't in the inventory."
             >
               <Speakers speakers={eye.speaksForOthers} />
             </Part>
@@ -240,8 +240,8 @@ function NewKeys({ eye, close }: { eye: Eye; close: () => void }) {
     >
       <p>
         {eye.state === "revoked"
-          ? "Enrolling again gives the eye new keys, and it picks up the ranges that it had."
-          : "For when its host was set up anew, the central services have another address, or its keys may have leaked. The eye keeps its name and its ranges, and the old keys stop working once the new ones are in use."}
+          ? "The eye gets new keys, and keeps its ranges."
+          : "The eye keeps its name and ranges, and its old keys stop working once the new ones are in use."}
       </p>
     </Form>
   );
@@ -263,9 +263,7 @@ function RevokeEye({ eye, close }: { eye: Eye; close: () => void }) {
       }}
     >
       <p>
-        Within seconds, <Untrusted text={eye.name} /> is shut out and stops collecting.{" "}
-        {eye.ranges > 0 && <>Nothing looks at its {counted(eye.ranges, "range")} any more, so the devices there go stale. </>}
-        You can let it back in later.
+        Within seconds, <Untrusted text={eye.name} /> is shut out{eye.ranges > 0 && <>, and nothing looks at its {counted(eye.ranges, "range")} any more</>}.
       </p>
     </Form>
   );

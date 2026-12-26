@@ -17,7 +17,7 @@ export function Sites() {
   return (
     <Section
       title="Sites"
-      intro="A site is a place, such as home, an office or a branch. Every device belongs to the one it was found at."
+      intro="A site is a place with networks of its own, such as home or an office."
       add={{ name: "Add a site", panel: (close) => <AddSite close={close} /> }}
       adding={adding}
     >
@@ -31,13 +31,11 @@ export function Sites() {
                 ))}
               </Entries>
             ) : (
-              <Notice title="No sites yet">
-                <p>Add one for each place that has networks of its own. Most installations start with one.</p>
-              </Notice>
+              <Notice title="No sites yet" />
             )}
             <Part
               title="Address spaces"
-              intro="In an address space, each IP address stands for one host. Sites that can reach each other's networks share one. Sites that reuse the same addresses each need their own."
+              intro="Sites that use the same addresses for different devices each have an address space of their own."
               add={{ name: "Add an address space", panel: (close) => <AddSpace close={close} /> }}
             >
               {network.spaces.length > 0 && (
@@ -87,7 +85,7 @@ export function SiteFields({ site, spaces }: { site?: Site; spaces: Named[] }) {
           hint={
             site
               ? "Only counts for ranges and eyes that you add from now on."
-              : "Pick one that's there if the new site can reach its networks. Otherwise the same address could be two hosts."
+              : "Pick one that's there if the new site can reach its networks."
           }
         >
           <option value="">{site ? "A new one, with the site's name" : "Its own, with the site's name"}</option>
@@ -160,7 +158,7 @@ function DeleteSite({ site, close }: { site: Site; close: () => void }) {
       }}
     >
       <p>
-        Devices found at <Untrusted text={site.name} /> stay, without a site. It can only go once it has no eyes and no ranges. The Wi-Fi names of its VLANs go with it.
+        Devices found at <Untrusted text={site.name} /> stay, without a site, and the Wi-Fi names of its VLANs are deleted.
       </p>
     </Form>
   );

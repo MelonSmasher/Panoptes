@@ -175,7 +175,7 @@ export function RangeForm({ action, busyAction, network, eyes, settings, rangeId
         label="Port-scan the devices here"
         name="portScan"
         defaultChecked={settings?.portScan ?? true}
-        hint="A worker connects to their ports and finds out what they run. Some old printers and industrial controllers don't take that well."
+        hint="A worker connects to their ports, which can stop some old controllers."
       />
       <details className="more ranges__more">
         <summary>How often, and what else</summary>
@@ -252,7 +252,7 @@ function Check({ draft, rangeId, eye }: { draft?: RangeSettings; rangeId?: strin
             <p className="entry__aside">{check.sweepSeconds === 0 ? "It's never swept like this." : `A sweep takes up to ${duration(check.sweepSeconds)}, if nothing answers.`}</p>
             {check.visitorNetwork && (
               <p className="entry__aside">
-                It's in {check.visitorNetwork}, which is for <Link to="/settings/visitors">visitors</Link>. So new devices there are visitors, and nobody hears of them.
+                It's in {check.visitorNetwork}, so new devices there are <Link to="/settings/visitors">visitors</Link>.
               </p>
             )}
             {check.guardLacks && eye && <EyeGuard eye={eye} change={check.guardLacks} />}
@@ -306,7 +306,7 @@ function AnchorField({ value }: { value: string }) {
       name="anchor"
       placeholder="198.51.100.1"
       defaultValue={value}
-      hint="The network's gateway, mostly. If it doesn't answer, the network can't be reached, and nothing there counts as gone."
+      hint="Mostly the network's gateway."
       required
     />
   );
@@ -328,7 +328,7 @@ function AttachedFields({ reach, listen, setListen, overruled }: { reach: Attach
   /** Says so if never won't hold. Otherwise nobody would find out. */
   const hintOf = (what: Shared, hint?: string) => {
     const by = overruled(what);
-    return by.length === 0 ? hint : `${list(by)} on the same interface still ${by.length === 1 ? "asks" : "ask"}, so the eye does too. Set ${by.length === 1 ? "it" : "them"} to never as well.`;
+    return by.length === 0 ? hint : `${list(by)} on the same interface still ${by.length === 1 ? "asks" : "ask"}, so the eye does too.`;
   };
   return (
     <>
@@ -351,7 +351,7 @@ function AttachedFields({ reach, listen, setListen, overruled }: { reach: Attach
         minutes={reach.askMinutes}
         hint={hintOf(
           "askMinutes",
-          "Over mDNS, SSDP and NetBIOS, of those that it listens for. With never, it doesn't ask whether a service is still there either, so that one goes when its last announcement runs out, often after an hour.",
+          "Over mDNS, SSDP and NetBIOS, of those that it listens for.",
         )}
       />
     </>

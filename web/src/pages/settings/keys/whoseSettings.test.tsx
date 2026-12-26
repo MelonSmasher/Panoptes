@@ -18,7 +18,7 @@ test("policies, computers, names and accounts can each be decided", async () => 
   await user.click(within(staff).getByRole("button", { name: /^Mark as personal/ }));
   // First, it says what that changes.
   expect(await screen.findByText(/become personal, most of all: 28 mobile phones, 11 computers, 2 of an unknown kind/)).toBeTruthy();
-  expect(screen.getByText(/joined to Entra ID/)).toBeTruthy();
+  expect(screen.getByText(/only ever use this policy become personal, too/)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Mark it" }));
   await screen.findByText(/Devices that only use that policy are personal now/);
   expect(within(within(await part("Policies for personal devices")).getByRole("heading", { name: "Staff" }).closest("li")!).getByText("Only for personal devices.")).toBeTruthy();
@@ -26,7 +26,7 @@ test("policies, computers, names and accounts can each be decided", async () => 
   const computers = await part("Computers of the domain");
   expect(computers.textContent).toContain("Yes, only the company's. sam said so 12 days ago. 58 computers have signed in so far.");
   expect(computers.textContent).toContain("ms-DS-MachineAccountQuota");
-  expect(computers.textContent).toContain("the right to add computers to one of its units");
+  expect(computers.textContent).toContain("somebody may add computers to one of the domain's units");
   await user.click(within(computers).getByRole("button", { name: /Others, too/ }));
   await screen.findByText(/A computer of the domain doesn't say whose it is/);
   expect((await part("Computers of the domain")).textContent).toContain("No, others are, too.");
