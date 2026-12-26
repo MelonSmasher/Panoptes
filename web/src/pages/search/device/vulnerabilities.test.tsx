@@ -280,3 +280,17 @@ test("inventory support counts link to the same three searches", async () => {
   expect(screen.getAllByText(/^Across your inventory,/)).toHaveLength(3);
   expect(screen.getByText(/Support dates from endoflife.date are/)).toBeDefined();
 });
+
+test("a known exploit behind a proxy is marked separately from the device's own software", async () => {
+  const worst = [
+    { id: "CVE-2999-10001", severity: "critical", software: ["Example 1"], passedOn: true },
+    { id: "CVE-2999-10002", severity: "high", software: ["Example 2"] },
+  ];
+  renderSearch("/device/dev_02/timeline", {
+    timeline: async () => ({ entries: [{ at: new Date(), kind: "exploited", worst, total: 2 }] }),
+  });
+  await screen.findByText(/exploited elsewhere/);
+  const text = document.querySelector(".log__what")?.textContent;
+  expect(text).toContain("Example 1 (passed on by this proxy) and CVE-2999-10002 (high) in Example 2");
+  expect(text).not.toContain("Is likely affected");
+});

@@ -12,6 +12,7 @@ import { lineOf } from "../parts/line";
 import { maybe, saidOf } from "../parts/said";
 import { Logo } from "../parts/Logo";
 import { nameOf } from "../parts/names";
+import { keysOf, proxies } from "../parts/reverseProxy";
 import { Pivot } from "../parts/Pivot";
 import { Absence, isHere } from "../parts/presence";
 import { RuleTags } from "../parts/RuleTags";
@@ -161,6 +162,17 @@ function What({ hit }: { hit: Hit }) {
   else {
     if (system) parts.push(<Untrusted text={maybe(system)} />);
     if (isVirtual(virtual)) parts.push(<VirtualMachine of={virtual} />);
+  }
+  const proxy = hit.facts.reverseProxy;
+  if (proxy && proxy.key !== "no") {
+    // Keep the role even if the service line already names the program.
+    const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+    const labels = hit.services.flatMap(({ service }) => [service.product, service.page?.title]).map((name) => words(name ?? ""));
+    const keys = keysOf(proxy).filter((key) => !labels.some((label) => label.includes(words(proxies[key]!))));
+    if (hit.type?.toLowerCase() !== "reverse proxy") {
+      parts.push(<Pivot filter="reverse_proxy" value="yes" label={proxy.probably ? "Probably a reverse proxy" : "Reverse proxy"} />);
+    }
+    for (const key of keys) parts.push(<Pivot filter="reverse_proxy" value={key} label={proxies[key]} />);
   }
   for (const name of probably) parts.push(<>probably by {hit.probableVendors.includes(name) ? <Pivot filter="vendor.probably" value={name} /> : <Untrusted text={name} />}</>);
   for (const name of others) parts.push(<>MAC registered to <Pivot filter="vendor" value={name} /></>);

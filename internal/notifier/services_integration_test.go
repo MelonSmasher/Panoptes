@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/notifier/alert"
@@ -26,6 +28,14 @@ func TestIntegrationWhatAlertsAboutServicesSay(t *testing.T) {
 		SELECT 'acme', 'lan', ip::inet, transport, port, 1, 'printer', protocol, product, version, '', 'w1', now(), now(), now() FROM (VALUES
 			('192.0.2.7', 'tcp', 80, 'http', 'nginx', '1.24.0'), ('192.0.2.7', 'udp', 80, 'quic', '', ''), ('2001:db8::7', 'tcp', 80, 'http', 'evil.example.com', ''),
 			('192.0.2.7', 'tcp', 9999, '', '', '')) v (ip, transport, port, protocol, product, version)`)
+
+	behind, err := proto.Marshal(&enrichv1.Service{Protocol: "http", Data: "HTTP/1.1 200 OK\nVia: 1.1 Caddy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.exec(t, `
+		INSERT INTO active_services (org_id, address_space_id, ip, transport, port, generation, device_id, protocol, product, version, service, worker_id, first_seen, since, last_seen)
+		VALUES ('acme', 'lan', '192.0.2.7', 'tcp', 8443, 1, 'printer', 'http', 'Apache httpd', '2.4.49', $1, 'w1', now(), now(), now())`, behind)
 
 	const tcp, udp = eventsv1.Transport_TRANSPORT_TCP, eventsv1.Transport_TRANSPORT_UDP
 	opened := func(at string, transport eventsv1.Transport, port uint32) func(*eventsv1.Event) {
@@ -59,6 +69,13 @@ func TestIntegrationWhatAlertsAboutServicesSay(t *testing.T) {
 			`{` + where + `"ip":"192.0.2.7","new_app":"","new_login":true,"new_title":"Files","old_app":"","old_login":false,"old_title":"Home","port":80,"transport":"tcp"}`,
 		},
 		{
+			"a page behind a proxy", w.event("printer", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_ServicePageChanged{ServicePageChanged: &eventsv1.ServicePageChanged{AddressSpaceId: "lan", Ip: ip("192.0.2.7"), Port: 80, Transport: tcp, PassedOn: true, Old: &eventsv1.PageSummary{Title: "Home"}, New: &eventsv1.PageSummary{Title: "Files", Login: true}}}
+			}),
+			[]string{"Web page changed: Front Desk Printer, 192.0.2.7:80/tcp (passed on by this proxy)", device, "Service: 192.0.2.7:80/tcp", "Where: " + proxyWarning, "Before: Home", "Now: Files, asks for a password", site},
+			`{` + where + `"ip":"192.0.2.7","new_app":"","new_login":true,"new_title":"Files","old_app":"","old_login":false,"old_title":"Home","passed_on":true,"port":80,"transport":"tcp"}`,
+		},
+		{
 			"a new service", w.event("printer", opened("192.0.2.7", tcp, 80)),
 			[]string{"New service: Front Desk Printer, 192.0.2.7:80/tcp", device, "Service: 192.0.2.7:80/tcp", "Protocol: http", "Software: nginx 1.24.0", site},
 			`{` + where + `"ip":"192.0.2.7","port":80,"product":"nginx","protocol":"http","transport":"tcp","version":"1.24.0"}`,
@@ -87,6 +104,18 @@ func TestIntegrationWhatAlertsAboutServicesSay(t *testing.T) {
 			}),
 			[]string{"Uncommon port: Front Desk Printer, 192.0.2.7:9999/tcp", device, "Service: 192.0.2.7:9999/tcp", site},
 			`{` + where + `"ip":"192.0.2.7","port":9999,"product":"","protocol":"","transport":"tcp","version":""}`,
+		},
+		{
+			"a new service behind a proxy", w.event("printer", opened("192.0.2.7", tcp, 8443)),
+			[]string{"New service: Front Desk Printer, 192.0.2.7:8443/tcp", device, "Service: 192.0.2.7:8443/tcp", "Protocol: http", "Software: Apache httpd 2.4.49", "Where: " + proxyWarning, site},
+			`{` + where + `"ip":"192.0.2.7","passed_on":true,"port":8443,"product":"Apache httpd","protocol":"http","transport":"tcp","version":"2.4.49"}`,
+		},
+		{
+			"an uncommon port behind a proxy", w.event("printer", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_ServiceUncommon{ServiceUncommon: &eventsv1.ServiceUncommon{AddressSpaceId: "lan", Ip: ip("192.0.2.7"), Transport: tcp, Port: 8443, Protocol: "http"}}
+			}),
+			[]string{"Uncommon port: Front Desk Printer, 192.0.2.7:8443/tcp", device, "Service: 192.0.2.7:8443/tcp", "Protocol: http", "Software: Apache httpd 2.4.49", "Where: " + proxyWarning, site},
+			`{` + where + `"ip":"192.0.2.7","passed_on":true,"port":8443,"product":"Apache httpd","protocol":"http","transport":"tcp","version":"2.4.49"}`,
 		},
 		{
 			"a service that's gone", w.event("printer", func(ev *eventsv1.Event) {

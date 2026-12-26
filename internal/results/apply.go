@@ -425,7 +425,7 @@ func (r *Results) newApplier(ctx context.Context, tx *inventory.Tx, res *contrac
 		screensOn: r.cfg.Screens, camerasOn: r.cfg.Cameras,
 		overtaken: overtaken, cancelled: cancelled, block: res.GetBlock() || job.GetBlock().GetOnly(), // older workers don't say so if they refuse one
 		Tx: tx, org: identity.OrgID(res.OrgID), space: res.AddressSpaceID, worker: res.WorkerID, job: job, received: received,
-		issued: job.GetIssuedAt().AsTime(), warning: r.cfg.CertWarning,
+		issued: job.GetIssuedAt().AsTime(), warning: r.cfg.CertWarning, never: r.cfg.Never,
 	}, completed, nil
 }
 
@@ -616,7 +616,8 @@ type applier struct {
 	space, worker    string
 	job              *enrichv1.Job
 	issued, received time.Time
-	warning          time.Duration // how long before a certificate expires people hear of it
+	warning          time.Duration  // how long before a certificate expires people hear of it
+	never            []netip.Prefix // what this installation never scans
 	// block says that this result is from the whole-block phase of a job.
 	block bool
 	// tracks says that this ordinary job says something about blocks. Nil until somebody asks. deleted says that somebody has deleted the device.
@@ -880,7 +881,7 @@ func (a *applier) target(ctx context.Context, t *enrichv1.TargetResult, run *run
 		}
 		if kept == 0 && !hidden && p.transport == "tcp" {
 			if page := pageOf(s); page != nil {
-				look := pageLook{IP: ip, Generation: t.GetGeneration(), Port: p.port, At: at, Page: *page}
+				look := pageLook{IP: ip, Generation: t.GetGeneration(), Port: p.port, At: at, Page: *page, PassedOn: proxies.Of(s).Behind()}
 				if shot := s.GetScreenshot(); shot != nil {
 					look.Shot = &shot.UploadId
 				} else if known && kind(before) != kind(s) {
@@ -1588,8 +1589,13 @@ func stillAbout(old, s *enrichv1.Service, at time.Time) []*enrichv1.About {
 			settled[a.GetRule()] = true
 		}
 	}
+	// What a machine behind a proxy said of itself says nothing about the proxy, whose own error page this can be.
+	others := proxies.Of(old).Behind() && !proxies.Of(s).Behind()
 	var out []*enrichv1.About
 	for _, a := range old.GetAbout() {
+		if others && a.GetSubject() == enrichv1.AboutSubject_ABOUT_SUBJECT_DEVICE {
+			continue
+		}
 		if settled[a.GetRule()] || s.GetAboutLooked() && !about.Default().Asks(a.GetRule()) {
 			continue
 		}

@@ -34,7 +34,8 @@ export function serviceSentence(type: string, { place }: Of<"service">): ReactNo
     case "service.database_open":
       return (
         <>
-          Its {place.protocol ? speaks(place.protocol) : "database"} on {where} answers without a password
+          {!place.passedOn && "Its "}{place.protocol ? speaks(place.protocol) : place.passedOn ? "A database" : "database"} on {where} answers without a password
+          {place.passedOn && ". Passed on by this proxy. The database may run on another machine."}
         </>
       );
     default:

@@ -18,6 +18,7 @@ export type Ask = (question: Question) => Promise<boolean | undefined>;
 const account = "Whoever has that account can sign in after you've signed out";
 const alerts = "Whoever is at the other end gets your alerts from then on";
 const directory = "Whoever runs the servers that are entered here gets the password or the secret, and can read it";
+const computers = "The login goes to the servers of this directory once a day, and whoever runs them can read it";
 const worker = "Whoever has this token can run a worker, which connects to the devices on your networks";
 
 const login = "The eye that reads a switch gets its login, and sends it to whoever is at that address";
@@ -59,6 +60,10 @@ const calls: Record<string, [why: string, act: string, then: string]> = {
   DeleteSignInDraft: ["This is about how people sign in", "Delete the draft", "the draft is deleted"],
   TestSignInDraft: [directory, "Test it", "it's tested"],
   StartSignInTest: ["This is about how people sign in", "Go on with the test", "you can sign in there"],
+  CreateDirectoryComputerSource: [computers, "Save the directory", "the directory is saved"],
+  UpdateDirectoryComputerSource: [computers, "Save the directory", "the directory is saved"],
+  TurnOnDirectoryComputerSource: [computers, "Turn it on", "it's on"],
+  DeleteDirectoryComputerSource: ["The list of its computers goes with it", "Delete the directory", "the directory is deleted"],
   DeleteDevice: ["Nobody can bring a deleted device back", "Delete the device", "the device is deleted"],
   CreateChannel: [alerts, "Add the channel", "the channel is added"],
   UpdateChannel: [alerts, "Save the channel", "the channel is saved"],

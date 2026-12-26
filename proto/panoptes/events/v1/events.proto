@@ -375,6 +375,8 @@ message ServicePageChanged {
   // Both are always set.
   PageSummary old = 5;
   PageSummary new = 6;
+  // The confirming answer came through a reverse proxy.
+  bool passed_on = 7;
 }
 
 message PageSummary {

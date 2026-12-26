@@ -116,6 +116,7 @@ type pageLook struct {
 	Page       page
 	Shot       *string
 	DropShot   bool
+	PassedOn   bool `json:",omitempty"`
 }
 
 // look keeps what a part has seen of a web page until the last part is there. A port has one page in a run, however often
@@ -259,7 +260,7 @@ func (a *applier) pageChanged(ctx context.Context, device identity.DeviceID, loo
 	}
 	return func(ev *eventsv1.Event) {
 		ev.Detail = &eventsv1.Event_ServicePageChanged{ServicePageChanged: &eventsv1.ServicePageChanged{
-			AddressSpaceId: a.space, Ip: ip.AsSlice(), Transport: eventsv1.Transport_TRANSPORT_TCP, Port: look.Port, Old: was.summary(), New: now.summary(),
+			AddressSpaceId: a.space, Ip: ip.AsSlice(), Transport: eventsv1.Transport_TRANSPORT_TCP, Port: look.Port, Old: was.summary(), New: now.summary(), PassedOn: look.PassedOn,
 		}}
 	}, nil
 }

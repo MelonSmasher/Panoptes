@@ -47,14 +47,16 @@ type liveDirectory struct {
 	revision                int64
 	lastServer              string
 	waitsUntil              *time.Time
+	// off is only for whoever reads something else with its login: nobody signs in through it.
+	off bool
 }
 
-const directoryColumns = `org_id, provider_id, name, issuer, config, secret, revision, coalesce(last_server, ''), waits_until`
+const directoryColumns = `org_id, provider_id, name, issuer, config, secret, revision, coalesce(last_server, ''), waits_until, off_since IS NOT NULL`
 
 func scanDirectory(row pgx.CollectableRow) (*liveDirectory, error) {
 	d := &liveDirectory{}
 	var raw []byte
-	if err := row.Scan(&d.orgID, &d.id, &d.name, &d.issuer, &raw, &d.sealed, &d.revision, &d.lastServer, &d.waitsUntil); err != nil {
+	if err := row.Scan(&d.orgID, &d.id, &d.name, &d.issuer, &raw, &d.sealed, &d.revision, &d.lastServer, &d.waitsUntil, &d.off); err != nil {
 		return nil, err
 	}
 	return d, json.Unmarshal(raw, &d.config)
@@ -200,7 +202,9 @@ func (s *Server) readerSignsIn(ctx context.Context, d *liveDirectory, session *d
 	switch {
 	case why == directory.Refused:
 		// Only for the password that was refused. There may be a new one by now, and that one is asked right away.
-		done, problem := s.pool.Exec(context.WithoutCancel(ctx), `UPDATE sign_on_providers SET waits_until = clock_timestamp() + $3::interval WHERE org_id = $1 AND provider_id = $2 AND revision = $4`, d.orgID, d.id, quiet, d.revision)
+		write, cancel := context.WithTimeout(context.WithoutCancel(ctx), writing)
+		defer cancel()
+		done, problem := s.pool.Exec(write, `UPDATE sign_on_providers SET waits_until = clock_timestamp() + $3::interval WHERE org_id = $1 AND provider_id = $2 AND revision = $4`, d.orgID, d.id, quiet, d.revision)
 		if problem != nil {
 			return fmt.Errorf("writing down that a directory refused the service account: %w", problem)
 		}

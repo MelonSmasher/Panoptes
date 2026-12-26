@@ -6527,8 +6527,10 @@ type TimelineEntry_PageChanged struct {
 	New  *TimelineEntry_PageChanged_Page `protobuf:"bytes,5,opt,name=new,proto3" json:"new,omitempty"`
 	// Only while the picture before this particular change is still available.
 	BeforeScreenshotId string `protobuf:"bytes,6,opt,name=before_screenshot_id,json=beforeScreenshotId,proto3" json:"before_screenshot_id,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The confirming answer came through a reverse proxy.
+	PassedOn      bool `protobuf:"varint,7,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TimelineEntry_PageChanged) Reset() {
@@ -6601,6 +6603,13 @@ func (x *TimelineEntry_PageChanged) GetBeforeScreenshotId() string {
 		return x.BeforeScreenshotId
 	}
 	return ""
+}
+
+func (x *TimelineEntry_PageChanged) GetPassedOn() bool {
+	if x != nil {
+		return x.PassedOn
+	}
+	return false
 }
 
 // The device was first seen.
@@ -7713,7 +7722,9 @@ type TimelineEntry_Vulnerability struct {
 	// How likely it was to be exploited within 30 days, from 0 to 1.
 	Epss *float32 `protobuf:"fixed32,3,opt,name=epss,proto3,oneof" json:"epss,omitempty"`
 	// What has it, such as "nginx 1.24.0", each once.
-	Software      []string `protobuf:"bytes,4,rep,name=software,proto3" json:"software,omitempty"`
+	Software []string `protobuf:"bytes,4,rep,name=software,proto3" json:"software,omitempty"`
+	// The software may run on another machine behind this proxy.
+	PassedOn      bool `protobuf:"varint,5,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7774,6 +7785,13 @@ func (x *TimelineEntry_Vulnerability) GetSoftware() []string {
 		return x.Software
 	}
 	return nil
+}
+
+func (x *TimelineEntry_Vulnerability) GetPassedOn() bool {
+	if x != nil {
+		return x.PassedOn
+	}
+	return false
 }
 
 type TimelineEntry_PortsFound_Port struct {
@@ -8524,7 +8542,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x14ListTimelineResponse\x128\n" +
 	"\aentries\x18\x01 \x03(\v2\x1e.panoptes.api.v1.TimelineEntryR\aentries\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"\xc6$\n" +
+	"nextCursor\"\x80%\n" +
 	"\rTimelineEntry\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12E\n" +
 	"\bappeared\x18\x02 \x01(\v2'.panoptes.api.v1.TimelineEntry.AppearedH\x00R\bappeared\x12I\n" +
@@ -8564,14 +8582,15 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x04Port\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x1a\n" +
 	"\bprotocol\x18\x02 \x01(\tR\bprotocol\x12\x14\n" +
-	"\x05label\x18\x03 \x01(\tR\x05label\x1a\xec\x02\n" +
+	"\x05label\x18\x03 \x01(\tR\x05label\x1a\x89\x03\n" +
 	"\vPageChanged\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\tR\x02ip\x12;\n" +
 	"\raddress_space\x18\x02 \x01(\v2\x16.panoptes.api.v1.NamedR\faddressSpace\x12\x12\n" +
 	"\x04port\x18\x03 \x01(\rR\x04port\x12A\n" +
 	"\x03old\x18\x04 \x01(\v2/.panoptes.api.v1.TimelineEntry.PageChanged.PageR\x03old\x12A\n" +
 	"\x03new\x18\x05 \x01(\v2/.panoptes.api.v1.TimelineEntry.PageChanged.PageR\x03new\x120\n" +
-	"\x14before_screenshot_id\x18\x06 \x01(\tR\x12beforeScreenshotId\x1aD\n" +
+	"\x14before_screenshot_id\x18\x06 \x01(\tR\x12beforeScreenshotId\x12\x1b\n" +
+	"\tpassed_on\x18\a \x01(\bR\bpassedOn\x1aD\n" +
 	"\x04Page\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x10\n" +
 	"\x03app\x18\x02 \x01(\tR\x03app\x12\x14\n" +
@@ -8653,12 +8672,13 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\b_to_vlan\x1a\x7f\n" +
 	"\x0fVulnerabilities\x12V\n" +
 	"\x0fvulnerabilities\x18\x01 \x03(\v2,.panoptes.api.v1.TimelineEntry.VulnerabilityR\x0fvulnerabilities\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\rR\x05total\x1a\x80\x01\n" +
+	"\x05total\x18\x02 \x01(\rR\x05total\x1a\x9d\x01\n" +
 	"\rVulnerability\x12\x15\n" +
 	"\x06cve_id\x18\x01 \x01(\tR\x05cveId\x12\x1a\n" +
 	"\bseverity\x18\x02 \x01(\tR\bseverity\x12\x17\n" +
 	"\x04epss\x18\x03 \x01(\x02H\x00R\x04epss\x88\x01\x01\x12\x1a\n" +
-	"\bsoftware\x18\x04 \x03(\tR\bsoftwareB\a\n" +
+	"\bsoftware\x18\x04 \x03(\tR\bsoftware\x12\x1b\n" +
+	"\tpassed_on\x18\x05 \x01(\bR\bpassedOnB\a\n" +
 	"\x05_epssB\x06\n" +
 	"\x04what\"\xe9\x04\n" +
 	"\x13UpdateDeviceRequest\x12\x1b\n" +

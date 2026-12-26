@@ -153,6 +153,8 @@ curl --fail -H "Authorization: Bearer $(cat ~/.panoptes-key)" \
 
 - **`name` is what Panoptes calls it.** If several are called the same, it has the end of the MAC address behind it. `hostname` is without that.
 - **`current` is false** for the last address of something that's gone.
+- **`passed_on`** is true when a reverse proxy passed on the answer. The software may run on another machine. The service CSV says `yes` in that column. An empty or missing value means Panoptes found no sign of forwarding, or only knows the proxy's own software.
+  Searches, tags and counts include services that answer through a proxy. A matching product or vulnerability can belong to the machine behind it. Panoptes leaves forwarded answers out of the device’s own `self.*` fields.
 - **`source` is `active`** if Panoptes connected to a service, and `passive` if the device only announced it.
 - **What nobody knows isn't there,** but lists are, even if they're empty.
 - **The name of an address space or a switch can be empty,** if it isn't known. Its ID is always there.

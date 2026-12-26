@@ -953,6 +953,8 @@ message TimelineEntry {
     Page new = 5;
     // Only while the picture before this particular change is still available.
     string before_screenshot_id = 6;
+    // The confirming answer came through a reverse proxy.
+    bool passed_on = 7;
 
     message Page {
       // Empty if it has none.
@@ -1112,6 +1114,8 @@ message TimelineEntry {
     optional float epss = 3;
     // What has it, such as "nginx 1.24.0", each once.
     repeated string software = 4;
+    // The software may run on another machine behind this proxy.
+    bool passed_on = 5;
   }
 }
 

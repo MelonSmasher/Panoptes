@@ -18,7 +18,7 @@ export interface Group {
 /** That Panoptes knows now what a device is. On the first day, that's most of what happens. */
 export const isRecognized = ({ detail }: Event): boolean => detail?.kind === "classified" && detail.from === "" && detail.to !== "";
 
-const joins = (event: Event) => isRecognized(event) || (isUrgent(event) && event.detail?.kind === "vulnerabilities");
+const joins = (event: Event) => isRecognized(event) || (isUrgent(event) && event.detail?.kind === "vulnerabilities" && !event.detail.worst.some((v) => v.passedOn));
 const alike = (a: Event, b: Event) =>
   a.type === b.type && isRecognized(a) === isRecognized(b) && a.baseline === b.baseline && a.quietBecause === b.quietBecause && a.at.toDateString() === b.at.toDateString() && Math.abs(a.at.getTime() - b.at.getTime()) < hour;
 

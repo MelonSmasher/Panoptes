@@ -150,7 +150,7 @@ test("the condition goes with the guessed firmware", async () => {
 
 test("a reverse proxy stays what it is, and says what it does next to that", async () => {
   const reasons = [{ rule: "traefik-certificate", type: "Traefik", because: ['certificate "TRAEFIK DEFAULT CERT"', 'port "443/tcp"'], overruled: false, why: "Traefik answered with its default certificate." }];
-  const passes = "It passes requests on, to other machines or to other programs on this one.";
+  const passes = "It passes requests on to other machines or programs.";
   show({ reverseProxy: { ...fact("Traefik", { from: "ports", reasons }), key: "traefik" } }, { kind: kind("general purpose"), macs: [] });
   expect(await said()).toEqual(["Type: computer", `Works as: Reverse proxy, Traefik${passes}WhyTraefik answered with its default certificate. Seen: certificate "TRAEFIK DEFAULT CERT", port "443/tcp"`]);
   expect(screen.getByRole("link", { name: "Reverse proxy" }).getAttribute("href")).toBe("/?q=reverse_proxy%3Ayes");
@@ -163,7 +163,7 @@ test.each([
   ["one that nobody knows", { value: "" }, "other", "Reverse proxy"],
 ])("%s", async (_, more, key, words) => {
   show({ reverseProxy: { ...fact("", more), key } }, { kind: kind("firewall"), macs: [] });
-  expect(await said()).toEqual(["Type: firewall", `Works as: ${words}It ${"probably" in more && more.probably ? "appears to pass" : "passes"} requests on, to other machines or to other programs on this one.`]);
+  expect(await said()).toEqual(["Type: firewall", `Works as: ${words}It ${"probably" in more && more.probably ? "appears to pass" : "passes"} requests on to other machines or programs.`]);
 });
 
 test.each(["no", "caddy"])("a choice of %s keeps the original evidence separate", async (key) => {
@@ -171,7 +171,7 @@ test.each(["no", "caddy"])("a choice of %s keeps the original evidence separate"
   show({ reverseProxy: { ...fact(key === "no" ? "" : "Caddy", { from: "person", reasons }), key } }, { kind: kind("general purpose"), macs: [] });
   const row = (await said()).find((line) => line.startsWith("Works as:"));
   expect(row).toContain("What Panoptes foundTraefik answered");
-  expect(row).toContain(key === "no" ? "Panoptes still finds signs of one" : "Reverse proxy, Caddy");
+  expect(row).toContain(key === "no" ? "Somebody here has said that it's no reverse proxy. Panoptes still finds signs of one.What Panoptes found" : "Reverse proxy, Caddy");
 });
 
 const report = (method: string) => ({ method, eye: { id: "east", name: "east" }, firstSeen: new Date(), lastSeen: new Date() });

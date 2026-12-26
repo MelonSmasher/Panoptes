@@ -103,7 +103,7 @@ test("a user can say that it's a reverse proxy, or that it's none", async () => 
   const said = () => screen.queryByText("Works as", { selector: "dt" })?.nextElementSibling?.textContent;
   expect(said()).toBeUndefined();
   await user.selectOptions(choice, "With HAProxy");
-  await waitFor(() => expect(said()).toBe("Reverse proxy, HAProxyIt passes requests on, to other machines or to other programs on this one. Somebody here has said so."));
+  await waitFor(() => expect(said()).toBe("Reverse proxy, HAProxyIt passes requests on to other machines or programs. Somebody here has said so."));
   await user.selectOptions(choice, "No");
   await waitFor(() => expect(said()).toBe("Somebody here has said that it's no reverse proxy."));
   await user.selectOptions(choice, "What Panoptes finds");
@@ -548,6 +548,21 @@ test("the timeline says how a device went from one access point to another", asy
   expect(screen.getByText(/Moved between/).textContent).toContain("at least twice");
 });
 
+test("the timeline says it if a proxy only passes something on", async () => {
+  const at = new Date();
+  const worst = [{ id: "CVE-1", severity: "high", epss: 0.9, software: ["nginx 1.24.0"], passedOn: true }];
+  const page = { title: "Home", app: "", login: false };
+  const entries: TimelineEntry[] = [
+    { at, kind: "page_changed", passedOn: true, ip: "192.0.2.10", port: 443, from: page, to: { ...page, title: "Files" } },
+    ...(["vulnerable", "exploited", "likely_exploited"] as const).map((kind) => ({ at, kind, worst, total: 1 })),
+  ];
+  renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
+  await screen.findByText(/Files/);
+  const lines = [...document.querySelectorAll(".log__what")].map((line) => line.textContent);
+  expect(lines).toHaveLength(4);
+  for (const line of lines) expect(line).toMatch(/passed on by this proxy/i);
+});
+
 test("the timeline only names the change a person can see past counters and dates", async () => {
   const entries: TimelineEntry[] = [
     ["Inbox", "(12) Inbox"], ["11:50 AM", "1:10 PM"], ["Dec 24", "Jan 1"],
@@ -561,4 +576,11 @@ test("the timeline only names the change a person can see past counters and date
   const lines = [...document.querySelectorAll(".log__what")].map((line) => line.textContent);
   expect(lines.filter((line) => line?.includes("changed from"))).toHaveLength(2);
   expect(lines[3]).toContain("“May” to “June”");
+});
+
+test("only the service behind a proxy gets the explanation", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const services = device.services.map((s, i) => ({ ...s, passedOn: i === 0 }));
+  renderSearch(`${tank}/services`, { device: async () => ({ ...device, services }) });
+  expect((await screen.findByText("Passed on by this proxy.")).parentElement?.textContent).toContain("This may run on another machine, or on this one.");
 });

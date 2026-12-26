@@ -100,7 +100,7 @@ export function RemoveDirectory({ directory: { id, settings }, close, then }: { 
         close();
       }}
     >
-      <p>Its settings are gone then.</p>
+      <p>Its settings are gone then{settings.kind === "activeDirectory" && ", and no computers are read with its login any more"}.</p>
       {then}
     </Form>
   );

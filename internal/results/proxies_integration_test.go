@@ -3,8 +3,12 @@
 package results
 
 import (
+	"slices"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
@@ -50,6 +54,54 @@ func proxyInFront(t *testing.T, onlyOS bool) {
 			w.want(step.what, queue)
 		}
 		w.step(24 * time.Hour)
+	}
+}
+
+// The machine behind a proxy is off, and the proxy says so itself. What the machine said before isn't about the proxy.
+func TestIntegrationTheMachineBehindIsOff(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	w.device("d1")
+	w.bind("d1", "lan", "192.0.2.10")
+	const device, application = enrichv1.AboutSubject_ABOUT_SUBJECT_DEVICE, enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION
+	for _, step := range []struct {
+		what, header string
+		status       uint32
+		says         bool
+		want         []enrichv1.AboutSubject
+	}{
+		{"the machine", "\nVia: 1.1 Caddy", 200, true, []enrichv1.AboutSubject{device, application}},
+		{"its own error, passed on", "\nVia: 1.1 Caddy", 500, false, []enrichv1.AboutSubject{device, application}},
+		{"the proxy's own error", "\nServer: Caddy", 502, false, []enrichv1.AboutSubject{application}},
+		{"the machine again", "\nVia: 1.1 Caddy", 200, true, []enrichv1.AboutSubject{device, application}},
+		// Without a proxy, an error doesn't make anybody forget it.
+		{"no proxy", "", 200, true, []enrichv1.AboutSubject{device, application}},
+		{"an error without a proxy", "", 502, false, []enrichv1.AboutSubject{device, application}},
+	} {
+		s := &enrichv1.Service{Protocol: "http", Data: "HTTP/1.1 200 OK" + step.header, Http: &enrichv1.Http{Status: step.status}}
+		if step.says {
+			s.About = []*enrichv1.About{
+				{Subject: device, Rule: "machine", Revision: 1, Name: "Machine", SerialNumber: "EX-1", ObservedAt: timestamppb.New(w.now)},
+				{Subject: application, Rule: "app", Revision: 1, Name: "App", ObservedAt: timestamppb.New(w.now)},
+			}
+		}
+		w.apply(w.found(w.ask("d1", "lan"), 0, complete, map[uint16]*enrichv1.Service{80: s}, nil, nil))
+		var raw []byte
+		if err := w.pool.QueryRow(t.Context(), `SELECT service FROM active_services`).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		kept := &enrichv1.Service{}
+		if err := proto.Unmarshal(raw, kept); err != nil {
+			t.Fatal(err)
+		}
+		var got []enrichv1.AboutSubject
+		for _, a := range kept.GetAbout() {
+			got = append(got, a.GetSubject())
+		}
+		if !slices.Equal(got, step.want) {
+			t.Errorf("%s: it's about %v, want %v", step.what, got, step.want)
+		}
+		w.step(time.Hour)
 	}
 }
 

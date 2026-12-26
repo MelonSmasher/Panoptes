@@ -78,7 +78,7 @@ var byTheClockAlone = map[string]string{
 	"internal/ingest/single/readings.go single_values":          "current readings that are too old to show. They're read again",
 	"internal/ingest/services.go passive_services":              "a service that has said goodbye. It goes into the history",
 	"internal/ingest/responders.go responders":                  "who has stopped to answer for others, by the same run",
-	"internal/api/service_tries.go sign_on_tries":               "tries of the last minutes",
+	"internal/api/service_tries.go sign_on_tries":               "tries of the last two days. They only say for how long a password has to wait",
 	"internal/ingest/silence.go infrastructure_contact":         "swept_at records a check. Only the times of observations are compared",
 	"internal/ingest/silence.go infrastructure_unanswered_days": "days without an answer from before the last answer. They're counted anew",
 	"internal/ingest/looks.go engine_looks":                     "which addresses an eye has just asked at once. The list is made again every minute",

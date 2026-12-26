@@ -163,8 +163,8 @@ func TestIntegrationServiceEvents(t *testing.T) {
 			}}},
 		},
 		{
-			"dev", &eventsv1.Event{Detail: &eventsv1.Event_ServicePageChanged{ServicePageChanged: &eventsv1.ServicePageChanged{AddressSpaceId: "lan", Ip: ip, Port: 443, Transport: tcp, Old: &eventsv1.PageSummary{Title: "Home"}, New: &eventsv1.PageSummary{Title: "Files", Login: true}}}},
-			&apiv1.Event{Type: "service.page_changed", Device: dev, Site: hq, Detail: &apiv1.Event_PageChanged{PageChanged: &apiv1.TimelineEntry_PageChanged{AddressSpace: lan, Ip: "192.0.2.7", Port: 443, Old: &apiv1.TimelineEntry_PageChanged_Page{Title: "Home"}, New: &apiv1.TimelineEntry_PageChanged_Page{Title: "Files", Login: true}}}},
+			"dev", &eventsv1.Event{Detail: &eventsv1.Event_ServicePageChanged{ServicePageChanged: &eventsv1.ServicePageChanged{PassedOn: true, AddressSpaceId: "lan", Ip: ip, Port: 443, Transport: tcp, Old: &eventsv1.PageSummary{Title: "Home"}, New: &eventsv1.PageSummary{Title: "Files", Login: true}}}},
+			&apiv1.Event{Type: "service.page_changed", Device: dev, Site: hq, Detail: &apiv1.Event_PageChanged{PageChanged: &apiv1.TimelineEntry_PageChanged{PassedOn: true, AddressSpace: lan, Ip: "192.0.2.7", Port: 443, Old: &apiv1.TimelineEntry_PageChanged_Page{Title: "Home"}, New: &apiv1.TimelineEntry_PageChanged_Page{Title: "Files", Login: true}}}},
 		},
 		{
 			"dev", &eventsv1.Event{Detail: &eventsv1.Event_ServiceHostkeyChanged{ServiceHostkeyChanged: &eventsv1.ServiceHostkeyChanged{

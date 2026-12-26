@@ -394,7 +394,7 @@ var (
 	deviceColumns  = []string{"device_id", "name", "status", "site", "ip_addresses", "mac_addresses", "vendors", "tags", "open_ports", "first_seen", "last_seen", "incomplete", "rule_tags", "new", "hostname"}
 	serviceColumns = []string{
 		"device_id", "name", "site", "ip_address", "port", "transport", "protocol", "source", "product", "version",
-		"http_status", "http_title", "tls_names", "tls_expires", "banner", "first_seen", "last_seen", "incomplete", "hostname",
+		"http_status", "http_title", "tls_names", "tls_expires", "banner", "first_seen", "last_seen", "incomplete", "hostname", "passed_on",
 	}
 )
 
@@ -490,7 +490,7 @@ func serviceRow(h foundHit, s indexer.Service, incomplete bool) []string {
 	if s.SSL != nil && s.SSL.Cert != nil {
 		row[12], row[13] = several(s.SSL.Cert.Subject.Names), when(s.SSL.Cert.Expires)
 	}
-	return append(row, s.Data, when(s.FirstSeen), when(s.LastSeen), yes(incomplete), hostname(d))
+	return append(row, s.Data, when(s.FirstSeen), when(s.LastSeen), yes(incomplete), hostname(d), yes(s.PassedOn))
 }
 
 // yes says yes, or nothing.

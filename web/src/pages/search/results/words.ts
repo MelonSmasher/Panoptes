@@ -4,6 +4,7 @@ import { devicesOf } from "../parts/names";
 import { systemName } from "../parts/systems";
 import { protocolName } from "../parts/protocols";
 import { hypervisors } from "../parts/virtual";
+import { proxies } from "../parts/reverseProxy";
 
 /** What a filter with one value says about a device, in the words after "devices". */
 const phrases: Record<string, (value: string) => string> = {
@@ -13,6 +14,7 @@ const phrases: Record<string, (value: string) => string> = {
   "service.os": (v) => `with ${v} on a port`,
   os: (v) => `that run ${systemName(v)}`,
   "os.probably": (v) => `that probably run ${systemName(v)}`,
+  reverse_proxy: (v) => `that are or probably are reverse proxies running ${proxies[v] ?? v}`,
   virtual: (v) => `that are or probably are virtual machines on ${hypervisors[v] ?? v}`,
   maker: (v) => `made by ${v}`,
   "maker.probably": (v) => `probably made by ${v}`,
@@ -37,6 +39,8 @@ const phrases: Record<string, (value: string) => string> = {
 };
 
 const whole: Record<string, string> = {
+  "reverse_proxy:yes": "that are or probably are reverse proxies",
+  "reverse_proxy:no": "that aren't known to be reverse proxies",
   "virtual:yes": "that are or probably are virtual machines",
   "virtual:no": "that aren't known to be virtual machines",
   "support:ended": "whose support has ended",
@@ -69,7 +73,10 @@ function phrase(term: Term): string | undefined {
 
 /** The same about a single device. */
 const verbs: Record<string, string> = { are: "is", speak: "speaks", "likely have": "likely has" };
-const ofOne = (said: string) => said.replace(/^that are or probably are virtual machines\b/, "that is or probably is a virtual machine").replace(/^that aren't known to be virtual machines$/, "that isn't known to be a virtual machine").replace(/^that (are|speak|likely have)\b/, (_, verb: string) => `that ${verbs[verb]}`).replace(/ in their (name|notes)$/, " in its $1");
+const ofOne = (said: string) => said
+  .replace(/^that are or probably are reverse proxies\b/, "that is or probably is a reverse proxy")
+  .replace(/^that aren't known to be reverse proxies$/, "that isn't known to be a reverse proxy")
+  .replace(/^that are or probably are virtual machines\b/, "that is or probably is a virtual machine").replace(/^that aren't known to be virtual machines$/, "that isn't known to be a virtual machine").replace(/^that (are|speak|likely have)\b/, (_, verb: string) => `that ${verbs[verb]}`).replace(/ in their (name|notes)$/, " in its $1");
 
 /**
  * What a query finds, after its number: "devices with port 3389 open". Only for queries that a few

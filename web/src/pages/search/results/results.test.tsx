@@ -363,3 +363,24 @@ test("a virtual machine says what it runs first, and never probably twice", asyn
     "probably a virtual machine, on VMware, Office",
   ]);
 });
+
+test("a reverse proxy names each program once and marks the answer it passed on", async () => {
+  const proxy = { key: "traefik", value: "Traefik", several: [], probably: false };
+  const common = { type: undefined, vendors: [], probableVendors: [], services: [], facts: { reverseProxy: proxy } };
+  const service = { ...tank.services[0]!.service, source: "active", port: 443, product: "Traefik", page: undefined };
+  renderSearch("/?q=reverse_proxy:yes", only(
+    common,
+    { ...common, facts: { reverseProxy: { ...proxy, probably: true } } },
+    { ...common, services: [{ ...tank.services[0]!, service }] },
+    { ...common, services: [{ ...tank.services[0]!, service: { ...service, product: "nginx", page: { status: 200, title: "Traefik Proxy" } } }] },
+    { ...common, type: "reverse proxy" },
+    { ...common, facts: { reverseProxy: { ...proxy, key: "no" } } },
+    { ...common, facts: { reverseProxy: { ...proxy, key: "", several: ["HAProxy", "Traefik"] } }, services: [{ ...tank.services[0]!, service: { ...service, product: "Apache", passedOn: true } }] },
+  ));
+  await screen.findByRole("link", { name: "device-0" });
+  expect([...document.querySelectorAll(".result__what")].map((p) => p.textContent)).toEqual([
+    "Reverse proxy, Traefik, Office", "Probably a reverse proxy, Traefik, Office", "Reverse proxy, Office",
+    "Reverse proxy, Office", "reverse proxy, Traefik, Office", "Office", "Reverse proxy, HAProxy, Traefik, Office",
+  ]);
+  expect(screen.getByText("Passed on by this proxy")).toBeTruthy();
+});

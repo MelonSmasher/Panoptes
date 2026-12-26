@@ -2,14 +2,14 @@ import { Untrusted } from "../../../text/Untrusted";
 import { Pivot } from "./Pivot";
 
 type Page = { title: string; app: string; login: boolean };
-export type PageChange = { kind: "page_changed"; ip: string; port: number; from: Page; to: Page };
+export type PageChange = { kind: "page_changed"; ip: string; port: number; passedOn?: boolean; from: Page; to: Page };
 
-export function pageChange(value: { ip: string; port: number; old?: Page; new?: Page }): PageChange {
+export function pageChange(value: { ip: string; port: number; passedOn?: boolean; old?: Page; new?: Page }): PageChange {
   const page = ({ title = "", app = "", login = false }: Partial<Page> = {}) => ({ title, app, login });
-  return { kind: "page_changed", ip: value.ip, port: value.port, from: page(value.old), to: page(value.new) };
+  return { kind: "page_changed", ip: value.ip, port: value.port, ...(value.passedOn && { passedOn: true }), from: page(value.old), to: page(value.new) };
 }
 
-export function PageChanged({ ip, port, from, to }: PageChange) {
+export function PageChanged({ ip, port, from, to, passedOn }: PageChange) {
   const title = (text: string) => text ? <>“<Untrusted text={text} />”</> : "no title";
   const app = from.app && to.app && from.app !== to.app;
   const login = from.login !== to.login;
@@ -21,6 +21,7 @@ export function PageChanged({ ip, port, from, to }: PageChange) {
       {app && <>{renamed ? ". It" : ""} switched from <Untrusted text={from.app} /> to <Untrusted text={to.app} /></>}
       {login && <>{renamed || app ? ". It" : ""} {to.login ? "now asks for a password" : "no longer asks for a password"}</>}
       {!renamed && !app && !login && " changed"}
+      {passedOn && ". Passed on by this proxy"}
     </>
   );
 }

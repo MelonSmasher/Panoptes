@@ -92,10 +92,12 @@ var readsToTry = map[string]string{
 	"AlertRuleService/ListAlertRules":      `{}`,
 	"AlertRuleService/PreviewAlertRule":    `{"savedSearchId": "{search}"}`,
 
-	"SignInSettingsService/GetSignInSettings": `{}`,
-	"NotificationService/GetNotifications":    `{}`,
-	"NotificationService/GetAlertsState":      `{}`,
-	"NotificationService/ListDeliveries":      "{}\n{\"channelId\": \"{channel}\"}",
+	"SignInSettingsService/GetSignInSettings":                `{}`,
+	"DirectoryComputersService/ListDirectoryComputerSources": `{}`,
+	"DirectoryComputersService/ListDirectoryComputers":       "{}\n{\"sourceId\": \"{compSource}\", \"search\": \"wkstn\"}",
+	"NotificationService/GetNotifications":                   `{}`,
+	"NotificationService/GetAlertsState":                     `{}`,
+	"NotificationService/ListDeliveries":                     "{}\n{\"channelId\": \"{channel}\"}",
 
 	"UserService/ListUsers":                               `{}`,
 	"UserService/GetRoleByGroup":                          `{"userId": "acme-member"}`,

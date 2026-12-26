@@ -715,11 +715,12 @@ type scriptedService struct {
 	// Source is active if Panoptes connected to it, and passive if the device only announced it.
 	Source string `json:"source"`
 	// IP and Space are where it was found, if Panoptes connected to it.
-	IP      string       `json:"ip,omitempty"`
-	Space   *scriptedRef `json:"address_space,omitempty"`
-	Product string       `json:"product,omitempty"`
-	Version string       `json:"version,omitempty"`
-	Banner  string       `json:"banner,omitempty"`
+	IP       string       `json:"ip,omitempty"`
+	Space    *scriptedRef `json:"address_space,omitempty"`
+	Product  string       `json:"product,omitempty"`
+	Version  string       `json:"version,omitempty"`
+	PassedOn bool         `json:"passed_on,omitempty"`
+	Banner   string       `json:"banner,omitempty"`
 	// These are the same as in the CSV file.
 	HTTPStatus uint32     `json:"http_status,omitempty"`
 	HTTPTitle  string     `json:"http_title,omitempty"`
@@ -777,7 +778,7 @@ func (k scriptKey) describe(d indexer.Document, name string) scriptedHost {
 	}
 	for _, sv := range d.Services {
 		one := scriptedService{Port: sv.Port, Transport: sv.Transport, Protocol: sv.Protocol, Source: sv.Source, IP: sv.IP, Product: sv.Product, Version: sv.Version,
-			Banner: sv.Data, FirstSeen: sv.FirstSeen.UTC(), LastSeen: sv.LastSeen.UTC()}
+			Banner: sv.Data, PassedOn: sv.PassedOn, FirstSeen: sv.FirstSeen.UTC(), LastSeen: sv.LastSeen.UTC()}
 		if sv.SpaceID != "" {
 			one.Space = &scriptedRef{sv.SpaceID, spaces[sv.SpaceID]}
 		}

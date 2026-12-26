@@ -110,6 +110,15 @@ func TestIntegrationLookupServices(t *testing.T) {
 		t.Errorf("after a port was closed: %d %s", again.status, again.raw)
 	}
 
+	data, err := proto.Marshal(&enrichv1.Service{Protocol: "http", Data: "HTTP/1.1 200 OK\nX-Varnish: 123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`UPDATE active_services SET service = $1 WHERE org_id = 'acme' AND address_space_id = 'lab' AND port = 8080`, data)
+	if r := f.ask(everywhere, "/192.0.2.1?aspace=all", "", nil); strings.Count(r.raw, `"passed_on":true`) != 1 || !(*r.body.Results[1].Services)[0].PassedOn || strings.Contains(r.raw, "X-Varnish") {
+		t.Errorf("the answer should mark just the forwarded service and omit its banner: %s", r.raw)
+	}
+
 	// Each address space has its own, and a key only has some of them.
 	if r := f.ask(everywhere, "/192.0.2.1?aspace=all", "", nil).body.Results; len(r) != 2 || show(r[1]) != "8080/tcp http 0" {
 		t.Errorf("in all address spaces: %+v", r)

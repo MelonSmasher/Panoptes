@@ -155,6 +155,13 @@ var rowsOfChanges = map[string]string{
 	"InfrastructureService/ReadGear":                             `management_network.gear_chosen management_network {management} "10.0.0.192/27" {"read": 0, "left_alone": 0}`,
 	"InfrastructureService/StartAskingManagementNetwork":         `management_network.asked management_network {silent} "10.0.0.224/27" {}`,
 	"InfrastructureService/DeleteManagementNetwork":              `management_network.deleted management_network {management} "10.0.0.192/27" {"eyes": {"added": 0, "removed": 1}, "site": "acme HQ", "logins": {"added": 0, "removed": 2}, "network": "10.0.0.192/27", "address_space": "acme LAN"}`,
+
+	"DirectoryComputersService/CreateDirectoryComputerSource":  `directory_computers.created directory_computers * "Office AD" {"name": "Office AD", "servers": {"added": 1, "removed": 0}, "start_tls": "no", "reuse_login": "no"}`,
+	"DirectoryComputersService/UpdateDirectoryComputerSource":  `directory_computers.changed directory_computers {compSource} "Main AD" {"name": ["Main AD", "Renamed AD"]}`,
+	"DirectoryComputersService/DeleteDirectoryComputerSource":  `directory_computers.deleted directory_computers {compDelete} "Old AD" {"name": "Old AD", "servers": {"added": 0, "removed": 1}, "start_tls": "no", "reuse_login": "no"}`,
+	"DirectoryComputersService/TurnOnDirectoryComputerSource":  `directory_computers.turned_on directory_computers {compReady} "Ready AD" {}`,
+	"DirectoryComputersService/TurnOffDirectoryComputerSource": `directory_computers.turned_off directory_computers {compSource} "Renamed AD" {}`,
+	"DirectoryComputersService/ReadDirectoryComputersNow":      `directory_computers.read directory_computers {compSource} "Main AD" {}`,
 }
 
 var (
@@ -217,6 +224,7 @@ var inTheLog = []string{
 	"CreateExclusionRequest.cidr", "UpdateExclusionRequest.cidr", "CreateLookupKeyRequest.name", "CreateSiteRequest.name", "UpdateSiteRequest.name", "CreateUserRequest.username",
 	"AddWifiNameRequest.name", "RemoveWifiNameRequest.name", "CreateWorkerRequest.name", "UpdateWorkerRequest.name", "UpdateEyeRequest.name", "UpdateDeviceRequest.name", "UpdateDeviceRequest.type", "UpdateDeviceRequest.maker", "UpdateDeviceRequest.model", "UpdateDeviceRequest.system", "UpdateDeviceRequest.Tags.tags", "TagRuleSettings.tag", "UpdateDevicesRequest.add_tag", "UpdateDevicesRequest.remove_tag", "SavedSearchSettings.name",
 	"SignInDraftSettings.name", "LdapSettings.domain", "LdapSettings.ca", // that can only be a certificate, which is public
+	"DirectoryComputerSourceSettings.name", "DirectoryComputerSourceSettings.ca",
 	"EmailSettings.host", "InfrastructureSettings.name", "InfrastructureSettings.address", "CreateSnmpLoginRequest.name", "UpdateSnmpLoginRequest.name", "PutSnmpLoginsTogetherRequest.name", "RangeSettings.cidr", "RangeSettings.Attached.interface", "RangeSettings.Routed.anchor",
 	// These can only be one of a few.
 	"UpdateDeviceRequest.reverse_proxy",                               // with what it answers for others, or that it doesn't; anything else is refused
@@ -251,6 +259,8 @@ var withMarkers = []struct{ name, body string }{
 	{"SignInSettingsService/CreateSignInDraft", `{"settings": {"name": "a", "ldap": {"directory": "KIND_ACTIVE_DIRECTORY", "servers": ["m4rk3r.invalid"], "serviceAccount": "cn=m4rk3r,dc=example,dc=com", "base": "ou=m4rk3r,dc=example,dc=com"}}, "secret": "m4rk3r m4rk3r"}`},
 	{"SignInSettingsService/TestSignInDraft", `{"draftId": "{draft2}", "revision": 1, "username": "m4rk3r", "password": "m4rk3r"}`},
 	{"SignInSettingsService/UpdateSignInDraft", `{"draftId": "{draft}", "revision": 1, "settings": {"name": "Old directory", "ldap": {"directory": "KIND_OPENLDAP", "servers": ["m4rk3r.invalid"], "serviceAccount": "cn=m4rk3r,dc=example,dc=com", "base": "ou=m4rk3r,dc=example,dc=com"}}, "secret": "m4rk3r m4rk3r"}`},
+	{"DirectoryComputersService/CreateDirectoryComputerSource", `{"settings": {"name": "Marked AD", "servers": ["m4rk3r.invalid"], "serviceAccount": "cn=m4rk3r,dc=example,dc=com", "base": "ou=m4rk3r,dc=example,dc=com"}, "secret": "m4rk3r m4rk3r"}`},
+	{"DirectoryComputersService/UpdateDirectoryComputerSource", `{"sourceId": "{compSource}", "revision": 1, "settings": {"name": "Main AD", "servers": ["m4rk3r.invalid"], "serviceAccount": "cn=m4rk3r,dc=example,dc=com", "base": "ou=m4rk3r,dc=example,dc=com"}, "secret": "m4rk3r m4rk3r"}`},
 	{"NotificationService/UpdateChannel", `{"channelId": "{channel}", "settings": {"name": "Pager", "webhook": {"url": "https://hooks.example.com/m4rk3r"}}, "secret": "m4rk3r m4rk3r m4rk3r"}`},
 	{"SettingsService/CreateExclusion", `{"cidr": "10.0.0.70", "addressSpaceId": "lan", "reason": "m4rk3r"}`},
 	{"SettingsService/UpdateExclusion", `{"exclusionId": "{exclusion}", "cidr": "10.0.0.66", "addressSpaceId": "lan", "reason": "m4rk3r"}`},

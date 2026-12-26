@@ -374,7 +374,7 @@ func (a *applier) stood(ctx context.Context, ip netip.Addr) (stood, elsewhere ma
 // standing is what stood returns, and forgets nothing.
 func (a *applier) standing(ctx context.Context, ip netip.Addr) (stood, elsewhere map[place]bool, err error) {
 	rows, _ := a.Query(ctx, `SELECT i.transport, i.port, i.worker_id = $4 FROM stand_ins i WHERE i.org_id = $1 AND i.address_space_id = $2 AND i.ip = $3
-		AND (i.worker_id = $4 AND (i.over_job IS NULL OR i.over_job = $6) OR i.over_job IS NULL AND i.last_at > $5 AND `+isThere("i.worker_id", "$7", "$8")+`)`,
+		AND (i.worker_id = $4 AND (i.over_job IS NULL OR i.over_job = $6) OR i.over_job IS NULL AND i.last_at > $5 AND `+isThere("i.worker_id", "$7", "$8", a.never)+`)`,
 		a.org, a.space, ip, a.worker, a.received.Add(-standInsRemembered), a.job.GetJobId(), a.job.GetDeviceId(), a.received)
 	stood, elsewhere = map[place]bool{}, map[place]bool{}
 	var p place
@@ -418,13 +418,13 @@ func (a *applier) proven(ctx context.Context, ip netip.Addr, p place, answer []b
 }
 
 // isThere is an SQL condition: that a worker can still scan a device. $1 is the organization, and $2 the address space.
-func isThere(worker, device, now string) string {
-	return worker + ` IN ` + scanners("$1", "$2", device, now)
+func isThere(worker, device, now string, never []netip.Prefix) string {
+	return worker + ` IN ` + scanners("$1", "$2", device, now, never...)
 }
 
 // gone reports whether a worker isn't one of this device's any more. What it saw can't be checked again.
 func (a *applier) gone(ctx context.Context, worker string) (gone bool, err error) {
-	if err := a.QueryRow(ctx, `SELECT NOT `+isThere("$3", "$4", "$5"), a.org, a.space, worker, a.job.GetDeviceId(), a.received).Scan(&gone); err != nil {
+	if err := a.QueryRow(ctx, `SELECT NOT `+isThere("$3", "$4", "$5", a.never), a.org, a.space, worker, a.job.GetDeviceId(), a.received).Scan(&gone); err != nil {
 		return false, fmt.Errorf("results: finding out whether a worker is still there: %w", err)
 	}
 	return gone, nil

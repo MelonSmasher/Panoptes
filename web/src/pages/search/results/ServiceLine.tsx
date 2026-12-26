@@ -34,6 +34,7 @@ export function about(service: Service): ReactNode[] {
   const name = nameIn(service);
   return [
     noLogin && "Answers without a password",
+    service.passedOn && "Passed on by this proxy",
     page?.title && <Pivot key="title" filter="http.title" value={page.title} />,
     !page?.title && product && protocol && protocol !== "http" && protocolName(protocol) !== product && <Pivot key="protocol" filter="protocol" value={protocol} label={protocolName(protocol)} />,
     name && <Pivot key="name" filter={name.filter} value={name.value} />,

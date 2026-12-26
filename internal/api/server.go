@@ -194,6 +194,8 @@ type Server struct {
 	lookups, scripts *limiter
 	// scriptTries are keys for scripts that don't work, by client.
 	scriptTries *limiter
+	// computerWake wakes the directory-computers watcher right away when a read is requested.
+	computerWake chan struct{}
 }
 
 // New returns the API.
@@ -262,6 +264,7 @@ func New(cfg Config) (*Server, error) {
 		trips:       newLimiter(20, 10*time.Second, cfg.now),
 		changed:     newLimiter(maxChanges, time.Second, cfg.now),
 	}
+	s.computerWake = make(chan struct{}, 1)
 	var err error
 	if s.inventory, s.engine, err = newInventory(cfg.Pool); err != nil {
 		return nil, err
@@ -302,6 +305,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(apiv1connect.NewEventServiceHandler(eventService{s}, opts...))
 	mux.Handle(apiv1connect.NewAuditServiceHandler(auditService{s}, opts...))
 	mux.Handle(apiv1connect.NewSignInSettingsServiceHandler(signInSettingsService{s}, opts...))
+	mux.Handle(apiv1connect.NewDirectoryComputersServiceHandler(directoryComputersService{s}, opts...))
 	mux.Handle(apiv1connect.NewNotificationServiceHandler(notificationService{s}, opts...))
 	mux.Handle(apiv1connect.NewVulnerabilityServiceHandler(vulnerabilityService{s}, opts...))
 	mux.Handle(apiv1connect.NewAlertRuleServiceHandler(alertRuleService{s}, opts...))

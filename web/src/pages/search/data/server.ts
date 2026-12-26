@@ -381,7 +381,7 @@ function hit(from: ApiHit): t.Hit {
     probableVendors,
     randomized: randomized && probableVendors.length === 0,
     type: from.type || undefined,
-    facts: { maker: from.maker && short(from.maker), model: from.model && short(from.model), system: from.system && { ...short(from.system), key: from.system.key, version: from.system.version, product: from.system.product }, virtual: from.virtual && { ...short(from.virtual), key: from.virtual.key, onProbably: from.virtual.valueProbably }, logo: logo(from.logo) },
+    facts: { maker: from.maker && short(from.maker), model: from.model && short(from.model), system: from.system && { ...short(from.system), key: from.system.key, version: from.system.version, product: from.system.product }, virtual: from.virtual && { ...short(from.virtual), key: from.virtual.key, onProbably: from.virtual.valueProbably }, reverseProxy: from.reverseProxy && { ...short(from.reverseProxy), key: from.reverseProxy.key }, logo: logo(from.logo) },
     hasVuln,
     worstVulnerability: worst && { id: worst.cveId, severity: severityOf(worst.severity), exploited: worst.exploited },
     asked: from.askedVulnerabilities.map(({ cveId, exploited, likely, possible, places }) => ({
@@ -467,6 +467,7 @@ function service(from: ApiService): t.Service {
       text: screenshot.ocrText,
     },
     noLogin: from.access === "open",
+    passedOn: from.passedOn || undefined,
     otherTlsUntried: from.otherTlsVersionsUntried || undefined,
     readings: readings(from),
     ip: from.ip || undefined,
@@ -634,7 +635,7 @@ function entry({ at: when, what }: ApiEntry): t.TimelineEntry[] {
     case "exploited":
     case "likelyExploited": {
       const kind = what.case === "likelyExploited" ? "likely_exploited" : what.case;
-      const worst = what.value.vulnerabilities.map(({ cveId, severity, epss, software }) => ({ id: cveId, severity: severity === "unknown" ? "" : severity, epss, software }));
+      const worst = what.value.vulnerabilities.map(({ cveId, severity, epss, software, passedOn }) => ({ id: cveId, severity: severity === "unknown" ? "" : severity, epss, software, passedOn: passedOn || undefined }));
       return [{ at, kind, worst, total: what.value.total }];
     }
     case "moved":

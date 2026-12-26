@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // Real servers. ../testdata/directories/test.sh starts them and runs this.
@@ -82,6 +83,7 @@ func TestIntegrationRealDirectories(t *testing.T) {
 			reader := ask(tt.settings.BindDN, secret)
 			people(t, reader)
 			groups(t, reader)
+			computers(t, tt.settings, tt.blind)
 			err := ask(tt.settings.BindDN, "a wrong one").SignIn()
 			if e, ok := err.(*Error); !ok || e.Why != Refused || e.Code != tt.wrong { //nolint:errorlint // it's never wrapped
 				t.Errorf("a wrong password: %v, %v", err, cause(err))
@@ -223,5 +225,119 @@ func people(t *testing.T, s *Session) {
 		if sam.Changed.IsZero() || time.Since(sam.Changed) > time.Hour || time.Since(sam.Changed) < -time.Minute {
 			t.Errorf("Sam's password was changed %v", sam.Changed)
 		}
+	}
+}
+
+// computers reads real computer objects from Samba AD DC, and verifies OpenLDAP returns Unsupported.
+func computers(t *testing.T, base Settings, _ string) {
+	t.Helper()
+	ctx, ad := t.Context(), base.Kind == ActiveDirectory
+
+	open := func(override func(*Settings), password string) *Session {
+		t.Helper()
+		s := base
+		if override != nil {
+			override(&s)
+		}
+		clean, err := s.Clean()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess, err := New(clean, password, guard(t)).Connect(ctx, "")
+		if err != nil {
+			t.Fatalf("connect: %v, %v", err, cause(err))
+		}
+		t.Cleanup(sess.Close)
+		if err := sess.SignIn(); err != nil {
+			t.Fatalf("sign in: %v, %v", err, cause(err))
+		}
+		return sess
+	}
+
+	// Wrong certificate must fail before binding against the real server (LDAPS and StartTLS).
+	_, otherCA := authority(t, "other.example.test", time.Now().Add(time.Hour))
+	for _, start := range []bool{false, true} {
+		badCert := base
+		badCert.StartTLS = start
+		badCert.CA = otherCA
+		if _, err := New(badCert, secret, guard(t)).Connect(ctx, ""); WhyOf(err) != UnknownCA {
+			t.Errorf("wrong CA against real %s (StartTLS=%t): got %v (%v), want UnknownCA", base.Kind, start, err, cause(err))
+		}
+	}
+
+	if !ad {
+		sess := open(nil, secret)
+		if _, err := sess.ReadComputers(ctx, ComputerOptions{Pause: -1}, nil); WhyOf(err) != Unsupported {
+			t.Errorf("%s ReadComputers: got %v, want Unsupported", base.Kind, err)
+		}
+		return
+	}
+
+	for _, start := range []bool{false, true} {
+		sess := open(func(s *Settings) {
+			s.StartTLS = start
+			s.Base = "OU=Workstations,DC=example,DC=test"
+		}, secret)
+		byCN := map[string]Computer{}
+		read, err := sess.ReadComputers(ctx, ComputerOptions{PageSize: 2, Pause: -1}, func(c Computer) error {
+			byCN[strings.ToLower(c.CN)] = c
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("StartTLS=%t ReadComputers: %v (%v)", start, err, cause(err))
+		}
+		if read.Count != 4 || read.Skipped != 0 || read.Duplicates != 0 || read.Truncated || read.Pages < 2 {
+			t.Errorf("StartTLS=%t read=%+v, want 4 computers across >=2 pages", start, read)
+		}
+		wk := byCN["wkstn-01"]
+		if len(wk.ID) != 36 || !strings.HasPrefix(wk.SID, "S-1-5-21-") || wk.HostName != "wkstn-01.example.test" ||
+			strings.ToLower(wk.Account) != "wkstn-01" || wk.OS != "Windows 11 Pro" || wk.OSVersion != "10.0 (26100)" ||
+			wk.LastLogon.IsZero() || wk.PwdLastSet.IsZero() || wk.Created.IsZero() || wk.Disabled {
+			t.Errorf("StartTLS=%t wkstn-01=%+v", start, wk)
+		}
+		if srv := byCN["srv-01"]; srv.OS != "Windows Server 2025 Standard" || srv.OSVersion != "10.0 (26100)" || srv.Disabled {
+			t.Errorf("StartTLS=%t srv-01=%+v", start, srv)
+		}
+		if old := byCN["old-pc"]; !old.Disabled || old.OS != "Windows 10 Enterprise" {
+			t.Errorf("StartTLS=%t old-pc=%+v", start, old)
+		}
+		if weird := byCN["weird-pc"]; utf8.RuneCountInString(weird.OS) != maxOS {
+			t.Errorf("StartTLS=%t weird-pc OS len=%d, want %d (%q)", start, utf8.RuneCountInString(weird.OS), maxOS, weird.OS)
+		}
+		limitedRead, err := sess.ReadComputers(ctx, ComputerOptions{PageSize: 2, Limit: 3, Pause: -1}, nil)
+		if err != nil || limitedRead.Count != 3 || !limitedRead.Truncated {
+			t.Errorf("StartTLS=%t limited read: %+v, %v", start, limitedRead, err)
+		}
+	}
+	// The usual way: the whole domain, and a login as people know it.
+	whole := base
+	whole.Base, whole.BindDN = "", "reader@example.test"
+	clean, err := whole.CleanForComputers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := New(clean, secret, guard(t)).Connect(ctx, "")
+	if err != nil {
+		t.Fatalf("the whole domain: %v, %v", err, cause(err))
+	}
+	t.Cleanup(all.Close)
+	if err := all.SignIn(); err != nil {
+		t.Fatalf("a login as name@domain: %v, %v", err, cause(err))
+	}
+	if root, err := all.Root(ctx); err != nil || len(root) != 36 {
+		t.Errorf("the whole domain is %q, %v", root, err)
+	}
+	found := map[string]bool{}
+	read, err := all.ReadComputers(ctx, ComputerOptions{PageSize: 2, Pause: -1}, func(c Computer) error {
+		found[strings.ToLower(c.CN)] = true
+		return nil
+	})
+	// The four of the test, and the domain controller itself, which is in another place.
+	if err != nil || read.Count != 5 || read.InvalidSkipped != 0 || read.Truncated || !found["wkstn-01"] || !found["old-pc"] {
+		t.Errorf("the whole domain: %+v, %v, %v", read, found, err)
+	}
+	missing := open(func(s *Settings) { s.Base = "OU=Missing,DC=example,DC=test" }, secret)
+	if _, err := missing.ReadComputers(ctx, ComputerOptions{Pause: -1}, nil); WhyOf(err) != WrongBase {
+		t.Errorf("missing OU: got %v, want WrongBase", err)
 	}
 }

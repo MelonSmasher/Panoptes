@@ -102,7 +102,7 @@ func TestIntegrationWhatAlertsAboutVulnerabilitiesSay(t *testing.T) {
 				}}}
 			}),
 			[]string{
-				"Exploited vulnerability: CVE-2026-0004 on Front Desk Printer", device, "IP address: 192.0.2.7",
+				"Exploited vulnerability: CVE-2026-0004 on Front Desk Printer (passed on by this proxy)", device, "IP address: 192.0.2.7",
 				"CVE-2026-0004: high, known to be exploited, passed on by this proxy, so it may run on another machine, or on this one, on 192.0.2.7:443/tcp with Apache httpd 2.4.49", note, site,
 			},
 			`{"total":1,"vulnerabilities":[{"cvss":null,"epss":null,"id":"CVE-2026-0004","kev":true,"passed_on":true,"services":[` +
@@ -119,6 +119,12 @@ func TestIntegrationWhatAlertsAboutVulnerabilitiesSay(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s: %v", tt.what, err)
 			continue
+		}
+		if tt.what == "one behind a proxy" {
+			digest := &alert.Alert{Type: alert.Digest, Summary: &alert.Summary{Total: 1, Events: []alert.Event{*got}}}
+			if !strings.Contains(digest.Plain(0), "passed on by this proxy") || !strings.Contains(digest.HTML(0), "passed on by this proxy") {
+				t.Error("the digest lost the proxy warning")
+			}
 		}
 		a := &alert.Alert{ID: got.ID, Type: alert.Single, Title: got.Title, Event: got}
 		says, _, _ := strings.Cut(a.Plain(0), "\nWhen: ")

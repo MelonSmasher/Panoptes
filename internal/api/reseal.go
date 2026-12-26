@@ -39,6 +39,7 @@ func (s *Server) resealSignOns(ctx context.Context) (done int, lost []string, er
 		box       *secrets.Box
 	}{
 		{"sign_on_providers", "provider_id", s.directoryBox()},
+		{"directory_computer_sources", "source_id", s.directoryBox()},
 		{ldapDrafts, "draft_id", s.draftBox()},
 		{ssoDrafts, "draft_id", s.draftBox()},
 	} {

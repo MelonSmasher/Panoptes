@@ -2801,7 +2801,9 @@ type Event_ServicePlace struct {
 	Version string `protobuf:"bytes,7,opt,name=version,proto3" json:"version,omitempty"`
 	// Only for service.closed: the port wasn't closed, it just stopped answering. The service is gone,
 	// or behind a firewall.
-	Silent        bool `protobuf:"varint,8,opt,name=silent,proto3" json:"silent,omitempty"`
+	Silent bool `protobuf:"varint,8,opt,name=silent,proto3" json:"silent,omitempty"`
+	// The software may run on another machine behind this proxy.
+	PassedOn      bool `protobuf:"varint,9,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2888,6 +2890,13 @@ func (x *Event_ServicePlace) GetVersion() string {
 func (x *Event_ServicePlace) GetSilent() bool {
 	if x != nil {
 		return x.Silent
+	}
+	return false
+}
+
+func (x *Event_ServicePlace) GetPassedOn() bool {
+	if x != nil {
+		return x.PassedOn
 	}
 	return false
 }
@@ -3166,7 +3175,9 @@ type Event_Vulnerability struct {
 	// It was known to be exploited.
 	Kev bool `protobuf:"varint,5,opt,name=kev,proto3" json:"kev,omitempty"`
 	// Which services have it. These have a product and a version instead of a protocol.
-	Services      []*Event_ServicePlace `protobuf:"bytes,6,rep,name=services,proto3" json:"services,omitempty"`
+	Services []*Event_ServicePlace `protobuf:"bytes,6,rep,name=services,proto3" json:"services,omitempty"`
+	// The software may run on another machine behind this proxy.
+	PassedOn      bool `protobuf:"varint,7,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3241,6 +3252,13 @@ func (x *Event_Vulnerability) GetServices() []*Event_ServicePlace {
 		return x.Services
 	}
 	return nil
+}
+
+func (x *Event_Vulnerability) GetPassedOn() bool {
+	if x != nil {
+		return x.PassedOn
+	}
+	return false
 }
 
 // RuleTrouble is about alert rules that don't work, or do again: then they have no problem.
@@ -3519,7 +3537,7 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"\fstep_seconds\x18\x06 \x01(\rR\vstepSeconds\x12\x14\n" +
 	"\x05steps\x18\a \x01(\rR\x05steps\"-\n" +
 	"\x13CountEventsResponse\x12\x16\n" +
-	"\x06counts\x18\x01 \x03(\rR\x06counts\"\xe8B\n" +
+	"\x06counts\x18\x01 \x03(\rR\x06counts\"\xa2C\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12;\n" +
@@ -3706,7 +3724,7 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"\afastest\x18\x05 \x01(\tR\afastest\x123\n" +
 	"\tloud_eyes\x18\x06 \x03(\v2\x16.panoptes.api.v1.NamedR\bloudEyesB\f\n" +
 	"\n" +
-	"_days_left\x1a\xf5\x01\n" +
+	"_days_left\x1a\x92\x02\n" +
 	"\fServicePlace\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\tR\x02ip\x12;\n" +
 	"\raddress_space\x18\x02 \x01(\v2\x16.panoptes.api.v1.NamedR\faddressSpace\x12\x12\n" +
@@ -3715,7 +3733,8 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"\bprotocol\x18\x05 \x01(\tR\bprotocol\x12\x18\n" +
 	"\aproduct\x18\x06 \x01(\tR\aproduct\x12\x18\n" +
 	"\aversion\x18\a \x01(\tR\aversion\x12\x16\n" +
-	"\x06silent\x18\b \x01(\bR\x06silent\x1a\x8f\x02\n" +
+	"\x06silent\x18\b \x01(\bR\x06silent\x12\x1b\n" +
+	"\tpassed_on\x18\t \x01(\bR\bpassedOn\x1a\x8f\x02\n" +
 	"\vCertChanged\x12=\n" +
 	"\aservice\x18\x01 \x01(\v2#.panoptes.api.v1.Event.ServicePlaceR\aservice\x12\x19\n" +
 	"\bold_name\x18\x02 \x01(\tR\aoldName\x12\x19\n" +
@@ -3735,14 +3754,15 @@ const file_panoptes_api_v1_event_proto_rawDesc = "" +
 	"\x0fnew_fingerprint\x18\x03 \x01(\tR\x0enewFingerprint\x1aw\n" +
 	"\x0fVulnerabilities\x12N\n" +
 	"\x0fvulnerabilities\x18\x01 \x03(\v2$.panoptes.api.v1.Event.VulnerabilityR\x0fvulnerabilities\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\rR\x05total\x1a\xd9\x01\n" +
+	"\x05total\x18\x02 \x01(\rR\x05total\x1a\xf6\x01\n" +
 	"\rVulnerability\x12\x15\n" +
 	"\x06cve_id\x18\x01 \x01(\tR\x05cveId\x12\x1a\n" +
 	"\bseverity\x18\x02 \x01(\tR\bseverity\x12\x17\n" +
 	"\x04cvss\x18\x03 \x01(\x02H\x00R\x04cvss\x88\x01\x01\x12\x17\n" +
 	"\x04epss\x18\x04 \x01(\x02H\x01R\x04epss\x88\x01\x01\x12\x10\n" +
 	"\x03kev\x18\x05 \x01(\bR\x03kev\x12?\n" +
-	"\bservices\x18\x06 \x03(\v2#.panoptes.api.v1.Event.ServicePlaceR\bservicesB\a\n" +
+	"\bservices\x18\x06 \x03(\v2#.panoptes.api.v1.Event.ServicePlaceR\bservices\x12\x1b\n" +
+	"\tpassed_on\x18\a \x01(\bR\bpassedOnB\a\n" +
 	"\x05_cvssB\a\n" +
 	"\x05_epss\x1a\xa9\x02\n" +
 	"\vRuleTrouble\x12=\n" +

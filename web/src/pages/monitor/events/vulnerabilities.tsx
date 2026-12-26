@@ -12,7 +12,7 @@ export function vulnerabilities(type: string, { worst, total }: Extract<EventDet
   const several = total > 1;
   return (
     <>
-      {"Is likely affected by "}
+      {worst.some((v) => v.passedOn) ? "Software here or behind this proxy may have " : "Is likely affected by "}
       {type === "vuln.kev" && `${several ? elsewhereMany : elsewhere}: `}
       {type === "vuln.epss" && (several ? "vulnerabilities that attackers are expected to use soon: " : "a vulnerability that attackers are expected to use soon: ")}
       {worst.map((one, i) => (
@@ -26,7 +26,7 @@ export function vulnerabilities(type: string, { worst, total }: Extract<EventDet
   );
 }
 
-function One({ of: { id, severity, epss, software }, likely }: { of: Vulnerability; likely: boolean }) {
+function One({ of: { id, severity, epss, software, passedOn }, likely }: { of: Vulnerability; likely: boolean }) {
   const how = likely && epss !== undefined ? `${percent.format(epss)} within 30 days` : severity;
   return (
     <>
@@ -43,6 +43,7 @@ function One({ of: { id, severity, epss, software }, likely }: { of: Vulnerabili
           in <Untrusted text={list(software)} />
         </>
       )}
+      {passedOn && " (passed on by this proxy)"}
     </>
   );
 }

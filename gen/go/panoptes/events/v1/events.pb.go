@@ -2765,8 +2765,10 @@ type ServicePageChanged struct {
 	Transport Transport `protobuf:"varint,3,opt,name=transport,proto3,enum=panoptes.events.v1.Transport" json:"transport,omitempty"`
 	Port      uint32    `protobuf:"varint,4,opt,name=port,proto3" json:"port,omitempty"`
 	// Both are always set.
-	Old           *PageSummary `protobuf:"bytes,5,opt,name=old,proto3" json:"old,omitempty"`
-	New           *PageSummary `protobuf:"bytes,6,opt,name=new,proto3" json:"new,omitempty"`
+	Old *PageSummary `protobuf:"bytes,5,opt,name=old,proto3" json:"old,omitempty"`
+	New *PageSummary `protobuf:"bytes,6,opt,name=new,proto3" json:"new,omitempty"`
+	// The confirming answer came through a reverse proxy.
+	PassedOn      bool `protobuf:"varint,7,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2841,6 +2843,13 @@ func (x *ServicePageChanged) GetNew() *PageSummary {
 		return x.New
 	}
 	return nil
+}
+
+func (x *ServicePageChanged) GetPassedOn() bool {
+	if x != nil {
+		return x.PassedOn
+	}
+	return false
 }
 
 type PageSummary struct {
@@ -6724,14 +6733,15 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\ttransport\x18\x03 \x01(\x0e2\x1d.panoptes.events.v1.TransportR\ttransport\x12\x12\n" +
 	"\x04port\x18\x04 \x01(\rR\x04port\x12\x1a\n" +
 	"\bprotocol\x18\x05 \x01(\tR\bprotocol\x12\x1b\n" +
-	"\tpassed_on\x18\x06 \x01(\bR\bpassedOn\"\x85\x02\n" +
+	"\tpassed_on\x18\x06 \x01(\bR\bpassedOn\"\xa2\x02\n" +
 	"\x12ServicePageChanged\x12(\n" +
 	"\x10address_space_id\x18\x01 \x01(\tR\x0eaddressSpaceId\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\fR\x02ip\x12;\n" +
 	"\ttransport\x18\x03 \x01(\x0e2\x1d.panoptes.events.v1.TransportR\ttransport\x12\x12\n" +
 	"\x04port\x18\x04 \x01(\rR\x04port\x121\n" +
 	"\x03old\x18\x05 \x01(\v2\x1f.panoptes.events.v1.PageSummaryR\x03old\x121\n" +
-	"\x03new\x18\x06 \x01(\v2\x1f.panoptes.events.v1.PageSummaryR\x03new\"K\n" +
+	"\x03new\x18\x06 \x01(\v2\x1f.panoptes.events.v1.PageSummaryR\x03new\x12\x1b\n" +
+	"\tpassed_on\x18\a \x01(\bR\bpassedOn\"K\n" +
 	"\vPageSummary\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12\x10\n" +
 	"\x03app\x18\x02 \x01(\tR\x03app\x12\x14\n" +

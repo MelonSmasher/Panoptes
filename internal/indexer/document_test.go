@@ -558,3 +558,25 @@ func TestProjectReverseProxies(t *testing.T) {
 		}
 	}
 }
+
+func TestPassedOnService(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		header string
+		passed bool
+	}{
+		{"Server: nginx", false},
+		{"Via: 1.1 Caddy", true},
+	} {
+		raw, err := proto.Marshal(&enrichv1.Service{Protocol: "http", Data: "HTTP/1.1 200 OK\n" + tc.header, Product: "Example",
+			About: []*enrichv1.About{{Subject: enrichv1.AboutSubject_ABOUT_SUBJECT_DEVICE, SerialNumber: "EX-1"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := activeRow{}
+		row.describe(raw, false, false)
+		if row.PassedOn != tc.passed || row.Product != "Example" || tc.passed && row.Self != nil || !tc.passed && (row.Self == nil || row.Self.Serial != "EX-1") {
+			t.Errorf("%s: %+v", tc.header, row.Service)
+		}
+	}
+}

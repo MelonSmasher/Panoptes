@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
+	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
 )
 
@@ -225,7 +226,11 @@ func (a *activeRow) describe(found []byte, expired, expiring bool) {
 		unchecked := match.Unchecked(a.CPEs)
 		a.Unchecked = &unchecked
 	}
-	a.App, a.Self = appOf(s), selfOf(s)
+	a.App, a.PassedOn = appOf(s), proxies.Elsewhere(s)
+	a.Self = nil
+	if !proxies.Of(s).Behind() {
+		a.Self = selfOf(s)
+	}
 	hasSSL := s.GetSsl() != nil
 	a.HasSSL = &hasSSL
 	if h := s.GetHttp(); h != nil {

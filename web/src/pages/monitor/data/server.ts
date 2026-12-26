@@ -259,10 +259,11 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
   }
 }
 
-const vulnerability = ({ cveId, severity, epss, services }: Event_Vulnerability): t.Vulnerability => ({
+const vulnerability = ({ cveId, severity, epss, services, passedOn }: Event_Vulnerability): t.Vulnerability => ({
   id: cveId,
   severity: severity === "unknown" ? "" : severity,
   epss,
+  passedOn: passedOn || undefined,
   software: [...new Set(services.map((s) => `${s.product} ${s.version}`.trim()).filter(Boolean))],
 });
 
@@ -273,6 +274,7 @@ const place = (at?: Event_ServicePlace): t.ServicePlace => ({
   transport: at?.transport ?? "",
   protocol: at?.protocol ?? "",
   silent: at?.silent || undefined,
+  passedOn: at?.passedOn || undefined,
 });
 
 const channel = ({ channelId, settings, hasSecret, health }: ApiChannel): t.Channel => ({

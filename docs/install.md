@@ -620,6 +620,7 @@ A match only means that the version is one with that vulnerability. Nobody has t
 **A reverse proxy can answer for another machine.** When Panoptes can tell, it marks the vulnerability as possible. The count of likely
 vulnerabilities can fall after an update even if nobody has repaired anything. A forwarded answer alone never triggers “New vulnerability”
 or “Likely to be exploited”. You can still get a warning if attackers already use the vulnerability.
+Searches with `self.*`, such as `self.serial:`, no longer find a proxy by what the machine behind it says.
 
 nginx and Apache usually leave no sign of forwarding. HAProxy can also pass on a page without a trace, as can Traefik without TLS or
 with a certificate of your own. In those cases the software behind the proxy can look like the proxy's own.

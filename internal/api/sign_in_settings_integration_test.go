@@ -433,7 +433,7 @@ func TestIntegrationTriesOfAServiceAccount(t *testing.T) {
 	if r := test(); d.bound() != mostTries {
 		t.Errorf("after 30 minutes:\n%s", steps(r))
 	}
-	later("1 hour", "account <> sha256('tests') AND try_id <> (SELECT max(try_id) FROM sign_on_tries WHERE account <> sha256('tests'))")
+	later("20 minutes", "account <> sha256('tests') AND try_id <> (SELECT max(try_id) FROM sign_on_tries WHERE account <> sha256('tests'))")
 	if r := test(); d.bound() != mostTries {
 		t.Errorf("with one that isn't old yet:\n%s", steps(r))
 	}
@@ -441,9 +441,9 @@ func TestIntegrationTriesOfAServiceAccount(t *testing.T) {
 	if r := test(); !r.GetDraft().GetPassed() || d.bound() != mostTries+1 {
 		t.Errorf("after 31 minutes:\n%s", steps(r))
 	}
-	// One that was right doesn't count.
-	if n := f.text(`SELECT count(*)::text FROM sign_on_tries WHERE account <> sha256('tests')`); n != "0" {
-		t.Errorf("there are %s tries left", n)
+	// One that was right doesn't count. The refusals are still written down, but don't count any more either.
+	if n := f.text(`SELECT string_agg(state, ' ') FROM sign_on_tries WHERE account <> sha256('tests')`); n != "refused refused refused" {
+		t.Errorf("there are still %q", n)
 	}
 	for range 3 {
 		test()

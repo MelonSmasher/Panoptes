@@ -143,6 +143,15 @@ func hitFacts(h *apiv1.Hit, facts []indexer.Fact) {
 			}
 			x.Key, x.Value, x.Version, x.Product = f.Value, classify.SystemName(f.Value), classify.OneVersion(f.Version), classify.IsProductLine(f.Value)
 			h.System = x
+		case classify.ReverseProxy:
+			if f.Value != classify.NoProxy {
+				x.Key, x.Value = f.Value, reverse.Name(f.Value)
+				x.Several = slices.Clone(f.Several)
+				for i, key := range x.Several {
+					x.Several[i] = reverse.Name(key)
+				}
+				h.ReverseProxy = x
+			}
 		case classify.Virtual:
 			if f.Value != classify.NotVirtual {
 				x.Key, x.Value, x.ValueProbably = f.Value, classify.HypervisorName(f.Value), f.Version == classify.HypervisorProbably

@@ -448,6 +448,8 @@ message Event {
     // Only for service.closed: the port wasn't closed, it just stopped answering. The service is gone,
     // or behind a firewall.
     bool silent = 8;
+    // The software may run on another machine behind this proxy.
+    bool passed_on = 9;
   }
 
   message CertChanged {
@@ -494,6 +496,8 @@ message Event {
     bool kev = 5;
     // Which services have it. These have a product and a version instead of a protocol.
     repeated ServicePlace services = 6;
+    // The software may run on another machine behind this proxy.
+    bool passed_on = 7;
   }
 
   // RuleTrouble is about alert rules that don't work, or do again: then they have no problem.

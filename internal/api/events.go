@@ -400,7 +400,9 @@ func (l *eventLog) describe(e *apiv1.Event, ev *eventsv1.Event) {
 	case *eventsv1.Event_ServiceUncommon:
 		e.Detail = &apiv1.Event_Service{Service: l.service(d.ServiceUncommon, d.ServiceUncommon.GetProtocol())}
 	case *eventsv1.Event_ServiceDatabaseOpen:
-		e.Detail = &apiv1.Event_Service{Service: l.service(d.ServiceDatabaseOpen, d.ServiceDatabaseOpen.GetProtocol())}
+		place := l.service(d.ServiceDatabaseOpen, d.ServiceDatabaseOpen.GetProtocol())
+		place.PassedOn = d.ServiceDatabaseOpen.GetPassedOn()
+		e.Detail = &apiv1.Event_Service{Service: place}
 	case *eventsv1.Event_ServiceCertChanged:
 		was, is := d.ServiceCertChanged.GetOld(), d.ServiceCertChanged.GetNew()
 		e.Detail = &apiv1.Event_CertChanged_{CertChanged: &apiv1.Event_CertChanged{
@@ -587,7 +589,7 @@ func (l *eventLog) service(at interface {
 func (l *eventLog) vulnerabilities(list []*eventsv1.Vulnerability, total uint32) *apiv1.Event_Vulnerabilities_ {
 	all := &apiv1.Event_Vulnerabilities{Total: total}
 	for _, v := range list[:min(len(list), maxEventVulns)] {
-		one := &apiv1.Event_Vulnerability{CveId: v.GetCveId(), Severity: v.GetSeverity(), Cvss: v.Cvss, Epss: v.Epss, Kev: v.GetKev()} //nolint:protogetter // unset isn't zero
+		one := &apiv1.Event_Vulnerability{CveId: v.GetCveId(), Severity: v.GetSeverity(), Cvss: v.Cvss, Epss: v.Epss, Kev: v.GetKev(), PassedOn: v.GetPassedOn()} //nolint:protogetter // unset isn't zero
 		for _, s := range v.GetServices() {
 			place := l.service(s, "")
 			place.Product, place.Version = s.GetProduct(), s.GetVersion()

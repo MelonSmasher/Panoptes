@@ -222,6 +222,7 @@ function Notes({ course: { period, compared, changes }, trend, filter, firstDay 
       ) : (
         seenSeries.has(trend.id) && <li>A device counts for every day on which it was seen, however briefly.</li>
       )}
+      {(trend.id === "product" || trend.id === "vulnerability") && <li>These counts include software that answers through a reverse proxy. It may run on another machine.</li>}
       {trend.id === "visitors" && <li>Phones change their address now and then, so this isn't how many people there were.</li>}
       {period.lines.length === mostLines && <li>These are the {mostLines} with the most devices in that time.</li>}
       {byWords.has(filter || trend.id) && <li>A search for a {filter || trend.id} goes by the words in its name, so it can find more devices than the number says.</li>}

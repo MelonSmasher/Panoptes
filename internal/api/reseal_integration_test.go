@@ -25,7 +25,8 @@ const (
 var bytesIn = map[string]string{
 	"infrastructure_snmp.credentials": byAPI, "infrastructure_vrfs.snmp_community": byAPI, "snmp_logins.credentials": byAPI,
 	"sign_on_providers.secret": byAPI, "sign_on_drafts.secret": byAPI, "sign_on_provider_drafts.secret": byAPI,
-	"notification_channels.secret": byOwn + "store_integration_test.go of notifier/channel", "notification_channels.address": byOwn + "the same",
+	"directory_computer_sources.secret": byAPI,
+	"notification_channels.secret":      byOwn + "store_integration_test.go of notifier/channel", "notification_channels.address": byOwn + "the same",
 	"matrix_crypto.value":            byOwn + "store.load of notifier/matrix",
 	"infrastructure_snmp.login_copy": "a copy of credentials, only to see whether these have changed since. Nobody opens it",
 }
@@ -105,6 +106,11 @@ func TestIntegrationEverySealedColumn(t *testing.T) {
 	for _, d := range call(t, s.admin.signInSettings().GetSignInSettings, &apiv1.GetSignInSettingsRequest{}).GetDirectories() {
 		if d.GetSecretLost() {
 			t.Errorf("the secret of %s is lost", d.GetSettings().GetName())
+		}
+	}
+	for _, c := range call(t, s.admin.directoryComputers().ListDirectoryComputerSources, &apiv1.ListDirectoryComputerSourcesRequest{}).GetSources() {
+		if c.GetSecretLost() {
+			t.Errorf("the secret of directory computer source %s is lost", c.GetSettings().GetName())
 		}
 	}
 }

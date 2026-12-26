@@ -9,8 +9,11 @@ import (
 	"regexp"
 
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 
+	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/notifier/alert"
 )
@@ -125,6 +128,7 @@ func aboutService(ctx context.Context, q db.Querier, ev *eventsv1.Event, at serv
 		fact("Database", alert.From(e.ServiceDatabaseOpen.GetProtocol()))
 		fact("Problem", "it answers without a login")
 		if e.ServiceDatabaseOpen.GetPassedOn() {
+			what.Title = join(what.Title, " (passed on by this proxy)")
 			what.Details["passed_on"] = true
 			fact("Where", proxyWarning)
 		}
@@ -161,6 +165,11 @@ func aboutService(ctx context.Context, q db.Querier, ev *eventsv1.Event, at serv
 
 	case *eventsv1.Event_ServicePageChanged:
 		what.Title = title("Web page changed")
+		if e.ServicePageChanged.GetPassedOn() {
+			what.Title = join(what.Title, " (passed on by this proxy)")
+			what.Details["passed_on"] = true
+			fact("Where", proxyWarning)
+		}
 		for _, p := range []struct {
 			label, prefix string
 			page          *eventsv1.PageSummary
@@ -197,14 +206,15 @@ func versionPart(version string) alert.Part {
 func software(ctx context.Context, q db.Querier, orgID string, at servicePlace, what *alert.Event) error {
 	ip, _ := netip.AddrFromSlice(at.GetIp())
 	rows, err := q.Query(ctx, `
-		SELECT protocol, product, version FROM active_services
+		SELECT protocol, product, version, service FROM active_services
 		WHERE org_id = $1 AND address_space_id = $2 AND ip = $3 AND transport = $4 AND port = $5`,
 		orgID, at.GetAddressSpaceId(), ip.Unmap(), transportName(at.GetTransport()), at.GetPort())
 	if err != nil {
 		return fmt.Errorf("notifier: looking up a service: %w", err)
 	}
 	var protocol, product, version string
-	if _, err := pgx.ForEachRow(rows, []any{&protocol, &product, &version}, func() error {
+	var answer []byte
+	if _, err := pgx.ForEachRow(rows, []any{&protocol, &product, &version, &answer}, func() error {
 		what.Details["protocol"], what.Details["product"], what.Details["version"] = protocol, product, version
 		if protocol != "" {
 			what.Facts = append(what.Facts, alert.Fact{Label: "Protocol", Value: alert.Say(alert.From(protocol))})
@@ -215,6 +225,10 @@ func software(ctx context.Context, q db.Querier, orgID string, at servicePlace, 
 				name = join(name, " ", versionPart(version))
 			}
 			what.Facts = append(what.Facts, alert.Fact{Label: "Software", Value: name})
+		}
+		if s := (&enrichv1.Service{}); proto.Unmarshal(answer, s) == nil && proxies.Elsewhere(s) {
+			what.Details["passed_on"] = true
+			what.Facts = append(what.Facts, alert.Fact{Label: "Where", Value: alert.Say(proxyWarning)})
 		}
 		return nil
 	}); err != nil {

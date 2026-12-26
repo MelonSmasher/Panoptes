@@ -173,6 +173,7 @@ export type EventDetail =
 
 /** A CVE as it was known at the time. */
 export interface Vulnerability {
+  passedOn?: boolean;
   id: string;
   /** Such as critical. Empty if nobody has said. */
   severity: string;
@@ -184,6 +185,7 @@ export interface Vulnerability {
 
 /** Where a service is. The protocol is empty if it's not known. */
 export interface ServicePlace {
+  passedOn?: boolean;
   /** It didn't say that it's closed. It only stopped answering, so there can be a firewall now. */
   silent?: boolean;
   ip: string;

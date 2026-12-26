@@ -5,6 +5,7 @@ import { Section } from "../../parts/Section";
 import { Version } from "../../shell/Version";
 import { Account } from "./account/Account";
 import { Changes } from "./changes/Changes";
+import { DirectoryComputers } from "./computers/DirectoryComputers";
 import { Exclusions } from "./exclusions/Exclusions";
 import { EveryPort, useHasEveryPort } from "./everyport/EveryPort";
 import { DhcpServers } from "./dhcp/DhcpServers";
@@ -56,6 +57,7 @@ const forAdmins: AreaPart[][] = [
     tags,
     { path: "visitors", name: "Visitors", page: <Visitors /> },
     { path: "sign-in-servers", name: "Network sign-ins", page: <SignInServers /> },
+    { path: "directory-computers", name: "Directory computers", page: <DirectoryComputers /> },
     { path: "whose", name: "Whose devices are", page: <WhoseSettings /> },
     { path: "old-devices", name: "Old devices", page: <OldDevices /> },
     dhcp,

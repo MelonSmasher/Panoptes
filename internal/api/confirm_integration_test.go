@@ -55,6 +55,7 @@ var asksForConfirmation = []string{
 	"SessionService/ConfirmLink", "UserService/CreateUser", "UserService/SetUserRole", "UserService/LetIn", "UserService/ResetPassword", "UserService/RemoveLink", "UserService/EnableUser", "UserService/RemoveUser",
 	"NotificationService/CreateChannel", "NotificationService/UpdateChannel",
 	"SignInSettingsService/CreateSignInDraft", "SignInSettingsService/UpdateSignInDraft", "SignInSettingsService/DeleteSignInDraft", "SignInSettingsService/TestSignInDraft", "SignInSettingsService/StartSignInTest", "SignInSettingsService/TurnOnDirectory", "SignInSettingsService/EditDirectory",
+	"DirectoryComputersService/CreateDirectoryComputerSource", "DirectoryComputersService/UpdateDirectoryComputerSource", "DirectoryComputersService/DeleteDirectoryComputerSource", "DirectoryComputersService/TurnOnDirectoryComputerSource",
 	"DeviceService/DeleteDevice",
 	"SameDeviceService/MergeDevices", "SameDeviceService/UndoDecision",
 	"SettingsService/CreateRange", "SettingsService/UpdateRange", "SettingsService/DeleteRange", "EyeService/RevokeEye",
@@ -72,12 +73,12 @@ var asksForNothing = map[string][]string{
 		"SettingsService/UnmarkVisitorNetwork",
 		"SessionService/SignOutEverywhere", "UserService/DisableUser", "UserService/TurnAway", "LookupKeyService/RevokeLookupKey", "ScriptKeyService/RevokeScriptKey", "NetworkSignInService/RevokeSignInServer", "EyeService/RevokeEnrollmentToken", "WorkerService/RevokeWorker",
 		"SettingsService/DeleteSite", "SettingsService/RemoveMacConvention", "SettingsService/RemoveWifiName", "SettingsService/DeleteAddressSpace", "SettingsService/RemoveOwnedNetwork", "SettingsService/RemoveDhcpServer",
-		"InfrastructureService/DeleteInfrastructureDevice", "InfrastructureService/RemoveInfrastructureMac", "InfrastructureService/DeleteManagementNetwork", "InfrastructureService/TakeInfrastructureDeviceOutOfService", "InfrastructureService/DeleteSnmpLogin", "NotificationService/DeleteChannel", "SignInSettingsService/TurnOffDirectory", "SignInSettingsService/RemoveDirectory", "AlertRuleService/DeleteAlertRule", "SavedSearchService/DeleteSavedSearch",
+		"InfrastructureService/DeleteInfrastructureDevice", "InfrastructureService/RemoveInfrastructureMac", "InfrastructureService/DeleteManagementNetwork", "InfrastructureService/TakeInfrastructureDeviceOutOfService", "InfrastructureService/DeleteSnmpLogin", "NotificationService/DeleteChannel", "SignInSettingsService/TurnOffDirectory", "SignInSettingsService/RemoveDirectory", "DirectoryComputersService/TurnOffDirectoryComputerSource", "AlertRuleService/DeleteAlertRule", "SavedSearchService/DeleteSavedSearch",
 	},
 	"it takes the password itself":                                      {"SessionService/ChangePassword"},
 	"whoever makes it enters the credentials, and no call returns them": {"InfrastructureService/CreateSnmpLogin"},
 	"credentials go where they always go": {
-		"InfrastructureService/TestInfrastructureDevice", "InfrastructureService/PollInfrastructureDevice",
+		"InfrastructureService/TestInfrastructureDevice", "InfrastructureService/PollInfrastructureDevice", "DirectoryComputersService/ReadDirectoryComputersNow",
 	},
 	"alerts only go through channels, and whoever made one, or said where it leads, has confirmed it": {
 		"NotificationService/SetSubscriptions", "NotificationService/TestChannel", "NotificationService/RetryDeliveries", "AlertRuleService/CreateAlertRule", "AlertRuleService/UpdateAlertRule",

@@ -335,6 +335,7 @@ const (
 	NoID         Why = "no_id"         // the directory doesn't say what never changes about an entry
 	OnlyMail     Why = "only_mail"     // it's a group for mail, which gives nobody any rights
 	OtherGroup   Why = "other_group"   // it's a kind of group that doesn't say who's in it with member
+	Unsupported  Why = "unsupported"   // this kind of directory doesn't support this operation yet
 	Broken       Why = "broken"        // the server's answer made no sense, was too long, or never came
 )
 
@@ -390,7 +391,10 @@ func (l *limited) Read(b []byte) (int, error) {
 }
 
 // next is for the next question.
-func (l *limited) next() { l.left.Store(maxAnswer) }
+func (l *limited) next() { l.nextLimit(maxAnswer) }
+
+// nextLimit sets the wire byte limit for one larger read, such as a paged computer search.
+func (l *limited) nextLimit(n int64) { l.left.Store(n) }
 
 // Session is a connection to one server, on which the service account has signed in or nobody has.
 type Session struct {
@@ -517,6 +521,13 @@ func securing(err error) error {
 		why = Expired
 	case errors.As(inner, &bad):
 		why = UnknownCA
+	// go-ldap's StartTLS formats the handshake error with %v instead of %w, losing error unwrapping.
+	case strings.Contains(inner.Error(), "certificate signed by unknown authority"):
+		why = UnknownCA
+	case strings.Contains(inner.Error(), "certificate is valid for"):
+		why = WrongName
+	case strings.Contains(inner.Error(), "certificate has expired or is not yet valid"):
+		why = Expired
 	}
 	return &Error{Why: why, cause: err}
 }
@@ -600,6 +611,15 @@ func (s *Session) suffix(ctx context.Context) (string, error) {
 		return "", &Error{Why: NoID}
 	}
 	suffix := list[0].GetAttributeValue("defaultNamingContext")
+	if s.d.Base == "" {
+		if suffix == "" {
+			return "", &Error{Why: NoEntry}
+		}
+		if dn, err := ldap.ParseDN(suffix); err != nil || len(dn.RDNs) == 0 || !fits(suffix) {
+			return "", &Error{Why: Broken}
+		}
+		return suffix, nil
+	}
 	suffixes := []string{suffix}
 	if suffix == "" {
 		suffixes = list[0].GetAttributeValues("namingContexts")

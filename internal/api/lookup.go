@@ -17,7 +17,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 
+	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
+	reverse "github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/indexer"
 	"github.com/melonsmasher/panoptes/internal/query"
@@ -130,6 +133,7 @@ type openPort struct {
 	// Protocol is empty if nobody could tell.
 	Protocol string   `json:"protocol"`
 	CPEs     []string `json:"cpes"`
+	PassedOn bool     `json:"passed_on,omitempty"`
 }
 
 // lookupError is a refusal with an HTTP status.
@@ -494,7 +498,7 @@ func (s *Server) openPorts(ctx context.Context, orgID string, holders []holder, 
 		spaces[i], addresses[i], generations[i], out[i] = h.space.ID, ips[h.request].String(), h.generation, []openPort{}
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT w.n - 1, s.port, s.transport, s.protocol, s.cpes
+		SELECT w.n - 1, s.port, s.transport, s.protocol, s.cpes, CASE WHEN s.protocol = 'http' THEN s.service END
 		FROM unnest($2::text[], $3::text[], $4::bigint[]) WITH ORDINALITY w (space, ip, generation, n)
 		CROSS JOIN LATERAL (SELECT * FROM active_services s
 			WHERE s.org_id = $1 AND s.address_space_id = w.space AND s.ip = w.ip::inet AND s.generation = w.generation
@@ -505,7 +509,10 @@ func (s *Server) openPorts(ctx context.Context, orgID string, holders []holder, 
 	}
 	var i int
 	var p openPort
-	if _, err := pgx.ForEachRow(rows, []any{&i, &p.Port, &p.Transport, &p.Protocol, &p.CPEs}, func() error {
+	var answer []byte
+	if _, err := pgx.ForEachRow(rows, []any{&i, &p.Port, &p.Transport, &p.Protocol, &p.CPEs, &answer}, func() error {
+		s := &enrichv1.Service{}
+		p.PassedOn = len(answer) != 0 && proto.Unmarshal(answer, s) == nil && reverse.Elsewhere(s)
 		p.CPEs = listed(p.CPEs)
 		out[i] = append(out[i], p)
 		p.CPEs = nil // the next one has its own

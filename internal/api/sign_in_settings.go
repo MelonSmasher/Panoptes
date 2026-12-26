@@ -661,7 +661,7 @@ func accountOf(dn string) string {
 
 func (t *signInTest) signIn(ctx context.Context, session *directory.Session) bool {
 	const name = "Sign the service account in"
-	sent, err := t.sendDraft(ctx, t.orgID, t.d.Settings)
+	sent, err := t.sendDraft(ctx, t.orgID, t.d.Settings, nil)
 	if errors.Is(err, errKept) {
 		text := "People sign in with the same service account, and the last wrong password that it may have is kept for them. So Panoptes didn't try. Turn the directory off first"
 		if errors.Is(err, errSpent) {
@@ -807,6 +807,8 @@ func directoryProblem(err error, missing string) string {
 		return "The base isn't in this directory. It has to end like the domain that the server is for, such as dc=example,dc=com."
 	case directory.NoEntry, directory.NoID:
 		return cmp.Or(missing, "What this needs isn't there.")
+	case directory.Unsupported:
+		return "This kind of directory isn't supported for this yet."
 	case directory.Broken:
 		return "The answer didn't come, was too long, or made no sense."
 	}
@@ -1039,6 +1041,9 @@ func (s signInSettingsService) TurnOnDirectory(ctx context.Context, req *connect
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM `+d.table()+` WHERE org_id = $1 AND draft_id = $2`, who.orgID, d.id); err != nil {
 			return fmt.Errorf("deleting a draft: %w", err)
+		}
+		if err := sharedLoginTaken(ctx, tx, who.orgID, id, s.now()); err != nil {
+			return err
 		}
 		if err := dropLinks(ctx, tx, who.orgID, issuer); err != nil {
 			return err

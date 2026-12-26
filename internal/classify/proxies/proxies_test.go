@@ -163,6 +163,60 @@ func TestPassedOn(t *testing.T) {
 	}
 }
 
+func TestElsewhere(t *testing.T) {
+	t.Parallel()
+	const caddy, jenkins = "cpe:2.3:a:caddyserver:caddy:*:*:*:*:*:*:*:*", "cpe:2.3:a:jenkins:jenkins:2.541:*:*:*:*:*:*:*"
+	for name, tc := range map[string]struct {
+		header string
+		cpes   []string
+		about  bool
+		want   bool
+	}{
+		"only the proxy is known":      {"Via: 1.1 Caddy", []string{caddy}, false, false},
+		"its page says what it is":     {"Via: 1.1 Caddy", []string{caddy}, true, true},
+		"another program, too":         {"Via: 1.1 Caddy", []string{caddy, jenkins}, false, true},
+		"nobody knows the software":    {"Via: 1.1 Caddy", nil, false, true},
+		"a program that isn't Varnish": {"X-Varnish: 2", []string{caddy}, false, true},
+		"nothing is passed on":         {"Server: Caddy", []string{jenkins}, true, false},
+	} {
+		s := &enrichv1.Service{Protocol: "http", Data: "HTTP/1.1 200 OK\n" + tc.header, Cpes: tc.cpes}
+		if tc.about {
+			s.About = []*enrichv1.About{{Rule: "jenkins"}}
+		}
+		if got := Elsewhere(s); got != tc.want {
+			t.Errorf("%s: %t", name, got)
+		}
+	}
+}
+
+// Whoever scans an address without knowing a name gets Traefik's own 404.
+func TestTraefikKnowsNoName(t *testing.T) {
+	t.Parallel()
+	unknown := func(edit func(*enrichv1.Service)) *enrichv1.Service {
+		s := recorded(t, "traefik-tidy-443") // the same page, with the other certificate
+		s.Ssl.Cert.SubjectCn = traefikDefault
+		edit(s)
+		return s
+	}
+	p, all := Inspect(unknown(func(*enrichv1.Service) {}))
+	if want := (Proxy{"traefik", Surely, true, "traefik-certificate"}); p != want || !slices.Equal(all, []Proxy{want}) || p.Behind() {
+		t.Errorf("got %+v and %+v", p, all)
+	}
+	for name, edit := range map[string]func(*enrichv1.Service){
+		"another page":         func(s *enrichv1.Service) { s.Http.Html = "Not here" },
+		"another status":       func(s *enrichv1.Service) { s.Http.Status = 200 },
+		"a server says who":    func(s *enrichv1.Service) { s.Data += "\nServer: Example" },
+		"Varnish is behind it": func(s *enrichv1.Service) { s.Data += "\nX-Varnish: 2" },
+	} {
+		if p := Of(unknown(edit)); !p.Behind() {
+			t.Errorf("%s: %+v", name, p)
+		}
+	}
+	if p := Of(unknown(func(s *enrichv1.Service) { s.Http.Redirects = []string{"/admin"} })); p.Level != Probably {
+		t.Errorf("after a redirect: %+v", p)
+	}
+}
+
 func TestProxyPages(t *testing.T) {
 	t.Parallel()
 	for name, sample := range map[string]string{"haproxy-statistics": "Statistics Report for HAProxy users", "haproxy-no-server": "No server is available to handle this request.", "nginx-proxy-manager": "Read about Nginx Proxy Manager", "traefik-dashboard": "A different page"} {

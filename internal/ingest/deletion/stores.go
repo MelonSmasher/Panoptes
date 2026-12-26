@@ -329,6 +329,8 @@ var Stores = append([]Store{
 	{Table: "sessions", Fate: Apart, What: "a secret", Columns: []string{"token_hash", "confirmed_by"}},
 	{Table: "sign_on_trips", Fate: Apart, What: "a secret", Columns: []string{"state_hash", "nonce_hash"}},
 	{Table: "sign_on_providers", Fate: Apart, What: "how people sign in", Columns: []string{"config", "secret"}},
+	{Table: "directory_computer_sources", Fate: Apart, What: "settings, and how reading went", Columns: []string{"config", "secret"}},
+	stays("directory_computers", "a directory's own list of its computers, by their name there. It's read again every day, and one that's gone from there stays for a year"),
 	{Table: "sign_on_checks", Fate: Apart, What: "what a directory said about people"},
 	{Table: "sign_on_lower_roles", Fate: Apart, What: "what a directory said about people"},
 	{Table: "sign_on_resets", Fate: Apart, What: "what a directory said about people"},

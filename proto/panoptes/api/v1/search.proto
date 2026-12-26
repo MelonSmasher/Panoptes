@@ -368,6 +368,8 @@ message Hit {
   NotWatched not_watched = 34;
   // Set if it's a virtual machine, as in Device.Facts.virtual.
   HitFact virtual = 35;
+  // Set if it passes requests on, as in Device.Facts.reverse_proxy.
+  HitFact reverse_proxy = 48;
   // Set if it only counts as here because a router still has one of its addresses in its cache, as in
   // Device.remembered_since. Only Search sets it.
   google.protobuf.Timestamp remembered_since = 47;
@@ -557,6 +559,8 @@ message Service {
   // device hasn't answered since.
   repeated Reading readings = 17;
   google.protobuf.Timestamp readings_at = 18;
+  // The answer came through a reverse proxy.
+  bool passed_on = 19;
   // Unset if there's none.
   Screenshot screenshot = 30;
 }

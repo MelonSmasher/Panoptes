@@ -212,7 +212,7 @@ function sentence(entry: TimelineEntry): ReactNode {
     case "page_changed":
       return (
         <>
-          <PageChanged kind={entry.kind} ip={entry.ip} port={entry.port} from={entry.from} to={entry.to} />
+          <PageChanged kind={entry.kind} ip={entry.ip} port={entry.port} from={entry.from} to={entry.to} passedOn={entry.passedOn} />
           {entry.before && <Before url={entry.before} port={entry.port} />}
         </>
       );

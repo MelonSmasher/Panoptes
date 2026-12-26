@@ -61,6 +61,13 @@ func (p Proxy) PassedOn(cpes []string) []string {
 	return out
 }
 
+// Elsewhere reports whether the software that a port names may run behind the proxy. It's not so if only the proxy's own is known,
+// such as Caddy in front of something that doesn't say what it is.
+func Elsewhere(s *enrichv1.Service) bool {
+	p := Of(s)
+	return p.Behind() && (len(s.GetCpes()) == 0 || len(s.GetAbout()) > 0 || len(p.PassedOn(s.GetCpes())) > 0)
+}
+
 // can are programs that pass requests on to others if somebody sets them up for that.
 var can = regexp.MustCompile(`(?i)\b(nginx|openresty|caddy|traefik|haproxy|envoy|varnish|squid)\b`)
 
@@ -147,7 +154,8 @@ func Inspect(s *enrichv1.Service) (Proxy, []Proxy) {
 		}
 		if name := page(s); name != "" {
 			own := Known(name)
-			all = append(all, own)
+			own.Own = true
+			all = append(slices.DeleteFunc(all, func(p Proxy) bool { return p.Sign == name }), own)
 			for _, p := range all {
 				if p.Key != own.Key && p.Level == Surely {
 					return p, all
@@ -171,6 +179,9 @@ const noServer = `<html><body><h1>503 Service Unavailable</h1>
 No server is available to handle this request.
 </body></html>`
 
+// traefikDefault is the name in Traefik's certificate if it has no other, and notFound the page if it has nothing for a request.
+const traefikDefault, notFound = "TRAEFIK DEFAULT CERT", "404 page not found"
+
 // page returns the sign if it's a page that a proxy has itself.
 func page(s *enrichv1.Service) string {
 	switch h := s.GetHttp(); {
@@ -182,6 +193,9 @@ func page(s *enrichv1.Service) string {
 		return "traefik-dashboard"
 	case h.GetTitle() == "Default Site" && strings.Contains(h.GetHtml(), "You've successfully started the Nginx Proxy Manager."):
 		return "npm-default-site"
+	case s.GetSsl().GetCert().GetSubjectCn() == traefikDefault && len(h.GetRedirects()) == 0 && h.GetStatus() == http.StatusNotFound &&
+		strings.TrimSpace(h.GetHtml()) == notFound && !headersOf(s.GetData()).has("server"):
+		return "traefik-certificate" // it has nothing for this name
 	}
 	return ""
 }
@@ -191,7 +205,7 @@ func added(h headers, certificate string) []Proxy {
 	var all []Proxy
 	add := func(name string) { all = append(all, Known(name)) }
 	switch certificate {
-	case "TRAEFIK DEFAULT CERT":
+	case traefikDefault:
 		add("traefik-certificate")
 	case "Kubernetes Ingress Controller Fake Certificate":
 		add("ingress-certificate")
@@ -243,7 +257,7 @@ func HalfOf(s *enrichv1.Service, ip string) Half {
 			}
 		}
 		return Redirects
-	case s.GetPort() == 443 && s.GetSsl() != nil && h.GetStatus() == http.StatusNotFound && text == "404 page not found":
+	case s.GetPort() == 443 && s.GetSsl() != nil && h.GetStatus() == http.StatusNotFound && text == notFound:
 		return KnowsNoName
 	}
 	return Neither

@@ -23,7 +23,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 21
+const projection = 22
 
 // How much of a device goes into its document. A device can announce as many names and
 // services as it likes, and past a limit OpenSearch would refuse the whole document: then a
@@ -281,6 +281,8 @@ type Service struct {
 	CPEs    []string `json:"cpe,omitempty"`
 	OS      string   `json:"os,omitempty"`
 	Hash    *int32   `json:"hash,omitempty"`
+	// PassedOn means that a reverse proxy relayed this answer, and that the software may run elsewhere: see proxies.Elsewhere.
+	PassedOn bool `json:"passed_on,omitempty"`
 	// Access is open if it answers without a login, and login if it doesn't.
 	Access string `json:"access,omitempty"`
 	App    *App   `json:"app,omitempty"`

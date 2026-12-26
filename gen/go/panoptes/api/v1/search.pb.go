@@ -1867,6 +1867,8 @@ type Hit struct {
 	NotWatched *NotWatched `protobuf:"bytes,34,opt,name=not_watched,json=notWatched,proto3" json:"not_watched,omitempty"`
 	// Set if it's a virtual machine, as in Device.Facts.virtual.
 	Virtual *HitFact `protobuf:"bytes,35,opt,name=virtual,proto3" json:"virtual,omitempty"`
+	// Set if it passes requests on, as in Device.Facts.reverse_proxy.
+	ReverseProxy *HitFact `protobuf:"bytes,48,opt,name=reverse_proxy,json=reverseProxy,proto3" json:"reverse_proxy,omitempty"`
 	// Set if it only counts as here because a router still has one of its addresses in its cache, as in
 	// Device.remembered_since. Only Search sets it.
 	RememberedSince *timestamppb.Timestamp `protobuf:"bytes,47,opt,name=remembered_since,json=rememberedSince,proto3" json:"remembered_since,omitempty"`
@@ -2159,6 +2161,13 @@ func (x *Hit) GetNotWatched() *NotWatched {
 func (x *Hit) GetVirtual() *HitFact {
 	if x != nil {
 		return x.Virtual
+	}
+	return nil
+}
+
+func (x *Hit) GetReverseProxy() *HitFact {
+	if x != nil {
+		return x.ReverseProxy
 	}
 	return nil
 }
@@ -2943,6 +2952,8 @@ type Service struct {
 	// device hasn't answered since.
 	Readings   []*Reading             `protobuf:"bytes,17,rep,name=readings,proto3" json:"readings,omitempty"`
 	ReadingsAt *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=readings_at,json=readingsAt,proto3" json:"readings_at,omitempty"`
+	// The answer came through a reverse proxy.
+	PassedOn bool `protobuf:"varint,19,opt,name=passed_on,json=passedOn,proto3" json:"passed_on,omitempty"`
 	// Unset if there's none.
 	Screenshot    *Screenshot `protobuf:"bytes,30,opt,name=screenshot,proto3" json:"screenshot,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -3103,6 +3114,13 @@ func (x *Service) GetReadingsAt() *timestamppb.Timestamp {
 		return x.ReadingsAt
 	}
 	return nil
+}
+
+func (x *Service) GetPassedOn() bool {
+	if x != nil {
+		return x.PassedOn
+	}
+	return false
 }
 
 func (x *Service) GetScreenshot() *Screenshot {
@@ -3781,7 +3799,7 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\bwatchers\x18\x02 \x03(\v2#.panoptes.api.v1.NotWatched.WatcherR\bwatchers\x1aM\n" +
 	"\aWatcher\x12(\n" +
 	"\x03who\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x03who\x12\x18\n" +
-	"\aoffline\x18\x02 \x01(\bR\aoffline\"\xdc\f\n" +
+	"\aoffline\x18\x02 \x01(\bR\aoffline\"\x9b\r\n" +
 	"\x03Hit\x12'\n" +
 	"\x0freading_summary\x18( \x03(\tR\x0ereadingSummary\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x12\n" +
@@ -3826,7 +3844,8 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\x04logo\x18  \x01(\tR\x04logo\x12<\n" +
 	"\vnot_watched\x18\" \x01(\v2\x1b.panoptes.api.v1.NotWatchedR\n" +
 	"notWatched\x122\n" +
-	"\avirtual\x18# \x01(\v2\x18.panoptes.api.v1.HitFactR\avirtual\x12E\n" +
+	"\avirtual\x18# \x01(\v2\x18.panoptes.api.v1.HitFactR\avirtual\x12=\n" +
+	"\rreverse_proxy\x180 \x01(\v2\x18.panoptes.api.v1.HitFactR\freverseProxy\x12E\n" +
 	"\x10remembered_since\x18/ \x01(\v2\x1a.google.protobuf.TimestampR\x0frememberedSince\"\xc2\x01\n" +
 	"\aHitFact\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12\x18\n" +
@@ -3906,7 +3925,7 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"HitService\x122\n" +
 	"\aservice\x18\x01 \x01(\v2\x18.panoptes.api.v1.ServiceR\aservice\x12\x18\n" +
 	"\amatched\x18\x02 \x01(\bR\amatched\x120\n" +
-	"\x05marks\x18\x03 \x03(\v2\x1a.panoptes.api.v1.TextRangeR\x05marks\"\xa4\x06\n" +
+	"\x05marks\x18\x03 \x03(\v2\x1a.panoptes.api.v1.TextRangeR\x05marks\"\xc1\x06\n" +
 	"\aService\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12\x1c\n" +
@@ -3929,7 +3948,8 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\x1aother_tls_versions_untried\x18\x10 \x01(\bR\x17otherTlsVersionsUntried\x124\n" +
 	"\breadings\x18\x11 \x03(\v2\x18.panoptes.api.v1.ReadingR\breadings\x12;\n" +
 	"\vreadings_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"readingsAt\x12;\n" +
+	"readingsAt\x12\x1b\n" +
+	"\tpassed_on\x18\x13 \x01(\bR\bpassedOn\x12;\n" +
 	"\n" +
 	"screenshot\x18\x1e \x01(\v2\x1b.panoptes.api.v1.ScreenshotR\n" +
 	"screenshot\"\xf3\x01\n" +
@@ -4094,48 +4114,49 @@ var file_panoptes_api_v1_search_proto_depIdxs = []int32{
 	30, // 40: panoptes.api.v1.Hit.system:type_name -> panoptes.api.v1.HitFact
 	28, // 41: panoptes.api.v1.Hit.not_watched:type_name -> panoptes.api.v1.NotWatched
 	30, // 42: panoptes.api.v1.Hit.virtual:type_name -> panoptes.api.v1.HitFact
-	48, // 43: panoptes.api.v1.Hit.remembered_since:type_name -> google.protobuf.Timestamp
-	3,  // 44: panoptes.api.v1.FoundWord.place:type_name -> panoptes.api.v1.FoundWord.Place
-	8,  // 45: panoptes.api.v1.FoundWord.mark:type_name -> panoptes.api.v1.TextRange
-	47, // 46: panoptes.api.v1.AskedVulnerability.places:type_name -> panoptes.api.v1.AskedVulnerability.Place
-	7,  // 47: panoptes.api.v1.HitLocation.switch:type_name -> panoptes.api.v1.Named
-	36, // 48: panoptes.api.v1.HitLocation.behind:type_name -> panoptes.api.v1.Behind
-	7,  // 49: panoptes.api.v1.Behind.device:type_name -> panoptes.api.v1.Named
-	7,  // 50: panoptes.api.v1.Behind.other_access_points:type_name -> panoptes.api.v1.Named
-	7,  // 51: panoptes.api.v1.HitAddress.address_space:type_name -> panoptes.api.v1.Named
-	39, // 52: panoptes.api.v1.HitService.service:type_name -> panoptes.api.v1.Service
-	8,  // 53: panoptes.api.v1.HitService.marks:type_name -> panoptes.api.v1.TextRange
-	43, // 54: panoptes.api.v1.Service.fields:type_name -> panoptes.api.v1.FilterValue
-	48, // 55: panoptes.api.v1.Service.first_seen_at:type_name -> google.protobuf.Timestamp
-	48, // 56: panoptes.api.v1.Service.last_seen_at:type_name -> google.protobuf.Timestamp
-	42, // 57: panoptes.api.v1.Service.certificate:type_name -> panoptes.api.v1.Certificate
-	2,  // 58: panoptes.api.v1.Service.unchecked:type_name -> panoptes.api.v1.UncheckedReason
-	40, // 59: panoptes.api.v1.Service.readings:type_name -> panoptes.api.v1.Reading
-	48, // 60: panoptes.api.v1.Service.readings_at:type_name -> google.protobuf.Timestamp
-	41, // 61: panoptes.api.v1.Service.screenshot:type_name -> panoptes.api.v1.Screenshot
-	4,  // 62: panoptes.api.v1.Reading.kind:type_name -> panoptes.api.v1.Reading.Kind
-	48, // 63: panoptes.api.v1.Screenshot.taken_at:type_name -> google.protobuf.Timestamp
-	48, // 64: panoptes.api.v1.Certificate.issued_at:type_name -> google.protobuf.Timestamp
-	48, // 65: panoptes.api.v1.Certificate.expires_at:type_name -> google.protobuf.Timestamp
-	27, // 66: panoptes.api.v1.ReportPart.Row.parts:type_name -> panoptes.api.v1.ReportPart
-	7,  // 67: panoptes.api.v1.NotWatched.Watcher.who:type_name -> panoptes.api.v1.Named
-	10, // 68: panoptes.api.v1.SearchService.ListFilters:input_type -> panoptes.api.v1.ListFiltersRequest
-	12, // 69: panoptes.api.v1.SearchService.Parse:input_type -> panoptes.api.v1.ParseRequest
-	21, // 70: panoptes.api.v1.SearchService.Count:input_type -> panoptes.api.v1.CountRequest
-	23, // 71: panoptes.api.v1.SearchService.Search:input_type -> panoptes.api.v1.SearchRequest
-	25, // 72: panoptes.api.v1.SearchService.Report:input_type -> panoptes.api.v1.ReportRequest
-	5,  // 73: panoptes.api.v1.SearchService.ListFound:input_type -> panoptes.api.v1.ListFoundRequest
-	11, // 74: panoptes.api.v1.SearchService.ListFilters:output_type -> panoptes.api.v1.ListFiltersResponse
-	13, // 75: panoptes.api.v1.SearchService.Parse:output_type -> panoptes.api.v1.ParseResponse
-	22, // 76: panoptes.api.v1.SearchService.Count:output_type -> panoptes.api.v1.CountResponse
-	24, // 77: panoptes.api.v1.SearchService.Search:output_type -> panoptes.api.v1.SearchResponse
-	26, // 78: panoptes.api.v1.SearchService.Report:output_type -> panoptes.api.v1.ReportResponse
-	6,  // 79: panoptes.api.v1.SearchService.ListFound:output_type -> panoptes.api.v1.ListFoundResponse
-	74, // [74:80] is the sub-list for method output_type
-	68, // [68:74] is the sub-list for method input_type
-	68, // [68:68] is the sub-list for extension type_name
-	68, // [68:68] is the sub-list for extension extendee
-	0,  // [0:68] is the sub-list for field type_name
+	30, // 43: panoptes.api.v1.Hit.reverse_proxy:type_name -> panoptes.api.v1.HitFact
+	48, // 44: panoptes.api.v1.Hit.remembered_since:type_name -> google.protobuf.Timestamp
+	3,  // 45: panoptes.api.v1.FoundWord.place:type_name -> panoptes.api.v1.FoundWord.Place
+	8,  // 46: panoptes.api.v1.FoundWord.mark:type_name -> panoptes.api.v1.TextRange
+	47, // 47: panoptes.api.v1.AskedVulnerability.places:type_name -> panoptes.api.v1.AskedVulnerability.Place
+	7,  // 48: panoptes.api.v1.HitLocation.switch:type_name -> panoptes.api.v1.Named
+	36, // 49: panoptes.api.v1.HitLocation.behind:type_name -> panoptes.api.v1.Behind
+	7,  // 50: panoptes.api.v1.Behind.device:type_name -> panoptes.api.v1.Named
+	7,  // 51: panoptes.api.v1.Behind.other_access_points:type_name -> panoptes.api.v1.Named
+	7,  // 52: panoptes.api.v1.HitAddress.address_space:type_name -> panoptes.api.v1.Named
+	39, // 53: panoptes.api.v1.HitService.service:type_name -> panoptes.api.v1.Service
+	8,  // 54: panoptes.api.v1.HitService.marks:type_name -> panoptes.api.v1.TextRange
+	43, // 55: panoptes.api.v1.Service.fields:type_name -> panoptes.api.v1.FilterValue
+	48, // 56: panoptes.api.v1.Service.first_seen_at:type_name -> google.protobuf.Timestamp
+	48, // 57: panoptes.api.v1.Service.last_seen_at:type_name -> google.protobuf.Timestamp
+	42, // 58: panoptes.api.v1.Service.certificate:type_name -> panoptes.api.v1.Certificate
+	2,  // 59: panoptes.api.v1.Service.unchecked:type_name -> panoptes.api.v1.UncheckedReason
+	40, // 60: panoptes.api.v1.Service.readings:type_name -> panoptes.api.v1.Reading
+	48, // 61: panoptes.api.v1.Service.readings_at:type_name -> google.protobuf.Timestamp
+	41, // 62: panoptes.api.v1.Service.screenshot:type_name -> panoptes.api.v1.Screenshot
+	4,  // 63: panoptes.api.v1.Reading.kind:type_name -> panoptes.api.v1.Reading.Kind
+	48, // 64: panoptes.api.v1.Screenshot.taken_at:type_name -> google.protobuf.Timestamp
+	48, // 65: panoptes.api.v1.Certificate.issued_at:type_name -> google.protobuf.Timestamp
+	48, // 66: panoptes.api.v1.Certificate.expires_at:type_name -> google.protobuf.Timestamp
+	27, // 67: panoptes.api.v1.ReportPart.Row.parts:type_name -> panoptes.api.v1.ReportPart
+	7,  // 68: panoptes.api.v1.NotWatched.Watcher.who:type_name -> panoptes.api.v1.Named
+	10, // 69: panoptes.api.v1.SearchService.ListFilters:input_type -> panoptes.api.v1.ListFiltersRequest
+	12, // 70: panoptes.api.v1.SearchService.Parse:input_type -> panoptes.api.v1.ParseRequest
+	21, // 71: panoptes.api.v1.SearchService.Count:input_type -> panoptes.api.v1.CountRequest
+	23, // 72: panoptes.api.v1.SearchService.Search:input_type -> panoptes.api.v1.SearchRequest
+	25, // 73: panoptes.api.v1.SearchService.Report:input_type -> panoptes.api.v1.ReportRequest
+	5,  // 74: panoptes.api.v1.SearchService.ListFound:input_type -> panoptes.api.v1.ListFoundRequest
+	11, // 75: panoptes.api.v1.SearchService.ListFilters:output_type -> panoptes.api.v1.ListFiltersResponse
+	13, // 76: panoptes.api.v1.SearchService.Parse:output_type -> panoptes.api.v1.ParseResponse
+	22, // 77: panoptes.api.v1.SearchService.Count:output_type -> panoptes.api.v1.CountResponse
+	24, // 78: panoptes.api.v1.SearchService.Search:output_type -> panoptes.api.v1.SearchResponse
+	26, // 79: panoptes.api.v1.SearchService.Report:output_type -> panoptes.api.v1.ReportResponse
+	6,  // 80: panoptes.api.v1.SearchService.ListFound:output_type -> panoptes.api.v1.ListFoundResponse
+	75, // [75:81] is the sub-list for method output_type
+	69, // [69:75] is the sub-list for method input_type
+	69, // [69:69] is the sub-list for extension type_name
+	69, // [69:69] is the sub-list for extension extendee
+	0,  // [0:69] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_search_proto_init() }

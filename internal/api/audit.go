@@ -204,6 +204,7 @@ var auditActions = []string{
 	"device.tag_declined", "device.tag_allowed", "tag_rule.created", "tag_rule.changed", "tag_rule.deleted",
 	"alert_rule.created", "alert_rule.changed", "alert_rule.deleted",
 	"directory.turned_on", "directory.changed", "directory.turned_off", "directory.removed",
+	"directory_computers.created", "directory_computers.changed", "directory_computers.deleted", "directory_computers.turned_on", "directory_computers.turned_off", "directory_computers.read",
 	"sign_in_draft.created", "sign_in_draft.changed", "sign_in_draft.deleted", "sign_in_draft.tested",
 	"channel.created", "channel.changed", "channel.deleted", "channel.tested", "channel.retried", "trigger.changed",
 	"site.created", "site.changed", "site.deleted", "site.common_ports_changed", "address_space.created", "address_space.changed", "address_space.deleted",

@@ -13,6 +13,7 @@ const actions = [
   "search.shared", "search.changed", "search.unshared", "search.deleted", "search.tracked", "search.untracked", "alert_rule.created", "alert_rule.changed", "alert_rule.deleted",
   "address.reserved", "address.reservation_canceled", "address.dhcp_part_set", "address.let_go", "address.all_reachable_said", "address.all_reachable_taken_back",
   "directory.turned_on", "directory.changed", "directory.turned_off", "directory.removed",
+  "directory_computers.created", "directory_computers.changed", "directory_computers.deleted", "directory_computers.turned_on", "directory_computers.turned_off", "directory_computers.read",
   "sign_in_draft.created", "sign_in_draft.changed", "sign_in_draft.deleted", "sign_in_draft.tested",
   "channel.created", "channel.changed", "channel.deleted", "channel.tested", "channel.retried", "trigger.changed", "site.created", "site.changed", "site.deleted", "site.common_ports_changed",
   "script_key.created", "script_key.revoked", "script_key.woken",

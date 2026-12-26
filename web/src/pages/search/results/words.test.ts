@@ -8,6 +8,9 @@ test.each([
   ["support:paid", "devices where regular support has ended and paid updates for businesses remain"],
   ["", "devices"],
   // Mostly only the address says so, and that they're in there has to be said.
+  ["reverse_proxy:yes", "devices that are or probably are reverse proxies"],
+  ["reverse_proxy:traefik", "devices that are or probably are reverse proxies running Traefik"],
+  ["reverse_proxy:no", "devices that aren't known to be reverse proxies"],
   ["virtual:yes", "devices that are or probably are virtual machines"],
   ["virtual:vmware", "devices that are or probably are virtual machines on VMware"],
   ["virtual:no", "devices that aren't known to be virtual machines"],
@@ -41,6 +44,7 @@ test.each([
 });
 
 test("one device", () => {
+  expect(headline(parseQuery("reverse_proxy:haproxy").parsed, 1)).toBe("device that is or probably is a reverse proxy running HAProxy");
   expect(headline(parseQuery("virtual:yes").parsed, 1)).toBe("device that is or probably is a virtual machine");
   expect(headline(parseQuery("virtual:hyper-v").parsed, 1)).toBe("device that is or probably is a virtual machine on Hyper-V");
   expect(headline(parseQuery("virtual:no").parsed, 1)).toBe("device that isn't known to be a virtual machine");

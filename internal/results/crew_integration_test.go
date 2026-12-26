@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
 
 // twoSites is a world with an address space that spans the sites harbor (192.0.2.0/24) and mill (198.51.100.0/24, and 192.0.2.128/28 within
@@ -634,6 +636,74 @@ func TestIntegrationOnlyTheOtherAddressCanBeScanned(t *testing.T) {
 		}
 		w.clean()
 		w.want(what, `SELECT due_at = 'infinity' FROM enrichment_schedule`, "false")
+	}
+}
+
+// A device's page says Harbor, but this installation never scans its address there. So its jobs go to the other one's site, and what matters for blocks,
+// and for what somebody saw earlier, are the workers there.
+func TestIntegrationBlocksWhereTheOtherAddressIs(t *testing.T) {
+	t.Parallel()
+	both := func(t *testing.T) *world {
+		w := twoSites(t)
+		w.r.cfg.Never = []netip.Prefix{netip.MustParsePrefix("192.0.2.10/32")}
+		w.enableWholeBlocks()
+		w.exec(`UPDATE workers SET supports_blocks = true`)
+		w.newcomer("d1", "192.0.2.10", "198.51.100.10")
+		w.exec(`UPDATE devices SET site_id = 'harbor'`)
+		w.heard("w1", "east", "west")
+		j := w.askAlone("d1", "lan")
+		if j.GetForSiteId() != "mill" || len(j.GetTargets()) != 1 {
+			t.Fatalf("it goes to %q, for %d addresses", j.GetForSiteId(), len(j.GetTargets()))
+		}
+		res := w.found(j, 0, complete, ports{22: ssh("9.6")}, nil, nil)
+		res.WorkerID = "west"
+		w.apply(res)
+		return w
+	}
+	for _, tt := range []struct {
+		what, sql string
+		block     bool
+	}{
+		{"both are new", `SELECT 1`, true},
+		{"the one at Harbor is old", `UPDATE workers SET supports_blocks = false WHERE worker_id = 'east'`, true},
+		{"the one at Mill is old", `UPDATE workers SET supports_blocks = false WHERE worker_id = 'west'`, false},
+		{"everybody shuts out the one at Harbor", `UPDATE workers SET shut_out_told = true WHERE worker_id = 'east'`, true},
+		{"everybody shuts out the one at Mill", `UPDATE workers SET shut_out_told = true WHERE worker_id = 'west'`, false},
+	} {
+		t.Run(tt.what, func(t *testing.T) {
+			t.Parallel()
+			w := both(t)
+			w.step(day)
+			w.heard("w1", "east", "west")
+			w.exec(tt.sql)
+			if j := w.askAlone("d1", "lan"); j.GetForSiteId() != "mill" || (j.GetBlock() != nil) != tt.block {
+				t.Errorf("its daily scan at %q has the block %v", j.GetForSiteId(), j.GetBlock())
+			}
+
+			// Somebody asks for every port, while nothing is in the way yet.
+			w = both(t)
+			if err := pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error { return RequestAllPorts(t.Context(), tx, "acme", "d1", w.now) }); err != nil {
+				t.Fatal(err)
+			}
+			w.exec(tt.sql)
+			jobs := w.issue()
+			if tt.block != (len(jobs) == 1 && jobs[0].GetBlock() != nil && jobs[0].GetForSiteId() == "mill") {
+				t.Errorf("the round goes on with %v", jobs)
+			}
+			w.want("whether the round goes on", `SELECT manual_next_block IS NOT NULL FROM device_block_state`, strconv.FormatBool(tt.block))
+		})
+	}
+	w := both(t)
+	if err := w.r.store.Update(t.Context(), "acme", func(ctx context.Context, tx *inventory.Tx) error {
+		a := applier{Tx: tx, org: "acme", space: "lan", received: w.now, job: &enrichv1.Job{DeviceId: "d1"}, never: w.r.cfg.Never}
+		for worker, want := range map[string]bool{"west": false, "east": true, "w1": true} {
+			if gone, err := a.gone(ctx, worker); err != nil || gone != want {
+				t.Errorf("%s isn't one of its workers any more: %v, want %v (%v)", worker, gone, want, err)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

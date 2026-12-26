@@ -95,6 +95,13 @@ var changesToTry = map[string]string{
 	"SignInSettingsService/TurnOffDirectory": `{"directoryId": "{directory2}"}`,
 	"SignInSettingsService/RemoveDirectory":  `{"directoryId": "{directory3}"}`,
 
+	"DirectoryComputersService/CreateDirectoryComputerSource":  `{"settings": {"name": "Office AD", "servers": ["ldap.invalid"], "serviceAccount": "cn=reader,dc=example,dc=com", "base": "ou=computers,dc=example,dc=com"}, "secret": "correct horse"}`,
+	"DirectoryComputersService/UpdateDirectoryComputerSource":  `{"sourceId": "{compSource}", "revision": 1, "settings": {"name": "Renamed AD", "servers": ["ldap.invalid"], "serviceAccount": "cn=reader,dc=example,dc=com", "base": "ou=computers,dc=example,dc=com"}}`,
+	"DirectoryComputersService/DeleteDirectoryComputerSource":  `{"sourceId": "{compDelete}"}`,
+	"DirectoryComputersService/TurnOnDirectoryComputerSource":  `{"sourceId": "{compReady}", "revision": 1}`,
+	"DirectoryComputersService/TurnOffDirectoryComputerSource": `{"sourceId": "{compSource}"}`,
+	"DirectoryComputersService/ReadDirectoryComputersNow":      `{"sourceId": "{compSource}"}`,
+
 	"NotificationService/CreateChannel":    `{"settings": {"name": "Hook", "enabled": true, "webhook": {"url": "https://hooks.example.com/x"}}, "secret": "a secret for a webhook"}`,
 	"NotificationService/UpdateChannel":    `{"channelId": "{channel}", "settings": {"name": "Other", "webhook": {"url": "https://hooks.example.com/panoptes"}}}`,
 	"NotificationService/DeleteChannel":    `{"channelId": "{channel}"}`,
@@ -330,6 +337,16 @@ func newStage(t *testing.T, edit ...func(*Config)) *stage {
 	s.ids["leaseServer"] = call(t, b.dhcpLeases().CreateLeaseServer, &apiv1.CreateLeaseServerRequest{Name: "DHCP 2", AddressSpaceId: "lan"}).GetServerId()
 	s.ids["npsDelete"] = call(t, b.networkSignIns().CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "North"}).GetServerId()
 	s.ids["nps"] = call(t, b.networkSignIns().CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "West"}).GetServerId()
+	for id, name := range map[string]string{"compSource": "Main AD", "compReady": "Ready AD", "compDelete": "Old AD"} {
+		s.ids[id] = call(t, b.directoryComputers().CreateDirectoryComputerSource, &apiv1.CreateDirectoryComputerSourceRequest{
+			Secret: "correct horse",
+			Settings: &apiv1.DirectoryComputerSourceSettings{
+				Name: name, Servers: []string{"ldap.invalid"}, ServiceAccount: "cn=reader,dc=example,dc=com", Base: "ou=computers,dc=example,dc=com",
+			},
+		}).GetSource().GetSourceId()
+	}
+	f.exec(`UPDATE directory_computer_sources SET enabled = true WHERE source_id = $1`, s.ids["compSource"])
+	f.exec(`UPDATE directory_computer_sources SET turned_off = true WHERE source_id = $1`, s.ids["compReady"])
 	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '02:00:5e:00:53:77', 'dev')`)
 	f.exec(`INSERT INTO signin_seen (org_id, server_id, mac, kind, identity_key, account, first_at, last_at, whole, policies)
 		VALUES ('acme', $1, '02:00:5e:00:53:77', 'person', 'S-1-5-21-1-2-3-9', 'EXAMPLE\copier', now(), now(), true, '{"Own": "2026-12-22"}'),

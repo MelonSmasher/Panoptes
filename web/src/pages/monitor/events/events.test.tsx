@@ -151,7 +151,7 @@ test("every kind of event is a sentence", async () => {
     { type: "service.cert_changed", device: tank, detail: { kind: "cert_changed", place: web, from: "a.example", to: "a.example" } },
     { type: "service.cert_expiring", device: tank, detail: { kind: "cert_expiring", place: web, name: "a.example" } },
     { type: "service.cert_expiring", device: tank, detail: { kind: "cert_expiring", place: web, name: "" } },
-    { type: "service.page_changed", device: tank, detail: { kind: "page_changed", ip: "192.0.2.10", port: 443, from: { title: "Home", app: "Gitea", login: true }, to: { title: "Home", app: "Forgejo", login: false } } },
+    { type: "service.page_changed", device: tank, detail: { kind: "page_changed", passedOn: true, ip: "192.0.2.10", port: 443, from: { title: "Home", app: "Gitea", login: true }, to: { title: "Home", app: "Forgejo", login: false } } },
     { type: "service.hostkey_changed", device: tank, detail: { kind: "hostkey_changed", place: { ...web, port: 22 }, from: "SHA256:old", to: "SHA256:new" } },
     { type: "rule.matched", device: tank, detail: { kind: "rule_matched", rule, matches: [{ device: tank, ip: "192.0.2.5", reading: { label: "Power", value: "On battery", observed: new Date(0), restored: new Date(60000) } }], total: 1 } },
     { type: "rule.matched", detail: { kind: "rule_matched", rule, matches: [ssh(tank), ssh({ id: "dev_9", name: "" })], total: 2 } },
@@ -259,7 +259,7 @@ test("every kind of event is a sentence", async () => {
     "tank: Its certificate on port 443/tcp was replaced",
     "tank: Its certificate for a.example on port 443/tcp expires soon",
     "tank: Its certificate on port 443/tcp expires soon",
-    "tank: The page at 192.0.2.10 on port 443 switched from Gitea to Forgejo. It no longer asks for a password",
+    "tank: The page at 192.0.2.10 on port 443 switched from Gitea to Forgejo. It no longer asks for a password. Passed on by this proxy",
     "tank: Its SSH host key on port 22/tcp changed from SHA256:old to SHA256:new",
     "tank: Matches the rule Open doors, Power · On battery at 1970-01-01 00:00 UTC, power back at 1970-01-01 00:01 UTC",
     "2 devices: Match the rule Open doors: tank on port 22/tcp and a device without a name on port 22/tcp",
@@ -376,6 +376,34 @@ describe("how many there were", () => {
     await screen.findByRole("heading", { level: 1, name: "22 events yesterday" });
     expect(app.location()).toBe("/monitor/events?since=yesterday");
   });
+
+  test("every kind of event says it if a proxy only passes something on", async () => {
+    const worst = [{ id: "CVE-1", severity: "high", epss: 0.9, software: [], passedOn: true }];
+    const page = { title: "Home", app: "", login: false };
+    const place = { ip: "192.0.2.10", space: { id: "a1", name: "main" }, port: 9200, transport: "tcp", protocol: "elasticsearch", passedOn: true };
+    const { api } = showing([
+      { type: "service.page_changed", device: tank, detail: { kind: "page_changed", passedOn: true, ip: "192.0.2.10", port: 443, from: page, to: { ...page, title: "Files" } } },
+      { type: "service.database_open", device: tank, detail: { kind: "service", place } },
+      ...["vuln.new", "vuln.kev", "vuln.epss"].map((type) => ({ type, device: tank, detail: { kind: "vulnerabilities" as const, worst, total: 1 } })),
+    ]);
+    renderMonitor("/monitor/events", { api });
+    const said = await rows();
+    expect(said).toHaveLength(5);
+    for (const one of said) expect(one).toMatch(/passed on by this proxy/i);
+  });
+
+  test("a proxy stays separate from the devices that are likely affected", async () => {
+    const at = today(0);
+    const entry = (device: typeof tank, passedOn: boolean) => ({ type: "vuln.kev", device, at, detail: { kind: "vulnerabilities" as const, worst: [{ id: "CVE-1", severity: "high", software: [], passedOn }], total: 1 } });
+    const { api } = showing([entry(tank, false), entry({ id: "dev_3", name: "proxy" }, true)]);
+    renderMonitor("/monitor/events", { api: { ...api, ...counting({ 0: 2 }) } });
+    await screen.findByRole("heading", { level: 1, name: "2 events since midnight" });
+    expect(await rows()).toEqual([
+      "tank: Is likely affected by a vulnerability that's exploited elsewhere: CVE-1 (high)",
+      "proxy: Software here or behind this proxy may have a vulnerability that's exploited elsewhere: CVE-1 (high) (passed on by this proxy)",
+    ]);
+  });
+
 
   test("counts what's urgent, and several with the same trouble as one", async () => {
     const at = today(0);

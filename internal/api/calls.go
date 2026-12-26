@@ -200,6 +200,15 @@ var calls = map[string]rule{
 	apiv1connect.SignInSettingsServiceTurnOffDirectoryProcedure:  {least: admins, changes: true},
 	apiv1connect.SignInSettingsServiceRemoveDirectoryProcedure:   {least: admins, changes: true},
 
+	apiv1connect.DirectoryComputersServiceListDirectoryComputerSourcesProcedure:   {least: admins},
+	apiv1connect.DirectoryComputersServiceCreateDirectoryComputerSourceProcedure:  {least: admins, changes: true, asks: "adding a directory to read computers from"},
+	apiv1connect.DirectoryComputersServiceUpdateDirectoryComputerSourceProcedure:  {least: admins, changes: true, asks: "changing a directory that reads computers"},
+	apiv1connect.DirectoryComputersServiceDeleteDirectoryComputerSourceProcedure:  {least: admins, changes: true, asks: "deleting a directory and its computer list"},
+	apiv1connect.DirectoryComputersServiceTurnOnDirectoryComputerSourceProcedure:  {least: admins, changes: true, asks: "turning on reading computers from a directory"},
+	apiv1connect.DirectoryComputersServiceTurnOffDirectoryComputerSourceProcedure: {least: admins, changes: true},
+	apiv1connect.DirectoryComputersServiceReadDirectoryComputersNowProcedure:      {least: admins, changes: true},
+	apiv1connect.DirectoryComputersServiceListDirectoryComputersProcedure:         {least: admins},
+
 	apiv1connect.NotificationServiceGetNotificationsProcedure: {least: admins},
 	apiv1connect.NotificationServiceCreateChannelProcedure:    {least: admins, changes: true, asks: "adding a channel for alerts"},
 	apiv1connect.NotificationServiceUpdateChannelProcedure:    {least: admins, changes: true, mayAsk: true},

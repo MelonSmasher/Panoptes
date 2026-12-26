@@ -430,6 +430,8 @@ export interface ServiceHit {
 }
 
 export interface Service {
+  /** A reverse proxy passed on this answer. The software may run elsewhere. */
+  passedOn?: boolean;
   /** Unique within the device. */
   key: string;
   port: number;
@@ -758,6 +760,7 @@ export interface Facts {
 
 /** The short form of them, in a result. */
 export interface HitFacts {
+  reverseProxy?: Pick<ReverseProxy, "value" | "several" | "probably" | "key">;
   maker?: Pick<Fact, "value" | "several" | "probably">;
   model?: Pick<Fact, "value" | "several" | "probably">;
   system?: Pick<System, "value" | "several" | "probably" | "key" | "version" | "product">;

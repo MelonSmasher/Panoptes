@@ -399,7 +399,7 @@ func (t *timeline) event(id string, ev *eventsv1.Event) *apiv1.TimelineEntry {
 			return &apiv1.TimelineEntry_PageChanged_Page{Title: p.GetTitle(), App: p.GetApp(), Login: p.GetLogin()}
 		}
 		return &apiv1.TimelineEntry{What: &apiv1.TimelineEntry_PageChanged_{PageChanged: &apiv1.TimelineEntry_PageChanged{
-			Ip: ip.Unmap().String(), AddressSpace: refTo(t.spaces, c.GetAddressSpaceId()), Port: c.GetPort(), Old: page(c.GetOld()), New: page(c.GetNew()),
+			Ip: ip.Unmap().String(), AddressSpace: refTo(t.spaces, c.GetAddressSpaceId()), Port: c.GetPort(), Old: page(c.GetOld()), New: page(c.GetNew()), PassedOn: c.GetPassedOn(),
 		}}}
 	case *eventsv1.Event_DeviceNewOnPort:
 		return &apiv1.TimelineEntry{What: &apiv1.TimelineEntry_NewOnPort{NewOnPort: t.moved(ev, nil, d.DeviceNewOnPort.GetLocation())}}
@@ -444,7 +444,7 @@ func (t *timeline) event(id string, ev *eventsv1.Event) *apiv1.TimelineEntry {
 func vulnerabilities(list []*eventsv1.Vulnerability, total uint32) *apiv1.TimelineEntry_Vulnerabilities {
 	all := &apiv1.TimelineEntry_Vulnerabilities{Total: total}
 	for _, v := range list[:min(len(list), maxEventVulns)] {
-		one := &apiv1.TimelineEntry_Vulnerability{CveId: v.GetCveId(), Severity: v.GetSeverity(), Epss: v.Epss} //nolint:protogetter // unset isn't zero
+		one := &apiv1.TimelineEntry_Vulnerability{CveId: v.GetCveId(), Severity: v.GetSeverity(), Epss: v.Epss, PassedOn: v.GetPassedOn()} //nolint:protogetter // unset isn't zero
 		for _, s := range v.GetServices() {
 			if name := strings.TrimSpace(s.GetProduct() + " " + s.GetVersion()); name != "" && !slices.Contains(one.Software, name) {
 				one.Software = append(one.Software, name)

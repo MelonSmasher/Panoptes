@@ -11,6 +11,7 @@ Run these commands from the top of the repository on the central host, unless it
 - [When an eye or a worker is shut out](#when-an-eye-or-a-worker-is-shut-out)
 - [Single sign-on](#single-sign-on)
 - [Signing in with a directory](#signing-in-with-a-directory)
+- [Computers from Active Directory](#computers-from-active-directory)
 - [Confirming who you are](#confirming-who-you-are)
 - [The log of changes](#the-log-of-changes)
 - [Guest networks](#guest-networks)
@@ -636,11 +637,39 @@ Rules for single people can be stricter, and the test may not see those: allow f
 - If you go back to the version before with `upgrade.sh --back`, keys that pause stay so, and nothing there says why. They can go
   on once you've upgraded again.
 
+## Computers from Active Directory
+
+Under **Settings > Directory computers**, Panoptes can read the list of computer accounts from Active Directory once a day,
+including computers that are switched off. It only reads and changes nothing in the directory.
+
+- **One account for both:** if Active Directory is already set up under Settings, Signing in, Panoptes takes its servers and its
+  login, and there's nothing else to enter. When its password changes, change it under Signing in, and it counts for both. If the
+  directory refuses it, neither sends it again for a while, so that the account isn't locked.
+- **If people sign in some other way by now:** the directory can be turned off under Signing in, and its login still reads computers.
+  If its password changes then, untick "Reuse its login as well" and enter the login there. Only deleting it under Signing in ends
+  the reading.
+- **An account of its own:** untick "Reuse its login as well". An ordinary domain account with no extra rights is enough. It can
+  read most of the directory; Panoptes asks only for computer entries and never requests passwords, LAPS attributes, groups or
+  people. Take away its right to add computers to the domain (a default domain account can otherwise join up to ten machines).
+  A wrong password there never uses up the last try of the people who sign in.
+- **When it can't be read:** Panoptes tries again every hour. The list stays as it was.
+- **Wrong passwords:** Panoptes never sends a password by itself while the directory could still be counting: not if this account, or one that
+  could be the same, was refused within a day, nor within half an hour of a try whose answer never came. To have one tried at once, press
+  Edit and save. That counts too, up to the number of wrong passwords that's set under Signing in for the same directory.
+- **Base:** leave "Where computers are" empty to read the whole domain (`defaultNamingContext`), or enter an organizational
+  unit to limit what's read.
+- **What the list says:** the Windows release comes from the build number. Active Directory writes down the last sign-in only now and then,
+  so it can be up to 14 days behind.
+- **When many disappear at once:** a computer is marked gone after two complete daily reads without it. If more than 20 %
+  and at least 10 computers are missing at once, nothing is marked gone at first; they only count as gone if three complete
+  daily reads in a row say the same. If they're back in between, nothing changes.
+
 ## Confirming who you are
 
 Some changes last for longer than a session: a new account, a new password for somebody, or more rights, a
 token for an eye or a worker, a key for lookups or scripts, a server that reports [network sign-ins](network-signins.md), another eye for a switch, which gets its login, where
-alerts go, allowing pictures of screens or cameras, linking your own account to a provider, how people sign in, deleting a device,
+alerts go, allowing pictures of screens or cameras, linking your own account to a provider, how people sign in, a directory that computers are read
+from, deleting a device,
 a login for network gear and where it may go, and deciding which device has a switch's address. For these, it isn't enough to be signed in, because a session can be stolen or left open.
 If you haven't signed in within the last ten minutes, the page asks for your password first. Nobody is
 exempt, not even the owner. Whatever only takes something away, such as shutting somebody out, doesn't ask, with

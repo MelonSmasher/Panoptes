@@ -76,6 +76,17 @@ func aboutVulnerabilities(ctx context.Context, q db.Querier, ev *eventsv1.Event,
 	} else {
 		what.Title = join(title+" on ", who)
 	}
+	// Digests list titles only. Keep the warning even when an alert names several programs.
+	for _, x := range list {
+		if x.GetPassedOn() {
+			if many {
+				what.Title = join(what.Title, " (includes answers passed on by this proxy)")
+			} else {
+				what.Title = join(what.Title, " (passed on by this proxy)")
+			}
+			break
+		}
+	}
 	if d.Name != "" {
 		fact("Device", alert.From(d.Name))
 	}

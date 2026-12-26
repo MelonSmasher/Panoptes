@@ -779,7 +779,7 @@ func service(s indexer.Service) *apiv1.Service {
 	out := &apiv1.Service{
 		Key: serviceKey(s), Port: uint32(s.Port), Transport: s.Transport, Protocol: s.Protocol, Source: s.Source, Data: s.Data, //nolint:gosec // up to 65535
 		Fields:      fieldValues(s, query.Service, "port", "transport", "protocol", "source", "data", "http.html", "ssl", "service.first_seen", "has_screenshot", "screenshot.ocr_text", "vuln.unchecked"),
-		FirstSeenAt: timestamp(&s.FirstSeen), LastSeenAt: timestamp(&s.LastSeen), Ip: s.IP, Access: s.Access,
+		FirstSeenAt: timestamp(&s.FirstSeen), LastSeenAt: timestamp(&s.LastSeen), Ip: s.IP, Access: s.Access, PassedOn: s.PassedOn,
 	}
 	if s.Unchecked != nil && *s.Unchecked {
 		out.Unchecked = apiv1.UncheckedReason_UNCHECKED_REASON_NO_VERSION

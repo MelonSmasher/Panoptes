@@ -411,20 +411,21 @@ func SetWholeBlocks(ctx context.Context, tx pgx.Tx, org identity.OrgID, on bool,
 	return cancelBlocks(ctx, tx, string(org), now)
 }
 
-// scanners is an SQL expression: the workers that scan a device in an address space, which can be those of its site only.
-func scanners(org, space, device, now string) string {
-	return `(SELECT worker_id FROM scan_workers(` + org + `, ` + space + `, ` + atSite(org, device, space) + `, ` + now + `))`
+// scanners is an SQL expression: the workers that scan a device in an address space, which can be those of its site only. never is as in atSite: whoever
+// decides something in the role results has to pass it on, or else it's about the workers of a site that the job doesn't go to.
+func scanners(org, space, device, now string, never ...netip.Prefix) string {
+	return `(SELECT worker_id FROM scan_workers(` + org + `, ` + space + `, ` + atSite(org, device, space, never...) + `, ` + now + `))`
 }
 
 // allWorkersSupportBlocks reports whether there is at least one live worker for a device in space and EVERY live worker
 // for it supports whole blocks. An old worker (supports_blocks = false) must never receive a block job.
-func allWorkersSupportBlocks(ctx context.Context, q db.Querier, org, space, device string, now time.Time) (bool, error) {
+func allWorkersSupportBlocks(ctx context.Context, q db.Querier, org, space, device string, now time.Time, never ...netip.Prefix) (bool, error) {
 	var liveCount, unsupported int
 	err := q.QueryRow(ctx, `
 		SELECT count(*), count(*) FILTER (WHERE NOT w.supports_blocks)
 		FROM worker_address_spaces a
 		JOIN workers w USING (org_id, worker_id)
-		WHERE a.org_id = $1 AND a.address_space_id = $2 AND w.checked_at > $3 AND w.worker_id IN `+scanners("$1", "$2", "$4", "$5"),
+		WHERE a.org_id = $1 AND a.address_space_id = $2 AND w.checked_at > $3 AND w.worker_id IN `+scanners("$1", "$2", "$4", "$5", never...),
 		org, space, now.Add(-live), device, now).Scan(&liveCount, &unsupported)
 	if err != nil {
 		return false, err
@@ -512,7 +513,7 @@ type blockElig struct {
 	mayAllow bool
 }
 
-func checkBlockEligibility(ctx context.Context, q db.Querier, org, space, device string, now time.Time) (blockElig, error) {
+func checkBlockEligibility(ctx context.Context, q db.Querier, org, space, device string, now time.Time, never ...netip.Prefix) (blockElig, error) {
 	on, err := WholeBlocksEnabled(ctx, q, identity.OrgID(org))
 	if err != nil {
 		return blockElig{}, err
@@ -525,7 +526,7 @@ func checkBlockEligibility(ctx context.Context, q db.Querier, org, space, device
 	} else if !in {
 		return blockElig{why: BlockWhyNotInTrial}, nil
 	}
-	supported, err := allWorkersSupportBlocks(ctx, q, org, space, device, now)
+	supported, err := allWorkersSupportBlocks(ctx, q, org, space, device, now, never...)
 	if err != nil {
 		return blockElig{}, err
 	}
@@ -586,7 +587,7 @@ func checkBlockEligibility(ctx context.Context, q db.Querier, org, space, device
 	}
 	var shutOut bool // the worker, by everybody
 	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM worker_address_spaces a JOIN workers w USING (org_id, worker_id) WHERE a.org_id = $1 AND a.address_space_id = $2 AND w.checked_at > $3 AND w.shut_out_told
-			AND w.worker_id IN `+scanners("$1", "$2", "$4", "$5")+`)`, org, space, now.Add(-live), device, now).Scan(&shutOut); err != nil {
+			AND w.worker_id IN `+scanners("$1", "$2", "$4", "$5", never...)+`)`, org, space, now.Add(-live), device, now).Scan(&shutOut); err != nil {
 		return blockElig{}, err
 	}
 	if shutOut {
@@ -835,7 +836,7 @@ func (r *Results) attachBlock(ctx context.Context, tx pgx.Tx, org string, d due,
 	if err != nil || !free || round {
 		return false, err
 	}
-	elig, err := checkBlockEligibility(ctx, tx, org, d.space, d.device, now)
+	elig, err := checkBlockEligibility(ctx, tx, org, d.space, d.device, now, r.cfg.Never...)
 	if err != nil || !elig.ok {
 		return false, err
 	}
@@ -944,7 +945,7 @@ func (r *Results) nextOfRound(ctx context.Context, tx pgx.Tx, org string, d due,
 		}
 		return false, nil
 	}
-	elig, err := checkBlockEligibility(ctx, tx, org, d.space, d.device, now)
+	elig, err := checkBlockEligibility(ctx, tx, org, d.space, d.device, now, r.cfg.Never...)
 	if err != nil {
 		return false, err
 	}

@@ -1,0 +1,223 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/sign_in.proto";
+
+// DirectoryComputersService manages read-only Active Directory sources for computer inventory
+// and lists the computers read from them. All calls require an administrator.
+service DirectoryComputersService {
+  // ListDirectoryComputerSources returns configured computer sources and any Active Directory
+  // sign-in servers whose connection (and optionally login) can be reused.
+  rpc ListDirectoryComputerSources(ListDirectoryComputerSourcesRequest) returns (ListDirectoryComputerSourcesResponse);
+
+  // CreateDirectoryComputerSource adds an Active Directory computer source, tests the connection,
+  // and turns it on right away if it works.
+  rpc CreateDirectoryComputerSource(CreateDirectoryComputerSourceRequest) returns (CreateDirectoryComputerSourceResponse);
+  // UpdateDirectoryComputerSource updates a source's settings and tests connection changes. Returns ABORTED on revision mismatch.
+  rpc UpdateDirectoryComputerSource(UpdateDirectoryComputerSourceRequest) returns (UpdateDirectoryComputerSourceResponse);
+  // DeleteDirectoryComputerSource removes a source and all computer rows read from it.
+  rpc DeleteDirectoryComputerSource(DeleteDirectoryComputerSourceRequest) returns (DeleteDirectoryComputerSourceResponse);
+
+  // TurnOnDirectoryComputerSource resumes daily reading for a source that was turned off.
+  rpc TurnOnDirectoryComputerSource(TurnOnDirectoryComputerSourceRequest) returns (TurnOnDirectoryComputerSourceResponse);
+  // TurnOffDirectoryComputerSource pauses reading while keeping already-read computer rows.
+  rpc TurnOffDirectoryComputerSource(TurnOffDirectoryComputerSourceRequest) returns (TurnOffDirectoryComputerSourceResponse);
+  // ReadDirectoryComputersNow marks the source due so the watcher reads it within a minute (rate-limited).
+  rpc ReadDirectoryComputersNow(ReadDirectoryComputersNowRequest) returns (ReadDirectoryComputersNowResponse);
+
+  // ListDirectoryComputers returns a searchable, paginated list of computers read from directories.
+  rpc ListDirectoryComputers(ListDirectoryComputersRequest) returns (ListDirectoryComputersResponse);
+}
+
+message ListDirectoryComputerSourcesRequest {}
+
+message ListDirectoryComputerSourcesResponse {
+  repeated DirectoryComputerSource sources = 1;
+  // Active Directory servers already set up under Settings -> Signing in, offered for quick reuse.
+  repeated SignInDirectoryOption sign_in_directories = 2;
+}
+
+message SignInDirectoryOption {
+  string directory_id = 1;
+  string name = 2;
+  repeated string servers = 3;
+  bool start_tls = 4;
+  string ca = 5;
+  string service_account = 6;
+  bool on = 7;
+}
+
+message DirectoryComputerSourceSettings {
+  // Display name in Settings, up to 40 characters.
+  string name = 1;
+  // Optional ID of an Active Directory server under Settings -> Signing in.
+  string sign_in_directory_id = 2;
+  // Reuse the sign-in directory's servers, TLS, CA and login (sharing its refusal pause).
+  bool reuse_login = 3;
+  // Up to five domain controller names or addresses (ignored when reuse_login is true).
+  repeated string servers = 4;
+  // StartTLS on port 389 instead of LDAPS on port 636.
+  bool start_tls = 5;
+  // Optional private CA certificates in PEM (no private keys).
+  string ca = 6;
+  // Read-only login as name@domain or a distinguished name (ignored when reuse_login is true).
+  string service_account = 7;
+  // Optional distinguished name below which computer accounts live; empty reads the whole domain.
+  string base = 8;
+}
+
+message DirectoryComputerSource {
+  string source_id = 1;
+  int64 revision = 2;
+  DirectoryComputerSourceSettings settings = 3;
+  bool on = 4;
+  // True while it's being read, or about to be.
+  bool reading = 5;
+  google.protobuf.Timestamp last_read_at = 6;
+  google.protobuf.Timestamp last_complete_at = 7;
+  google.protobuf.Timestamp failing_since = 8;
+  // What's wrong, and when Panoptes tries again. Without failing_since, it was read, and this is a note about it.
+  string last_error = 9;
+  bool last_truncated = 10;
+  bool secret_lost = 11;
+  // True when reuse_login points to a Signing-in directory that was removed.
+  bool sign_in_removed = 12;
+  // Counts of stored computer rows for this source.
+  uint32 enabled_computers = 13;
+  uint32 disabled_computers = 14;
+  uint32 gone_computers = 15;
+  // Set when a >20% (>=10) disappearance is held until three consecutive complete reads agree.
+  google.protobuf.Timestamp drop_held_at = 16;
+  uint32 drop_held_count = 17;
+  uint32 drop_held_total = 18;
+  uint32 drop_held_reads = 19;
+  string sign_in_name = 20;
+  // True when an administrator turned this source off (so "Turn on" is offered).
+  bool turned_off = 21;
+  // The last read that found something, and how many computers. The counts above are what the list has, which can be more.
+  google.protobuf.Timestamp last_good_at = 22;
+  uint32 last_good_count = 23;
+  // Computers that the login may not read the state of.
+  uint32 unknown_computers = 24;
+}
+
+message CreateDirectoryComputerSourceRequest {
+  DirectoryComputerSourceSettings settings = 1;
+  // Service account password; omitted when settings.reuse_login is true.
+  string secret = 2 [debug_redact = true];
+}
+
+message CreateDirectoryComputerSourceResponse {
+  DirectoryComputerSource source = 1;
+  repeated SignInTestStep steps = 2;
+  bool passed = 3;
+}
+
+message UpdateDirectoryComputerSourceRequest {
+  string source_id = 1;
+  int64 revision = 2;
+  DirectoryComputerSourceSettings settings = 3;
+  // Optional unless servers, encryption, CA or service account changed (or secret_lost is true).
+  string secret = 4 [debug_redact = true];
+}
+
+message UpdateDirectoryComputerSourceResponse {
+  DirectoryComputerSource source = 1;
+  repeated SignInTestStep steps = 2;
+  bool passed = 3;
+}
+
+message DeleteDirectoryComputerSourceRequest {
+  string source_id = 1;
+}
+
+message DeleteDirectoryComputerSourceResponse {}
+
+message TurnOnDirectoryComputerSourceRequest {
+  string source_id = 1;
+  int64 revision = 2;
+}
+
+message TurnOnDirectoryComputerSourceResponse {
+  DirectoryComputerSource source = 1;
+}
+
+message TurnOffDirectoryComputerSourceRequest {
+  string source_id = 1;
+}
+
+message TurnOffDirectoryComputerSourceResponse {}
+
+message ReadDirectoryComputersNowRequest {
+  string source_id = 1;
+}
+
+message ReadDirectoryComputersNowResponse {
+  DirectoryComputerSource source = 1;
+}
+
+enum DirectoryComputerStateFilter {
+  DIRECTORY_COMPUTER_STATE_FILTER_UNSPECIFIED = 0;
+  DIRECTORY_COMPUTER_STATE_FILTER_ACTIVE = 1;   // enabled and not gone
+  DIRECTORY_COMPUTER_STATE_FILTER_DISABLED = 2; // disabled in AD and not gone
+  DIRECTORY_COMPUTER_STATE_FILTER_GONE = 3;     // gone after 2 complete reads
+  DIRECTORY_COMPUTER_STATE_FILTER_ALL = 4;      // everything including disabled and gone
+}
+
+enum DirectoryComputerSystemFilter {
+  DIRECTORY_COMPUTER_SYSTEM_FILTER_UNSPECIFIED = 0;
+  DIRECTORY_COMPUTER_SYSTEM_FILTER_WINDOWS = 1;
+  DIRECTORY_COMPUTER_SYSTEM_FILTER_OTHER = 2;
+}
+
+message ListDirectoryComputersRequest {
+  // Optional: limit to one source. Empty returns across all sources in the organization, and a computer that several have once.
+  string source_id = 1;
+  // Case-insensitive substring across name, hostname, account, system, edition and release.
+  string search = 2;
+  DirectoryComputerStateFilter state = 3;
+  DirectoryComputerSystemFilter system = 4;
+  uint32 page_size = 5;
+  uint32 offset = 6;
+}
+
+message DirectoryComputer {
+  string source_id = 1;
+  string source_name = 2;
+  string object_id = 3;
+  string dns_host_name = 4;
+  string cn = 5;
+  string account_name = 6;
+  // Raw operatingSystem (preserves edition and LTSC).
+  string os = 7;
+  // Raw operatingSystemVersion (e.g. "10.0 (26100)").
+  string os_version = 8;
+  // Parsed Windows release (e.g. "Windows 11 24H2"), or empty for unknown builds / non-Windows.
+  string release = 9;
+  bool is_windows = 10;
+  google.protobuf.Timestamp last_logon_at = 11;
+  google.protobuf.Timestamp pwd_last_set_at = 12;
+  google.protobuf.Timestamp os_changed_at = 13;
+  google.protobuf.Timestamp created_there_at = 14;
+  bool disabled = 15;
+  // The directory doesn't say whether it's disabled, and never has.
+  bool state_unknown = 23;
+  google.protobuf.Timestamp first_read_at = 16;
+  google.protobuf.Timestamp last_read_at = 17;
+  google.protobuf.Timestamp gone_at = 18;
+  // The device from which the computer itself has signed in to the network last. Empty if none has reported that, or if several
+  // computers sign in there, as at a dock.
+  string device_id = 19;
+}
+
+message ListDirectoryComputersResponse {
+  repeated DirectoryComputer computers = 1;
+  uint32 total = 2;
+  uint32 enabled_total = 3;
+  uint32 disabled_total = 4;
+  uint32 gone_total = 5;
+  uint32 windows_total = 6;
+  uint32 other_total = 7;
+}

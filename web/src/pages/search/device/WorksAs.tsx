@@ -17,7 +17,7 @@ export function WorksAs({ proxy }: { proxy: NonNullable<Facts["reverseProxy"]> }
     <>
       <div className="facts__aside">
         Somebody here has said that it's no reverse proxy.
-        {proof && " Panoptes still finds signs of one and keeps the warning on answers it finds were passed on."}
+        {proof && " Panoptes still finds signs of one."}
       </div>
       {proof}
     </>
@@ -35,7 +35,7 @@ export function WorksAs({ proxy }: { proxy: NonNullable<Facts["reverseProxy"]> }
           </Fragment>
         ))}
       </div>
-      <div className="facts__aside">{"It "}{proxy.probably ? "appears to pass" : "passes"} requests on, to other machines or to other programs on this one.{person && " Somebody here has said so."}</div>
+      <div className="facts__aside">{"It "}{proxy.probably ? "appears to pass" : "passes"} requests on to other machines or programs.{person && " Somebody here has said so."}</div>
       {proof}
     </>
   );

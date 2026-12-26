@@ -1,0 +1,57 @@
+.dircomp__meta {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.dircomp__row--muted th,
+.dircomp__row--muted td {
+  color: var(--quiet);
+}
+
+.dircomp__name {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.dircomp__fqdn {
+  color: var(--quiet);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.dircomp__os {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.dircomp__release {
+  font-weight: var(--strong);
+}
+
+.dircomp__edition {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.dircomp__pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: center;
+  padding-top: var(--space-2);
+}
+
+.dircomp__pager-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.dircomp__details {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.dircomp__ca {
+  min-height: 8rem;
+}

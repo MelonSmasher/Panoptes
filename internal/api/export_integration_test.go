@@ -67,7 +67,7 @@ func TestIntegrationExport(t *testing.T) {
 		return s
 	}
 	ssh := indexer.Service{Port: 22, Transport: "tcp", Protocol: "ssh", Source: "active", IP: "192.0.2.7", Product: "OpenSSH", Version: "9.6", Data: "SSH-2.0-OpenSSH_9.6\r\n", FirstSeen: noon.Add(-time.Hour), LastSeen: noon}
-	web := page(indexer.Service{Port: 80, Transport: "tcp", Protocol: "http", Source: "active", IP: "192.0.2.7", FirstSeen: noon.Add(-time.Hour), LastSeen: noon})
+	web := page(indexer.Service{PassedOn: true, Port: 80, Transport: "tcp", Protocol: "http", Source: "active", IP: "192.0.2.7", FirstSeen: noon.Add(-time.Hour), LastSeen: noon})
 	x.store(
 		searchable("acme", "nas", 0, func(d *indexer.Device) {
 			d.Note = "secret words" // a note can only be searched for
@@ -99,8 +99,8 @@ func TestIntegrationExport(t *testing.T) {
 	if got := rows("", "device"); !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("the devices are\n%q\nwant\n%q", got, want)
 	}
-	first := []string{"nas", "nas", "Main Street", "192.0.2.7", "22", "tcp", "ssh", "active", "OpenSSH", "9.6", "", "", "", "", "SSH-2.0-OpenSSH_9.6\n", at(time.Hour), at(0), "", "nas"}
-	second := []string{"nas", "nas", "Main Street", "192.0.2.7", "80", "tcp", "http", "active", "", "", "200", "'=cmd|' /C calc'!A0", "", "", "", at(time.Hour), at(0), "", "nas"}
+	first := []string{"nas", "nas", "Main Street", "192.0.2.7", "22", "tcp", "ssh", "active", "OpenSSH", "9.6", "", "", "", "", "SSH-2.0-OpenSSH_9.6\n", at(time.Hour), at(0), "", "nas", ""}
+	second := []string{"nas", "nas", "Main Street", "192.0.2.7", "80", "tcp", "http", "active", "", "", "200", "'=cmd|' /C calc'!A0", "", "", "", at(time.Hour), at(0), "", "nas", "yes"}
 	if got, want := rows("hostname:nas", "service"), [][]string{serviceColumns, first, second}; !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("all services of a device are\n%q\nwant\n%q", got, want)
 	}
@@ -129,7 +129,7 @@ func TestIntegrationExport(t *testing.T) {
 	if err := json.Unmarshal([]byte(member.file("port:80", "json", "service")), &services); err != nil {
 		t.Fatal(err)
 	}
-	if s := services.Services; len(s) != 1 || s[0].DeviceID != "nas" || s[0].Service.Port != 80 || s[0].Service.HTTP == nil {
+	if s := services.Services; len(s) != 1 || s[0].DeviceID != "nas" || s[0].Service.Port != 80 || s[0].Service.HTTP == nil || !s[0].Service.PassedOn {
 		t.Errorf("the services in JSON are %+v", s)
 	}
 

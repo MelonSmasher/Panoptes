@@ -85,7 +85,7 @@ export function Vulnerabilities({ id }: { id: string }) {
         {possible.length > 0 && (
           <List
             title="Possible"
-            intro="Something speaks against being sure of these, and they cause no alerts. Often the software comes from a distribution, which repairs old versions."
+            intro="These are less certain. A proxy may pass on an answer from another machine. Panoptes can still warn you if attackers exploit that vulnerability elsewhere."
             vulnerabilities={possible}
             {...props}
           />

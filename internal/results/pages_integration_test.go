@@ -97,6 +97,22 @@ func TestIntegrationAWebPageChanges(t *testing.T) {
 	}
 }
 
+func TestIntegrationForwardedPageChange(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	w.device("web")
+	w.bind("web", "lan", "192.0.2.10")
+	for _, title := range []string{"Home", "Files", "Files"} {
+		s := site(title, "", false)
+		s.Data = "HTTP/1.1 200 OK\nVia: 1.1 Caddy"
+		w.apply(w.found(w.ask("web", "lan"), 0, complete, map[uint16]*enrichv1.Service{80: s}, nil, nil))
+		w.step(day)
+	}
+	if list := w.told("web", "service.page_changed"); len(list) != 1 || !list[0].GetServicePageChanged().GetPassedOn() {
+		t.Errorf("the change was %v", list)
+	}
+}
+
 // Two runs of one job are one look, the same news at another address isn't any, and an address that somebody else has now
 // starts anew.
 func TestIntegrationWhoseWebPageChanged(t *testing.T) {

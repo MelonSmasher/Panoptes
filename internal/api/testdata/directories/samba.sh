@@ -21,4 +21,47 @@ samba-tool group add Mail --group-type=Distribution >/dev/null
 samba-tool group addmembers Inner sam >/dev/null
 samba-tool group addmembers Outer Inner >/dev/null
 samba-tool group addmembers Other robin >/dev/null
+# Computers for computer-inventory tests, in an OU of their own so OU=Staff stays unchanged.
+samba-tool ou create 'OU=Workstations,DC=example,DC=test' >/dev/null
+for name in wkstn-01 srv-01 old-pc weird-pc; do
+	samba-tool computer create "$name" --computerou=OU=Workstations >/dev/null
+done
+for name in wkstn-01 srv-01 weird-pc; do
+	samba-tool user setpassword "${name}\$" --newpassword='Only-for-tests-1' >/dev/null
+	samba-tool user enable "${name}\$" >/dev/null
+done
+samba-tool user disable 'old-pc$' >/dev/null
+python3 - <<'PY'
+import ldb
+from samba.auth import system_session
+from samba.param import LoadParm
+from samba.samdb import SamDB
+
+samdb = SamDB(url="/var/lib/samba/private/sam.ldb", session_info=system_session(), lp=LoadParm())
+updates = [
+    ("CN=wkstn-01,OU=Workstations,DC=example,DC=test", {
+        "dNSHostName": "wkstn-01.example.test",
+        "operatingSystem": "Windows 11 Pro",
+        "operatingSystemVersion": "10.0 (26100)",
+        "lastLogonTimestamp": "133790000000000000",
+    }),
+    ("CN=srv-01,OU=Workstations,DC=example,DC=test", {
+        "dNSHostName": "srv-01.example.test",
+        "operatingSystem": "Windows Server 2025 Standard",
+        "operatingSystemVersion": "10.0 (26100)",
+    }),
+    ("CN=old-pc,OU=Workstations,DC=example,DC=test", {
+        "operatingSystem": "Windows 10 Enterprise",
+        "operatingSystemVersion": "10.0 (19045)",
+    }),
+    ("CN=weird-pc,OU=Workstations,DC=example,DC=test", {
+        "operatingSystem": "Windows 11 Enterprise " * 15,
+    }),
+]
+for dn, attrs in updates:
+    m = ldb.Message(ldb.Dn(samdb, dn))
+    for k, v in attrs.items():
+        m[k] = ldb.MessageElement(v, ldb.FLAG_MOD_REPLACE, k)
+    samdb.modify(m)
+PY
 exec samba --foreground --no-process-group --debug-stdout
