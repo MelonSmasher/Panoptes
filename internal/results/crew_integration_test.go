@@ -571,6 +571,29 @@ func TestIntegrationASiteThatNobodyScans(t *testing.T) {
 	}
 }
 
+// A device is in no range, and nobody knows at which site it is. Once every worker is for some site, it's still scanned: by one whose firewall guard opens
+// its network.
+func TestIntegrationNobodyKnowsTheSite(t *testing.T) {
+	t.Parallel()
+	const opens = `UPDATE workers SET guard_reach = '{"only": true, "open": [{"network": "203.0.113.0/24"}]}', guard_reach_at = $1::timestamptz - interval '1 hour' WHERE worker_id = 'west'`
+	for _, tt := range []struct{ what, others, want string }{
+		{"one without sites is there", `SELECT 1`, "a="},
+		{"one without sites is there, and its guard keeps it out", `UPDATE workers SET guard_reach = '{"only": true, "open": []}', guard_reach_at = '2020-01-01' WHERE worker_id = 'w1'`, "a=mill"},
+		{"every worker has a site", `DELETE FROM worker_address_spaces WHERE worker_id = 'w1'`, "a=mill"},
+		{"and no guard says who gets in", `WITH none AS (UPDATE workers SET guard_reach = NULL) DELETE FROM worker_address_spaces WHERE worker_id = 'w1'`, ""},
+		{"and one has a default route", `WITH everything AS (UPDATE workers SET guard_reach = '{"only": true, "open": [{"network": "0.0.0.0/0"}]}') DELETE FROM worker_address_spaces WHERE worker_id = 'w1'`, ""},
+	} {
+		w := twoSites(t)
+		w.exec(opens, w.now)
+		w.exec(tt.others)
+		w.comesTo("a", "203.0.113.10")
+		if got := w.goTo(); got != tt.want {
+			scans, err := Scans(t.Context(), w.pool, "acme", "a", w.now)
+			t.Errorf("%s: it goes to %q, want %q; its page says %+v, %v", tt.what, got, tt.want, scans, err)
+		}
+	}
+}
+
 // addresses issues the one job that's due, and returns which addresses it has.
 func (w *world) addresses() (list []string) {
 	w.t.Helper()
@@ -639,6 +662,11 @@ func TestIntegrationWhoeverGetsIn(t *testing.T) {
 		{"its guard keeps it out of one network", func(w *world) {
 			w.exec(`UPDATE workers SET guard_reach = '{"only": false, "closed": [{"network": "192.0.2.64/26"}]}', guard_reach_at = $1::timestamptz - interval '1 hour' WHERE worker_id = 'east'`, w.now)
 		}, "a=harbor b="},
+		{"somebody has just opened something else for it", func(w *world) {
+			w.guard("east", time.Hour, low)
+			w.exec(`UPDATE workers SET guard_reach_before = guard_reach`)
+			w.guard("east", time.Minute, low, "10.9.0.0/24")
+		}, "a=harbor b="},
 		{"another one of the site's own gets in there", func(w *world) {
 			w.guard("east", time.Hour, low)
 			w.worker("east2", "harbor")
@@ -653,6 +681,11 @@ func TestIntegrationWhoeverGetsIn(t *testing.T) {
 			w.worker("east2", "harbor")
 			w.exec(`UPDATE workers SET checked_at = $1 WHERE worker_id = 'east2'`, w.now.Add(-3*time.Hour))
 		}, "a=harbor b="},
+		{"and so is the one without sites", func(w *world) {
+			w.guard("east", time.Hour, low)
+			w.worker("east2", "harbor")
+			w.exec(`UPDATE workers SET checked_at = $1 WHERE worker_id IN ('east2', 'w1')`, w.now.Add(-3*time.Hour))
+		}, "a=harbor b=harbor"},
 		{"nobody knows, because the center was away as well", func(w *world) {
 			w.guard("east", time.Hour, low)
 			w.worker("east2", "harbor")
@@ -722,26 +755,39 @@ type onlooker struct {
 	spaces, sites      []string
 	heard, since       time.Duration // ago
 	waits, itself, new bool
-	guard, only        bool
-	nets               []netip.Prefix // open with only, and closed without
+	now, before        said
+}
+
+// said is what a worker's guard lets it into.
+type said struct {
+	something, only bool
+	nets            []netip.Prefix // open with only, and closed without
+}
+
+// counts is what the guard says, or what it said before, if it hasn't said so for long.
+func (o onlooker) counts() said {
+	if o.now.something && o.new {
+		return o.before
+	}
+	return o.now
 }
 
 func (o onlooker) getsIn(ip netip.Addr) bool {
-	listed := slices.ContainsFunc(o.nets, func(n netip.Prefix) bool { return n.Contains(ip) })
-	switch {
-	case o.waits && o.itself && len(o.sites) > 0:
-		return false
-	case !o.guard || o.new:
-		return true
-	case o.only:
-		return listed
-	}
-	return !listed
+	guard := o.counts()
+	listed := slices.ContainsFunc(guard.nets, func(n netip.Prefix) bool { return n.Contains(ip) })
+	return (!o.waits || !o.itself || len(o.sites) == 0) && (!guard.something || listed == guard.only)
 }
 
-// scansAt returns the site whose workers scan an address that's at this one, or "" if it's up to those without sites because of a guard.
+// opens is whether the guard names the address's network, which a default route doesn't.
+func (o onlooker) opens(ip netip.Addr) bool {
+	guard := o.counts()
+	return guard.something && guard.only && slices.ContainsFunc(guard.nets, func(n netip.Prefix) bool { return n.Bits() > 0 && n.Contains(ip) })
+}
+
+// scansAt returns the site whose workers scan an address that's at this one, or "" if it's up to those without sites because of a guard. If nobody knows
+// at which site it is, that's up to them as well, if one gets in. Otherwise it's for whoever's guard names its network.
 func scansAt(workers []onlooker, space, site string, ip netip.Addr) string {
-	own, in, others := 0, 0, false
+	own, in, others, named := 0, 0, false, ""
 	last, stands := 1000*time.Hour, false // when the last of the site's own was heard that gets in, and whether somebody else could step in
 	for _, o := range workers {
 		if !slices.Contains(o.spaces, space) {
@@ -754,12 +800,18 @@ func scansAt(workers []onlooker, space, site string, ip netip.Addr) string {
 				in++
 				last = min(last, o.heard)
 			}
+		case len(o.sites) > 0 && o.getsIn(ip) && o.opens(ip):
+			if first := slices.Min(o.sites); named == "" || first < named {
+				named = first
+			}
 		case len(o.sites) == 0 && o.getsIn(ip):
 			others = true
 			stands = stands || o.heard < 2*time.Minute && !o.waits && o.since >= time.Hour
 		}
 	}
 	switch {
+	case site == "" && !others:
+		return named
 	case site == "" || own == in:
 		return site
 	case in == 0 && others, in > 0 && last >= time.Hour && stands:
@@ -804,7 +856,8 @@ func TestIntegrationLookingAgainSaysWhoScans(t *testing.T) {
 			}
 		}
 	}
-	cuts := []string{"192.0.2.0/24", "192.0.2.0/25", "192.0.2.104/29", "192.0.2.128/28", "198.51.100.0/24", "198.51.100.112/28", "10.7.0.0/22", "10.7.1.0/24", "10.7.2.144/28", "10.0.0.0/8", "2001:db8:1::/64", "2001:db8:1::/121", "2001:db8:1::160/124"}
+	cuts := []string{"192.0.2.0/24", "192.0.2.0/25", "192.0.2.104/29", "192.0.2.128/28", "198.51.100.0/24", "198.51.100.112/28", "10.7.0.0/22", "10.7.1.0/24", "10.7.2.144/28", "10.0.0.0/8", "2001:db8:1::/64", "2001:db8:1::/121", "2001:db8:1::160/124",
+		"203.0.113.0/24", "203.0.113.112/28", "0.0.0.0/0", "::/0"}
 	rnd := rand.New(rand.NewPCG(3, 3)) //nolint:gosec // a test
 	seen := map[string]int{}
 	for round := range 60 {
@@ -814,25 +867,31 @@ func TestIntegrationLookingAgainSaysWhoScans(t *testing.T) {
 		var workers []onlooker
 		for i := range 2 + rnd.IntN(5) {
 			o := onlooker{id: fmt.Sprintf("n%d", i), spaces: [][]string{{"lan"}, {"dmz"}, {"lan", "dmz"}}[rnd.IntN(3)], heard: []time.Duration{0, 0, 20 * time.Minute, 3 * time.Hour}[rnd.IntN(4)], since: []time.Duration{10 * time.Minute, 5 * time.Hour}[rnd.IntN(2)],
-				waits: rnd.IntN(6) == 0, itself: rnd.IntN(2) == 0, new: rnd.IntN(5) == 0, guard: rnd.IntN(4) > 0, only: rnd.IntN(3) > 0}
+				waits: rnd.IntN(6) == 0, itself: rnd.IntN(2) == 0, new: rnd.IntN(3) == 0}
 			for _, site := range []string{"harbor", "mill", "pier", "quay"} {
 				if rnd.IntN(4) == 0 {
 					o.sites = append(o.sites, site)
 				}
 			}
-			nets := []string{}
-			for _, c := range cuts {
-				if o.guard && rnd.IntN(3) == 0 {
-					o.nets, nets = append(o.nets, netip.MustParsePrefix(c)), append(nets, c)
+			for _, g := range []*said{&o.now, &o.before} {
+				g.something, g.only = rnd.IntN(4) > 0, rnd.IntN(3) > 0
+				for _, c := range cuts {
+					if g.something && rnd.IntN(4) == 0 {
+						g.nets = append(g.nets, netip.MustParsePrefix(c))
+					}
 				}
 			}
 			workers = append(workers, o)
 			w.worker(o.id, o.sites...)
 			w.exec(`DELETE FROM worker_address_spaces WHERE worker_id = $1`, o.id)
 			w.exec(`INSERT INTO worker_address_spaces (org_id, worker_id, address_space_id) SELECT 'acme', $1, unnest($2::text[])`, o.id, o.spaces)
-			w.exec(`UPDATE workers SET checked_at = $2, joined_at = $3, waits_for_guard = CASE WHEN $4 THEN 'not yet' ELSE '' END, site_choice = CASE WHEN $5 THEN 'itself' ELSE 'people' END, guard_reach_at = $6,
-				guard_reach = CASE WHEN $7 THEN jsonb_build_object('only', $8::boolean, CASE WHEN $8 THEN 'open' ELSE 'closed' END, (SELECT coalesce(jsonb_agg(jsonb_build_object('network', n)), '[]') FROM unnest($9::text[]) n)) END WHERE worker_id = $1`,
-				o.id, w.now.Add(-o.heard), w.now.Add(-o.since), o.waits, o.itself, w.now.Add(-map[bool]time.Duration{true: time.Minute, false: time.Hour}[o.new]), o.guard, o.only, nets)
+			w.exec(`UPDATE workers SET checked_at = $2, joined_at = $3, waits_for_guard = CASE WHEN $4 THEN 'not yet' ELSE '' END, site_choice = CASE WHEN $5 THEN 'itself' ELSE 'people' END, guard_reach_at = $6 WHERE worker_id = $1`,
+				o.id, w.now.Add(-o.heard), w.now.Add(-o.since), o.waits, o.itself, w.now.Add(-map[bool]time.Duration{true: time.Minute, false: time.Hour}[o.new]))
+			for column, g := range map[string]said{"guard_reach": o.now, "guard_reach_before": o.before} {
+				if g.something {
+					w.exec(`UPDATE workers SET `+column+` = jsonb_build_object('only', $2::boolean, CASE WHEN $2 THEN 'open' ELSE 'closed' END, (SELECT coalesce(jsonb_agg(jsonb_build_object('network', n)), '[]') FROM unnest($3::cidr[]) n)) WHERE worker_id = $1`, o.id, g.only, append([]netip.Prefix{}, g.nets...))
+				}
+			}
 		}
 		if err := pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error { return w.r.lookAgain(t.Context(), tx, "acme") }); err != nil {
 			t.Fatal(err)
@@ -844,9 +903,12 @@ func TestIntegrationLookingAgainSaysWhoScans(t *testing.T) {
 			if got != want || alone != want {
 				t.Errorf("round %d: %s at %s in %s is up to %q, and %q if it's asked about alone, want %q\n%+v", round, at[id], siteOf[id], space, got, alone, want, workers)
 			}
-			if siteOf[id] != "" && want == "" {
+			switch {
+			case siteOf[id] == "" && want != "":
+				seen["whoever is named"]++
+			case siteOf[id] != "" && want == "":
 				seen["others"]++
-			} else if siteOf[id] != "" {
+			case want != "":
 				seen["its site"]++
 			}
 			return nil
@@ -857,7 +919,7 @@ func TestIntegrationLookingAgainSaysWhoScans(t *testing.T) {
 			return // one round says enough
 		}
 	}
-	if seen["others"] < 200 || seen["its site"] < 200 {
+	if seen["others"] < 200 || seen["its site"] < 200 || seen["whoever is named"] < 40 {
 		t.Errorf("that shows little: %v", seen)
 	}
 }

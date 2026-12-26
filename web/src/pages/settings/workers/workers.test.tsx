@@ -228,7 +228,7 @@ describe("the sites", () => {
     expect((await place("Island")).textContent).toContain("Nobody scans this site, because no worker is for the address space Far. Choose it for one under “Edit”");
     expect((await place("Wharf")).textContent).toContain("worker-a was last heard 2 hours ago. Workers without sites take over as soon as one has been there for an hour");
     expect((await place("Pier")).textContent).toContain("worker-a was last heard 20 minutes ago, and there's no worker without sites to take over");
-    expect((await place("At no site")).textContent).toContain("It takes one without sites");
+    expect((await place("At no site")).textContent).toMatch(/Nobody scans (them|the others): their networks are in no range/);
   });
 
   test("a worker that waits for the firewall guard says so, and so does its site", async () => {

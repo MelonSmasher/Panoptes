@@ -93,6 +93,10 @@ func TestIntegrationAGuardFallsSilent(t *testing.T) {
 		is("the guard has failed", silent)
 		guardSays(t, dir, good, 0)
 		is("it's in place again", "One Two")
+		more := good
+		more.Reach = &status.Reach{Only: true, Open: append([]status.Network{{Network: netip.MustParsePrefix("10.9.0.0/24"), Interface: "vlan20"}}, good.Reach.Open...)}
+		guardSays(t, dir, more, 0)
+		is("somebody has opened something else for it", "One Two")
 		if err := os.Remove(filepath.Join(dir, status.FileName)); err != nil {
 			t.Fatal(err)
 		}

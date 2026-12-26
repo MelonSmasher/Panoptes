@@ -83,7 +83,7 @@ test.each<[Partial<Scan>, string]>([
   ],
   [{ state: "no_worker" }, "Not scanned yet. It isn't scanned, because no worker is for the address space main."],
   [{ state: "no_worker_at_site", nobodyAt: { id: "s", name: "Harbor" } }, "Not scanned yet. It isn't scanned, because no worker is for its site Harbor: every one is only for others."],
-  [{ state: "no_worker_at_site" }, "Not scanned yet. It isn't scanned, because every worker is only for some sites, and it isn't known at which this device is."],
+  [{ state: "no_worker_at_site" }, "Not scanned yet. Nobody scans it: its network is in no range."],
   [{ last, due: hours(-0.5), waitsFor: { worker: { id: "w", name: "worker-harbor" }, guard: true } }, "Scanned 3 hours ago by worker-office. It waits for worker-harbor, which waits for the firewall guard on its host."],
   [{ last, due: hours(-0.5), waitsFor: { worker: { id: "w", name: "worker-harbor" }, heard: hours(-2) } }, "Scanned 3 hours ago by worker-office. It waits for worker-harbor, which was last heard 2 hours ago."],
 ])("says how it stands: %j", async (scan, text) => {

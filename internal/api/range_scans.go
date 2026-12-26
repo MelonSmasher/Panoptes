@@ -39,6 +39,7 @@ type scanWorker struct {
 	waits bool
 	// yields: it waits, and nobody has chosen its sites. So nobody waits for it, and those without sites scan there.
 	yields bool
+	lately bool // it was heard within the last hour
 	reach  *guardReach
 }
 
@@ -109,6 +110,7 @@ func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time
 			return w, err
 		}
 		w.online = workerState(now, heard, enrolled, nil) == apiv1.WorkerState_WORKER_STATE_ONLINE
+		w.lately = enrolled != nil && (enrolled.After(now.Add(-time.Hour)) || heard != nil && heard.After(now.Add(-time.Hour)))
 		if reach != nil {
 			w.reach = &guardReach{}
 			return w, json.Unmarshal(reach, w.reach)
@@ -172,16 +174,24 @@ func (s *rangeScans) of(space, site string, n netip.Prefix, off bool) *apiv1.Por
 	rank := map[apiv1.PortScan_State]int{
 		apiv1.PortScan_STATE_WORKER_OFFLINE: 1, apiv1.PortScan_STATE_WAITS_FOR_GUARD: 2, apiv1.PortScan_STATE_GUARDED: 3, apiv1.PortScan_STATE_PARTLY: 4, apiv1.PortScan_STATE_SCANNED: 5,
 	}
-	mine := s.inCharge(space, site)
-	among := func(list []string) func(scanWorker) bool {
-		return func(w scanWorker) bool {
-			_, some := w.reach.lets(n)
-			return some && !w.yields && slices.Contains(list, w.named.GetId())
+	mine, others := s.inCharge(space, site), s.inCharge(space, "")
+	getIn := func(list []string, lately bool) (in []string) {
+		for _, w := range s.workers {
+			if _, some := w.reach.lets(n); some && !w.yields && (w.lately || !lately) && slices.Contains(list, w.named.GetId()) {
+				in = append(in, w.named.GetId())
+			}
 		}
+		return in
 	}
-	// Where none of the site's own gets in, it's up to those without sites. See site_for_scans in the database.
-	if others := s.inCharge(space, ""); !slices.ContainsFunc(s.workers, among(mine)) && slices.ContainsFunc(s.workers, among(others)) {
-		mine = others
+	// It's up to those of the site's own who get in. If there are none, or none was heard for an hour, it's up to those without sites who do. See
+	// site_for_scans in the database. If nobody does, any of the site's own says why.
+	if !slices.Equal(mine, others) {
+		for _, in := range [][]string{getIn(mine, true), getIn(others, false), getIn(mine, false)} {
+			if len(in) > 0 {
+				mine = in
+				break
+			}
+		}
 	}
 	for _, w := range s.workers {
 		if !slices.Contains(mine, w.named.GetId()) {

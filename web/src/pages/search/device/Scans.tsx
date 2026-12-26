@@ -387,16 +387,13 @@ function Standing({ scan, admin }: { scan: Scan; admin: boolean }): ReactNode {
     case "unsettled":
       return <>{before} It isn't scanned right now, because its address keeps changing hands between hosts. That can take a day to settle.</>;
     case "no_worker_at_site":
-      return (
+      return scan.nobodyAt ? (
         <>
-          {before} It isn't scanned, because{" "}
-          {scan.nobodyAt ? (
-            <>
-              no worker is for its site <Pivot filter="site" value={scan.nobodyAt.name} />: {admin ? <Link to="/settings/workers">every one</Link> : "every one"} is only for others.
-            </>
-          ) : (
-            <>{admin ? <Link to="/settings/workers">every worker</Link> : "every worker"} is only for some sites, and it isn't known at which this device is.</>
-          )}
+          {before} It isn't scanned, because no worker is for its site <Pivot filter="site" value={scan.nobodyAt.name} />: {admin ? <Link to="/settings/workers">every one</Link> : "every one"} is only for others.
+        </>
+      ) : (
+        <>
+          {before} Nobody scans it: its network is in {admin ? <Link to="/settings/ranges">no range</Link> : "no range"}.
         </>
       );
     case "no_worker":

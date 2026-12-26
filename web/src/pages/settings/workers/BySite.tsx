@@ -81,7 +81,7 @@ function Words({ workers, known, of }: { of: SiteScans; known: boolean; workers:
 }
 
 /** Why nobody scans at a site, or only somebody else does, or nothing if all is well. */
-function whyNobody({ devices, inCharge, own, ownSilentSince, standIn, nobodyIn }: SiteScans, known: boolean, workers: Worker[]): ReactNode {
+function whyNobody({ devices, scanned, inCharge, own, ownSilentSince, standIn, nobodyIn }: SiteScans, known: boolean, workers: Worker[]): ReactNode {
   // Choosing a site doesn't help there. It could even take the worker away from the sites that it does have.
   const forNobody = nobodyIn.filter((s) => !workers.some((w) => w.state !== "revoked" && w.state !== "not_enrolled" && w.spaces.some(({ id }) => id === s.id)));
   if (forNobody.length > 0 && (inCharge.length === 0 || devices > 0)) {
@@ -93,9 +93,10 @@ function whyNobody({ devices, inCharge, own, ownSilentSince, standIn, nobodyIn }
     );
   }
   if (inCharge.length === 0) {
-    return known
-      ? "Nobody scans this site, because every worker is only for others. Choose it for one of them under “Edit”"
-      : "Nobody scans these, because every worker is only for some sites. It takes one without sites";
+    if (known) return "Nobody scans this site, because every worker is only for others. Choose it for one of them under “Edit”";
+    // A worker of some site scans those whose networks its firewall guard opens.
+    if (scanned >= devices) return null;
+    return scanned === 0 ? "Nobody scans them: their networks are in no range" : "Nobody scans the others: their networks are in no range";
   }
   const called = (id: string) => workers.find((w) => w.id === id);
   if (ownSilentSince) {

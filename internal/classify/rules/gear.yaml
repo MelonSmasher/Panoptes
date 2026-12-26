@@ -279,6 +279,17 @@
     - snmp: {description: "ExtremeXOS (X000-24t) version 30.9.8.7 30.9.8.7 by release-manager on Sun Jan 5 10:00:00 EST 2020"}
   no:
     - snmp: {description: "Linux exos-lab 6.1.0 #1 SMP x86_64"}
+- id: exos-unpatched-runs
+  strength: certain
+  why: Newer releases only name the build if it has patches. Without any, who made it comes right after the release, which is all of the version then.
+  if:
+    snmp: {description: ["ExtremeXOS (Stack) version {version:*} by release-manager", "Switch Engine (Stack) version {version:*} by release-manager", "({_:*}-SwitchEngine) version {version:*} by release-manager", "ExtremeXOS ({_:*}) version {version:*} by release-manager", "Switch Engine ({_:*}) version {version:*} by release-manager", "ExtremeXOS version {version:*} by release-manager"]}
+  says: {os: exos, firmware: $version, version: $version}
+  yes:
+    - snmp: {description: "Extreme Networks Switch Engine (0000-24P-8XE-SwitchEngine) version 39.8.7.6 by release-manager on Sun Jan 5 10:00:00 AM UTC 2020"}
+    - snmp: {description: "ExtremeXOS (Stack) version 39.8.7.6 by release-manager on Sun Jan 5 10:00:00 AM UTC 2020"}
+  no:
+    - snmp: {description: "Linux exos-lab 6.1.0 #1 SMP x86_64"}
 - id: arista-runs
   strength: certain
   why: Arista's switches say so.

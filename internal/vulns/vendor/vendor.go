@@ -485,6 +485,8 @@ var (
 	anywhere = []string{"", "all", "any", "n/a"}
 	// machines are kinds of processors. Nobody can tell from outside.
 	machines = []string{"x86", "x64", "x86_64", "64 bit", "32 bit", "arm", "arm64", "aarch64", "32-bit systems", "x64-based systems", "arm64-based systems"}
+	// embedded are systems that devices run, and that nobody asks a computer for.
+	embedded = []string{"android", "rtos"}
 )
 
 // systems returns the operating systems that the statement is for, if it's only for some.
@@ -512,9 +514,16 @@ func (s *Statement) systems(of cpe.Product) []match.Criterion {
 	return list
 }
 
-// itself reports whether a platform is only another name of the product. Extreme's statements about Switch Engine say that
-// it's for the platform Switch Engine, and that narrows nothing down.
+// itself reports whether a platform is only the product again. Extreme's statements about Switch Engine say that
+// it's for the platform Switch Engine, and that narrows nothing down. Makers of telephones, firewalls and printers write "Linux" or
+// "Windows", but a device comes with its system: it can't be on a computer with that one.
 func (s *Statement) itself(of cpe.Product, platform string) bool {
+	if of.Part() == "o" {
+		system := strings.ToLower(strings.TrimSpace(platform))
+		if len(systems[system]) > 0 || slices.Contains(embedded, system) {
+			return true
+		}
+	}
 	p, ok := Product(s.Vendor, platform)
 	return ok && p == of
 }

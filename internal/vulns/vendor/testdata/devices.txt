@@ -1,0 +1,192 @@
+# What makers call the things that devices run, spelled as they type it in their records: the NVD's name for it, the vendor,
+# and the product. TestNamesOfDevices makes a record of each. Each name in names.txt that leads to one of these has a line here.
+
+o:arubanetworks:arubaos | Hewlett Packard Enterprise | ArubaOS
+o:arubanetworks:arubaos | n/a | ArubaOS
+o:arubanetworks:arubaos | Hewlett Packard Enterprise (HPE) | Aruba OS
+o:arubanetworks:arubaos | Hewlett Packard Enterprise (HPE) | ArubaOS (AOS)
+o:arubanetworks:arubaos | Hewlett Packard Enterprise (HPE) | HPE Aruba Networking AOS
+o:arubanetworks:arubaos | Hewlett Packard Enterprise (HPE) | HPE Aruba Networking Wireless Operating System (AOS)
+o:arubanetworks:arubaos | Hewlett Packard Enterprise (HPE) | HPE Aruba Networking Wireless Operating Systems (AOS-8 & AOS-10)
+o:arubanetworks:arubaos | Hewlett Packard Enterprise (HPE) | HPE Aruba Networking Wireless Operating System (AOS-10 & AOS-8)
+o:arubanetworks:arubaos | Hewlett Packard Enterprise (HPE) | ArubaOS Wi-Fi Controllers and Campus/Remote Access Points
+o:hp:instantos | Hewlett Packard Enterprise (HPE) | AOS-8 Instant and AOS-10 AP
+o:hp:instantos | Hewlett Packard Enterprise (HPE) | AOS-10 AP
+o:hp:instantos | Hewlett Packard Enterprise (HPE) | HPE Aruba Networking InstantOS and Aruba Access Points running ArubaOS 10
+o:hp:instantos | Hewlett Packard Enterprise (HPE) | HPE Aruba Networking Access Points, Instant AOS-8, and AOS-10
+o:hpe:arubaos-cx | Hewlett Packard Enterprise (HPE) | AOS-CX
+o:hpe:arubaos-cx | Hewlett Packard Enterprise | HPE Aruba Networking AOS-CX
+o:hpe:arubaos-switch | Hewlett Packard Enterprise (HPE) | AOS-Switch (AOS-S)
+o:hpe:arubaos-switch | Hewlett Packard Enterprise | ArubaOS-S Switch
+o:hpe:instant_on_firmware | Hewlett Packard Enterprise (HPE) | Instant ON
+o:hpe:instant_on_firmware | Hewlett Packard Enterprise (HPE) | HPE Networking Instant On
+o:fortinet:fortios | Fortinet | FortiOS
+a:fortinet:fortimanager | Fortinet | FortiManager
+a:fortinet:fortianalyzer | Fortinet | FortiAnalyzer
+a:fortinet:fortiproxy | Fortinet | FortiProxy
+a:fortinet:fortiweb | Fortinet | FortiWeb
+a:fortinet:fortimail | Fortinet | FortiMail
+a:fortinet:fortivoice | Fortinet | FortiVoice
+a:fortinet:fortisandbox | Fortinet | FortiSandbox
+a:fortinet:fortiauthenticator | Fortinet | FortiAuthenticator
+a:fortinet:fortirecorder | Fortinet | FortiRecorder
+a:fortinet:fortiadc | Fortinet | FortiADC
+o:mikrotik:routeros | Mikrotik | RouterOS
+o:sonicwall:sonicos | SonicWall | SonicOS
+o:sophos:firewall_firmware | Sophos | Sophos Firewall
+o:watchguard:fireware | WatchGuard | Fireware OS
+o:adtran:sdg_smartos | ADTRAN | SmartOS
+
+o:synology:diskstation_manager | Synology | DiskStation Manager (DSM)
+o:synology:diskstation_manager | Synology | Synology DiskStation Manager (DSM)
+o:synology:router_manager | Synology | Synology Router Manager (SRM)
+o:synology:beestation_os | Synology | BeeStation OS (BSM)
+o:synology:beestation_os | Synology | BeeStation OS
+o:qnap:qts | QNAP Systems Inc. | QTS
+o:qnap:qts | QNAP | QTS
+o:qnap:quts_hero | QNAP Systems Inc. | QuTS hero
+o:qnap:qutscloud | QNAP Systems Inc. | QuTScloud
+o:qnap:qurouter | QNAP Systems Inc. | QuRouter
+o:netapp:clustered_data_ontap | NETAPP | ONTAP 9
+a:netapp:storagegrid | NetApp | StorageGRID
+a:netapp:storagegrid | NETAPP | StorageGRID (formerly StorageGRID Webscale)
+o:dell:powerstoreos | Dell | PowerStore
+o:dell:powerstoreos | Dell | PowerStore 500T
+o:dell:powerstoreos | Dell | PowerStore 1000T
+o:dell:powerstoreos | Dell | PowerStore 1200T
+o:dell:powerstoreos | Dell | PowerStore 1500
+o:dell:powerstoreos | Dell | PowerStore 3000T
+o:dell:powerstoreos | Dell | PowerStore 3200Q
+o:dell:powerstoreos | Dell | PowerStore 3200T
+o:dell:powerstoreos | Dell | PowerStore 5000T
+o:dell:powerstoreos | Dell | PowerStore 5200Q
+o:dell:powerstoreos | Dell | PowerStore 5200T
+o:dell:powerstoreos | Dell | PowerStore 5500
+o:dell:powerstoreos | Dell | PowerStore 7000T
+o:dell:powerstoreos | Dell | PowerStore 9000T
+o:dell:powerstoreos | Dell | PowerStore 9200T
+o:dell:powerstoreos | Dell | PowerStore 9500
+a:dell:unity_operating_environment | Dell | Unity
+a:dell:unity_operating_environment | Dell | UnityVSA
+o:dell:powerscale_onefs | Dell | PowerScale OneFS
+o:dell:data_domain_operating_system | Dell | PowerProtect Data Domain
+o:dell:data_domain_operating_system | Dell | PowerProtect DD
+o:dell:data_domain_operating_system | Dell | PowerProtect Data Domain with Data Domain Operating System (DD OS) of Feature Release
+o:dell:data_domain_operating_system | Dell | PowerProtect Data Domain with Data Domain Operating System (DD OS) LTS2023
+o:dell:data_domain_operating_system | Dell | PowerProtect Data Domain with Data Domain Operating System (DD OS) LTS2024
+o:dell:data_domain_operating_system | Dell | PowerProtect Data Domain with Data Domain Operating System (DD OS) LTS2025
+a:purestorage:purity//fa | PureStorage | FlashArray
+a:purestorage:purity//fa | Pure Storage | FlashArray
+a:purestorage:purity//fa | Pure Storage | Purity
+a:purestorage:purity//fa | PureStorage | Purity//FA
+a:purestorage:purity//fb | PureStorage | FlashBlade
+a:purestorage:purity//fb | PureStorage | Purity//FB
+o:ixsystems:truenas_scale | TrueNAS | TrueNAS
+o:ixsystems:truenas_scale | iXsystems | TrueNAS SCALE
+
+a:avaya:ip_office | Avaya | IP Office
+a:avaya:aura_system_manager | Avaya | Aura System Manager
+a:avaya:aura_device_services | Avaya | Aura Device Services
+a:avaya:aura_device_services | Avaya | Avaya Aura® Device Services
+a:avaya:call_management_system | Avaya | Avaya Call Management System
+a:mitel:micollab | Mitel | MiCollab
+o:grandstream:gxp1610_firmware | Grandstream | GXP1610
+o:grandstream:gxp1615_firmware | Grandstream | GXP1615
+o:grandstream:gxp1620_firmware | Grandstream | GXP1620
+o:grandstream:gxp1625_firmware | Grandstream | GXP1625
+o:grandstream:gxp1628_firmware | Grandstream | GXP1628
+o:grandstream:gxp1630_firmware | Grandstream | GXP1630
+o:grandstream:gwn7660elr_firmware | Grandstream Networks | GWN7660ELR
+
+a:cyberpower:powerpanel | CyberPower | PowerPanel business
+o:eaton:network-m2_firmware | Eaton | Network M2
+o:eaton:network-m3_firmware | Eaton | Network M3
+o:eaton:g4_pdu_firmware | Eaton | G4 PDU
+o:eaton:network_management_card_g2_firmware | Eaton | NMC G2
+o:vertiv:liebert_rdu101_firmware | Vertiv | Liebert RDU101
+o:vertiv:liebert_is-unity_firmware | Vertiv | Liebert IS-UNITY
+o:vertiv:avocent_acs8000_firmware | Vertiv | Avocent ACS8000
+
+o:cisco:meraki_mx_firmware | Cisco | Cisco Meraki MX Firmware
+o:cisco:meraki_mr_firmware | Cisco | Cisco Meraki MR Wireless Access Points Software
+o:cisco:meraki_mv_firmware | Cisco | Cisco Meraki MV Firmware
+
+o:ui:unifi_os_gateway | Ubiquiti Inc | UDM
+o:ui:unifi_os_gateway | Ubiquiti Inc | UDM-Pro
+o:ui:unifi_os_gateway | Ubiquiti Inc | UDM-SE
+o:ui:unifi_os_gateway | Ubiquiti Inc | UDM-Pro-Max
+o:ui:unifi_os_gateway | Ubiquiti Inc | UDM-Beast
+o:ui:unifi_os_gateway | Ubiquiti Inc | UDR
+o:ui:unifi_os_gateway | Ubiquiti Inc | UDR7
+o:ui:unifi_os_gateway | Ubiquiti Inc | UDR-5G
+o:ui:unifi_os_gateway | Ubiquiti Inc | UDW
+o:ui:unifi_os_gateway | Ubiquiti Inc | UCG-Ultra
+o:ui:unifi_os_gateway | Ubiquiti Inc | UCG-Max
+o:ui:unifi_os_gateway | Ubiquiti Inc | UCG-Fiber
+o:ui:unifi_os_gateway | Ubiquiti Inc | UCG-Industrial
+o:ui:unifi_os_gateway | Ubiquiti Inc | EFG
+o:ui:unifi_os_gateway | Ubiquiti Inc | Express 7
+o:ui:unifi_os_gateway | Ubiquiti Inc | Dream Machines
+o:ui:unifi_os_gateway | Ubiquiti Inc | Dream Routers
+o:ui:unifi_os_gateway | Ubiquiti Inc | Dream Wall
+o:ui:unifi_os_gateway | Ubiquiti Inc | Cloud Gateways
+o:ui:unifi_os_gateway | Ubiquiti Inc | UniFi Gateways
+o:ui:unifi_os_gateway | Ubiquiti Inc | Enterprise Firewalls
+o:ui:unifi_os_gateway | Ubiquiti Inc | Enterprise Firewall Core
+o:ui:unifi_os_gateway | Ubiquiti Inc | Enterprise Fortress Gateway
+o:ui:unifi_os_console | Ubiquiti Inc | UCK
+o:ui:unifi_os_console | Ubiquiti Inc | UCKP
+o:ui:unifi_os_console | Ubiquiti Inc | UCK-Enterprise
+o:ui:unifi_os_console | Ubiquiti Inc | UNVR
+o:ui:unifi_os_console | Ubiquiti Inc | UNVR PRO
+o:ui:unifi_os_console | Ubiquiti Inc | UNVR-Instant
+o:ui:unifi_os_console | Ubiquiti Inc | UNVR-G2
+o:ui:unifi_os_console | Ubiquiti Inc | UNVR-G2-Pro
+o:ui:unifi_os_console | Ubiquiti Inc | ENVR
+o:ui:unifi_os_console | Ubiquiti Inc | ENVR-Core
+o:ui:unifi_os_console | Ubiquiti Inc | Cloud Keys
+o:ui:unifi_os_console | Ubiquiti Inc | Network Video Recorders
+o:ui:unifi_os_console | Ubiquiti Inc | Enterprise Video Recorders
+o:ui:unifi_os_console | Ubiquiti Inc | Enterprise Network Video Recorders
+o:ui:unifi_express_firmware | Ubiquiti Inc | Express
+o:ui:unas_firmware | Ubiquiti Inc | UNAS-2
+o:ui:unas_firmware | Ubiquiti Inc | UNAS-4
+o:ui:unas_firmware | Ubiquiti Inc | UNAS-Pro
+o:ui:unas_firmware | Ubiquiti Inc | UNAS-Pro-4
+o:ui:unas_firmware | Ubiquiti Inc | UNAS-Pro-8
+o:ui:unas_firmware | Ubiquiti Inc | Network Attached Storage
+o:ui:unas_firmware | Ubiquiti Inc | Enterprise Network Attached Storage
+o:ui:edgeswitch_firmware | Ubiquiti Inc | EdgeMAX EdgeSwitch
+o:ui:airmax_m_firmware | Ubiquiti Inc | airMAX M
+o:ui:airmax_ac_firmware | Ubiquiti Inc | airMAX AC
+a:ui:unifi_network_application | Ubiquiti | UniFi Network Application
+a:ui:unifi_network_application | Ubiquiti Inc | UniFi Network Server
+
+# Something else, although it's called nearly the same.
+- | Unity Technologies | Unity
+- | n/a | Unity
+- | Joyent | SmartOS
+- | n/a | SmartOS
+- | n/a | QTS
+- | n/a | UDM
+- | n/a | Express
+- | n/a | PowerStore
+- | Aruba.it | Aruba HiSpeed Cache
+- | Hewlett Packard Enterprise (HPE) | EdgeConnect SD-WAN Orchestrator
+- | Hewlett Packard Enterprise (HPE) | ClearPass Policy Manager (CPPM)
+- | Fortinet | FortiManager Cloud
+- | Fortinet | FortiClientWindows
+- | Synology | Surveillance Station
+- | Synology | Unified Controller (DSMUC)
+- | QNAP Systems Inc. | File Station 5
+- | NetApp | ONTAP Select Deploy administration utility
+- | Dell | PowerProtect Data Manager
+- | Dell | Ansible Storage for PowerStore
+- | Pure Storage | PX Enterprise
+- | iXsystems | TrueNAS CORE
+- | CyberPower | CyberPower PowerPanel Enterprise
+- | WatchGuard | Dimension
+- | SonicWall | SMA1000
+- | Ubiquiti Inc | UniFi OS Server
+- | Ubiquiti Inc | UniFi Protect Application
+- | Cisco | Cisco Meraki Systems Manager Agent

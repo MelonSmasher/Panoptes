@@ -394,8 +394,16 @@ func TestSystemVersions(t *testing.T) {
 			Evidence{SNMP: SNMP{Description: "ExtremeXOS version 15.9.8.7 v1598b7 by release-manager on Sun Jan 5 10:00:00 EST 2020"}},
 			"Extreme Networks, -, 15.9.8.7, exos 15.9.8.7",
 		},
-		"EXOS that doesn't say its build leaves OS version empty": {
-			Evidence{SNMP: SNMP{Description: "ExtremeXOS (X000-24t) version 15.9.8.7 by release-manager on Sun Jan 5 10:00:00 EST 2020"}},
+		"newer EXOS without patches says its release once": {
+			Evidence{SNMP: SNMP{Description: "Extreme Networks Switch Engine (0000-24P-8XE-SwitchEngine) version 39.8.7.6 by release-manager on Sun Jan 5 10:00:00 AM UTC 2020"}},
+			"Extreme Networks, 0000-24P-8XE?, 39.8.7.6, exos 39.8.7.6",
+		},
+		"a stack of those too": {
+			Evidence{SNMP: SNMP{Description: "ExtremeXOS (Stack) version 39.8.7.6 by release-manager on Sun Jan 5 10:00:00 AM UTC 2020"}},
+			"Extreme Networks, -, 39.8.7.6, exos 39.8.7.6",
+		},
+		"EXOS whose description ends after the release leaves OS version empty": {
+			Evidence{SNMP: SNMP{Description: "ExtremeXOS (X000-24t) version 15.9.8.7 "}},
 			"Extreme Networks, X000-24t?, 15.9.8.7, exos",
 		},
 		"two neighbors that heard different patches of the same release leave OS version empty": {
@@ -620,6 +628,7 @@ func TestSystemVersionRules(t *testing.T) {
 		"arubaos-runs":            {Evidence{SNMP: SNMP{Description: "ArubaOS (MODEL: Aruba7005), Version 9.8.7.6 (54321)"}}, "arubaos", "9.8.7.6"},
 		"apc-card-2-runs":         {Evidence{SNMP: SNMP{Description: "APC Web/SNMP Management Card (MB:v9.8.0 PF:v9.8.7 PN:apc_hw05_aos_987.bin AF1:v9.8.6 AN1:apc_hw05_rpdu2g_986.bin MN:AP0000 HR:02 SN: 0A0000A00000 MD:01/05/2020)"}}, "apc-card-2", "9.8.7"},
 		"apc-card-3-runs":         {Evidence{SNMP: SNMP{Description: "APC Web/SNMP Management Card (MB:v9.8.0 PF:v9.8.7.6 PN:apc_hw21_aos_9.8.7.6.bin AF1:v9.8.7.6 AN1:apc_hw21_su_9.8.7.6.bin MN:AP0001 HR:03 SN: 0A0000A00001 MD:01/05/2020)"}}, "apc-card-3", "9.8.7.6"},
+		"exos-unpatched-runs":     {Evidence{SNMP: SNMP{Description: "ExtremeXOS (X000-48t) version 39.8.7.6 by release-manager on Sun Jan 5 10:00:00 AM UTC 2020"}}, "exos", "39.8.7.6"},
 		"exos-runs":               {Evidence{SNMP: SNMP{Description: "ExtremeXOS (X000-48t) version 30.9.8.7 30.9.8.7-patch1-2 by release-manager on Sun Jan 5 10:00:00 EST 2020"}}, "exos", "30.9.8.7-patch1-2"},
 		"arista-runs":             {Evidence{SNMP: SNMP{Description: "Arista Networks EOS version 4.98.7F running on an Arista Networks DCS-7050TX-64"}}, "eos", "4.98.7F"},
 		"swos-runs":               {Evidence{SNMP: SNMP{Description: "CSS326-24G-2S+ SwOS v9.87"}}, "swos", "9.87"},

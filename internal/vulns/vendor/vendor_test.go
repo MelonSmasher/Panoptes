@@ -1,6 +1,7 @@
 package vendor
 
 import (
+	_ "embed"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -248,6 +249,65 @@ func TestStatementsForSystems(t *testing.T) {
 	}
 }
 
+// A telephone, a firewall or a printer isn't software on a computer. What its maker writes about the system is what's inside.
+func TestSystemsInsideDevices(t *testing.T) {
+	t.Parallel()
+	const conditional = "conditional"
+	yealink, xerox := cpe.Product{Vendor: "yealink", Name: "sip-t46u_firmware"}, cpe.Product{Vendor: "xerox", Name: "versalink_b405_firmware"}
+	sonicwall, ok := Product("SonicWall", "SonicOS")
+	array, ok2 := Product("Pure Storage", "FlashArray")
+	blade, ok3 := Product("PureStorage", "FlashBlade")
+	if !ok || !ok2 || !ok3 {
+		t.Fatal("SonicOS, FlashArray or FlashBlade has no name")
+	}
+	for _, tt := range []struct {
+		product                    cpe.Product
+		platforms, vendor, version string
+		want                       string // the caveat
+	}{
+		{yealink, `["Linux"]`, "Yealink", `{"version":"108.86.0.1","lessThan":"108.86.0.90","status":"affected","versionType":"custom"}`, ""},
+		{yealink, `["Android","Linux"]`, "Yealink", `{"version":"108.86.0.1","lessThan":"108.86.0.90","status":"affected","versionType":"custom"}`, ""},
+		{yealink, `["RTOS"]`, "Yealink", `{"version":"108.86.0.1","lessThan":"108.86.0.90","status":"affected","versionType":"custom"}`, ""},
+		{xerox, `["Windows"]`, "Xerox", `{"version":"0","lessThan":"37.82.53","status":"affected","versionType":"custom"}`, ""},
+		{sonicwall, `["Linux"]`, "SonicWall", `{"version":"7.1.1","lessThan":"7.1.3","status":"affected"}`, ""},
+		// A generation of the hardware does narrow it down, and nobody checks it.
+		{sonicwall, `["Linux","Gen7","Gen8"]`, "SonicWall", `{"version":"7.1.1","lessThan":"7.1.3","status":"affected"}`, conditional},
+		// Pure Storage writes what its own system is called. "Purity" alone is the one of FlashArray, and it isn't clear for a FlashBlade.
+		{array, `["Purity"]`, "Pure Storage", `{"version":"6.3.0","lessThanOrEqual":"6.3.14","status":"affected"}`, ""},
+		{array, `["Purity//FA"]`, "PureStorage", `{"version":"6.3.0","lessThanOrEqual":"6.3.14","status":"affected"}`, ""},
+		{blade, `["Purity//FB"]`, "PureStorage", `{"version":"4.1.0","lessThanOrEqual":"4.1.5","status":"affected"}`, ""},
+		{blade, `["Purity"]`, "PureStorage", `{"version":"4.1.0","lessThanOrEqual":"4.1.5","status":"affected"}`, conditional},
+	} {
+		var s Statement
+		if err := json.Unmarshal([]byte(`{"vendor":"`+tt.vendor+`","defaultStatus":"unaffected","platforms":`+tt.platforms+`,"versions":[`+tt.version+`]}`), &s); err != nil {
+			t.Fatal(err)
+		}
+		criteria, clear, _ := s.criteria(tt.product)
+		if len(criteria) == 0 || !clear {
+			t.Errorf("%s for %s isn't read", tt.vendor, tt.platforms)
+			continue
+		}
+		if got := criteria[len(criteria)-1].Caveat; string(got) != tt.want {
+			t.Errorf("%s for %s has the caveat %q, want %q", tt.vendor, tt.platforms, got, tt.want)
+		}
+		if on := s.systems(tt.product); len(on) > 0 {
+			t.Errorf("%s for %s has to be on %v", tt.vendor, tt.platforms, on)
+		}
+	}
+
+	// All the way, for a firewall whose system nobody mistakes for Linux.
+	var s Statement
+	if err := json.Unmarshal([]byte(`{"vendor":"SonicWall","product":"SonicOS","defaultStatus":"unaffected","platforms":["Linux"],"versions":[{"version":"7.1.1","lessThan":"7.1.3","status":"affected"}]}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	for _, os := range []string{"", "SonicOS"} {
+		m, ok := match.New(match.Service{CPEs: []string{"cpe:2.3:o:sonicwall:sonicos:7.1.2:*:*:*:*:*:*:*"}, OS: os}).Weigh(nil, Read([]Statement{s}))
+		if !ok || m.Confidence != match.Likely || m.Platform != "" {
+			t.Errorf("a firewall on %q: %v, %q on %q", os, ok, m.Confidence, m.Platform)
+		}
+	}
+}
+
 // Extreme says that what it writes about Switch Engine is for the platform Switch Engine, and writes patches into its versions.
 func TestEXOS(t *testing.T) {
 	t.Parallel()
@@ -309,6 +369,63 @@ func TestNames(t *testing.T) {
 	} {
 		if _, err := parse(bad); err == nil {
 			t.Errorf("%q is a list of names", bad)
+		}
+	}
+}
+
+//go:embed testdata/devices.txt
+var devicesList string
+
+// Makers of devices have names of their own for what those run. Each one leads to the product that it means, and nothing else that
+// they make does.
+func TestNamesOfDevices(t *testing.T) {
+	t.Parallel()
+	of, spelled := map[cpe.Product]bool{}, map[name]bool{}
+	for line := range strings.Lines(devicesList) {
+		if line = strings.TrimSpace(line); line == "" || line[0] == '#' {
+			continue
+		}
+		f := strings.Split(line, " | ")
+		if len(f) != 3 {
+			t.Fatalf("%q isn't a line", line)
+		}
+		record, err := json.Marshal(Statement{Vendor: f[1], Product: f[2], Versions: []Version{{Version: "7.2.0", LessThan: "7.2.4", Status: "affected", Type: "semver"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s Statement
+		if err := json.Unmarshal(record, &s); err != nil {
+			t.Fatal(err)
+		}
+		list := Read([]Statement{s})
+		if f[0] == "-" {
+			if len(list) > 0 {
+				t.Errorf("%s's %q is %s", f[1], f[2], list[0].Nodes[0].Criteria[0].Criteria)
+			}
+			continue
+		}
+		p, ok := Product(f[1], f[2])
+		if got := p.Part() + ":" + p.Vendor + ":" + p.Name; !ok || got != f[0] {
+			t.Errorf("%s's %q is %q, want %s", f[1], f[2], got, f[0])
+			continue
+		}
+		of[p], spelled[name{clean(f[1]), clean(f[2])}] = true, true
+		if got := says(list); got != "[7.2.0..7.2.4)" {
+			t.Errorf("a record about %s's %q is read as %q", f[1], f[2], got)
+			continue
+		}
+		if n, err := cpe.Parse(list[0].Nodes[0].Criteria[0].Criteria); err != nil || n.Part+":"+n.Vendor+":"+n.Product != f[0] {
+			t.Errorf("a record about %s's %q is about %v: %v", f[1], f[2], n, err)
+		}
+	}
+	// Whoever adds a name says here how it's spelled.
+	products, vendors := map[string]bool{}, map[string]bool{}
+	for n := range spelled {
+		products[n.product], vendors[n.vendor] = true, true
+	}
+	for from, to := range names {
+		if of[to] && !slices.Contains(nobody, from.vendor) && (!products[from.product] || !vendors[from.vendor]) {
+			t.Errorf("%q has no line in devices.txt", from)
 		}
 	}
 }

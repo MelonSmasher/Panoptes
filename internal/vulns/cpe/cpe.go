@@ -210,12 +210,21 @@ var same = [][]Product{
 	{EXOS, {"extremenetworks", "extremexos"}},
 }
 
-// ofSystems are the products that the NVD has as an operating system.
-var ofSystems = []Product{EXOS}
+// ofSystems are the products that the NVD has as an operating system, besides everything that's called "firmware".
+var ofSystems = []Product{
+	EXOS,
+	{"adtran", "sdg_smartos"}, {"arubanetworks", "arubaos"}, {"hp", "instantos"}, {"hpe", "arubaos-cx"}, {"hpe", "arubaos-switch"}, {"fortinet", "fortios"},
+	{"mikrotik", "routeros"}, //nolint:misspell // its name
+	{"sonicwall", "sonicos"}, {"watchguard", "fireware"},
+	{"synology", "diskstation_manager"}, {"synology", "router_manager"}, {"synology", "beestation_os"},
+	{"qnap", "qts"}, {"qnap", "quts_hero"}, {"qnap", "qutscloud"}, {"qnap", "qurouter"},
+	{"netapp", "clustered_data_ontap"}, {"dell", "powerstoreos"}, {"dell", "powerscale_onefs"}, {"dell", "data_domain_operating_system"},
+	{"ixsystems", "truenas_scale"}, {"ui", "unifi_os_gateway"}, {"ui", "unifi_os_console"},
+}
 
 // Part returns what the NVD has a product as: o for an operating system, and a for everything else.
 func (p Product) Part() string {
-	if slices.Contains(ofSystems, p.Canonical()) {
+	if strings.HasSuffix(p.Name, "_firmware") || slices.Contains(ofSystems, p.Canonical()) {
 		return "o"
 	}
 	return "a"

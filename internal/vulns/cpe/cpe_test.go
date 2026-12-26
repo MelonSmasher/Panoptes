@@ -444,7 +444,13 @@ func TestOtherNames(t *testing.T) {
 
 func TestPart(t *testing.T) {
 	t.Parallel()
-	for p, want := range map[Product]string{EXOS: "o", {"extremenetworks", "extremexos"}: "o", {"f5", "nginx"}: "a", {"example", "server"}: "a"} {
+	for p, want := range map[Product]string{
+		EXOS: "o", {"extremenetworks", "extremexos"}: "o", {"f5", "nginx"}: "a", {"example", "server"}: "a",
+		// What's called firmware always is one, and others have to be in the list.
+		{"example", "phone_firmware"}: "o", {"example", "firmware_updater"}: "a",
+		{"hp", "instantos"}: "o", {"qnap", "qts"}: "o", {"sonicwall", "sonicos"}: "o",
+		{"purestorage", "purity//fa"}: "a", {"cyberpower", "powerpanel"}: "a",
+	} {
 		if got := p.Part(); got != want {
 			t.Errorf("%v is in part %q, want %q", p, got, want)
 		}

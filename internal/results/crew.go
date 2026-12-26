@@ -320,7 +320,8 @@ const addressSite = `coalesce(
 		ORDER BY coalesce(i.site_id, y.site_id) = v.site_id DESC NULLS LAST, 1 LIMIT 1),
 	CASE WHEN NOT EXISTS (SELECT 1 FROM bindings z WHERE z.org_id = b.org_id AND z.device_id = b.device_id AND z.address_space_id = b.address_space_id AND z.closed_at IS NULL AND z.ip <> b.ip) THEN v.site_id END)`
 
-// scanSite is addressSite for whoever scans that address: it's at no site if the site's own workers don't get in there, and one without sites does.
+// scanSite is addressSite for whoever scans that address. It's at no site if the site's own workers don't get in there, and one without sites does. If
+// nobody knows its site, it can be that of a worker whose guard opens its network. See site_for_scans in the database.
 func scanSite(now string) string {
 	return `site_for_scans(b.org_id, b.address_space_id, ` + addressSite + `, b.ip, ` + now + `)`
 }
@@ -383,12 +384,12 @@ func (r *Results) lookAgain(ctx context.Context, tx pgx.Tx, org string) error {
 	if _, err := tx.Exec(ctx, `
 		UPDATE enrichment_schedule s SET at_site = n.site, due_at = CASE WHEN n.turns THEN $2 ELSE s.due_at END, refused_looks = CASE WHEN n.turns THEN 0 ELSE s.refused_looks END FROM (
 			WITH waits AS MATERIALIZED (
-				SELECT w.device_id, w.address_space_id, l.site, l.ip, network(set_masklen(l.ip, CASE family(l.ip) WHEN 4 THEN 24 ELSE 64 END)) AS net FROM (
+				SELECT w.device_id, w.address_space_id, coalesce(l.site, '') AS site, l.ip, network(set_masklen(l.ip, CASE family(l.ip) WHEN 4 THEN 24 ELSE 64 END)) AS net FROM (
 					SELECT device_id, address_space_id FROM enrichment_schedule s WHERE org_id = $1 AND at_site IS NOT NULL AND (due_at <= $2 OR `+keptOut("$2")+`) UNION
 					SELECT s.device_id, s.address_space_id FROM device_block_state b JOIN enrichment_schedule s USING (org_id, device_id, address_space_id)
 					WHERE b.org_id = $1 AND b.manual_next_block IS NOT NULL AND b.round_at <= $2 AND s.at_site IS NOT NULL) w
 				CROSS JOIN LATERAL (`+spot("$1", "w.device_id", "w.address_space_id", r.cfg.Never...)+`) l),
-			nets AS MATERIALIZED (SELECT address_space_id, site, net, site_for_scans($1, address_space_id, site, net, $2) AS scans FROM waits WHERE net IS NOT NULL AND site IS NOT NULL GROUP BY address_space_id, site, net)
+			nets AS MATERIALIZED (SELECT address_space_id, site, net, site_for_scans($1, address_space_id, site, net, $2) AS scans FROM waits WHERE net IS NOT NULL GROUP BY address_space_id, site, net)
 			SELECT s.device_id, s.address_space_id, l.site, t.turns FROM waits w LEFT JOIN nets USING (address_space_id, site, net)
 			JOIN enrichment_schedule s ON s.org_id = $1 AND s.device_id = w.device_id AND s.address_space_id = w.address_space_id
 			CROSS JOIN LATERAL (SELECT coalesce(nets.scans, CASE WHEN w.ip IS NULL THEN w.site ELSE site_for_scans($1, w.address_space_id, w.site, w.ip, $2) END, '') AS site OFFSET 0) l

@@ -80,6 +80,95 @@ eclipse:mosquitto = eclipse foundation | the eclipse foundation | eclipse ; mosq
 # What devices run. Switch Engine is what EXOS is called now. Kaba's "exos 9300" is something else.
 extremenetworks:exos = extreme networks ; switch engine exos | switch engine | extremexos | exos
 
+# Firewalls, switches and access points. ArubaOS runs on controllers and on access points, and some CVEs are only about one of
+# them, which only their texts say.
+arubanetworks:arubaos = hewlett packard enterprise hpe | hewlett packard enterprise ; arubaos! | aruba os! | arubaos aos | hpe aruba networking aos
+arubanetworks:arubaos = hewlett packard enterprise hpe | hewlett packard enterprise ; hpe aruba networking wireless operating system aos | hpe aruba networking wireless operating systems aos 8 aos 10 | hpe aruba networking wireless operating system aos 10 aos 8
+arubanetworks:arubaos = hewlett packard enterprise hpe | hewlett packard enterprise ; arubaos wi fi controllers and campus remote access points
+# These are only about access points, and a controller with the same version hasn't got it. The NVD has 6.x and 8.x under this name.
+hp:instantos = hewlett packard enterprise hpe | hewlett packard enterprise ; aos 8 instant and aos 10 ap | aos 10 ap | hpe aruba networking instantos and aruba access points running arubaos 10 | hpe aruba networking access points instant aos 8 and aos 10
+hpe:arubaos-cx = hewlett packard enterprise hpe | hewlett packard enterprise ; aos cx | hpe aruba networking aos cx
+hpe:arubaos-switch = hewlett packard enterprise hpe | hewlett packard enterprise ; aos switch aos s | arubaos s switch
+fortinet:fortios = fortinet ; fortios!
+fortinet:fortimanager = fortinet ; fortimanager!
+fortinet:fortianalyzer = fortinet ; fortianalyzer!
+fortinet:fortiproxy = fortinet ; fortiproxy!
+fortinet:fortiweb = fortinet ; fortiweb!
+fortinet:fortimail = fortinet ; fortimail!
+fortinet:fortivoice = fortinet ; fortivoice!
+fortinet:fortisandbox = fortinet ; fortisandbox!
+fortinet:fortiauthenticator = fortinet ; fortiauthenticator!
+fortinet:fortirecorder = fortinet ; fortirecorder!
+fortinet:fortiadc = fortinet ; fortiadc!
+mikrotik:routeros = mikrotik ; routeros!
+sonicwall:sonicos = sonicwall ; sonicos!
+sophos:firewall_firmware = sophos ; sophos firewall!
+watchguard:fireware = watchguard ; fireware os!
+# Joyent has a SmartOS too.
+adtran:sdg_smartos = adtran ; smartos
+
+# Storage. "Unity" is a game engine as well, and QNAP's three systems have versions of their own.
+synology:diskstation_manager = synology ; diskstation manager dsm! | synology diskstation manager dsm
+synology:router_manager = synology ; synology router manager srm!
+synology:beestation_os = synology ; beestation os bsm! | beestation os
+qnap:qts = qnap systems inc | qnap ; qts
+qnap:quts_hero = qnap systems inc | qnap ; quts hero!
+qnap:qutscloud = qnap systems inc | qnap ; qutscloud!
+qnap:qurouter = qnap systems inc | qnap ; qurouter!
+netapp:clustered_data_ontap = netapp ; ontap 9!
+netapp:storagegrid = netapp ; storagegrid | storagegrid formerly storagegrid webscale!
+dell:powerstoreos = dell ; powerstore | powerstore 500t | powerstore 1000t | powerstore 1200t | powerstore 1500 | powerstore 3000t | powerstore 3200q | powerstore 3200t | powerstore 5000t
+dell:powerstoreos = dell ; powerstore 5200q | powerstore 5200t | powerstore 5500 | powerstore 7000t | powerstore 9000t | powerstore 9200t | powerstore 9500
+dell:unity_operating_environment = dell ; unity | unityvsa
+dell:powerscale_onefs = dell ; powerscale onefs
+dell:data_domain_operating_system = dell ; powerprotect data domain | powerprotect dd | powerprotect data domain with data domain operating system dd os of feature release
+dell:data_domain_operating_system = dell ; powerprotect data domain with data domain operating system dd os lts2023 | powerprotect data domain with data domain operating system dd os lts2024 | powerprotect data domain with data domain operating system dd os lts2025
+purestorage:purity//fa = purestorage | pure storage ; flasharray | purity | purity fa
+purestorage:purity//fb = purestorage | pure storage ; flashblade | purity fb
+
+# Telephones, and what's behind them
+avaya:ip_office = avaya ; ip office
+avaya:aura_system_manager = avaya ; aura system manager!
+avaya:aura_device_services = avaya ; aura device services! | avaya aura device services!
+avaya:call_management_system = avaya ; avaya call management system!
+mitel:micollab = mitel ; micollab!
+grandstream:gxp1610_firmware = grandstream ; gxp1610!
+grandstream:gxp1615_firmware = grandstream ; gxp1615!
+grandstream:gxp1620_firmware = grandstream ; gxp1620!
+grandstream:gxp1625_firmware = grandstream ; gxp1625!
+grandstream:gxp1628_firmware = grandstream ; gxp1628!
+grandstream:gxp1630_firmware = grandstream ; gxp1630!
+
+# Power. PowerPanel Enterprise has versions of its own, and the NVD calls it the same.
+cyberpower:powerpanel = cyberpower ; powerpanel business
+
+# The NVD has none of these yet, or one product for each model where the maker names a whole group. So these names are ours.
+grandstream:gwn7660elr_firmware = grandstream networks | grandstream ; gwn7660elr!
+hpe:instant_on_firmware = hewlett packard enterprise hpe ; instant on | hpe networking instant on
+cisco:meraki_mx_firmware = cisco ; cisco meraki mx firmware!
+cisco:meraki_mr_firmware = cisco ; cisco meraki mr wireless access points software!
+cisco:meraki_mv_firmware = cisco ; cisco meraki mv firmware!
+ixsystems:truenas_scale = ixsystems | truenas ; truenas | truenas scale
+eaton:network-m2_firmware = eaton ; network m2
+eaton:network-m3_firmware = eaton ; network m3
+eaton:g4_pdu_firmware = eaton ; g4 pdu
+eaton:network_management_card_g2_firmware = eaton ; nmc g2
+vertiv:liebert_rdu101_firmware = vertiv ; liebert rdu101!
+vertiv:liebert_is-unity_firmware = vertiv ; liebert is unity!
+vertiv:avocent_acs8000_firmware = vertiv ; avocent acs8000!
+# Ubiquiti's gateways and its other consoles run the same system, but aren't always repaired by the same version. The Express
+# has a row of its own, and the Express 7 hasn't. "UniFi OS Server" is a program, and stays out.
+ui:unifi_os_gateway = ubiquiti inc | ubiquiti ; udm | udm pro | udm se | udm pro max | udm beast | udr | udr7 | udr 5g | udw | ucg ultra | ucg max | ucg fiber | ucg industrial | efg | express 7
+ui:unifi_os_gateway = ubiquiti inc | ubiquiti ; dream machines | dream routers | dream wall | cloud gateways | unifi gateways | enterprise firewalls | enterprise firewall core | enterprise fortress gateway
+ui:unifi_os_console = ubiquiti inc | ubiquiti ; uck | uckp | uck enterprise | unvr | unvr pro | unvr instant | unvr g2 | unvr g2 pro | envr | envr core
+ui:unifi_os_console = ubiquiti inc | ubiquiti ; cloud keys | network video recorders | enterprise video recorders | enterprise network video recorders
+ui:unifi_express_firmware = ubiquiti inc | ubiquiti ; express
+ui:unas_firmware = ubiquiti inc | ubiquiti ; unas 2 | unas 4 | unas pro | unas pro 4 | unas pro 8 | network attached storage | enterprise network attached storage
+ui:edgeswitch_firmware = ubiquiti inc | ubiquiti ; edgemax edgeswitch
+ui:airmax_m_firmware = ubiquiti inc | ubiquiti ; airmax m
+ui:airmax_ac_firmware = ubiquiti inc | ubiquiti ; airmax ac
+ui:unifi_network_application = ubiquiti inc | ubiquiti ; unifi network application | unifi network server
+
 # Remote access, files, mail and names
 openbsd:openssh = openbsd | openssh ; openssh!
 dropbear_ssh_project:dropbear_ssh = dropbear ssh project | dropbear ssh | dropbear | mkj ; dropbear ssh! | dropbear!
