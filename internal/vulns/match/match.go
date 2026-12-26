@@ -94,6 +94,8 @@ const (
 	// Branches means that several branches were repaired, and that it isn't clear in which of them
 	// this version is.
 	Branches Caveat = "branches"
+	// Loose means that only the vendor says so, and that its ranges are known to be off, or can't be checked.
+	Loose Caveat = "loose"
 	// Unrepaired means that the vendor hasn't named a version that repairs it. Many never come back
 	// to say so once there's one.
 	Unrepaired Caveat = "unrepaired"
@@ -195,6 +197,12 @@ type Service struct {
 // be read are left out.
 func New(s Service, others ...Service) Software { return Device(append([]Service{s}, others...))[0] }
 
+// forwarded reports whether nothing that a port says is surely about this device. The nginx in front of Grafana is this one's, and
+// so is the system that it names.
+func (s Service) forwarded(names []name) bool {
+	return s.Behind || len(names) > 0 && !slices.ContainsFunc(names, func(n name) bool { return !n.passedOn })
+}
+
 // Device prepares what was found on each of a device's services. There can be hundreds, so nothing in here may
 // look at each together with each other.
 func Device(services []Service) []Software {
@@ -205,12 +213,14 @@ func Device(services []Service) []Software {
 	for i, s := range services {
 		out[i].names, out[i].http2, out[i].models = parse(s), s.HTTP2, modelsOf(s.Models)
 		out[i].system = systemOf(s.OS, out[i].names)
-		if s.Behind || len(s.PassedOn) > 0 {
+		if s.forwarded(out[i].names) {
 			continue // what it names can belong to a different machine
 		}
 		out[i].device = names
 		for _, n := range out[i].names {
-			names[n.Key().Canonical()] = append(names[n.Key().Canonical()], n)
+			if !n.passedOn { // the nginx in front of Grafana is this device's, and says which system it has
+				names[n.Key().Canonical()] = append(names[n.Key().Canonical()], n)
+			}
 		}
 		if comes[i] = hostOf(s, out[i]); comes[i] != "" {
 			count[comes[i]]++
@@ -234,6 +244,9 @@ func Device(services []Service) []Software {
 			}
 		}
 		out[i].system.packaged = builtBySystem(out[i].names, s, systems)
+		for j := range out[i].names {
+			out[i].names[j].own = out[i].names[j].byMaker(append(systems, s.OS))
+		}
 	}
 	repairsEnd(services, out, comes)
 	return out
@@ -242,7 +255,7 @@ func Device(services []Service) []Software {
 // hostOf returns the system that a service says the device has, if that comes with its own software.
 func hostOf(s Service, about Software) string {
 	switch {
-	case slices.ContainsFunc(about.names, func(n name) bool { return n.fromElsewhere(s.Banner) }):
+	case slices.ContainsFunc(about.names, func(n name) bool { return !n.passedOn && n.fromElsewhere(s.Banner) }):
 		return "" // it names the system that its makers have built it on, and that's their own
 	case about.system.packaged:
 		return s.OS
@@ -263,13 +276,17 @@ type name struct {
 	packaged bool
 	// passedOn says that a proxy has passed it on.
 	passedOn bool
+	// between says that it's a build between two releases. The number doesn't tell what's repaired in it.
+	between bool
+	// own says that its makers have built it, whoever has built the server that it runs in.
+	own bool
 }
 
 func parse(s Service) []name {
 	var names []name
 	for _, one := range s.CPEs {
 		if n, err := cpe.Parse(one); err == nil {
-			names = append(names, name{n.Normalize(), n.Packaged(), slices.Contains(s.PassedOn, one)})
+			names = append(names, name{Name: n.Normalize(), packaged: n.Packaged(), passedOn: slices.Contains(s.PassedOn, one), between: n.Between()})
 		}
 	}
 	return names
@@ -281,7 +298,7 @@ func parse(s Service) []name {
 //
 // It also goes up when people begin to hear of something that can have been there all along, as with names that
 // attackers use. Then what's there on the day of the upgrade goes into a digest, and nobody gets an alert for each device.
-const Rules = 16
+const Rules = 17
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -294,7 +311,7 @@ func Unchecked(cpes []string) bool {
 func (s Software) Key() string {
 	key := fmt.Sprintf("%+v %s %s %v", s.system, s.until, s.http2, s.models)
 	for _, n := range s.names {
-		key += fmt.Sprintf("\n%t %t %q", n.packaged, n.passedOn, n.String())
+		key += fmt.Sprintf("\n%t %t %t %t %q", n.packaged, n.passedOn, n.between, n.own, n.String())
 	}
 	return key
 }
@@ -576,8 +593,11 @@ func (s Software) check(c Criterion, node []Criterion) result {
 		if c.Caveat != "" {
 			caveats = append(caveats, c.Caveat)
 		}
-		if (s.system.packaged || have.packaged) && want.Part == "a" && !have.overtaken(c) {
+		if (s.system.packaged && !have.own || have.packaged) && want.Part == "a" && !have.overtaken(c) {
 			caveats = append(caveats, Packaged)
+		}
+		if have.between && !slices.Contains(caveats, Update) {
+			caveats = append(caveats, Update)
 		}
 		m := &Match{CPE: have.String(), Criterion: c, Confidence: Likely, Caveats: caveats}
 		if len(caveats) > 0 {

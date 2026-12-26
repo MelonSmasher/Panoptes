@@ -40,6 +40,7 @@ import (
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/classify/proxies"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/enrich/about"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
@@ -114,6 +115,10 @@ const (
 // While Panoptes is upgraded, processes with both rules can run at the same time. Rules only ever go up, and
 // whoever has older ones than an organization leaves its devices alone: see look.
 func (e *Engine) Renew(ctx context.Context) (int, error) {
+	// First, or those services would be compared without the names that they get here.
+	if _, err := e.learnPages(ctx); err != nil {
+		return 0, err
+	}
 	var devices int
 	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) (err error) {
 		devices, err = e.renew(ctx, tx)
@@ -592,6 +597,11 @@ func (v *visit) load(ctx context.Context) error {
 		if x := (&enrichv1.Service{}); len(whole) > 0 && proto.Unmarshal(whole, x) == nil {
 			proxy := proxies.Of(x)
 			s.behind, s.passedOn = proxy.Behind(), proxy.PassedOn(s.cpes)
+			for _, name := range about.Default().PassedOn(x, s.cpes) {
+				if !slices.Contains(s.passedOn, name) {
+					s.passedOn = append(s.passedOn, name)
+				}
+			}
 			s.http2 = match.StateOfHTTP2(x.GetHttp() != nil, x.GetSsl().GetAlpn(), x.GetData())
 		}
 		return s, nil

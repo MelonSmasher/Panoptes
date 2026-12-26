@@ -203,9 +203,10 @@ pupnp_project:pupnp = pupnp ; pupnp! | portable sdk for upnp devices!
 musicpd:music_player_daemon = musicplayerdaemon ; mpd
 
 # Applications
-grafana:grafana = grafana ; grafana | grafana oss
+grafana:grafana = grafana ; grafana | grafana oss | grafana grafana
 gitlab:gitlab = gitlab ; gitlab! | gitlab ce ee! | gitlab community and enterprise editions
-gitea:gitea = go gitea | gitea ; gitea
+gitea:gitea = go gitea | gitea ; gitea | gitea open source git server | go gitea gitea
+forgejo:forgejo = forgejo ; forgejo!
 gogs:gogs = gogs ; gogs
 jenkins:jenkins = jenkins project | jenkins ; jenkins!
 zabbix:zabbix = zabbix ; zabbix
@@ -225,3 +226,5 @@ typo3:typo3 = typo3 ; typo3 | typo3 cms
 moodle:moodle = moodle | moodle project | the moodle project ; moodle!
 prestashop:prestashop = prestashop ; prestashop
 craftcms:craft_cms = craftcms ; cms | craft cms
+phpmyadmin:phpmyadmin = phpmyadmin ; phpmyadmin!
+octoprint:octoprint = octoprint ; octoprint | octoprint octoprint

@@ -35,11 +35,29 @@ var elsewhere = map[cpe.Product]string{
 	{Vendor: "microsoft", Name: "internet_information_services"}: "",
 	{Vendor: "microsoft", Name: "sql_server"}:                    "", // on Linux, from Microsoft's own packages
 	{Vendor: "minio", Name: "minio"}:                             "",
+	{Vendor: "octoprint", Name: "octoprint"}:                     "",
+	{Vendor: "proxmox", Name: "virtual_environment"}:             "",      // it's a system of its own, and its makers repair by the number
 	{Vendor: "mongodb", Name: "mongodb"}:                         "3.6.9", // in Ubuntu 20.04. Its license doesn't allow it any more.
 	{Vendor: "openresty", Name: "openresty"}:                     "",
 	{Vendor: "pingcap", Name: "tidb"}:                            "",
 	{Vendor: "plex", Name: "media_server"}:                       "",
 	{Vendor: "sftpgo_project", Name: "sftpgo"}:                   "",
+}
+
+// only are products that no other systems than these build without saying so. Next to another system, they're from their makers.
+// The archives of Debian and Ubuntu, Fedora, and EPEL for RHEL 9 and 10 were asked on 2026-12-26, and that Red Hat has Grafana is from
+// memory. Debian and Ubuntu do have phpMyAdmin, and theirs says so: 5.2.1deb1.
+var only = map[cpe.Product][]string{
+	{Vendor: "forgejo", Name: "forgejo"}:            {fedora},
+	{Vendor: "grafana", Name: "grafana"}:            {fedora, redHat, centOS},
+	{Vendor: "nextcloud", Name: "nextcloud_server"}: {fedora, redHat, centOS},
+	{Vendor: "phpmyadmin", Name: "phpmyadmin"}:      {fedora, redHat, centOS},
+}
+
+// byMaker reports whether none of these systems can have built it.
+func (n name) byMaker(systems []string) bool {
+	builders := only[n.Key().Canonical()]
+	return builders != nil && !slices.ContainsFunc(systems, func(system string) bool { return slices.Contains(builders, system) })
 }
 
 // signed are packages that say in their banner which distribution they're from, whatever somebody has
@@ -71,8 +89,8 @@ var quiet = []string{"7.4", "8.0", "8.7", "9.9"}
 // builtBySystem reports whether a service's software comes from one of the systems that the service or
 // another one on the device has named.
 func builtBySystem(names []name, s Service, systems []string) bool {
-	if slices.ContainsFunc(names, func(n name) bool { return n.fromElsewhere(s.Banner) }) {
-		return false // and neither is what it's made of, such as the Jetty in Jenkins
+	if slices.ContainsFunc(names, func(n name) bool { return !n.passedOn && n.fromElsewhere(s.Banner) }) {
+		return false // and neither is what it's made of, such as the Jetty in Jenkins. Who passes something on isn't made of it.
 	}
 	if slices.ContainsFunc(names, func(n name) bool {
 		// Windows comes with one, and repairs it as well.
@@ -88,6 +106,8 @@ func builtBySystem(names []name, s Service, systems []string) bool {
 // redHat is what the scanner calls it, and what counts for those that are built from it. debian counts for
 // Ubuntu, too, if there's only its SSH to go by, and its version could be from either.
 const redHat, debian, raspbian, ubuntu = "Red Hat Enterprise Linux", "Debian", "Raspbian", "Ubuntu"
+
+const fedora, centOS = "Fedora", "CentOS"
 
 // ubuntus are the versions of OpenSSH in Ubuntu's long-term releases from 14.04 to 24.04. No release of Debian has had
 // any of them.

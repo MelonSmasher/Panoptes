@@ -230,6 +230,9 @@ func TestLoadRefusesToSay(t *testing.T) {
 		"a version of nothing":    `says: {version: $version}, if: {snmp: {description: "x {version:*}"}}`,
 		"untried without a model": `says: {os: linux}, untried: true, if: {vendor: x}`,
 		"over":                    `says: {os: linux}, over: [printer], if: {vendor: x}`,
+		"one part isn't there":    `says: {firmware: $major.$minor}, if: {snmp: {description: "x {major:*}"}}`,
+		"one part for nothing":    `says: {firmware: $major}, if: {snmp: {description: "x {major:*}.{minor:*}"}}`,
+		"a part without a name":   `says: {firmware: "$major.$"}, if: {snmp: {description: "x {major:*}"}}`,
 		"a part in what's not":    `says: {os: linux}, if: {vendor: x}, unless: {snmp: {description: "x {model:*}"}}`,
 	} {
 		raw := "- {id: a, strength: certain, why: x, " + rule + ", yes: [{vendor: x}]}"

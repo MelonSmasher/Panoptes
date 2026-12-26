@@ -195,8 +195,10 @@ var numbers = map[Product]int{
 	{"exim", "exim"}:                          2,
 	{"f5", "nginx"}:                           3,
 	{"filezilla-project", "filezilla_server"}: 3,
+	{"forgejo", "forgejo"}:                    3,
 	{"genivia", "gsoap"}:                      3,
 	{"gitea", "gitea"}:                        3,
+	{"grafana", "grafana"}:                    3,
 	{"influxdata", "influxdb"}:                3,
 	{"isc", "bind"}:                           3,
 	{"lfprojects", "valkey"}:                  3,
@@ -210,14 +212,17 @@ var numbers = map[Product]int{
 	{"mongodb", "mongodb"}:                    3,
 	{"musicpd", "music_player_daemon"}:        3,
 	{"net-snmp", "net-snmp"}:                  2,
+	{"nextcloud", "nextcloud_server"}:         3,
 	{"nic", "knot_dns"}:                       3,
 	{"nlnetlabs", "unbound"}:                  3,
+	{"octoprint", "octoprint"}:                3,
 	{"openbsd", "openssh"}:                    2,
 	{"openprinting", "cups"}:                  3,
 	{"openresty", "openresty"}:                4,
 	{"openssl", "openssl"}:                    3,
 	{"oracle", "mysql"}:                       3,
 	{"php", "php"}:                            3,
+	{"phpmyadmin", "phpmyadmin"}:              3,
 	{"pingcap", "tidb"}:                       3,
 	{"plex", "media_server"}:                  4,
 	{"postfix", "postfix"}:                    3,
@@ -225,6 +230,7 @@ var numbers = map[Product]int{
 	{"powerdns", "authoritative"}:             3,
 	{"powerdns", "recursor"}:                  3,
 	{"proftpd", "proftpd"}:                    3,
+	{"proxmox", "virtual_environment"}:        2,
 	{"pupnp_project", "pupnp"}:                3,
 	{"readymedia_project", "readymedia"}:      3,
 	{"redis", "redis"}:                        3,
@@ -368,6 +374,8 @@ var (
 	pretense = regexp.MustCompile(`^5\.5\.5-(\d)`)
 	// packaged is what a distribution adds to the version of a package, together with its own count.
 	packaged = regexp.MustCompile(`(?:-\d[\d.]*)?[-+~][^-+~]*(?:ubuntu|debian|raspbian|deb\d|dfsg|bpo\d|rpi|mariadb|alpine|\.el\d|\.fc\d|\.amzn).*$`)
+	// attached is the same without anything in between: phpMyAdmin from Debian says 5.2.1deb1.
+	attached = regexp.MustCompile(`^(\d[\d.]*)deb\d.*$`)
 	// built is a remark that isn't part of the version.
 	built = regexp.MustCompile(`(?:[-+_]fips|-log|-standard|\+fixes|\+[0-9a-z.-]*)$`)
 	// placeholder is a letter that stands for a number that nobody has filled in. Jetty calls itself
@@ -379,11 +387,19 @@ var (
 )
 
 // distributed is what's in the versions of packages that a distribution has built, and in no others.
-var distributed = regexp.MustCompile(`^\d+:|[-+~][^-+~]*(?:ubuntu|debian|raspbian|deb\d|dfsg|bpo\d|rpi|alpine|\.el\d|\.fc\d|\.amzn)|\+(?:ds|really)\d*(?:[-+~.]|$)`)
+var distributed = regexp.MustCompile(`^\d+:|^\d[\d.]*deb\d|[-+~][^-+~]*(?:ubuntu|debian|raspbian|deb\d|dfsg|bpo\d|rpi|alpine|\.el\d|\.fc\d|\.amzn)|\+(?:ds|really)\d*(?:[-+~.]|$)`)
 
 // Packaged reports whether the version is that of a distribution's package. Those repair old versions
 // without changing the number in front. Normalize takes that part out, so this has to be asked first.
 func (n Name) Packaged() bool { return n.HasVersion() && distributed.MatchString(n.Version) }
+
+// between is what makers write for something that has more in it than the release with this number. Grafana's 12.0.2+security-01
+// has a repair that 12.0.2 doesn't have, and Gitea's 1.23.0+dev-12 is somewhere before 1.23.0.
+var between = regexp.MustCompile(`\+(?:security|dev)`)
+
+// Between reports whether the version is of a build between two releases, whose number doesn't say what's repaired in it. Normalize
+// takes that part out, too.
+func (n Name) Between() bool { return n.HasVersion() && between.MatchString(n.Version) }
 
 // Normalize brings the name of something that was found into the form that the NVD has: one name
 // for each product, a version without what a distribution or a compiler has added, and the update
@@ -401,6 +417,7 @@ func (n Name) Normalize() Name {
 		v = epoch.ReplaceAllString(strings.TrimSpace(v), "")
 		v = pretense.ReplaceAllString(v, "$1")
 		v = packaged.ReplaceAllString(v, "")
+		v = attached.ReplaceAllString(v, "$1")
 		v = built.ReplaceAllString(v, "")
 		v = strings.TrimPrefix(strings.TrimRight(v, ".-_+~"), "v")
 	}

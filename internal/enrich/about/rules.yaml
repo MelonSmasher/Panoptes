@@ -5,6 +5,10 @@
 #   id, revision  the revision goes up when the rule reads something else than before
 #   name          what people call it
 #   about         application, component or device: whose version it is. An application's is never the device's.
+#   cpe           what the NVD calls it, vendor:product, for an application whose version is read. Then it's compared with CVEs.
+#                 Look at its records first: another edition, or a program that was made from it, has a name of its own.
+#   server        for an application that answers without a web server: "itself", or the name that it gives for its own one. If
+#                 the port names another server, that one passes it on, and it may be on another machine.
 #   signs         one of them is enough, and everything in it has to fit. Prefer what somebody can't change in the
 #                 settings: many titles can be, and people write names of applications on pages of their own.
 #   version       where it is: the first place that has one. Without it, the page doesn't say.
@@ -20,6 +24,8 @@ rules:
     revision: 1
     name: Proxmox VE
     about: application
+    cpe: proxmox:virtual_environment
+    server: itself
     signs:
       - script: '^/pve2/js/pvemanagerlib\.js'
     version:
@@ -121,6 +127,8 @@ rules:
     revision: 1
     name: Grafana
     about: application
+    cpe: grafana:grafana
+    server: itself
     signs:
       - html: '\bgrafanaBootData\s*='
     version:
@@ -203,6 +211,8 @@ rules:
     revision: 1
     name: Forgejo
     about: application
+    cpe: forgejo:forgejo
+    server: itself
     signs:
       - html: "\\bassetVersionEncoded: encodeURIComponent\\('\\d[^']{0,40}~gitea-"
     version:
@@ -222,6 +232,8 @@ rules:
     revision: 1
     name: Gitea
     about: application
+    cpe: gitea:gitea
+    server: itself
     signs:
       - html: "\\bassetVersionEncoded: encodeURIComponent\\('\\d[^']{0,60}'\\)"
       - html: ' id="global-window-config">\{"appSubUrl":'
@@ -247,6 +259,7 @@ rules:
     revision: 1
     name: Nextcloud
     about: application
+    cpe: nextcloud:nextcloud_server
     signs:
       - html: '/apps/theming/'
         script: '/dist/core-common\.js\?v='
@@ -274,6 +287,7 @@ rules:
     revision: 1
     name: phpMyAdmin
     about: application
+    cpe: phpmyadmin:phpmyadmin
     signs:
       - title: '^phpMyAdmin$'
         script: '^js/vendor/codemirror/lib/codemirror\.css'
@@ -370,6 +384,8 @@ rules:
     revision: 1
     name: OctoPrint
     about: application
+    cpe: octoprint:octoprint
+    server: Tornado httpd
     signs:
       - html: '<html\b[^>]{0,200}\sdata-octoprint-version="'
       - title: '^OctoPrint'

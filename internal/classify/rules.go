@@ -20,7 +20,7 @@ import (
 
 // Version says which rules a decision came from. Raise it with every change to the rules or to how
 // they're weighed: all devices are then looked at again.
-const Version = 36
+const Version = 37
 
 //go:embed rules/*.yaml
 var ruleFiles embed.FS
@@ -472,7 +472,7 @@ func parsePattern(s string) (pattern, error) {
 		switch {
 		case name == ignored:
 			b.WriteString("(?:")
-		case !slices.Contains([]string{Maker, Model, Firmware, Serial, Asset, OS, version}, name):
+		case !slices.Contains([]string{Maker, Model, Firmware, Serial, Asset, OS, version, release, major, minor, build}, name):
 			return pattern{}, fmt.Errorf("the pattern %q has a part %q, which nothing is called", s, name)
 		case strings.Contains(b.String(), "(?P<"+name+">"):
 			return pattern{}, fmt.Errorf("the pattern %q has two parts %q", s, name)

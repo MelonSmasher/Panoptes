@@ -52,7 +52,7 @@ func (n name) updated() string {
 func repairsEnd(services []Service, out []Software, comes []string) {
 	host, known := "", true
 	for i, s := range services {
-		if s.Behind || len(s.PassedOn) > 0 {
+		if s.forwarded(out[i].names) {
 			continue // a forwarded answer cannot date packages on other ports
 		}
 		n := slices.IndexFunc(out[i].names, name.isDebianSSH)

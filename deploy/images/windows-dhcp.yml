@@ -1,0 +1,44 @@
+# Installs the sender of DHCP leases beside a real DHCP server on Windows. On GitHub, this is .github/workflows/windows-dhcp.yml.
+#
+# It's a workflow of its own because the server takes minutes to install, and the images don't wait for it. It only runs when the
+# scripts or this file have changed, or when somebody starts it.
+#
+# Actions are pinned by commit. Update a commit together with its version.
+name: windows-dhcp
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/dhcp/**
+      - tools/shared/**
+      - .github/workflows/windows-dhcp.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-dhcp
+
+jobs:
+  windows-dhcp:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the DHCP role
+        shell: powershell
+        run: |
+          $result = Install-WindowsFeature -Name DHCP -IncludeManagementTools -ErrorAction Stop
+          if (!$result.Success -or "$($result.RestartNeeded)" -eq 'Yes') { throw "Cannot install the DHCP role: $($result.ExitCode), restart $($result.RestartNeeded)" }
+          Start-Service -Name DHCPServer -ErrorAction Stop
+      - name: The installer beside a real DHCP server
+        shell: powershell
+        env:
+          PANOPTES_DHCP_INSTALL_TEST: '1'
+        run: |
+          & ./tools/dhcp/Test-ScheduledDhcpLeases.ps1
+          if ($env:PANOPTES_DHCP_INSTALL_TEST -ne 'done') { throw 'Test-ScheduledDhcpLeases.ps1 did not run to its end.' }

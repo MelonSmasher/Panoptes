@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -75,6 +76,36 @@ func short(s string, n int) string {
 	return s[:n]
 }
 
+// further is where another attribute begins in a text that has several of them.
+var further = regexp.MustCompile(`,([A-Za-z][A-Za-z0-9_]*)=`)
+
+// apart returns the attributes of a TXT record. By DNS-SD, each one is a text of its own. QNAP's storage puts all of them into one,
+// with commas in between, and among them are a serial number and what its owner calls it. Taken apart, only what a rule asks
+// for is kept.
+func apart(text map[string]string) map[string]string {
+	if len(text) != 1 {
+		return text
+	}
+	out := map[string]string{}
+	for key, v := range text {
+		for {
+			at := further.FindStringSubmatchIndex(v)
+			end := len(v)
+			if at != nil {
+				end = at[0]
+			}
+			if _, known := out[key]; !known { // if one repeats, the first counts
+				out[key] = v[:end]
+			}
+			if at == nil {
+				break
+			}
+			key, v = strings.ToLower(v[at[2]:at[3]]), v[at[1]:]
+		}
+	}
+	return out
+}
+
 // Note keeps announcements for the rules, as part of the caller's transaction. The devices have to
 // be written by then.
 func Note(ctx context.Context, tx pgx.Tx, org identity.OrgID, all []Announcement) error {
@@ -109,7 +140,7 @@ func Note(ctx context.Context, tx pgx.Tx, org identity.OrgID, all []Announcement
 			*f = short(*f, maxLength)
 		}
 		s.Text = nil
-		for name, v := range a.Text {
+		for name, v := range apart(a.Text) {
 			if classify.Default().AsksFor(name) {
 				if s.Text == nil {
 					s.Text = map[string]string{}

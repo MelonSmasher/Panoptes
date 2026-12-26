@@ -38,6 +38,8 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
     belong to the version, or there were repairs on the way.
   - "From 24.14.0 up to and including 24.14.0" only says that this version is affected, and not that those before it
     aren't. Node.js writes that for the last one of each branch. Next to real ranges, it's meant as it stands.
+  - Grafana's and Forgejo's own ranges are only possible. Grafana's contradict the NVD in a fifth of the cases, which isn't always
+    Grafana's mistake, and nobody can check Forgejo's yet.
   - Commits, packages of distributions, and words such as "1.2 and earlier" aren't read.
 - **Every match says who says so:** `nvd`, `vendor` or `both`. If the NVD has looked into a CVE and
   doesn't agree, or the vendor has said that no other versions are affected, the match is `disputed`.

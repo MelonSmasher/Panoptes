@@ -598,6 +598,7 @@ func TestSystemVersionRules(t *testing.T) {
 		e       Evidence
 		os, ver string
 	}{
+		"dsm-by-mdns":            {Evidence{MDNS: []MDNS{{Service: "_http._tcp", Text: map[string]string{"vendor": "Synology", "model": "DS999+", "version_major": "9", "version_minor": "8", "version_build": "98765"}}}}, "dsm", "9.8-98765"},
 		"polycom-uc-by-lldp":     {Evidence{Neighbors: []Neighbor{{Description: "Polycom;SoundPointIP-SPIP_999;Example;SIP/4.0.98.7654/05-Jan-28 10:00;"}}}, "polycom-uc", "4.0.98.7654"},
 		"hiveos-version-by-page": {Evidence{Services: []Service{{Port: 443, Protocol: "http", Cert: hiveAP, App: "hiveos", Version: "99.8r7a"}}}, "hiveos", "99.8r7a"},
 		"hiveos-by-snmp":         {Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.1.26928.1.999", Description: "AP999C, HiveOS 99.8r7a build-123456"}}, "hiveos", "99.8r7a"},

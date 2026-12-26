@@ -163,6 +163,8 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 			c.Caveat = match.Unrepaired
 		case a.unclear:
 			c.Caveat = match.Branches
+		case slices.Contains(loose, p):
+			c.Caveat = match.Loose
 		}
 		// What's left behind a repair is no less unclear if only a part of the software has it. The NVD can settle
 		// which branch was repaired, and nobody has to stay possible for good who has the repair.
@@ -175,6 +177,10 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 	}
 	return out, clear, clear && closed && len(out) > 0
 }
+
+// loose are products whose makers' ranges are never sure by themselves. Grafana's go across branches that the NVD leaves out: at 320
+// versions where they'd be likely, the NVD said no 69 times. Of Forgejo's, there's none that the NVD has looked into as well.
+var loose = []cpe.Product{{Vendor: "grafana", Name: "grafana"}, {Vendor: "forgejo", Name: "forgejo"}}
 
 // structured reports whether somebody has filled in the statement with care. Only the newer form of
 // the records asks for this, and what's older was often typed in as one text.

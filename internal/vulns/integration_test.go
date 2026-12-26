@@ -26,6 +26,7 @@ import (
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/enrich/about"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/outbox/wire"
 	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
@@ -1873,6 +1874,107 @@ func TestIntegrationFetchesTheNVD(t *testing.T) {
 	if _, more, err := s.nvd(t.Context()); err != nil || more {
 		t.Errorf("after the second part: more is %t, %v", more, err)
 	}
+}
+
+// onPage has a web server of a device show the page of an application, as package results stores it. named says whether that was
+// done by a version of Panoptes that knows what the NVD calls it.
+func (w *world) onPage(ip string, port int, rule, version, product string, named bool) {
+	w.t.Helper()
+	s := &enrichv1.Service{Protocol: "http", Product: product, Data: "HTTP/1.1 200 OK", Http: &enrichv1.Http{Status: 200},
+		About: []*enrichv1.About{{Subject: enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION, Rule: rule, Revision: 1, Name: rule, Version: version}}}
+	cpes := []string{}
+	if product == "nginx" {
+		cpes = append(cpes, "cpe:2.3:a:f5:nginx:1.99.0:*:*:*:*:*:*:*")
+	}
+	if named {
+		cpes = append(cpes, about.Default().Names(s.GetAbout())...)
+	}
+	s.Cpes = cpes
+	b, err := proto.Marshal(s)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.serve(ip, port, w.long(), "")
+	w.exec(`UPDATE active_services SET protocol = 'http', product = $3, cpes = $4, data = $5, service = $6 WHERE ip = $1::text::inet AND port = $2`, ip, port, product, cpes, s.GetData(), b)
+}
+
+// Since an update, Panoptes knows what the NVD calls an application that it has recognized for long. Nothing has happened to the
+// devices, so nobody gets an alert, not even for what's exploited. What happens to them after that is news.
+func TestIntegrationApplicationsThatGetAName(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if _, err := w.e.Renew(w.ctx); err != nil { // the version before was here
+		t.Fatal(err)
+	}
+	for i, id := range []string{"d1", "d2", "d3"} {
+		w.device(id)
+		w.bind(id, fmt.Sprintf("192.0.2.%d", i+1))
+	}
+	one := w.record("CVE-2026-0001", "", "", "high")
+	one.Configurations = []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{Vulnerable: true, Criteria: "cpe:2.3:a:grafana:grafana:*:*:*:*:*:*:*:*", EndExcluding: "12.0.3"}}}}}}
+	two := w.record("CVE-2026-0002", "", "", "critical")
+	two.Configurations = one.Configurations
+	w.load(one, two)
+	w.kev("CVE-2026-0002")
+	w.onPage("192.0.2.1", 3000, "grafana", "12.0.2", "", false)
+	w.onPage("192.0.2.2", 443, "grafana", "12.0.2", "nginx", false)
+	w.onPage("192.0.2.3", 3000, "grafana", "12.0.4", "", false)
+	w.want("before the update", w.drain())
+	w.want("the matches before it", w.lines(matches))
+
+	w.exec(`UPDATE vuln_rules SET rules = rules - 1`)
+	if n, err := w.e.Renew(w.ctx); err != nil || n != 3 {
+		t.Fatalf("%d devices are compared again (%v), want 3", n, err)
+	}
+	// Of what nginx passes on, only the exploited one is worth a line, and that's as quiet.
+	w.want("the news of the update", w.drain(), "d1 vuln.kev new_rules CVE-2026-0002", "d1 vuln.new new_rules CVE-2026-0002,CVE-2026-0001", "d2 vuln.kev new_rules CVE-2026-0002*")
+	all := []string{"192.0.2.1:3000 CVE-2026-0001 likely", "192.0.2.1:3000 CVE-2026-0002 likely", "192.0.2.2:443 CVE-2026-0001 possible", "192.0.2.2:443 CVE-2026-0002 possible"}
+	w.want("the matches", w.lines(matches), all...)
+	w.want("the one behind nginx", w.lines(`SELECT DISTINCT caveats FROM vuln_matches WHERE host(ip) = '192.0.2.2'`), "[passed_on]")
+	var whole []byte
+	if err := w.pool.QueryRow(w.ctx, `SELECT service FROM active_services WHERE host(ip) = '192.0.2.2'`).Scan(&whole); err != nil {
+		t.Fatal(err)
+	}
+	s := &enrichv1.Service{}
+	if err := proto.Unmarshal(whole, s); err != nil || len(s.GetCpes()) != 2 {
+		t.Errorf("the service that the search shows has the names %q (%v)", s.GetCpes(), err)
+	}
+
+	// Once more, there's nothing to learn.
+	w.exec(`UPDATE vuln_rules SET rules = rules - 1`)
+	if n, err := w.e.learnPages(w.ctx); err != nil || n != 0 {
+		t.Errorf("the second time, %d services get a name (%v)", n, err)
+	}
+	if _, err := w.e.Renew(w.ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.want("the second time", w.drain())
+
+	// Somebody goes back to a version with the holes. That's news.
+	w.onPage("192.0.2.3", 3000, "grafana", "12.0.1", "", true)
+	w.want("another version", w.drain(), "d3 vuln.kev false CVE-2026-0002", "d3 vuln.new false CVE-2026-0002,CVE-2026-0001")
+}
+
+// Something has happened to a service, and nobody has heard of it when the update comes. It stays news.
+func TestIntegrationNewsBeforeAnApplicationGetsAName(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	if _, err := w.e.Renew(w.ctx); err != nil { // the version before was here
+		t.Fatal(err)
+	}
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	c := w.record("CVE-2026-0001", "", "", "high")
+	c.Configurations = []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{Vulnerable: true, Criteria: "cpe:2.3:a:grafana:grafana:*:*:*:*:*:*:*:*", EndExcluding: "12.0.3"}}}}}}
+	w.load(c)
+	w.onPage("192.0.2.1", 3000, "grafana", "12.0.2", "", false)
+	w.want("before that", w.drain())
+	w.exec(`INSERT INTO vuln_news (org_id, device_id, what) SELECT 'acme', 'd1', vuln_place(s) FROM active_services s`)
+	w.exec(`UPDATE vuln_rules SET rules = rules - 1`)
+	if _, err := w.e.Renew(w.ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.want("the news", w.drain(), "d1 vuln.new false CVE-2026-0001")
 }
 
 // When every CVE is fetched once more, such as after an update of Panoptes, people hear at once of what was published since

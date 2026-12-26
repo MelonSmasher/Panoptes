@@ -27,6 +27,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/results/arrivals"
 	"github.com/melonsmasher/panoptes/internal/results/commonports"
+	"github.com/melonsmasher/panoptes/internal/vulns/learned"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
 )
 
@@ -1683,6 +1684,11 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 			s.About = append(s.About, still...)
 		}
 	}
+	// After what's still known from earlier looks, so that an error page doesn't take the name away.
+	if names := slices.DeleteFunc(about.Default().Names(s.GetAbout()), func(name string) bool { return slices.Contains(s.GetCpes(), name) }); len(names) > 0 {
+		s = proto.CloneOf(s)
+		s.Cpes = append(s.Cpes, names...)
+	}
 	if len(s.GetAsked())+len(s.GetSettled()) > 0 { // it's about this look, and not about the service
 		s = proto.CloneOf(s)
 		s.Asked, s.Settled = nil, nil
@@ -1707,7 +1713,8 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 	}
 	access := map[enrichv1.Access]string{enrichv1.Access_ACCESS_OPEN: "open", enrichv1.Access_ACCESS_LOGIN: "login"}[s.GetAccess()]
 	cpes := append([]string{}, s.GetCpes()...) // never NULL
-	if _, err := a.Exec(ctx, `
+	store := func() error {
+		_, err := a.Exec(ctx, `
 		INSERT INTO active_services (org_id, address_space_id, ip, transport, port, generation, device_id, protocol, product, version, cpes, os,
 			data, hash, access, service, cert_not_after, cert_expired, worker_id, first_seen, since, last_seen, screenshot_id, kept_looks, own_looks, own_at, own_worker)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::timestamptz, coalesce($17::timestamptz <= $21::timestamptz, false), $18, $19, $20, $21::timestamptz, $22, $23, $24::boolean::integer, CASE WHEN $24 THEN $21::timestamptz END, CASE WHEN $24 THEN $18::text END)
@@ -1717,8 +1724,18 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 			data = EXCLUDED.data, hash = EXCLUDED.hash, access = EXCLUDED.access, service = EXCLUDED.service,
 			cert_not_after = EXCLUDED.cert_not_after, cert_expired = EXCLUDED.cert_expired, worker_id = EXCLUDED.worker_id,
 			first_seen = EXCLUDED.first_seen, since = EXCLUDED.since, last_seen = EXCLUDED.last_seen, screenshot_id = EXCLUDED.screenshot_id, kept_looks = EXCLUDED.kept_looks, silent_looks = 0, silent_job = NULL`,
-		a.org, a.space, ip, transportName(s.GetTransport()), s.GetPort(), generation, device, s.GetProtocol(), s.GetProduct(), s.GetVersion(), cpes, s.GetOs(),
-		s.GetData(), hash, access, b, notAfter, a.worker, first, since, at, picture, kept, own); err != nil {
+			a.org, a.space, ip, transportName(s.GetTransport()), s.GetPort(), generation, device, s.GetProtocol(), s.GetProduct(), s.GetVersion(), cpes, s.GetOs(),
+			s.GetData(), hash, access, b, notAfter, a.worker, first, since, at, picture, kept, own)
+		return err
+	}
+	if old != nil && onlyLearned(old.service, s) {
+		put := store
+		store = func() error {
+			place := fmt.Sprintf("%s %s %s %d", a.space, ip, transportName(s.GetTransport()), s.GetPort()) // as vuln_place has it
+			return learned.Write(ctx, a, string(a.org), []string{place}, put)
+		}
+	}
+	if err := store(); err != nil {
 		return fmt.Errorf("results: writing a service: %w", err)
 	}
 	if old == nil || len(cpes) == 0 && s.GetOs() == "" || proxies.Of(old.service) == proxies.Of(s) && http2(old.service) == http2(s) {
@@ -1737,6 +1754,23 @@ func (a *applier) write(ctx context.Context, ip netip.Addr, generation int64, de
 		return fmt.Errorf("results: having vulnerabilities compared again: %w", err)
 	}
 	return nil
+}
+
+// onlyLearned reports whether all that's new about a service's software are names of applications that it had told of before, in the
+// same version. Then it's Panoptes that knows more, since an update, and nothing has happened to the service.
+func onlyLearned(old, s *enrichv1.Service) bool {
+	told := about.Default().Names(old.GetAbout())
+	more := false
+	for _, name := range s.GetCpes() {
+		if slices.Contains(old.GetCpes(), name) {
+			continue
+		}
+		if !slices.Contains(told, name) {
+			return false
+		}
+		more = true
+	}
+	return more && old.GetOs() == s.GetOs() && !slices.ContainsFunc(old.GetCpes(), func(name string) bool { return !slices.Contains(s.GetCpes(), name) })
 }
 
 // http2 returns whether a service has shown that it speaks HTTP/2.

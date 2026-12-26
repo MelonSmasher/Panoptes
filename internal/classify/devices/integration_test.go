@@ -733,6 +733,25 @@ func TestIntegrationAnnouncementsAreBounded(t *testing.T) {
 	w.want("a", "unknown")
 }
 
+// What QNAP's storage announces has its serial number in it, and what its owner calls it. Only what a rule asks for is kept.
+func TestIntegrationOneTextIsTakenApart(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("a", 10, "")
+	w.tx(func(tx pgx.Tx) error {
+		return Note(w.ctx, tx, "acme", []Announcement{{Space: "lan", MAC: macOf(10), Kind: "mdns", Name: "files._qdiscover._tcp.local", At: w.now, Said: Said{Service: "_qdiscover._tcp", Label: "files", Text: map[string]string{
+			"accesstype": "http,accessPort=8080,model=TS-X99,displayModel=TS-999A,fwVer=9.8.7,fwBuildNum=20200105,serialNum=0A0A0A0A0A,myCloudNASName=Example",
+		}}}})
+	})
+	if n := w.count(`SELECT count(*) FROM device_announcements WHERE said->'text' = '{"model": "TS-X99", "displaymodel": "TS-999A", "fwver": "9.8.7", "fwbuildnum": "20200105"}'`); n != 1 {
+		t.Error("something else is kept than what the rules ask for")
+	}
+	w.want("a", "storage-misc")
+	if n := w.count(`SELECT count(*) FROM device_facts WHERE fact = 'firmware' AND value = '9.8.7-20200105'`); n != 1 {
+		t.Error("its version isn't known")
+	}
+}
+
 // Whatever other devices do, in any order, and with several engines at work, a device's type is what
 // it is when it's alone.
 func TestIntegrationPropertyOthersDontMatter(t *testing.T) {

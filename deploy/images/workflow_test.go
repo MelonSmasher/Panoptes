@@ -12,7 +12,7 @@ import (
 var (
 	action    = regexp.MustCompile(`(?m)^\s*(?:- )?uses:\s*(\S+)(.*)$`)
 	pinned    = regexp.MustCompile(`^[\w.-]+/[\w./-]+@[0-9a-f]{40}$`)
-	workflows = []string{"github.yml", "pages.yml"}
+	workflows = []string{"github.yml", "pages.yml", "windows-dhcp.yml"}
 )
 
 // Actions run with a token that can put images on the registry, so a tag that somebody else can move isn't enough. And code from
@@ -136,5 +136,37 @@ func TestWindowsScripts(t *testing.T) {
 			!strings.Contains(commands, "if (!$tests.Count)") || !strings.Contains(commands, "& $test.FullName") {
 			t.Errorf("%s must run every script test and report an empty list", shell)
 		}
+	}
+}
+
+// The installer of the DHCP sender runs beside a real DHCP server. That takes long and can fail for reasons of its own, so it's a workflow
+// that the images don't wait for.
+func TestWindowsDHCP(t *testing.T) {
+	t.Parallel()
+	read := func(name string) string {
+		raw, err := os.ReadFile(name) //nolint:gosec // our own files
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	flow := read("windows-dhcp.yml")
+	if !strings.Contains(flow, "\npermissions:\n  contents: read\n") || strings.Contains(flow, "secrets.") || strings.Contains(flow, ": write") || strings.Contains(flow, "pull_request") {
+		t.Error("it may only read, and runs nothing from elsewhere")
+	}
+	if !strings.Contains(flow, "\nconcurrency:\n  group: windows-dhcp\n") {
+		t.Error("it needs a group of its own, or the images wait for it")
+	}
+	for _, path := range []string{"tools/dhcp/**", "tools/shared/**", ".github/workflows/windows-dhcp.yml"} {
+		if !strings.Contains(flow, "\n      - "+path+"\n") {
+			t.Errorf("it has to run when %s changes", path)
+		}
+	}
+	if strings.Contains(flow, "continue-on-error") || !strings.Contains(flow, "Install-WindowsFeature -Name DHCP") || !strings.Contains(flow, "PANOPTES_DHCP_INSTALL_TEST: '1'") ||
+		!strings.Contains(flow, "if ($env:PANOPTES_DHCP_INSTALL_TEST -ne 'done') { throw") {
+		t.Error("it must fail unless the installation test ran to its end")
+	}
+	if strings.Contains(read("github.yml"), "PANOPTES_DHCP_INSTALL_TEST") {
+		t.Error("the images must not wait for a DHCP server")
 	}
 }

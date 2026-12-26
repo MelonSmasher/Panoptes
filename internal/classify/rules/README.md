@@ -41,7 +41,8 @@ A rule can say something else than a type: who made a device, its model, its fir
 
 - **`{firmware:…}`** takes a part out of the text, and `$firmware` puts it in. In there, `*` stands for everything up to what
   comes after the part, or to the end of the line. A part is called `maker`, `model`, `firmware`, `serial`, `asset`, `os` or `version`, or `_` if
-  nobody needs it. An `os` has to be the name of one that's in `systems.go`. If a firmware or a version has no digit or has a space, the text doesn't fit. In a list, the first pattern that
+  nobody needs it. A version that's in several fields has the parts `release`, `major`, `minor` and `build`, and
+  `firmware: "$major.$minor-$build"` puts it together. If one of them is missing, it isn't said at all. An `os` has to be the name of one that's in `systems.go`. If a firmware or a version has no digit or has a space, the text doesn't fit. In a list, the first pattern that
   fits counts, so the longest goes first.
 - **`os`** is a key from `systems.go`. A product with a system of its own is below the one that it's built on, and what speaks
   for one never speaks against the other. `version` is the system's, for "on Linux 3.9.8".
@@ -93,6 +94,7 @@ The rules were written for Panoptes, one by one. None are copied or converted fr
   here are what common operating systems are widely known to send.
 - **Names of services** are from IANA's public registry where they're in it (`_ipp`, `_airplay`, `_googlecast`, `_hue`,
   `_axis-video` and so on). The others are names that manufacturers use without having registered them.
+- **What Synology's and QNAP's devices announce** is in the form of records that their owners have published.
 - **SNMP numbers** are enterprise numbers from IANA's public registry.
 - **What network gear says when it's polled** is in the form that the makers have published or that's widely known. The rules
   for it were tried with descriptions of about 1,400 devices that LibreNMS publishes for its own tests, and with some of

@@ -98,3 +98,73 @@ func TestIntegrationWhatAPageBelongsToIsKept(t *testing.T) {
 	look(502, "nginx", false)
 	known("it was read in the future", "nothing")
 }
+
+// An application on a page gets the name that the NVD has for it, and keeps it through an error page. If it had told its version before
+// Panoptes knew that name, that's no news. Another version is.
+func TestIntegrationNamesOfApplications(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, Config{})
+	w.device("nas")
+	w.bind("nas", "lan", "192.0.2.10")
+	look := func(status uint32, version string) {
+		t.Helper()
+		s := &enrichv1.Service{Protocol: "http", Product: "nginx", Data: "HTTP/1.1", Cpes: []string{"cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"}, Http: &enrichv1.Http{Status: status}}
+		if version != "" {
+			s.AboutLooked = true
+			s.About = []*enrichv1.About{{Subject: enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION, Rule: "grafana", Revision: 1, Name: "Grafana", Version: version, ObservedAt: timestamppb.New(w.now)}}
+		}
+		w.apply(w.found(w.ask("nas", "lan"), 0, complete, map[uint16]*enrichv1.Service{80: s}, nil, nil))
+	}
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := w.pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Another answer than the last one also changes what the device was last known to run, which is never news.
+	const queue = `SELECT 'learned: ' || coalesce(bool_or(renewed), false) || ', news: ' || (SELECT count(*) FROM vuln_news) FROM vuln_queue`
+	want := func(what, sql, want string) {
+		t.Helper()
+		var got string
+		if err := w.pool.QueryRow(t.Context(), sql).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: %s (%v), want %s", what, got, err, want)
+		}
+	}
+	const named = `SELECT coalesce(substring(cpes::text FROM 'grafana:grafana:[0-9.]+'), 'no name') || (SELECT CASE WHEN position('grafana:grafana'::bytea in service) > 0 THEN ', twice' ELSE '' END) FROM active_services`
+	look(200, "13.4.1")
+	want("at first", named, "grafana:grafana:13.4.1, twice")
+
+	// As if a version of Panoptes had stored it that didn't know the name.
+	var b []byte
+	if err := w.pool.QueryRow(t.Context(), `SELECT service FROM active_services`).Scan(&b); err != nil {
+		t.Fatal(err)
+	}
+	old := &enrichv1.Service{}
+	if err := proto.Unmarshal(b, old); err != nil {
+		t.Fatal(err)
+	}
+	old.Cpes = old.GetCpes()[:1]
+	b, err := proto.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.pool.Exec(t.Context(), `UPDATE active_services SET cpes = $1, service = $2`, old.GetCpes(), b); err != nil {
+		t.Fatal(err)
+	}
+	exec(`DELETE FROM vuln_news`)
+	exec(`DELETE FROM vuln_queue`)
+
+	w.now = w.now.Add(time.Hour)
+	look(502, "")
+	want("with an error page", named, "grafana:grafana:13.4.1, twice")
+	want("the queue, for a name that's new to Panoptes", queue, "learned: true, news: 0")
+	exec(`DELETE FROM vuln_queue`)
+
+	w.now = w.now.Add(time.Hour)
+	look(200, "13.4.1")
+	want("the queue, for the same", queue, "learned: false, news: 0")
+	w.now = w.now.Add(time.Hour)
+	look(200, "13.4.2")
+	want("after an update of the application", named, "grafana:grafana:13.4.2, twice")
+	want("the queue, for another version", queue, "learned: false, news: 1")
+}

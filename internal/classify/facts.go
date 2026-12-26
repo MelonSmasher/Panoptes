@@ -715,6 +715,14 @@ func descend(votes []vote, from string) (key string, sure float64) {
 // version is what a rule can say about a system besides its name. It isn't a fact of its own.
 const version = "version"
 
+// Some say their version in several fields. These are for putting it together: "$major.$minor-$build".
+const (
+	release = "release" // 4.9.8
+	major   = "major"
+	minor   = "minor"
+	build   = "build"
+)
+
 const maxValue = 64
 
 // tidy returns a value as it's stored, or nothing if it can't be one: a version has a digit and no spaces.
@@ -728,7 +736,9 @@ func tidy(fact, v string) string {
 		return systemCalled(v)
 	case fact == Maker:
 		return makerCalled(v)
-	case (fact == Firmware || fact == version) && (!digit || strings.Contains(v, " ")):
+	case (fact == Firmware || fact == version || fact == release) && (!digit || strings.Contains(v, " ")):
+		return ""
+	case (fact == major || fact == minor || fact == build) && strings.Trim(v, "0123456789") != "":
 		return ""
 	}
 	return v
@@ -769,11 +779,14 @@ func (s *says) all() map[string]string {
 
 func (s *says) check(names []string) error {
 	some := false
+	var used []string
 	for _, v := range s.all() {
-		name, taken := strings.CutPrefix(v, "$")
 		some = some || v != ""
-		if taken && !slices.Contains(names, name) {
-			return fmt.Errorf("no pattern has a part called %q", name)
+		for _, m := range putIn.FindAllStringSubmatch(v, -1) {
+			if !slices.Contains(names, m[1]) {
+				return fmt.Errorf("no pattern has a part called %q", m[1])
+			}
+			used = append(used, m[1])
 		}
 	}
 	switch {
@@ -787,21 +800,27 @@ func (s *says) check(names []string) error {
 		return errors.New("a version without a system")
 	}
 	for _, n := range names {
-		if !slices.Contains([]string{s.Maker, s.Model, s.Firmware, s.Serial, s.Asset, s.OS, s.Version, s.Virtual}, "$"+n) {
+		if !slices.Contains(used, n) {
 			return fmt.Errorf("nothing is done with the part %q", n)
 		}
 	}
 	return nil
 }
 
-// fill puts in what the patterns took out.
+// putIn is where a part goes in what a rule says. There can be several: "$major.$minor-$build".
+var putIn = regexp.MustCompile(`\$([a-z]*)`)
+
+// fill puts in what the patterns took out. If one part is missing, the whole isn't said.
 func (s *says) fill(parts map[string]string) map[string]string {
 	out := map[string]string{}
 	for fact, v := range s.all() {
-		if name, taken := strings.CutPrefix(v, "$"); taken {
-			v = parts[name]
-		}
-		if v != "" {
+		whole := true
+		v = putIn.ReplaceAllStringFunc(v, func(at string) string {
+			part := parts[at[1:]]
+			whole = whole && part != ""
+			return part
+		})
+		if whole && v != "" {
 			out[fact] = v
 		}
 	}

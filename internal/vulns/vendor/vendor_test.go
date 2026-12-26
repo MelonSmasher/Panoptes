@@ -648,3 +648,42 @@ func FuzzRead(f *testing.F) {
 		match.New(match.Service{CPEs: []string{n.String()}}).Weigh(nil, list) // doesn't panic
 	})
 }
+
+// CVE-2026-33380, the start of it. Grafana repaired 11.6.14 as 11.6.14+security-04, and the NVD says that everything before 11.6.14 is
+// affected. By Grafana's word alone it's only possible, and what the NVD says as well is sure.
+func TestLooseRanges(t *testing.T) {
+	t.Parallel()
+	read := func(statement string) []match.Configuration {
+		var s Statement
+		if err := json.Unmarshal([]byte(statement), &s); err != nil {
+			t.Fatal(err)
+		}
+		return Read([]Statement{s})
+	}
+	grafana := read(`{"vendor": "Grafana", "product": "Grafana OSS", "defaultStatus": "unaffected", "versions": [{"version": "11.6.0", "lessThanOrEqual": "11.6.14", "versionType": "semver", "status": "affected"}, {"version": "11.6.14", "lessThan": "11.6.14+security-04", "versionType": "custom", "status": "affected"}, {"version": "12.0.0", "lessThanOrEqual": "12.2.8", "versionType": "semver", "status": "affected"}, {"version": "12.2.8", "lessThan": "12.2.8+security-04", "versionType": "custom", "status": "affected"}]}`)
+	forgejo := read(`{"vendor":"Forgejo","product":"Forgejo","defaultStatus":"unaffected","versions":[{"version":"16.0.0","lessThan":"17.0.5","status":"affected"},{"version":"0","lessThan":"15.0.15","status":"affected"}]}`)
+	nvd := []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{Vulnerable: true, Criteria: "cpe:2.3:a:grafana:grafana:*:*:*:*:*:*:*:*", StartIncluding: "11.6.0", EndExcluding: "11.6.14"}}}}}}
+	for _, tt := range []struct {
+		name        string
+		nvd, vendor []match.Configuration
+		want        string
+	}{
+		{"grafana:grafana:11.6.13", nil, grafana, "possible vendor"},
+		{"grafana:grafana:11.6.13", nvd, grafana, "likely both"},
+		{"grafana:grafana:11.6.14", nvd, grafana, "possible vendor"},
+		{"grafana:grafana:11.6.15", nvd, grafana, ""},
+		{"forgejo:forgejo:15.0.14", nil, forgejo, "possible vendor"},
+		{"forgejo:forgejo:17.0.5", nil, forgejo, ""},
+	} {
+		got := ""
+		if m, ok := match.New(match.Service{CPEs: []string{"cpe:2.3:a:" + tt.name + ":*:*:*:*:*:*:*"}}).Weigh(tt.nvd, tt.vendor); ok {
+			got = string(m.Confidence) + " " + string(m.Source)
+			if m.Confidence == match.Possible && !slices.Contains(m.Caveats, match.Loose) {
+				t.Errorf("%s is possible because of %q", tt.name, m.Caveats)
+			}
+		}
+		if got != tt.want {
+			t.Errorf("%s, with the NVD: %t: it's %q, want %q", tt.name, tt.nvd != nil, got, tt.want)
+		}
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"golang.org/x/net/html"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
+	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
 )
 
 const (
@@ -67,6 +68,10 @@ type Rule struct {
 	Revision uint32 `yaml:"revision"`
 	Name     string `yaml:"name"`
 	About    string `yaml:"about"` // application, component or device
+	// CPE is what the NVD calls an application, as vendor:product. Empty: it isn't compared with vulnerabilities.
+	CPE string `yaml:"cpe"`
+	// Server is the name of the server that it brings along, or "itself" if it doesn't say any. Empty: it needs a web server.
+	Server string `yaml:"server"`
 	// Signs are what gives it away. One of them is enough.
 	Signs []Sign `yaml:"signs"`
 	// Version are the places where its version can be, as the first group of the pattern. The first one that has any
@@ -150,6 +155,8 @@ var subjects = map[string]enrichv1.AboutSubject{
 	"application": enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION, "component": enrichv1.AboutSubject_ABOUT_SUBJECT_COMPONENT, "device": enrichv1.AboutSubject_ABOUT_SUBJECT_DEVICE,
 }
 
+var cpeName = regexp.MustCompile(`^[a-z0-9_.-]+:[a-z0-9_.-]+$`)
+
 var ruleID = regexp.MustCompile(`^[a-z][a-z0-9-]{1,40}$`)
 
 // Load reads rules. It refuses whatever it doesn't know, and rules that their own examples speak against.
@@ -224,6 +231,10 @@ func (r *Rule) check() error {
 		return fmt.Errorf("it needs 1 to %d signs, and as many places for the version at most", maxSigns)
 	case len(r.Yes) == 0 || len(r.No) == 0:
 		return errors.New("it needs an example that it fits, and one that it doesn't")
+	case r.CPE != "" && (!cpeName.MatchString(r.CPE) || r.subject != enrichv1.AboutSubject_ABOUT_SUBJECT_APPLICATION || len(r.Version) == 0):
+		return errors.New("only an application whose version is read has a CPE, as vendor:product")
+	case r.Server != "" && r.CPE == "":
+		return errors.New("its server only matters if it has a CPE")
 	}
 	for _, g := range r.Signs {
 		if g.empty() {
@@ -349,6 +360,49 @@ func (r *Rule) version(p *Page) (string, int) {
 		}
 	}
 	return "", -1
+}
+
+// rule returns the rule that something was recognized by, or nil if there's none any more.
+func (s *Set) rule(id string) *Rule {
+	if i := slices.IndexFunc(s.rules, func(r Rule) bool { return r.ID == id }); i >= 0 {
+		return &s.rules[i]
+	}
+	return nil
+}
+
+// Names returns the CPE names of the applications that a service has told of. One that hasn't said its version has none,
+// because nothing could be compared with it.
+func (s *Set) Names(told []*enrichv1.About) []string {
+	var names []string
+	for _, a := range told {
+		r := s.rule(a.GetRule())
+		if r == nil || r.CPE == "" || a.GetVersion() == "" {
+			continue
+		}
+		vendor, product, _ := strings.Cut(r.CPE, ":")
+		if name := (cpe.Name{Part: "a", Vendor: vendor, Product: product, Version: strings.ToLower(a.GetVersion())}).String(); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// PassedOn returns those of a service's CPE names that are of applications with a server of their own, if another one answers
+// on the port. That one passes them on, and they can run on another machine.
+func (s *Set) PassedOn(x *enrichv1.Service, names []string) []string {
+	var out []string
+	for _, a := range x.GetAbout() {
+		r := s.rule(a.GetRule())
+		if r == nil || r.CPE == "" || r.Server == "" || x.GetProduct() == "" || x.GetProduct() == r.Server {
+			continue
+		}
+		for _, name := range names {
+			if strings.HasPrefix(name, "cpe:2.3:a:"+r.CPE+":") && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
 }
 
 // Check makes sure that something that a worker says is what a rule can say.

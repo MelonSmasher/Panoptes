@@ -647,6 +647,8 @@ func caveatText(c match.Caveat) string {
 		return "Only a part of the software has it, or only on some systems."
 	case match.Branches:
 		return "Only the newest repair is known. Older branches may have been repaired too."
+	case match.Loose:
+		return "Only the vendor says so."
 	case match.Unrepaired:
 		return "The vendor hasn't named a version that repairs it, and may not have said so if there's one now."
 	case match.FIPS:

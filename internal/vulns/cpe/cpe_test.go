@@ -389,11 +389,39 @@ func ptrTo[T any](v T) *T { return &v }
 func TestPackaged(t *testing.T) {
 	t.Parallel()
 	for version, want := range map[string]bool{
-		`8.9p1-3ubuntu0.10`: true, `1\:8.9p1-3`: true, `8.1.2\+dfsg1`: true, `1.2.3\+ds-1`: true, `1.2\+really1.1-3`: true, `10.0.1-r0-alpine`: true,
-		`8.9p1`: false, `*`: false, `10.11.6-mariadb-log`: false, `1.2.3\+dsp`: false, `1.27.0\+git5`: false, `1.24.0`: false, `2.0-debug`: false,
+		`8.9p1-3ubuntu0.10`: true, `1\:8.9p1-3`: true, `8.1.2\+dfsg1`: true, `1.2.3\+ds-1`: true, `1.2\+really1.1-3`: true, `10.0.1-r0-alpine`: true, `5.2.1deb1`: true, `5.2.2deb1\+deb13u1`: true,
+		`8.9p1`: false, `*`: false, `10.11.6-mariadb-log`: false, `1.2.3\+dsp`: false, `1.27.0\+git5`: false, `1.24.0`: false, `2.0-debug`: false, `1.2debug`: false,
 	} {
 		if got := mustParse(t, "cpe:2.3:a:example:tool:"+version+":*:*:*:*:*:*:*").Packaged(); got != want {
 			t.Errorf("%s is packaged: %t, want %t", version, got, want)
+		}
+	}
+}
+
+// Applications say on their pages what they are, some with more than the number of a release.
+func TestVersionsOnPages(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]struct {
+		version string
+		between bool
+		whole   bool // whether it's a full version
+	}{
+		`phpmyadmin:phpmyadmin:5.2.1deb1`:          {"5.2.1", false, true},
+		`phpmyadmin:phpmyadmin:5.2.2deb1\+deb13u1`: {"5.2.2", false, true},
+		`phpmyadmin:phpmyadmin:5.2`:                {"5.2", false, false},
+		`grafana:grafana:12.0.2\+security-01`:      {"12.0.2", true, true},
+		`grafana:grafana:12.0.2`:                   {"12.0.2", false, true},
+		`gitea:gitea:1.23.0\+dev-12-g0a1b2c`:       {"1.23.0", true, true},
+		`proxmox:virtual_environment:8.2`:          {"8.2", false, true},
+		`nextcloud:nextcloud_server:35.0`:          {"35.0", false, false},
+	} {
+		n := mustParse(t, "cpe:2.3:a:"+name+":*:*:*:*:*:*:*")
+		if got := n.Between(); got != want.between {
+			t.Errorf("%s is between two releases: %t, want %t", name, got, want.between)
+		}
+		n = n.Normalize()
+		if span := n.BaseSpan(); n.Version != want.version || (span.From.Compare(span.To) == 0) != want.whole {
+			t.Errorf("%s is read as %q, from %v to %v; want %q, and a full version: %t", name, n.Version, span.From, span.To, want.version, want.whole)
 		}
 	}
 }

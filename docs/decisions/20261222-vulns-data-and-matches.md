@@ -90,6 +90,12 @@ the result.
 - **Some packages take over their makers' new versions:** MariaDB, MySQL and PostgreSQL. If a newer version of the
   same branch was still affected, or repaired it, we take it that an older package has no repair, and the match is likely.
   Nobody promises that: a distribution may still have put a single repair into an old version.
+- **Applications that are known by their pages count, too.** The rule for a page says what the NVD calls the application, and
+  whoever stores the service adds that name with its version. If the port names another server, such as nginx in front of Grafana,
+  that one passes it on, and the match is possible. `match/built.go` has which systems build these applications: Nextcloud in Debian's
+  Apache isn't Debian's.
+- **What Panoptes learns is no news.** When a version of it knows a name that the one before didn't, nothing has happened to the
+  devices. Package `learned` stores that so that it goes into a digest, like new rules.
 - **What a server leaves out makes the match possible.** CUPS only says 2.4, and OpenSSH's own servers say 9.3
   for both 9.3p1 and 9.3p2. `cpe.numbers` has how much of a version each product has to give.
 - **Some products need rules of their own:** SQL Server, which the NVD names by the year, Jenkins with its two

@@ -58,6 +58,51 @@
     mdns: {text: {vendor: [Synology, QNAP, Asustor]}}
   yes:
     - mdns: [{service: _http._tcp, name: files, txt: {vendor: Synology}}]
+- id: synology-by-mdns
+  strength: certain
+  untried: true
+  why: Whatever Synology makes says its model in the record of its web page.
+  if:
+    mdns: {service: _http._tcp, text: {vendor: Synology, model: "{model:*}"}}
+  says: {maker: Synology, model: $model}
+  yes:
+    - mdns: [{service: _http._tcp, name: files, txt: {vendor: Synology, model: DS999+}}]
+    - mdns: [{service: _http._tcp, name: hall, txt: {vendor: Synology, model: RT9999ac, version_major: "9", version_minor: "8", version_build: "7654"}}]
+  no:
+    - mdns: [{service: _http._tcp, name: files, txt: {vendor: Example, model: DS999+}}]
+    - mdns: [{service: _device-info._tcp, name: files, txt: {vendor: Synology, model: DS999+}}]
+- id: dsm-by-mdns
+  strength: certain
+  why: Synology's storage says its version there, in three fields. The build is behind it as Synology writes it, and which update is installed isn't said. Its routers count in another way in the same fields, so only the names of its storage are in here.
+  if:
+    mdns: {service: _http._tcp, text: {vendor: Synology, model: [DS*, RS*, FS*, SA*, HD*, DVA*, VirtualDSM], version_major: "{major:*}", version_minor: "{minor:*}", version_build: "{build:*}"}}
+  says: {firmware: "$major.$minor-$build", os: dsm}
+  yes:
+    - mdns: [{service: _http._tcp, name: files, txt: {vendor: Synology, model: DS999+, version_major: "9", version_minor: "8", version_build: "98765"}}]
+  no:
+    - mdns: [{service: _http._tcp, name: hall, txt: {vendor: Synology, model: RT9999ac, version_major: "9", version_minor: "8", version_build: "7654"}}]
+    - mdns: [{service: _http._tcp, name: files, txt: {vendor: Synology, model: DS999+, version_major: "9", version_minor: "8"}}]
+- id: qnap-by-mdns
+  strength: certain
+  untried: true
+  why: QNAP's devices say what's on the box to QNAP's own finder. The model next to it is the name of the board.
+  if:
+    mdns: {service: _qdiscover._tcp, text: {displaymodel: "{model:*}"}}
+  says: {maker: QNAP, model: $model}
+  yes:
+    - mdns: [{service: _qdiscover._tcp, name: files, txt: {model: TS-X99, displayModel: TS-999A}}]
+  no:
+    - mdns: [{service: _qdiscover._tcp, name: files, txt: {model: TS-X99}}]
+- id: qnap-runs-by-mdns
+  strength: certain
+  why: They say their version there, and the day that it was built. That can be QTS or QuTS hero, which run on the same models, so it doesn't say which system it is.
+  if:
+    mdns: {service: _qdiscover._tcp, text: {fwver: "{release:*}", fwbuildnum: "{build:*}"}}
+  says: {firmware: $release-$build}
+  yes:
+    - mdns: [{service: _qdiscover._tcp, name: files, txt: {displayModel: TS-999A, fwVer: 9.8.7, fwBuildNum: "20200105"}}]
+  no:
+    - mdns: [{service: _qdiscover._tcp, name: files, txt: {displayModel: TS-999A, fwVer: 9.8.7}}]
 - id: time-machine
   type: storage-misc
   strength: likely
