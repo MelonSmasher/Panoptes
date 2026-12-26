@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/melonsmasher/panoptes/internal/identity"
 )
@@ -330,6 +331,22 @@ func (l *lab) answered(minute int) {
 	l.store.PutAddress(a)
 }
 
+// whoHas returns the device that has a MAC, or nil.
+func (l *lab) whoHas(hw string) *identity.Device {
+	l.Helper()
+	if d, ok := l.find(hw); ok {
+		return &d
+	}
+	return nil
+}
+
+// failedPoll says that a reading of the polled device at ip1 started and failed.
+func (l *lab) failedPoll(minute int) {
+	a := l.store.Address(key(ip1))
+	a.Failed = at(minute)
+	l.store.PutAddress(a)
+}
+
 // Whoever answered for the address of a polled router was taken for the router, so that
 // nobody heard of it.
 func TestSomebodyAnswersForAPolledDevice(t *testing.T) {
@@ -521,6 +538,7 @@ func TestAPolledDeviceAnswersOnceMoreAndLeaves(t *testing.T) {
 					l.store.PutAddress(identity.Address{Key: key(ip1), Router: id, Answered: at(0)})
 				}
 				l.apply(arp(1, ip3, macA), arp(2, ip1, macC))
+				l.failedPoll(10)
 				last := tt[len(tt)-1].minute
 				for minute := 100; minute <= 1500; minute += 5 {
 					for _, v := range tt {
@@ -531,6 +549,9 @@ func TestAPolledDeviceAnswersOnceMoreAndLeaves(t *testing.T) {
 						default:
 							l.answered(minute)
 						}
+					}
+					if minute == last+5 {
+						l.failedPoll(minute)
 					}
 					if minute%30 != 15 {
 						continue
@@ -559,6 +580,7 @@ func TestSomebodyIsNoLongerTakenForAPolledDevice(t *testing.T) {
 		l.answered(minute + 5) // so that whoever is there counts as the device
 	}
 	l.want("who's taken for the device", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{id, mac(macA)})
+	l.failedPoll(270)
 	l.apply(arp(630, ip1, macA))
 	b, d := l.holder(ip1), l.device(macA)
 	l.want("who has the address", b.Device, d.ID)
@@ -587,6 +609,7 @@ func TestSomebodyIsNoLongerTakenForADeviceWithoutMACs(t *testing.T) {
 				l.answered(minute + 5)
 			}
 			l.want("who's taken for the device", l.holder(ip1).MAC, mac(macA))
+			l.failedPoll(520)
 			for minute := 630; minute <= 900; minute += 30 {
 				l.apply(arp(minute, ip1, macA))
 				b, d := l.holder(ip1), l.device(macA)
@@ -734,8 +757,33 @@ func TestWhoCountsAsThePolledDeviceGoesOnDoingSo(t *testing.T) {
 		l.apply(arp(minute, ip1, macA))
 		l.want(fmt.Sprintf("who has it at minute %d", minute), []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{id, mac(macA)})
 	}
+	l.failedPoll(380)
 	l.apply(arp(400, ip1, macA))
 	l.want("who has it once the device is silent again", l.holder(ip1).Device, l.device(macA).ID)
+}
+
+// The switch itself follows on a printer at its address, seen with a MAC that it lists. So the printer doesn't count as the
+// switch, although the switch's binding begins right where the printer's ended, and has answered since the printer came.
+func TestAPrinterDoesNotCountAsWhoFollowsIt(t *testing.T) {
+	t.Parallel()
+	l, id := polled(t)
+	l.apply(arp(1, ip3, macA), arp(2, ip1, macC))
+	l.apply(arp(110, ip1, macA))
+	l.want("who has the address while the device is silent", l.holder(ip1).Device, l.device(macA).ID)
+	l.apply(arp(300, ip1, macC))
+	l.answered(305)
+	ended := time.Time{}
+	for _, b := range l.store.AllBindings() {
+		if b.Addr == key(ip1) && b.Device == l.device(macA).ID && !b.Open() {
+			ended = b.ClosedAt
+		}
+	}
+	l.want("where the device's binding begins, and the printer's ended", l.holder(ip1).OpenedAt, ended)
+	for _, minute := range []int{310, 340, 370} {
+		l.apply(arp(minute, ip1, macA))
+		l.want(fmt.Sprintf("whether the printer counts as the device at minute %d", minute), slices.Contains(l.atDevice(ip1, id), macA), false)
+	}
+	l.want("who has it", l.holder(ip1).Device, id)
 }
 
 // If a polled device was read at its address before it was seen there, whoever was seen in between must leave the
@@ -1135,4 +1183,438 @@ func TestAbsorbedContestSourceDoesNotMakeSwitchClaimNewHolder(t *testing.T) {
 	l.apply(arp(200, ip1, macB))
 	l.want("winner keeps the address on the next sighting", l.holder(ip1).Device, l.device(macB).ID)
 	l.want("the switch does not take the holder's MAC", l.holder(ip1).Device == id, false)
+}
+
+// An unknown newcomer at a polled device's address becomes a device of its own once the polled device hasn't
+// answered since it came, a poll has failed since then, and it has been alone there for three windows.
+func TestNewcomerTakesPolledDevicesOldAddress(t *testing.T) {
+	t.Parallel()
+	const printer = "00:00:5e:00:53:41"
+	for name, tt := range map[string]struct {
+		answered int  // when the AP last answered
+		failed   int  // when a poll failed (0 = none)
+		until    int  // last sweep minute for the newcomer
+		other    bool // another MAC around at the end
+		wantOwn  bool
+	}{
+		"breaks in evening, printer arrives next morning": {answered: 0, failed: 210, until: 290, wantOwn: true},
+		"eye is down (no failed poll since it came)":      {answered: 0, failed: 0, until: 400, wantOwn: false},
+		"failed poll was before the printer arrived":      {answered: 0, failed: 190, until: 400, wantOwn: false},
+		"fewer than three windows":                        {answered: 0, failed: 210, until: 260, wantOwn: false},
+		"AP answered after the printer came":              {answered: 205, failed: 210, until: 400, wantOwn: false},
+		"another MAC is around":                           {answered: 0, failed: 210, until: 290, other: true, wantOwn: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l, id := polled(t)
+			l.sweep(0, macC)
+			l.answered(tt.answered)
+			if tt.failed > 0 {
+				l.failedPoll(tt.failed)
+			}
+			for m := 200; m <= tt.until; m += 30 {
+				if tt.other && m == tt.until {
+					l.sweep(m, printer, macB)
+				} else {
+					l.sweep(m, printer)
+				}
+			}
+			d := l.whoHas(printer)
+			if !tt.wantOwn {
+				if d != nil {
+					t.Fatalf("newcomer became its own device %s, want none", d.ID)
+				}
+				l.want("AP still holds address", l.holder(ip1).Device, id)
+				if tt.other {
+					l.want("whether the other one counts as the AP", l.device(macB).ID == id, false)
+				}
+				return
+			}
+			if d == nil {
+				t.Fatal("newcomer did not become its own device")
+			}
+			l.want("newcomer holds the address", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{d.ID, mac(printer)})
+			l.want("AP's binding no longer names printer", slices.Contains(l.atDevice(ip1, id), printer), false)
+			since := d.LastSeen
+			for _, b := range l.store.AllBindings() {
+				if b.Addr == key(ip1) && b.Device == d.ID && b.OpenedAt.Before(since) {
+					since = b.OpenedAt
+				}
+			}
+			l.want("since when it's known there", []any{d.FirstSeen, since}, []any{at(200), at(200)})
+			l.want("what its first sighting changes when it comes again", l.apply(arp(200, ip1, printer)).Empty(), true)
+		})
+	}
+}
+
+// Edge cases for an unknown newcomer at a polled device's address: replacing an unlisted MAC, and a polled device that
+// lists no MACs of its own.
+func TestNewcomerAtSilentPolledAddressEdgeCases(t *testing.T) {
+	t.Parallel()
+	t.Run("unlisted MAC then unknown printer does not disappear permanently", func(t *testing.T) {
+		t.Parallel()
+		l, id := polled(t)
+		const unlistedA, printerB = "00:00:5e:00:53:41", "00:00:5e:00:53:42"
+		l.sweep(0, unlistedA)
+		l.answered(100)
+		l.sweep(110, printerB)
+		l.failedPoll(120)
+		l.sweep(140, printerB)
+		l.sweep(170, printerB)
+		l.sweep(210, printerB)
+		d := l.whoHas(printerB)
+		if d == nil {
+			t.Fatal("printer B disappeared into the AP")
+		}
+		l.want("printer B holds the address", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{d.ID, mac(printerB)})
+		l.want("AP binding no longer has printer B", slices.Contains(l.atDevice(ip1, id), printerB), false)
+	})
+
+	t.Run("AP lists no MACs, outOf clears printer from AP binding", func(t *testing.T) {
+		t.Parallel()
+		l := newSwept(t)
+		id, _ := l.pollOf(identity.Poll{Address: key(ip1), New: true, At: at(0)}) // lists zero MACs
+		l.store.PutAddress(identity.Address{Key: key(ip1), Router: id, Answered: at(0), Polled: true})
+		const printerB = "00:00:5e:00:53:42"
+		l.sweep(10, printerB)
+		l.failedPoll(20)
+		l.sweep(40, printerB)
+		l.sweep(70, printerB)
+		l.sweep(110, printerB)
+		d := l.whoHas(printerB)
+		if d == nil {
+			t.Fatal("printer B did not become a device")
+		}
+		l.want("printer B holds the address", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{d.ID, mac(printerB)})
+		l.want("AP has no binding naming printer B", l.atDevice(ip1, id), []string(nil))
+	})
+}
+
+// An unlisted management MAC that was there before the last answer: neither daily answers, nor an eye that's down for a
+// day, nor a password that's wrong for a week make it a device of its own.
+func TestUnlistedManagementMACStaysThePolledDevices(t *testing.T) {
+	t.Parallel()
+	const mgmt = "00:00:5e:00:53:44"
+	const day = 24 * 60
+
+	t.Run("in 7-day log from the start with daily answers", func(t *testing.T) {
+		t.Parallel()
+		l, id := polled(t)
+		for d := 0; d < 8; d++ {
+			l.answered(d * day)
+			for h := 0; h < 24; h += 4 {
+				l.sweep(d*day+h*60, mgmt)
+			}
+		}
+		// Even if polling fails for a full day after 8 days of presence, mgmt is in the 7-day log from the start.
+		l.failedPoll(8*day + 60)
+		l.sweep(8*day+120, mgmt)
+		l.sweep(8*day+240, mgmt)
+		l.want("no duplicate created", l.whoHas(mgmt) == nil, true)
+		l.want("AP still holds address", l.holder(ip1).Device, id)
+	})
+
+	t.Run("no answer for longer than the log goes back", func(t *testing.T) {
+		t.Parallel()
+		l, id := polled(t)
+		l.sweep(10, mgmt)
+		l.answered(100)
+		for minute := 200; minute <= 9*day; minute += 240 { // somebody has changed the password
+			l.failedPoll(minute)
+			l.sweep(minute+5, mgmt)
+			if d := l.whoHas(mgmt); d != nil {
+				t.Fatalf("day %d: the MAC that was there before the last answer is a device of its own", minute/day)
+			}
+		}
+		l.want("AP still holds address", l.holder(ip1).Device, id)
+	})
+
+	t.Run("there for more than a week when somebody asks in vain for the first time", func(t *testing.T) {
+		t.Parallel()
+		l, id := polled(t)
+		l.answered(0)
+		for minute := 10; minute <= 9*day; minute += 240 {
+			if minute > 8*day {
+				l.failedPoll(minute - 5)
+			}
+			l.sweep(minute, mgmt)
+		}
+		l.want("no duplicate created", l.whoHas(mgmt) == nil, true)
+		l.want("AP still holds address", l.holder(ip1).Device, id)
+	})
+
+	t.Run("eye down for a day", func(t *testing.T) {
+		t.Parallel()
+		l, id := polled(t)
+		l.answered(0)
+		l.sweep(10, mgmt)
+		// Eye stops polling for 24h (no Failed after 10).
+		l.sweep(day+10, mgmt)
+		l.want("no duplicate while eye is down", l.whoHas(mgmt) == nil, true)
+		l.want("AP still holds address", l.holder(ip1).Device, id)
+	})
+}
+
+// Somebody else has a polled device's old address, and then another one that nobody has seen before gets it. That one is a
+// device of its own from then on. If the device goes on answering there, the address is the device's again, with that MAC: it
+// can be one that it doesn't list. After a single answer, it isn't for long.
+func TestSomebodyNewGetsTheAddressFromWhoeverGotIt(t *testing.T) {
+	t.Parallel()
+	for name, answers := range map[string][]int{"the device stays away": nil, "it was back for a moment": {230}, "it's back": {230, 300, 360, 420}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			const newcomer = "00:00:5e:00:53:46"
+			l, id := polled(t)
+			l.apply(arp(1, ip3, macA), arp(2, ip1, macC))
+			l.apply(arp(100, ip1, macA))
+			l.want("who has the old address first", l.holder(ip1).Device, l.device(macA).ID)
+			l.apply(arp(220, ip1, newcomer))
+			d := l.whoHas(newcomer)
+			if d == nil {
+				t.Fatal("the new one was taken for the device")
+			}
+			l.want("who has the address then", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{d.ID, mac(newcomer)})
+			for minute := 230; minute <= 460; minute += 10 {
+				if slices.Contains(answers, minute) {
+					l.answered(minute)
+				} else if len(answers) < 2 {
+					l.failedPoll(minute)
+				}
+				if minute%30 == 10 {
+					l.apply(arp(minute, ip1, newcomer))
+				}
+			}
+			want := d.ID
+			if len(answers) > 1 {
+				want = id
+			}
+			l.want("who has it in the end", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{want, mac(newcomer)})
+			l.want("whose the MAC is", []any{l.device(newcomer).ID, l.count(identity.EventMerged)}, []any{d.ID, 0})
+		})
+	}
+}
+
+// A switch answers with a MAC that it doesn't list, and breaks. Somebody else gets its address. Then it's repaired, and an eye
+// hears it before the next reading. That MAC was there before the switch answered last, so it's the switch.
+func TestARepairedDeviceIsBackWithItsOwnMAC(t *testing.T) {
+	t.Parallel()
+	const unlisted, printer = "00:00:5e:00:53:4a", "00:00:5e:00:53:4b"
+	for name, other := range map[string]string{"somebody new has the address": printer, "somebody known has it": macA} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l, id := polled(t)
+			l.apply(arp(1, ip3, macA))
+			for minute := 10; minute <= 100; minute += 30 {
+				l.sweep(minute, unlisted)
+				l.answered(minute + 1)
+			}
+			l.sweep(105, macC) // one that it lists, too
+			for minute := 200; minute <= 380; minute += 30 {
+				l.failedPoll(minute - 5)
+				l.sweep(minute, other)
+			}
+			l.want("who has the address meanwhile", l.holder(ip1).Device, l.device(other).ID)
+			l.apply(arp(400, ip1, unlisted))
+			l.want("whether the switch's own MAC is another device's", l.whoHas(unlisted) != nil, false)
+			for minute := 420; minute <= 540; minute += 30 {
+				l.answered(minute)
+				l.sweep(minute+10, unlisted)
+			}
+			l.want("whether it is in the end", l.whoHas(unlisted) != nil, false)
+			l.want("who has the address in the end", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{id, mac(unlisted)})
+		})
+	}
+}
+
+// Nobody asks a silent device for hours after a printer got its address, because its eye is off. So it's only known then that the
+// printer is somebody else, and what was seen of it hours before goes with it as well.
+func TestANewcomerTakesItsWholeHistoryAlong(t *testing.T) {
+	t.Parallel()
+	const printer = "00:00:5e:00:53:4d"
+	l, id := polled(t)
+	l.sweep(0, macC)
+	l.answered(0)
+	for minute := 200; minute <= 500; minute += 30 {
+		l.sweep(minute, printer)
+	}
+	l.want("who has the address while nobody asks", []any{l.holder(ip1).Device, l.whoHas(printer) == nil}, []any{id, true})
+	l.failedPoll(505)
+	l.sweep(530, printer)
+	d := l.whoHas(printer)
+	if d == nil {
+		t.Fatal("the printer has no device")
+	}
+	l.want("since when the printer is known", d.FirstSeen, at(200))
+	l.want("what the device has had there", slices.Contains(l.atDevice(ip1, id), printer), false)
+	for _, minute := range []int{200, 320, 500} {
+		l.want(fmt.Sprintf("whether the sighting at %d changes something when it comes again", minute), l.apply(arp(minute, ip1, printer)).Empty(), true)
+	}
+}
+
+// Nobody asks a device for hours, and a MAC that it doesn't list counts as it. Later, somebody else gets the address. If the
+// first sighting comes again after that, nothing changes: the other one wasn't there yet.
+func TestAnOldSightingComesAgainOnceSomebodyElseHasTheAddress(t *testing.T) {
+	t.Parallel()
+	const unlisted = "00:00:5e:00:53:4c"
+	l, id := polled(t)
+	l.apply(arp(1, ip3, macA))
+	l.apply(arp(110, ip1, unlisted))
+	l.want("who has the address at first", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{id, mac(unlisted)})
+	l.apply(arp(300, ip1, macA))
+	l.want("who has it then", l.holder(ip1).Device, l.device(macA).ID)
+	l.want("whether the old sighting changes something", l.apply(arp(110, ip1, unlisted)).Empty(), true)
+	l.want("whose the MAC is", []any{l.whoHas(unlisted) == nil, slices.Contains(l.atDevice(ip1, id), unlisted)}, []any{true, true})
+}
+
+// A printer has got a silent device's address, and a device of its own. Whatever the device does then, and whatever comes
+// again, the printer stays who it is. It has the address whenever the device doesn't answer there.
+func TestAPrinterStaysWhoItIs(t *testing.T) {
+	t.Parallel()
+	const printer, unlisted = "00:00:5e:00:53:47", "00:00:5e:00:53:48"
+	goesOn := func(l *lab, from int) {
+		for minute := from; minute <= from+300; minute += 30 {
+			l.sweep(minute, printer)
+		}
+	}
+	for name, tt := range map[string]struct {
+		play func(l *lab)
+		back bool // whether the device has the address in the end
+	}{
+		"back for ten minutes, and the printer is seen after it": {func(l *lab) {
+			l.apply(arp(410, ip1, macC))
+			l.apply(arp(411, ip1, printer))
+			l.answered(415)
+			l.failedPoll(425)
+			goesOn(l, 440)
+		}, false},
+		"the same with a MAC that it doesn't list": {func(l *lab) {
+			l.answered(405)
+			l.apply(arp(406, ip1, printer))
+			l.apply(arp(410, ip1, unlisted))
+			l.answered(415)
+			l.failedPoll(425)
+			goesOn(l, 440)
+		}, false},
+		"back for a moment, no eye saw it, and it answered twice": {func(l *lab) {
+			l.answered(415)
+			l.apply(arp(410, ip1, printer)) // which comes in late
+			l.apply(arp(416, ip1, printer))
+			l.answered(420)
+			l.failedPoll(425)
+			goesOn(l, 440)
+		}, false},
+		"it had the address in between": {func(l *lab) {
+			l.answered(505)
+			l.apply(arp(520, ip1, unlisted))
+			l.failedPoll(550)
+			goesOn(l, 700)
+		}, false},
+		"it's back for good, and an old sighting comes again": {func(l *lab) {
+			l.sweep(500, macC)
+			l.answered(510)
+			l.apply(arp(295, ip1, printer))
+			l.apply(arp(230, ip1, printer))
+			l.sweep(530, macC)
+		}, true},
+		"it's back for good, and only the printer is heard": {func(l *lab) {
+			for minute := 415; minute <= 900; minute += 30 {
+				l.answered(minute)
+				l.sweep(minute+5, printer)
+			}
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l, id := polled(t)
+			l.sweep(200, printer)
+			l.failedPoll(210)
+			for _, minute := range []int{230, 260, 295} {
+				l.sweep(minute, printer)
+			}
+			d := l.whoHas(printer)
+			if d == nil {
+				t.Fatal("the printer has no device")
+			}
+			tt.play(l)
+			l.want("who the printer is", []any{l.device(printer).ID, l.count(identity.EventMerged)}, []any{d.ID, 0})
+			want := d.ID
+			if tt.back {
+				want = id
+			}
+			l.want("who has the address", l.holder(ip1).Device, want)
+		})
+	}
+}
+
+// Somebody changes a switch's passphrase right after it got another MAC, one that it doesn't list. So that's a device of its
+// own after an hour and a half. Once the passphrase is right, the switch has its address again, and the other device has none
+// and isn't seen any more. If the switch falls silent, it has the address again, and nobody is told that it's back. And once
+// the switch lists the MAC, the two are one.
+func TestWhatIsLeftOfANewcomerThatWasTheDevice(t *testing.T) {
+	t.Parallel()
+	const mgmt = "00:00:5e:00:53:44"
+	l, id := polled(t)
+	l.answered(0)
+	l.sweep(10, mgmt)
+	l.failedPoll(20)
+	for _, minute := range []int{40, 70, 105} {
+		l.sweep(minute, mgmt)
+	}
+	d := l.whoHas(mgmt)
+	if d == nil {
+		t.Fatal("the MAC has no device while the passphrase is wrong")
+	}
+	l.want("who has the address while it's wrong", l.holder(ip1).Device, d.ID)
+	for minute := 300; minute <= 600; minute += 30 {
+		l.answered(minute)
+		l.sweep(minute+10, mgmt)
+		l.want(fmt.Sprintf("who has it at minute %d", minute), []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{id, mac(mgmt)})
+	}
+	l.want("what the other device has", []any{len(l.openAt(ip1, d.ID)), l.device(mgmt).ID, l.byID(d.ID).LastSeen}, []any{0, d.ID, at(105)})
+	l.goStale(d.ID, 610)
+
+	l.failedPoll(620)
+	for minute := 640; minute <= 760; minute += 30 {
+		l.sweep(minute, mgmt)
+	}
+	l.want("who has it once the switch is silent", []any{l.holder(ip1).Device, l.byID(d.ID).Status}, []any{d.ID, identity.StatusActive})
+	l.want("how often it was said to be back", l.count(identity.EventReturned), 0)
+
+	l.answered(800)
+	l.poll(id, 800, macC, macC2, mgmt)
+	l.want("what became of it once the switch lists the MAC", []any{l.byID(d.ID).Status, l.byID(d.ID).MergedInto, l.device(mgmt).ID}, []any{identity.StatusMerged, id, id})
+}
+
+// Silence only says something about a device that somebody has asked. While its eye is off or its login is held back, one of
+// its MACs that it doesn't list stays its own, also if that had a device before. But whoever has never been taken for the
+// device gets its old address without that: of a device without an eye, no reading ever fails.
+func TestAPolledDeviceThatNobodyAsks(t *testing.T) {
+	t.Parallel()
+	t.Run("one of its own", func(t *testing.T) {
+		t.Parallel()
+		l, id := polled(t)
+		l.apply(arp(-60, ip3, macA))
+		l.apply(arp(10, ip1, macA))
+		l.answered(20)
+		l.apply(arp(40, ip1, macA))
+		l.answered(100)
+		l.want("who has the address", []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{id, mac(macA)})
+		for minute := 130; minute <= 600; minute += 30 {
+			l.apply(arp(minute, ip1, macA))
+			l.want(fmt.Sprintf("who has it at minute %d", minute), []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{id, mac(macA)})
+		}
+		l.want("ip_changed events", l.count(identity.EventIPChanged), 0)
+		l.failedPoll(610)
+		l.apply(arp(630, ip1, macA))
+		l.want("who has it once a reading has failed", l.holder(ip1).Device, l.device(macA).ID)
+	})
+	t.Run("somebody else", func(t *testing.T) {
+		t.Parallel()
+		l, id := polled(t)
+		l.apply(arp(1, ip3, macA), arp(2, ip1, macC))
+		l.apply(arp(60, ip1, macA))
+		l.want("who has the address while the device could be there", l.holder(ip1).Device, id)
+		l.apply(arp(110, ip1, macA))
+		l.want("who has it after that", l.holder(ip1).Device, l.device(macA).ID)
+	})
 }

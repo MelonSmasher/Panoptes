@@ -89,6 +89,9 @@ var systems = map[string]system{
 	"sonicos":       {"SonicOS", ""},
 	"chrome-os":     {"ChromeOS", ""},
 	"fritz-os":      {"FRITZ!OS", "linux"},
+	// Each generation of these cards counts its versions by itself, so they're two systems.
+	"apc-card-2": {"APC Network Management Card 2", ""},
+	"apc-card-3": {"APC Network Management Card 3", ""},
 }
 
 // Systems returns the keys of all systems, in alphabetical order.

@@ -1,0 +1,176 @@
+//go:build integration
+
+package api
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/go-cmp/cmp"
+	"google.golang.org/protobuf/testing/protocmp"
+
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+)
+
+func (b *browser) vlans(site string) []*apiv1.Vlan {
+	b.f.t.Helper()
+	resp, err := b.ports().ListVlans(b.f.t.Context(), connect.NewRequest(&apiv1.ListVlansRequest{SiteId: site}))
+	if err != nil {
+		b.f.t.Fatal(err)
+	}
+	return resp.Msg.GetVlans()
+}
+
+func TestIntegrationListVlans(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.ending()
+	f.viewer()
+	b := f.as("acme-viewer")
+	check := func(what, site string, want ...*apiv1.Vlan) {
+		t.Helper()
+		got := b.vlans(site)
+		if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+			t.Errorf("%s (-want +got):\n%s", what, diff)
+		}
+		// Whoever goes from here to its ports finds as many as were promised.
+		for _, v := range got {
+			ports, err := b.ports().ListPorts(t.Context(), connect.NewRequest(&apiv1.ListPortsRequest{Vlan: v.GetId(), SiteId: site}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := ports.Msg.GetTotal(); n != v.GetUntaggedPorts()+v.GetTaggedPorts() {
+				t.Errorf("%s: VLAN %d is on %d and %d ports, and the list has %d", what, v.GetId(), v.GetUntaggedPorts(), v.GetTaggedPorts(), n)
+			}
+		}
+	}
+	// The member of a LAG has what the LAG does, and somebody with two addresses in a VLAN is one device.
+	one := &apiv1.Vlan{Id: 1, UntaggedPorts: 6, Switches: 2}
+	thirty := &apiv1.Vlan{Id: 30, Names: []string{"acme"}, UntaggedPorts: 2, TaggedPorts: 2, Switches: 2, Devices: 1, Query: "vlan:30"}
+	forty := &apiv1.Vlan{Id: 40, TaggedPorts: 2, Switches: 1, Devices: 1, Query: "vlan:40"}
+	check("two switches", "", one, thirty, forty)
+	check("a site", "hq",
+		one,
+		&apiv1.Vlan{Id: 30, Names: []string{"acme"}, UntaggedPorts: 2, TaggedPorts: 2, Switches: 2, Devices: 1, Query: "site:hq vlan:30"},
+		&apiv1.Vlan{Id: 40, TaggedPorts: 2, Switches: 1, Devices: 1, Query: "site:hq vlan:40"})
+
+	// Another site has the same number for something else, one that's on no port, and a device in one that no switch tells of.
+	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'annex', 'Annex', 'lan')`)
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id) VALUES ('acme', 'barn', 'barn', '192.0.2.3', 'annex', 'lan'), ('acme', 'loft', 'loft', '192.0.2.4', 'annex', 'lan')`)
+	f.exec(`INSERT INTO infrastructure_vlans (org_id, infrastructure_device_id, vlan, name) VALUES ('acme', 'barn', 30, 'Guests'), ('acme', 'loft', 30, 'Guests'), ('acme', 'barn', 99, 'Old')`)
+	f.exec(`INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, admin_status, oper_status, pvid, tagged_vlans, untagged_vlans) VALUES
+		('acme', 'barn', '1', 1, 6, true, 'up', 'up', 30, '{30,40}', '{30}'), ('acme', 'barn', 'Vlan40', 2, 53, false, 'up', 'up', 40, '{}', '{40}')`)
+	f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES
+		('acme', '00:00:5e:00:53:02', 77, 'barn', 'edge-dev', '1', $1, $1, true), ('acme', '00:00:5e:00:53:01', 40, 'barn', 'edge-dev', '1', $1, $1, true)`, noon)
+	annex := []*apiv1.Vlan{
+		{Id: 30, Names: []string{"Guests"}, UntaggedPorts: 1, Switches: 2},
+		{Id: 40, TaggedPorts: 1, Switches: 1, Devices: 1, Query: "site:annex vlan:40"},
+		{Id: 77, Devices: 1, Query: "site:annex vlan:77"},
+		{Id: 99, Names: []string{"Old"}, Switches: 1},
+	}
+	check("another site", "annex", annex...)
+	check("both sites", "",
+		one,
+		&apiv1.Vlan{Id: 30, Names: []string{"Guests", "acme"}, UntaggedPorts: 3, TaggedPorts: 2, Switches: 4, Devices: 1, Query: "vlan:30"},
+		&apiv1.Vlan{Id: 40, TaggedPorts: 3, Switches: 2, Devices: 1, Query: "vlan:40"}, // the same device at both
+		&apiv1.Vlan{Id: 77, Devices: 1, Query: "vlan:77"},
+		&apiv1.Vlan{Id: 99, Names: []string{"Old"}, Switches: 1})
+
+	// What isn't in use any more says nothing about now.
+	f.exec(`UPDATE infrastructure_devices SET out_of_service_at = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'barn'`, noon)
+	check("one is out of service", "annex", &apiv1.Vlan{Id: 30, Names: []string{"Guests"}, Switches: 1})
+
+	_, err := b.ports().ListVlans(t.Context(), connect.NewRequest(&apiv1.ListVlansRequest{SiteId: "nowhere"}))
+	wantCode(t, err, connect.CodeNotFound, "a site that isn't there")
+	_, err = f.browser().ports().ListVlans(t.Context(), connect.NewRequest(&apiv1.ListVlansRequest{}))
+	wantCode(t, err, connect.CodeUnauthenticated, "without signing in")
+}
+
+// Each of many switches can call a VLAN something else.
+func TestIntegrationVlanOfManyNames(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	const switches = maxVLANNames + 5
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id) SELECT 'acme', 'p' || n, 'switch ' || n, '10.0.0.0'::inet + n, 'hq', 'lan' FROM generate_series(1, $1::integer) n`, switches)
+	f.exec(`INSERT INTO infrastructure_vlans (org_id, infrastructure_device_id, vlan, name) SELECT 'acme', 'p' || n, 5, CASE WHEN n < 3 THEN 'zebra' ELSE 'name ' || lpad(n::text, 2, '0') END FROM generate_series(1, $1::integer) n`, switches)
+	got := f.as("acme-member").vlans("")
+	if len(got) != 1 || len(got[0].GetNames()) != maxVLANNames || got[0].GetNames()[0] != "zebra" || got[0].GetNames()[1] != "name 03" || got[0].GetMoreNames() != switches-1-maxVLANNames {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// A college has 130 switches, 200 VLANs on most of them, and 6,500 ports. Postgres looks at each port, and at each VLAN of a
+// port, only a few times, with statistics and without them.
+func TestIntegrationManyVlans(t *testing.T) {
+	t.Parallel()
+	const switches, ports, vlans = 130, 130 * 50, 200
+	for name, statistics := range map[string]bool{"with statistics": true, "without statistics": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := dbtest.New(t)
+			leaveAlone(t, d)
+			f := newFixtureOn(t, d.App)
+			f.manyPorts(switches, 2)
+			f.exec(`UPDATE infrastructure_interfaces SET tagged_vlans = (SELECT array_agg(v) FROM generate_series(31, 30 + $1::integer) v) WHERE if_index > 48`, vlans)
+			f.exec(`UPDATE infrastructure_interfaces SET pvid = 31 + if_index % 40, untagged_vlans = ARRAY[31 + if_index % 40]::integer[] WHERE if_index <= 48`)
+			f.exec(`INSERT INTO infrastructure_vlans (org_id, infrastructure_device_id, vlan, name) SELECT 'acme', 'p' || n, v, 'net ' || v || CASE WHEN n % 40 = 0 THEN ' old' ELSE '' END FROM generate_series(1, $1::integer) n, generate_series(31, 30 + $2::integer) v`, switches, vlans)
+			// Somebody is on each port that isn't a cable to another switch.
+			f.exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, site_id, first_seen, last_seen, indexed_last_seen)
+				SELECT 'acme', 'd' || n, 1, 'mac', 'active', $1, false, 'hq', $1, $1, $1 FROM generate_series(0, $2::integer * 48 - 1) n`, noon, switches)
+			const mac = `('02:00:5f:' || to_hex(n / 65536) || ':' || to_hex(n / 256 % 256) || ':' || to_hex(n % 256))::macaddr`
+			f.exec(`INSERT INTO device_macs (org_id, mac, address_space_id, device_id, presence) SELECT 'acme', `+mac+`, '', 'd' || n, '[]' FROM generate_series(0, $1::integer * 48 - 1) n`, switches)
+			f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current)
+				SELECT 'acme', `+mac+`, 31 + (n % 48 + 1) % 40, 'p' || (n / 48 + 1), 'sw1', '1/0/' || (n % 48 + 1), $1, $1, true FROM generate_series(0, $2::integer * 48 - 1) n`, noon, switches)
+			if statistics {
+				analyze(t, d)
+			}
+			got := f.as("acme-member").vlans("")
+			if len(got) != vlans+1 {
+				t.Fatalf("there are %d VLANs, want %d", len(got), vlans+1)
+			}
+			// 30 is the one that the cables have untagged. 33 is on ports 2 and 42, and on the two cables.
+			if v := got[0]; v.GetId() != 30 || v.GetUntaggedPorts() != 2*switches || v.GetDevices() != 0 {
+				t.Errorf("got %v", v)
+			}
+			if v := got[3]; v.GetId() != 33 || strings.Join(v.GetNames(), ", ") != "net 33, net 33 old" || v.GetUntaggedPorts() != 2*switches || v.GetTaggedPorts() != 2*switches || v.GetSwitches() != switches || v.GetDevices() != 2*switches {
+				t.Errorf("got %v", v)
+			}
+			each := ports + switches*vlans + 2*switches*vlans + switches*48
+			if n := work(t, f.pool, vlansOf, "acme", "", maxVLANNames); n > 12*each {
+				t.Errorf("Postgres looks at %d rows for %d ports, VLANs and devices, want at most %d", n, each, 12*each)
+			} else {
+				t.Logf("Postgres looks at %d rows for %d ports, VLANs and devices", n, each)
+			}
+			// What the page of all ports asks for each time that it's opened, and this. The numbers are for people: a busy machine takes longer.
+			since := noon.AddDate(0, 0, -90)
+			page := map[string]portsWanted{"the first page": {orgID: "acme"}, "free ones": {orgID: "acme", freeSince: &since}, "mismatches": {orgID: "acme", mismatches: []int32{1, 2, 3}}}
+			var took []string
+			for what, w := range page {
+				size := 1
+				if what == "the first page" {
+					size = defaultListed
+				}
+				sql, args := w.sql(0, size)
+				took = append(took, fmt.Sprintf("%s %v", what, f.took(sql, args...)))
+			}
+			t.Logf("all VLANs %v, %s", f.took(vlansOf, "acme", "", maxVLANNames), strings.Join(took, ", "))
+		})
+	}
+}
+
+// took is how long a query takes, at best.
+func (f *fixture) took(sql string, args ...any) time.Duration {
+	f.t.Helper()
+	best := time.Hour
+	for range 3 {
+		start := time.Now()
+		f.exec(sql, args...)
+		best = min(best, time.Since(start))
+	}
+	return best.Round(time.Millisecond)
+}

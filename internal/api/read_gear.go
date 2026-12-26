@@ -50,7 +50,7 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 		wants[c.GetKey()] = c.GetRead()
 	}
 	resp := &apiv1.ReadGearResponse{}
-	err := s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+	err := s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
 		resp.Reading, resp.Changed = 0, nil // it can be the second try
 		m, err := getManagementNetwork(ctx, tx, who.orgID, id)
 		if err != nil {

@@ -3,6 +3,7 @@
 package client_test
 
 import (
+	"bytes"
 	"path/filepath"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/enroll"
 	"github.com/melonsmasher/panoptes/internal/enroll/client"
 	"github.com/melonsmasher/panoptes/internal/enroll/enrolltest"
+	"github.com/melonsmasher/panoptes/internal/natsauth"
 )
 
 // An eye and a worker only ever get to one port, and something there sorts their connections by the name in the TLS handshake. They
@@ -26,6 +28,7 @@ func TestIntegrationEverythingThroughOnePort(t *testing.T) {
 	if want := "tls://" + enrolltest.BusName + ":" + port.Port(); len(id.NATSURLs) != 1 || id.NATSURLs[0] != want {
 		t.Fatalf("the eye is sent to %q, want %q", id.NATSURLs, want)
 	}
+	before := port.Connections(enrolltest.EnrollName) // the eye can renew its access as soon as it runs
 	p := start(t, dir)
 	p.works(t, i)
 	if c := p.nextConfig(t); c.GetEyeId() != id.EyeID {
@@ -35,7 +38,32 @@ func TestIntegrationEverythingThroughOnePort(t *testing.T) {
 		t.Errorf("the connection is for %q, %v", s.ServerName, err)
 	}
 
-	before := port.Connections(enrolltest.EnrollName)
+	// The largest message there can be gets through in one piece.
+	subject := "hb.acme." + id.EyeID
+	admin := i.NATS.Admin(t)
+	heard, err := admin.SubscribeSync(subject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = heard.Unsubscribe() }()
+	if err := admin.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	large := make([]byte, p.nc.MaxPayload())
+	for n := range large {
+		large[n] = byte(n % 251)
+	}
+	if err := p.nc.Publish(natsauth.EyeSubject(subject), large); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := heard.NextMsg(5 * time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(msg.Data, large) {
+		t.Fatalf("large message changed in transit: sent %d bytes, received %d", len(large), len(msg.Data))
+	}
+
 	eventually(t, "the access is renewed", func() bool { return expiry(t, p.Identity()).After(expiry(t, id)) })
 	if port.Connections(enrolltest.EnrollName) == before {
 		t.Error("the access was renewed around the port")

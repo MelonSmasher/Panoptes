@@ -356,6 +356,7 @@ func TestIntegrationSwitchDoesNotGetSomebodysMACBack(t *testing.T) {
 	w.one(t, i, w.sweep(at(130), printer+" 192.0.2.1", first+" "+pcAt))
 	w.want(t, "who has the address when somebody else is taken for the switch", holder, "infrastructure "+printer)
 	w.want(t, "whose the first MAC is now", `SELECT d.kind AS a FROM device_macs m JOIN devices d USING (device_id) WHERE m.mac = '`+first+`'`, "mac")
+	w.doesNotAnswer(t, "core-1", w.at(150), "timeout: nobody")
 	w.one(t, i, w.sweep(at(300), printer+" 192.0.2.1"))
 	w.want(t, "who has the address in the end", holder, "mac "+printer)
 	w.want(t, "how often the switch still has somebody's MAC there", `SELECT count(*) AS a FROM bindings b JOIN devices d USING (device_id) WHERE b.ip = '192.0.2.1' AND d.kind = 'infrastructure' AND b.mac IN ('`+first+`', '`+printer+`')`, "0")
@@ -462,7 +463,12 @@ func TestIntegrationAnotherSwitchGetsASwitchesAddress(t *testing.T) {
 func TestIntegrationWhoHasASwitchesOtherAddress(t *testing.T) {
 	t.Parallel()
 	const unlisted, second = "02:00:5e:01:00:aa", "192.0.2.50"
-	for name, answers := range map[string]bool{"the switch has answered since": true, "it hasn't": false} {
+	for name, tt := range map[string]struct{ answers, together bool }{
+		"the switch has answered since":              {true, false},
+		"it hasn't":                                  {false, false},
+		"it has, and one sweep finds the host twice": {true, true},
+		"it hasn't, and one sweep does":              {false, true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w, n := newWorld(t), office()
@@ -477,12 +483,16 @@ func TestIntegrationWhoHasASwitchesOtherAddress(t *testing.T) {
 			w.want(t, "whose the other address is", others, "core-1")
 			w.one(t, i, w.sweep(at(100), unlisted+" 192.0.2.1"))
 			w.want(t, "who has the first one", `SELECT d.kind AS a FROM bindings b JOIN devices d USING (device_id) WHERE b.ip = '192.0.2.1' AND b.closed_at IS NULL`, "mac")
-			if answers {
+			if tt.answers {
 				w.one(t, i, only(n.read(t, w, at(105), "core-1"), envelopev1.Method_METHOD_SNMP_SYSTEM, interfaces)...)
 			}
-			w.one(t, i, w.arp(at(110), unlisted, second))
+			if tt.together {
+				w.one(t, i, w.sweep(at(110), unlisted+" 192.0.2.1", unlisted+" "+second))
+			} else {
+				w.one(t, i, w.arp(at(110), unlisted, second))
+			}
 			var want []string
-			if answers {
+			if tt.answers {
 				want = []string{"core-1"}
 			}
 			w.want(t, "whose the other address is once the host was seen there", others, want...)
@@ -516,6 +526,50 @@ func TestIntegrationASwitchKeepsItsAddressesWithoutANewList(t *testing.T) {
 		w.want(t, fmt.Sprintf("who has them at minute %v", minute+5), holders, both...)
 	}
 	w.want(t, "whose they are", `SELECT host(ip) AS a FROM addresses WHERE router_device_id IS NOT NULL ORDER BY ip`, "192.0.2.1", second)
+}
+
+// Somebody changes the passphrase of such a switch. After an hour and a half, nobody can tell any more that it's the switch
+// that answers there with that MAC. Once the passphrase is right again, the switch gets all of its addresses back by itself.
+func TestIntegrationASwitchGetsItsAddressesBack(t *testing.T) {
+	t.Parallel()
+	const unlisted, second = "02:00:5e:01:00:aa", "192.0.2.50"
+	for name, together := range map[string]bool{"one sweep finds both": true, "they're heard one by one": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w, n := newWorld(t), office()
+			clock := w.at(0)
+			i := w.ingest(t, Config{Now: func() time.Time { return clock }})
+			n.registerAt(t, w, w.at(-10), "core-1")
+			at := func(minute float64) time.Time { clock = w.at(minute + 2); return w.at(minute) }
+			n.boxes["core-1"].claims = [][2]string{{made, second}}
+			const holders = `SELECT host(b.ip) AS a, d.kind AS b, b.mac = '` + unlisted + `' AS c FROM bindings b JOIN devices d USING (org_id, device_id) WHERE b.closed_at IS NULL AND b.ip IN ('192.0.2.1', '` + second + `') ORDER BY b.ip`
+			sweep := func(minute float64) {
+				t.Helper()
+				if together || minute < 60 { // how it gets them in the first place is another story
+					w.one(t, i, w.sweep(at(minute), unlisted+" 192.0.2.1", unlisted+" "+second))
+				} else {
+					w.one(t, i, w.arp(at(minute), unlisted, "192.0.2.1"), w.arp(at(minute+1), unlisted, second))
+				}
+			}
+			w.one(t, i, w.sweep(at(0), unlisted+" "+pcAt))
+			w.one(t, i, n.read(t, w, at(3), "core-1")...)
+			sweep(10)
+			w.one(t, i, n.read(t, w, at(20), "core-1")...)
+			sweep(30)
+			w.one(t, i, n.read(t, w, at(40), "core-1")...)
+			w.want(t, "who has them at first", holders, "192.0.2.1 infrastructure true", second+" infrastructure true")
+			w.doesNotAnswer(t, "core-1", w.at(60), "auth: wrong digest")
+			for minute := 65.0; minute <= 185; minute += 30 {
+				sweep(minute)
+			}
+			w.want(t, "who has them while the passphrase is wrong", holders, "192.0.2.1 mac true", second+" mac true")
+			for minute := 200.0; minute <= 260; minute += 30 {
+				w.one(t, i, n.read(t, w, at(minute), "core-1")...)
+				sweep(minute + 15)
+			}
+			w.want(t, "who has them once it's right again", holders, "192.0.2.1 infrastructure true", second+" infrastructure true")
+		})
+	}
 }
 
 // A displaced switch isn't at its address, whether that's in its list or it was only read there. It doesn't get the
@@ -629,6 +683,237 @@ func TestIntegrationForwardedSwitchDoesNotTakeForwardersAddress(t *testing.T) {
 				WHERE b.ip = '`+forwarderAt+`' AND d.kind = 'infrastructure' AND b.mac = '`+pc+`'`, "0")
 		})
 	}
+}
+
+// doesNotAnswer notes that an eye asked a device what it is, and what came of it.
+func (w *world) doesNotAnswer(t testing.TB, id string, at time.Time, problem string) {
+	t.Helper()
+	w.exec(t, `INSERT INTO collection_coverage (org_id, eye_id, method, target_kind, target, since, last_started_at, last_completed_at, last_ok, last_error)
+		VALUES ('acme', 'east', 'snmp_system', 'device', $1, $2, $2, $2, false, $3)
+		ON CONFLICT (org_id, eye_id, method, target_kind, target) DO UPDATE SET last_started_at = EXCLUDED.last_started_at, last_completed_at = EXCLUDED.last_completed_at, last_ok = false, last_error = EXCLUDED.last_error`,
+		id, at, problem)
+}
+
+// An access point breaks, and a printer that nobody has seen before gets its address. It was taken for the access point
+// for as long as that one's record named the address. If the access point answers there again after that, the address is its
+// own again, and the other device stays what it is, without one.
+func TestIntegrationSomebodyNewGetsAnAccessPointsAddress(t *testing.T) {
+	t.Parallel()
+	const (
+		newcomer = "00:00:5e:00:53:66"
+		holder   = `SELECT d.kind AS a, b.mac = '` + newcomer + `' AS b FROM bindings b JOIN devices d USING (org_id, device_id) WHERE b.ip = '192.0.2.1' AND b.closed_at IS NULL`
+	)
+	for name, tt := range map[string]struct {
+		why  string // it isn't read any more
+		want string
+		back bool
+	}{
+		"it doesn't answer":                              {"", "mac true", false},
+		"it answers again":                               {"", "mac true", true},
+		"its community string is only for another MAC":   {"other_mac", "mac true", false},
+		"its community string isn't sent without a MAC":  {"not_seen_now", "infrastructure true", false},
+		"its login is held back for some other reason":   {"excluded", "infrastructure true", false},
+		"its eye is off, and it was asked before that":   {"eye", "infrastructure true", false},
+		"its eye can't reach it, whoever may be there":   {"path", "infrastructure true", false},
+		"it gives everything but one table, and is read": {"table", "infrastructure true", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w, n := newWorld(t), office()
+			w.start = w.start.Add(-48 * time.Hour)
+			clock := w.at(0)
+			i := w.ingest(t, Config{Now: func() time.Time { return clock }})
+			n.registerAt(t, w, w.at(-10), "core-1")
+			w.exec(t, `INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, version, credentials) VALUES ('acme', 'core-1', 'v2c', '\x01')`)
+			at := func(minute float64) time.Time { clock = w.at(minute + 2); return w.at(minute) }
+			w.one(t, i, n.read(t, w, at(0), "core-1")...)
+
+			w.one(t, i, w.sweep(at(200), newcomer+" 192.0.2.1"))
+			w.want(t, "who has the address at first", holder, "infrastructure true")
+			switch tt.why {
+			case "":
+				w.doesNotAnswer(t, "core-1", w.at(210), "timeout: nobody")
+			case "eye":
+				w.doesNotAnswer(t, "core-1", w.at(190), "timeout: nobody")
+			case "path":
+				w.doesNotAnswer(t, "core-1", w.at(210), "path: no route")
+			case "table":
+				w.exec(t, `UPDATE collection_coverage SET last_started_at = $1, last_ok = false, last_error = 'timeout: nobody' WHERE target = 'core-1' AND method = 'snmp_fdb'`, w.at(210))
+			default:
+				w.exec(t, `UPDATE infrastructure_snmp SET withheld = $1, withheld_since = $2`, tt.why, w.at(201))
+			}
+			for _, minute := range []float64{230, 260, 295} {
+				w.one(t, i, w.sweep(at(minute), newcomer+" 192.0.2.1"))
+			}
+			w.want(t, "who has it an hour and a half later", holder, tt.want)
+			if !tt.back {
+				return
+			}
+			for minute := 310.0; minute <= 550; minute += 30 {
+				w.one(t, i, n.read(t, w, at(minute), "core-1")...)
+				w.one(t, i, w.sweep(at(minute+15), newcomer+" 192.0.2.1"))
+				w.want(t, "whose address it is once the access point has answered", `SELECT d.kind AS a FROM bindings b JOIN devices d USING (org_id, device_id) WHERE b.ip = '192.0.2.1' AND b.closed_at IS NULL`, "infrastructure")
+			}
+			w.want(t, "who has it in the end", holder, "infrastructure true")
+			w.want(t, "what the other device still has", `SELECT d.kind AS a, d.status AS b, (SELECT count(*) FROM bindings b WHERE b.device_id = d.device_id AND b.closed_at IS NULL) AS c FROM device_macs m JOIN devices d USING (org_id, device_id) WHERE m.mac = '`+newcomer+`'`, "mac active 0")
+			w.want(t, "what was made one", `SELECT count(*) AS a FROM device_aliases`, "0")
+		})
+	}
+}
+
+// A switch doesn't answer, and later its eye has no way to it for hours. That it didn't answer is still known. So whoever has
+// its address, as another eye sees, gets a device of its own.
+func TestIntegrationASwitchDidNotAnswerBeforeItsEyeLostTheWay(t *testing.T) {
+	t.Parallel()
+	const newcomer = "00:00:5e:00:53:67"
+	for name, first := range map[string]envelopev1.SnapshotErrorCode{
+		"it was silent":              envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_TIMEOUT,
+		"it turned the login down":   envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH,
+		"nobody ever got through it": envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w, n := newWorld(t), office()
+			clock := w.at(0)
+			i := w.ingest(t, Config{Now: func() time.Time { return clock }})
+			n.registerAt(t, w, w.at(-10), "core-1")
+			at := func(minute float64) time.Time { clock = w.at(minute + 2); return w.at(minute) }
+			fails := func(minute float64, code envelopev1.SnapshotErrorCode) {
+				t.Helper()
+				for _, env := range only(n.read(t, w, at(minute), "core-1"), envelopev1.Method_METHOD_SNMP_SYSTEM) {
+					env.GetSnapshot().Rows, env.GetSnapshot().Header.SnmpEngine = &envelopev1.SnapshotChunk_SnmpSystem{SnmpSystem: &envelopev1.SnmpSystemRows{}}, nil
+					w.one(t, i, w.failed(env, code))
+				}
+			}
+			w.one(t, i, n.read(t, w, at(0), "core-1")...)
+			w.one(t, i, w.sweep(at(200), newcomer+" 192.0.2.1"))
+			fails(210, first)
+			for minute := 220.0; minute <= 280; minute += 30 {
+				fails(minute, envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE)
+				w.one(t, i, w.sweep(at(minute+10), newcomer+" 192.0.2.1"))
+			}
+			w.one(t, i, w.sweep(at(320), newcomer+" 192.0.2.1"))
+			want := "mac"
+			if first == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE {
+				want = "infrastructure"
+			}
+			w.want(t, "who has the address", `SELECT d.kind AS a FROM bindings b JOIN devices d USING (org_id, device_id) WHERE b.ip = '192.0.2.1' AND b.closed_at IS NULL`, want)
+		})
+	}
+}
+
+// Somebody has broken into a switch. It goes on answering, but at its own address it says that it has the MAC of a server that has
+// had another address for long, and it lists that one, too. The server keeps it.
+func TestIntegrationASwitchDoesNotGetAServersAddress(t *testing.T) {
+	t.Parallel()
+	const server, theirs = "00:00:5e:00:53:68", "192.0.2.50"
+	w, n := newWorld(t), office()
+	clock := w.at(0)
+	i := w.ingest(t, Config{Now: func() time.Time { return clock }})
+	n.registerAt(t, w, w.at(-10), "core-1")
+	at := func(minute float64) time.Time { clock = w.at(minute + 2); return w.at(minute) }
+	for minute := 0.0; minute <= 180; minute += 30 {
+		w.one(t, i, w.sweep(at(minute), server+" "+theirs))
+		w.one(t, i, n.read(t, w, at(minute+5), "core-1")...)
+	}
+	n.boxes["core-1"].claims = [][2]string{{made, theirs}}
+	for minute := 210.0; minute <= 510; minute += 30 {
+		w.one(t, i, w.sweep(at(minute), server+" 192.0.2.1", server+" "+theirs))
+		w.one(t, i, n.read(t, w, at(minute+5), "core-1")...)
+	}
+	w.want(t, "whose MAC the switch has at its own address", `SELECT d.kind AS a, b.mac = '`+server+`' AS b FROM bindings b JOIN devices d USING (org_id, device_id) WHERE b.ip = '192.0.2.1' AND b.closed_at IS NULL`, "infrastructure true")
+	w.want(t, "who has the server's address", `SELECT d.kind AS a, b.opened_at < $$`+w.at(30).Format(time.RFC3339)+`$$ AS b FROM bindings b JOIN devices d USING (org_id, device_id) WHERE b.ip = '`+theirs+`' AND b.closed_at IS NULL`, "mac true")
+	w.want(t, "whose it is", `SELECT router_device_id IS NULL AS a FROM addresses WHERE ip = '`+theirs+`'`, "true")
+}
+
+// A switch was off for hours, and is back with a MAC that it never lists, while its passphrase is wrong. So that MAC becomes a
+// device of its own, at both of the switch's addresses. Once the passphrase is right, the switch gets both back by itself.
+func TestIntegrationASwitchIsBackWithAnotherMAC(t *testing.T) {
+	t.Parallel()
+	const unlisted, second = "02:00:5e:01:00:ab", "192.0.2.50"
+	w, n := newWorld(t), office()
+	clock := w.at(0)
+	i := w.ingest(t, Config{Now: func() time.Time { return clock }})
+	n.registerAt(t, w, w.at(-10), "core-1")
+	at := func(minute float64) time.Time { clock = w.at(minute + 2); return w.at(minute) }
+	n.boxes["core-1"].claims = [][2]string{{made, second}}
+	const holders = `SELECT host(b.ip) AS a, d.kind AS b, b.mac = '` + unlisted + `' AS c FROM bindings b JOIN devices d USING (org_id, device_id) WHERE b.closed_at IS NULL AND b.ip IN ('192.0.2.1', '` + second + `') ORDER BY b.ip`
+	w.one(t, i, n.read(t, w, at(0), "core-1")...)
+	for minute := 200.0; minute <= 320; minute += 30 {
+		w.one(t, i, w.sweep(at(minute), unlisted+" 192.0.2.1", unlisted+" "+second))
+		w.doesNotAnswer(t, "core-1", w.at(minute+5), "auth: wrong digest")
+	}
+	w.want(t, "who has them while the passphrase is wrong", holders, "192.0.2.1 mac true", second+" mac true")
+	for minute := 340.0; minute <= 640; minute += 30 {
+		w.one(t, i, n.read(t, w, at(minute), "core-1")...)
+		w.one(t, i, w.sweep(at(minute+15), unlisted+" 192.0.2.1", unlisted+" "+second))
+	}
+	w.want(t, "who has them once it's right again", holders, "192.0.2.1 infrastructure true", second+" infrastructure true")
+	w.want(t, "what the other device still has", `SELECT d.kind AS a, (SELECT count(*) FROM bindings b WHERE b.device_id = d.device_id AND b.closed_at IS NULL) AS b FROM device_macs m JOIN devices d USING (org_id, device_id) WHERE m.mac = '`+unlisted+`'`, "mac 0")
+}
+
+// A switch answers with a MAC that it doesn't list, and that had been a device before. While nobody can ask the switch, that
+// says nothing about whether it's still there, so its address stays its own until a reading has failed.
+func TestIntegrationASwitchThatNobodyAsksKeepsItsAddress(t *testing.T) {
+	t.Parallel()
+	w, n := newWorld(t), office()
+	clock := w.at(0)
+	i := w.ingest(t, Config{Now: func() time.Time { return clock }})
+	n.registerAt(t, w, w.at(-10), "core-1")
+	at := func(minute float64) time.Time { clock = w.at(minute + 2); return w.at(minute) }
+	const holder = `SELECT d.kind AS a, b.mac = '` + printer + `' AS b FROM bindings b JOIN devices d USING (device_id) WHERE b.ip = '192.0.2.1' AND b.closed_at IS NULL`
+	w.one(t, i, w.sweep(at(0), printer+" "+printerAt))
+	w.one(t, i, n.read(t, w, at(3), "core-1")...)
+	w.one(t, i, w.sweep(at(10), printer+" 192.0.2.1"))
+	w.one(t, i, n.read(t, w, at(20), "core-1")...)
+	w.one(t, i, w.sweep(at(30), printer+" 192.0.2.1"))
+	w.want(t, "who has the address while it answers", holder, "infrastructure true")
+	w.one(t, i, n.read(t, w, at(40), "core-1")...)
+	w.one(t, i, w.sweep(at(150), printer+" 192.0.2.1"))
+	w.want(t, "who has it when nobody has asked for two hours", holder, "infrastructure true")
+	w.doesNotAnswer(t, "core-1", w.at(155), "path: no route")
+	w.one(t, i, w.sweep(at(180), printer+" 192.0.2.1"))
+	w.want(t, "who has it when the eye couldn't get there", holder, "infrastructure true")
+	w.doesNotAnswer(t, "core-1", w.at(185), "timeout: nobody")
+	w.one(t, i, w.sweep(at(210), printer+" 192.0.2.1"))
+	w.want(t, "who has it once it hasn't answered", holder, "mac true")
+}
+
+// A switch rests for two days, because reading it is too much for it: it's only asked what it is. Meanwhile, an eye that
+// doesn't sweep there hears somebody else once at its address. It goes on answering there, so the address is still its own.
+func TestIntegrationASwitchThatIsReadLessKeepsItsAddress(t *testing.T) {
+	t.Parallel()
+	w, n := newWorld(t), office()
+	w.start = w.start.Add(-72 * time.Hour)
+	i := w.ingest(t, Config{})
+	n.registerAt(t, w, w.at(-60), "core-1", "access-1")
+	for _, at := range []float64{0, 30, 60} {
+		w.one(t, i, n.read(t, w, w.at(at), "core-1", "access-1")...)
+	}
+	const (
+		stranger = "00:00:5e:00:53:e7"
+		holder   = `SELECT host(b.ip) AS a, coalesce(d.name, 'somebody else') AS b, b.contested AS c FROM bindings b LEFT JOIN infrastructure_devices d ON d.org_id = b.org_id AND d.device_id = b.device_id
+			WHERE b.closed_at IS NULL AND b.ip = '192.0.2.2'`
+	)
+	w.want(t, "who has the address at first", holder, "192.0.2.2 access-1 false")
+	w.one(t, i, w.arp(w.at(70), stranger, "192.0.2.177")) // a device of its own, at another address
+	for minutes := 90; minutes <= 50*60; minutes += 30 {
+		at := float64(minutes)
+		w.one(t, i, only(n.read(t, w, w.at(at), "access-1"), envelopev1.Method_METHOD_SNMP_SYSTEM)...)
+		if minutes == 10*60 {
+			w.one(t, i, w.arp(w.at(at+5), stranger, "192.0.2.2"))
+		}
+		if minutes%360 == 0 {
+			if err := i.reviewSwitches(t.Context(), "acme", w.at(at+1)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := w.query(t, holder); !slices.Equal(got, []string{"192.0.2.2 access-1 false"}) {
+			t.Fatalf("minute %d: the address is with %q", minutes, got)
+		}
+	}
+	w.want(t, "who has it after two days", holder, "192.0.2.2 access-1 false")
+	w.want(t, "where the switch's device is", `SELECT DISTINCT d.name AS a, v.status AS b FROM infrastructure_devices d JOIN devices v USING (org_id, device_id) WHERE d.name = 'access-1'`, "access-1 active")
 }
 
 // Two switches surely have a MAC in common if the list of the one that's read is signed by the engine that its login is

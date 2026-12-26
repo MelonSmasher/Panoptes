@@ -196,14 +196,16 @@ type ListPortsRequest struct {
 	Text  string    `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
 	State PortState `protobuf:"varint,4,opt,name=state,proto3,enum=panoptes.api.v1.PortState" json:"state,omitempty"`
 	// Only ports that are down, that nobody has switched off, and that have been down for at least so many
-	// days. Those that have been down the longest come first.
+	// days. Those that have been down the longest come first. If the switch hasn't told for more than a day
+	// how its ports are, none of them counts as free.
 	FreeDays uint32 `protobuf:"varint,5,opt,name=free_days,json=freeDays,proto3" json:"free_days,omitempty"`
 	// Those that carry a VLAN, tagged or not. The member of a LAG carries what the LAG does.
 	Vlan uint32 `protobuf:"varint,6,opt,name=vlan,proto3" json:"vlan,omitempty"`
 	// A part of the name or the MAC address of who announces itself there.
 	Neighbor string `protobuf:"bytes,7,opt,name=neighbor,proto3" json:"neighbor,omitempty"`
 	// Those where the two ends of the cable don't agree on any of these. Both ends have to be ports of
-	// switches that are read.
+	// switches that are read. Each cable is there once, by the end that comes first of those that fit the
+	// other filters.
 	Mismatches []PortMismatch `protobuf:"varint,8,rep,packed,name=mismatches,proto3,enum=panoptes.api.v1.PortMismatch" json:"mismatches,omitempty"`
 	// Up to 500. 0 means 100.
 	PageSize uint32 `protobuf:"varint,9,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
@@ -326,8 +328,11 @@ type ListPortsResponse struct {
 	Up          uint32 `protobuf:"varint,4,opt,name=up,proto3" json:"up,omitempty"`
 	Down        uint32 `protobuf:"varint,5,opt,name=down,proto3" json:"down,omitempty"`
 	SwitchedOff uint32 `protobuf:"varint,6,opt,name=switched_off,json=switchedOff,proto3" json:"switched_off,omitempty"`
-	// If free_days is set: how many others are down, and haven't been watched for long enough to tell.
-	Unsure        uint32 `protobuf:"varint,7,opt,name=unsure,proto3" json:"unsure,omitempty"`
+	// If free_days is set: how many others are down, and haven't been watched for long enough to tell, or
+	// not until now.
+	Unsure uint32 `protobuf:"varint,7,opt,name=unsure,proto3" json:"unsure,omitempty"`
+	// How many ports a file has at most, such as from GET /api/v1/export/ports.
+	ExportLimit   uint32 `protobuf:"varint,8,opt,name=export_limit,json=exportLimit,proto3" json:"export_limit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -411,14 +416,22 @@ func (x *ListPortsResponse) GetUnsure() uint32 {
 	return 0
 }
 
+func (x *ListPortsResponse) GetExportLimit() uint32 {
+	if x != nil {
+		return x.ExportLimit
+	}
+	return 0
+}
+
 type ListedPort struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Switch *Named                 `protobuf:"bytes,1,opt,name=switch,proto3" json:"switch,omitempty"`
 	Site   *Named                 `protobuf:"bytes,2,opt,name=site,proto3" json:"site,omitempty"`
-	// As in GetSwitch, without what's attached.
+	// As in GetSwitch, without what's attached, and with how many devices that is now.
 	Port  *GetSwitchResponse_Port `protobuf:"bytes,3,opt,name=port,proto3" json:"port,omitempty"`
 	State PortState               `protobuf:"varint,4,opt,name=state,proto3,enum=panoptes.api.v1.PortState" json:"state,omitempty"`
-	// When it was first read. Nothing is known from before, unless link_since has it.
+	// When it was first read, or read again after more than a day without. Nothing is known from before, unless
+	// link_since has it. Then that's only the switch's word.
 	WatchedSince *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=watched_since,json=watchedSince,proto3" json:"watched_since,omitempty"`
 	// A query for what's on it now. Empty if there can be none.
 	Query string `protobuf:"bytes,6,opt,name=query,proto3" json:"query,omitempty"`
@@ -427,7 +440,10 @@ type ListedPort struct {
 	// What the two ends don't agree on.
 	Mismatches []PortMismatch `protobuf:"varint,8,rep,packed,name=mismatches,proto3,enum=panoptes.api.v1.PortMismatch" json:"mismatches,omitempty"`
 	// Who was there last, or still is. Unset if nobody ever was, as far as it's known.
-	LastHost      *PortHost `protobuf:"bytes,9,opt,name=last_host,json=lastHost,proto3" json:"last_host,omitempty"`
+	LastHost *PortHost `protobuf:"bytes,9,opt,name=last_host,json=lastHost,proto3" json:"last_host,omitempty"`
+	// Set if the switch hasn't told for more than a day how its ports are, or this one. All of this is from
+	// then, and nobody knows how it is now.
+	AsOf          *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=as_of,json=asOf,proto3" json:"as_of,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -521,6 +537,13 @@ func (x *ListedPort) GetMismatches() []PortMismatch {
 func (x *ListedPort) GetLastHost() *PortHost {
 	if x != nil {
 		return x.LastHost
+	}
+	return nil
+}
+
+func (x *ListedPort) GetAsOf() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AsOf
 	}
 	return nil
 }
@@ -913,6 +936,202 @@ func (x *PortChange) GetSince() *Since {
 	return nil
 }
 
+type ListVlansRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SiteId        string                 `protobuf:"bytes,1,opt,name=site_id,json=siteId,proto3" json:"site_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListVlansRequest) Reset() {
+	*x = ListVlansRequest{}
+	mi := &file_panoptes_api_v1_port_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListVlansRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListVlansRequest) ProtoMessage() {}
+
+func (x *ListVlansRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_port_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListVlansRequest.ProtoReflect.Descriptor instead.
+func (*ListVlansRequest) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_port_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListVlansRequest) GetSiteId() string {
+	if x != nil {
+		return x.SiteId
+	}
+	return ""
+}
+
+type ListVlansResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Vlans         []*Vlan                `protobuf:"bytes,1,rep,name=vlans,proto3" json:"vlans,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListVlansResponse) Reset() {
+	*x = ListVlansResponse{}
+	mi := &file_panoptes_api_v1_port_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListVlansResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListVlansResponse) ProtoMessage() {}
+
+func (x *ListVlansResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_port_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListVlansResponse.ProtoReflect.Descriptor instead.
+func (*ListVlansResponse) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_port_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListVlansResponse) GetVlans() []*Vlan {
+	if x != nil {
+		return x.Vlans
+	}
+	return nil
+}
+
+// Vlan is all that goes by one number. Two sites can use the same one for different networks.
+type Vlan struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    uint32                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// What the switches call it, the most common name first. Empty if none of them has a name for it.
+	Names []string `protobuf:"bytes,2,rep,name=names,proto3" json:"names,omitempty"`
+	// How many more names it has. There's a limit, for switches that each have one of their own.
+	MoreNames uint32 `protobuf:"varint,3,opt,name=more_names,json=moreNames,proto3" json:"more_names,omitempty"`
+	// How many ports have it untagged, and how many others have it tagged. Together, they're as many as
+	// ListPorts finds for it.
+	UntaggedPorts uint32 `protobuf:"varint,4,opt,name=untagged_ports,json=untaggedPorts,proto3" json:"untagged_ports,omitempty"`
+	TaggedPorts   uint32 `protobuf:"varint,5,opt,name=tagged_ports,json=taggedPorts,proto3" json:"tagged_ports,omitempty"`
+	// How many switches know it, or have it on a port.
+	Switches uint32 `protobuf:"varint,6,opt,name=switches,proto3" json:"switches,omitempty"`
+	// How many devices are in it now.
+	Devices uint32 `protobuf:"varint,7,opt,name=devices,proto3" json:"devices,omitempty"`
+	// Finds them, and those that were in it when they were last seen. Empty if there's nobody.
+	Query         string `protobuf:"bytes,8,opt,name=query,proto3" json:"query,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Vlan) Reset() {
+	*x = Vlan{}
+	mi := &file_panoptes_api_v1_port_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Vlan) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Vlan) ProtoMessage() {}
+
+func (x *Vlan) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_port_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Vlan.ProtoReflect.Descriptor instead.
+func (*Vlan) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_port_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *Vlan) GetId() uint32 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *Vlan) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
+func (x *Vlan) GetMoreNames() uint32 {
+	if x != nil {
+		return x.MoreNames
+	}
+	return 0
+}
+
+func (x *Vlan) GetUntaggedPorts() uint32 {
+	if x != nil {
+		return x.UntaggedPorts
+	}
+	return 0
+}
+
+func (x *Vlan) GetTaggedPorts() uint32 {
+	if x != nil {
+		return x.TaggedPorts
+	}
+	return 0
+}
+
+func (x *Vlan) GetSwitches() uint32 {
+	if x != nil {
+		return x.Switches
+	}
+	return 0
+}
+
+func (x *Vlan) GetDevices() uint32 {
+	if x != nil {
+		return x.Devices
+	}
+	return 0
+}
+
+func (x *Vlan) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
 type ListedPort_OtherEnd struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Port          *PortRef               `protobuf:"bytes,1,opt,name=port,proto3" json:"port,omitempty"`
@@ -927,7 +1146,7 @@ type ListedPort_OtherEnd struct {
 
 func (x *ListedPort_OtherEnd) Reset() {
 	*x = ListedPort_OtherEnd{}
-	mi := &file_panoptes_api_v1_port_proto_msgTypes[9]
+	mi := &file_panoptes_api_v1_port_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -939,7 +1158,7 @@ func (x *ListedPort_OtherEnd) String() string {
 func (*ListedPort_OtherEnd) ProtoMessage() {}
 
 func (x *ListedPort_OtherEnd) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_port_proto_msgTypes[9]
+	mi := &file_panoptes_api_v1_port_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1015,7 +1234,7 @@ const file_panoptes_api_v1_port_proto_rawDesc = "" +
 	"mismatches\x12\x1b\n" +
 	"\tpage_size\x18\t \x01(\rR\bpageSize\x12\x16\n" +
 	"\x06cursor\x18\n" +
-	" \x01(\tR\x06cursor\"\xdc\x01\n" +
+	" \x01(\tR\x06cursor\"\xff\x01\n" +
 	"\x11ListPortsResponse\x121\n" +
 	"\x05ports\x18\x01 \x03(\v2\x1b.panoptes.api.v1.ListedPortR\x05ports\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
@@ -1024,7 +1243,8 @@ const file_panoptes_api_v1_port_proto_rawDesc = "" +
 	"\x02up\x18\x04 \x01(\rR\x02up\x12\x12\n" +
 	"\x04down\x18\x05 \x01(\rR\x04down\x12!\n" +
 	"\fswitched_off\x18\x06 \x01(\rR\vswitchedOff\x12\x16\n" +
-	"\x06unsure\x18\a \x01(\rR\x06unsure\"\xba\x05\n" +
+	"\x06unsure\x18\a \x01(\rR\x06unsure\x12!\n" +
+	"\fexport_limit\x18\b \x01(\rR\vexportLimit\"\xeb\x05\n" +
 	"\n" +
 	"ListedPort\x12.\n" +
 	"\x06switch\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06switch\x12*\n" +
@@ -1037,7 +1257,9 @@ const file_panoptes_api_v1_port_proto_rawDesc = "" +
 	"\n" +
 	"mismatches\x18\b \x03(\x0e2\x1d.panoptes.api.v1.PortMismatchR\n" +
 	"mismatches\x126\n" +
-	"\tlast_host\x18\t \x01(\v2\x19.panoptes.api.v1.PortHostR\blastHost\x1a\xcf\x01\n" +
+	"\tlast_host\x18\t \x01(\v2\x19.panoptes.api.v1.PortHostR\blastHost\x12/\n" +
+	"\x05as_of\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x04asOf\x1a\xcf\x01\n" +
 	"\bOtherEnd\x12,\n" +
 	"\x04port\x18\x01 \x01(\v2\x18.panoptes.api.v1.PortRefR\x04port\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1b\n" +
@@ -1081,7 +1303,21 @@ const file_panoptes_api_v1_port_proto_rawDesc = "" +
 	"\aWHAT_UP\x10\x01\x12\r\n" +
 	"\tWHAT_DOWN\x10\x02\x12\x14\n" +
 	"\x10WHAT_SWITCHED_ON\x10\x03\x12\x15\n" +
-	"\x11WHAT_SWITCHED_OFF\x10\x04*l\n" +
+	"\x11WHAT_SWITCHED_OFF\x10\x04\"+\n" +
+	"\x10ListVlansRequest\x12\x17\n" +
+	"\asite_id\x18\x01 \x01(\tR\x06siteId\"@\n" +
+	"\x11ListVlansResponse\x12+\n" +
+	"\x05vlans\x18\x01 \x03(\v2\x15.panoptes.api.v1.VlanR\x05vlans\"\xe1\x01\n" +
+	"\x04Vlan\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\rR\x02id\x12\x14\n" +
+	"\x05names\x18\x02 \x03(\tR\x05names\x12\x1d\n" +
+	"\n" +
+	"more_names\x18\x03 \x01(\rR\tmoreNames\x12%\n" +
+	"\x0euntagged_ports\x18\x04 \x01(\rR\runtaggedPorts\x12!\n" +
+	"\ftagged_ports\x18\x05 \x01(\rR\vtaggedPorts\x12\x1a\n" +
+	"\bswitches\x18\x06 \x01(\rR\bswitches\x12\x18\n" +
+	"\adevices\x18\a \x01(\rR\adevices\x12\x14\n" +
+	"\x05query\x18\b \x01(\tR\x05query*l\n" +
 	"\tPortState\x12\x1a\n" +
 	"\x16PORT_STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rPORT_STATE_UP\x10\x01\x12\x13\n" +
@@ -1091,11 +1327,12 @@ const file_panoptes_api_v1_port_proto_rawDesc = "" +
 	"\x19PORT_MISMATCH_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12PORT_MISMATCH_VLAN\x10\x01\x12\x17\n" +
 	"\x13PORT_MISMATCH_SPEED\x10\x02\x12\x18\n" +
-	"\x14PORT_MISMATCH_DUPLEX\x10\x032\xa7\x02\n" +
+	"\x14PORT_MISMATCH_DUPLEX\x10\x032\xfb\x02\n" +
 	"\vPortService\x12R\n" +
 	"\tListPorts\x12!.panoptes.api.v1.ListPortsRequest\x1a\".panoptes.api.v1.ListPortsResponse\x12^\n" +
 	"\rListPortHosts\x12%.panoptes.api.v1.ListPortHostsRequest\x1a&.panoptes.api.v1.ListPortHostsResponse\x12d\n" +
-	"\x0fListPortChanges\x12'.panoptes.api.v1.ListPortChangesRequest\x1a(.panoptes.api.v1.ListPortChangesResponseB\xbd\x01\n" +
+	"\x0fListPortChanges\x12'.panoptes.api.v1.ListPortChangesRequest\x1a(.panoptes.api.v1.ListPortChangesResponse\x12R\n" +
+	"\tListVlans\x12!.panoptes.api.v1.ListVlansRequest\x1a\".panoptes.api.v1.ListVlansResponseB\xbd\x01\n" +
 	"\x13com.panoptes.api.v1B\tPortProtoP\x01Z=github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1;apiv1\xa2\x02\x03PAX\xaa\x02\x0fPanoptes.Api.V1\xca\x02\x0fPanoptes\\Api\\V1\xe2\x02\x1bPanoptes\\Api\\V1\\GPBMetadata\xea\x02\x11Panoptes::Api::V1b\x06proto3"
 
 var (
@@ -1111,7 +1348,7 @@ func file_panoptes_api_v1_port_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_port_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_panoptes_api_v1_port_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_panoptes_api_v1_port_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_panoptes_api_v1_port_proto_goTypes = []any{
 	(PortState)(0),                  // 0: panoptes.api.v1.PortState
 	(PortMismatch)(0),               // 1: panoptes.api.v1.PortMismatch
@@ -1125,45 +1362,52 @@ var file_panoptes_api_v1_port_proto_goTypes = []any{
 	(*ListPortChangesRequest)(nil),  // 9: panoptes.api.v1.ListPortChangesRequest
 	(*ListPortChangesResponse)(nil), // 10: panoptes.api.v1.ListPortChangesResponse
 	(*PortChange)(nil),              // 11: panoptes.api.v1.PortChange
-	(*ListedPort_OtherEnd)(nil),     // 12: panoptes.api.v1.ListedPort.OtherEnd
-	(*Named)(nil),                   // 13: panoptes.api.v1.Named
-	(*GetSwitchResponse_Port)(nil),  // 14: panoptes.api.v1.GetSwitchResponse.Port
-	(*timestamppb.Timestamp)(nil),   // 15: google.protobuf.Timestamp
-	(*Since)(nil),                   // 16: panoptes.api.v1.Since
-	(*PortRef)(nil),                 // 17: panoptes.api.v1.PortRef
+	(*ListVlansRequest)(nil),        // 12: panoptes.api.v1.ListVlansRequest
+	(*ListVlansResponse)(nil),       // 13: panoptes.api.v1.ListVlansResponse
+	(*Vlan)(nil),                    // 14: panoptes.api.v1.Vlan
+	(*ListedPort_OtherEnd)(nil),     // 15: panoptes.api.v1.ListedPort.OtherEnd
+	(*Named)(nil),                   // 16: panoptes.api.v1.Named
+	(*GetSwitchResponse_Port)(nil),  // 17: panoptes.api.v1.GetSwitchResponse.Port
+	(*timestamppb.Timestamp)(nil),   // 18: google.protobuf.Timestamp
+	(*Since)(nil),                   // 19: panoptes.api.v1.Since
+	(*PortRef)(nil),                 // 20: panoptes.api.v1.PortRef
 }
 var file_panoptes_api_v1_port_proto_depIdxs = []int32{
 	0,  // 0: panoptes.api.v1.ListPortsRequest.state:type_name -> panoptes.api.v1.PortState
 	1,  // 1: panoptes.api.v1.ListPortsRequest.mismatches:type_name -> panoptes.api.v1.PortMismatch
 	5,  // 2: panoptes.api.v1.ListPortsResponse.ports:type_name -> panoptes.api.v1.ListedPort
-	13, // 3: panoptes.api.v1.ListedPort.switch:type_name -> panoptes.api.v1.Named
-	13, // 4: panoptes.api.v1.ListedPort.site:type_name -> panoptes.api.v1.Named
-	14, // 5: panoptes.api.v1.ListedPort.port:type_name -> panoptes.api.v1.GetSwitchResponse.Port
+	16, // 3: panoptes.api.v1.ListedPort.switch:type_name -> panoptes.api.v1.Named
+	16, // 4: panoptes.api.v1.ListedPort.site:type_name -> panoptes.api.v1.Named
+	17, // 5: panoptes.api.v1.ListedPort.port:type_name -> panoptes.api.v1.GetSwitchResponse.Port
 	0,  // 6: panoptes.api.v1.ListedPort.state:type_name -> panoptes.api.v1.PortState
-	15, // 7: panoptes.api.v1.ListedPort.watched_since:type_name -> google.protobuf.Timestamp
-	12, // 8: panoptes.api.v1.ListedPort.other_end:type_name -> panoptes.api.v1.ListedPort.OtherEnd
+	18, // 7: panoptes.api.v1.ListedPort.watched_since:type_name -> google.protobuf.Timestamp
+	15, // 8: panoptes.api.v1.ListedPort.other_end:type_name -> panoptes.api.v1.ListedPort.OtherEnd
 	1,  // 9: panoptes.api.v1.ListedPort.mismatches:type_name -> panoptes.api.v1.PortMismatch
 	6,  // 10: panoptes.api.v1.ListedPort.last_host:type_name -> panoptes.api.v1.PortHost
-	13, // 11: panoptes.api.v1.PortHost.device:type_name -> panoptes.api.v1.Named
-	15, // 12: panoptes.api.v1.PortHost.from:type_name -> google.protobuf.Timestamp
-	15, // 13: panoptes.api.v1.PortHost.to:type_name -> google.protobuf.Timestamp
-	15, // 14: panoptes.api.v1.PortHost.last_seen_at:type_name -> google.protobuf.Timestamp
-	6,  // 15: panoptes.api.v1.ListPortHostsResponse.hosts:type_name -> panoptes.api.v1.PortHost
-	11, // 16: panoptes.api.v1.ListPortChangesResponse.changes:type_name -> panoptes.api.v1.PortChange
-	2,  // 17: panoptes.api.v1.PortChange.what:type_name -> panoptes.api.v1.PortChange.What
-	16, // 18: panoptes.api.v1.PortChange.since:type_name -> panoptes.api.v1.Since
-	17, // 19: panoptes.api.v1.ListedPort.OtherEnd.port:type_name -> panoptes.api.v1.PortRef
-	3,  // 20: panoptes.api.v1.PortService.ListPorts:input_type -> panoptes.api.v1.ListPortsRequest
-	7,  // 21: panoptes.api.v1.PortService.ListPortHosts:input_type -> panoptes.api.v1.ListPortHostsRequest
-	9,  // 22: panoptes.api.v1.PortService.ListPortChanges:input_type -> panoptes.api.v1.ListPortChangesRequest
-	4,  // 23: panoptes.api.v1.PortService.ListPorts:output_type -> panoptes.api.v1.ListPortsResponse
-	8,  // 24: panoptes.api.v1.PortService.ListPortHosts:output_type -> panoptes.api.v1.ListPortHostsResponse
-	10, // 25: panoptes.api.v1.PortService.ListPortChanges:output_type -> panoptes.api.v1.ListPortChangesResponse
-	23, // [23:26] is the sub-list for method output_type
-	20, // [20:23] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	18, // 11: panoptes.api.v1.ListedPort.as_of:type_name -> google.protobuf.Timestamp
+	16, // 12: panoptes.api.v1.PortHost.device:type_name -> panoptes.api.v1.Named
+	18, // 13: panoptes.api.v1.PortHost.from:type_name -> google.protobuf.Timestamp
+	18, // 14: panoptes.api.v1.PortHost.to:type_name -> google.protobuf.Timestamp
+	18, // 15: panoptes.api.v1.PortHost.last_seen_at:type_name -> google.protobuf.Timestamp
+	6,  // 16: panoptes.api.v1.ListPortHostsResponse.hosts:type_name -> panoptes.api.v1.PortHost
+	11, // 17: panoptes.api.v1.ListPortChangesResponse.changes:type_name -> panoptes.api.v1.PortChange
+	2,  // 18: panoptes.api.v1.PortChange.what:type_name -> panoptes.api.v1.PortChange.What
+	19, // 19: panoptes.api.v1.PortChange.since:type_name -> panoptes.api.v1.Since
+	14, // 20: panoptes.api.v1.ListVlansResponse.vlans:type_name -> panoptes.api.v1.Vlan
+	20, // 21: panoptes.api.v1.ListedPort.OtherEnd.port:type_name -> panoptes.api.v1.PortRef
+	3,  // 22: panoptes.api.v1.PortService.ListPorts:input_type -> panoptes.api.v1.ListPortsRequest
+	7,  // 23: panoptes.api.v1.PortService.ListPortHosts:input_type -> panoptes.api.v1.ListPortHostsRequest
+	9,  // 24: panoptes.api.v1.PortService.ListPortChanges:input_type -> panoptes.api.v1.ListPortChangesRequest
+	12, // 25: panoptes.api.v1.PortService.ListVlans:input_type -> panoptes.api.v1.ListVlansRequest
+	4,  // 26: panoptes.api.v1.PortService.ListPorts:output_type -> panoptes.api.v1.ListPortsResponse
+	8,  // 27: panoptes.api.v1.PortService.ListPortHosts:output_type -> panoptes.api.v1.ListPortHostsResponse
+	10, // 28: panoptes.api.v1.PortService.ListPortChanges:output_type -> panoptes.api.v1.ListPortChangesResponse
+	13, // 29: panoptes.api.v1.PortService.ListVlans:output_type -> panoptes.api.v1.ListVlansResponse
+	26, // [26:30] is the sub-list for method output_type
+	22, // [22:26] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_port_proto_init() }
@@ -1180,7 +1424,7 @@ func file_panoptes_api_v1_port_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_port_proto_rawDesc), len(file_panoptes_api_v1_port_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   10,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

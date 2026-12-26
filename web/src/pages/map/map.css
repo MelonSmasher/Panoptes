@@ -142,7 +142,7 @@
   stroke: var(--cable);
 }
 
-/* Only a site that's larger than any window needs it. */
+/* The switch always fits. A long name above one of its last ports may not. */
 .map__scroll {
   margin-right: calc(-1 * var(--gutter));
   overflow-x: auto;
@@ -175,11 +175,11 @@
   stroke-dasharray: 2 5;
 }
 
-.wire--many path:not(.wire__stem) {
+.wire--many path:not(.wire__stem, .wire__gap, .wire__break) {
   stroke-width: 6;
 }
 
-.wire--many:is(.wire--one, .wire--old) path:not(.wire__stem) {
+.wire--many:is(.wire--one, .wire--old) path:not(.wire__stem, .wire__gap, .wire__break) {
   stroke-dasharray: 16 8;
 }
 
@@ -195,7 +195,7 @@
 
 .wire .wire__gap {
   stroke: var(--paper);
-  stroke-width: 6;
+  stroke-width: 8;
   stroke-dasharray: none;
 }
 
@@ -405,21 +405,58 @@ button.socket:hover {
 }
 
 .map__folded {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-5);
-  align-items: baseline;
+  display: grid;
+  gap: var(--space-4);
   padding-block: var(--space-4);
 }
 
-.map__folded .map__cut {
+/* Many of a kind in one box, like the ones on the drawing. The arrow is that of a list to choose from. */
+.map__group {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-width: 13rem;
+  max-width: 100%;
+  min-height: 3.5rem;
+  padding: 0 2.75rem 0 0.625rem;
+  border: 0;
+  background: var(--solid);
+  color: var(--on-solid);
+  text-align: left;
+  cursor: pointer;
+}
+
+.map__group strong {
+  font-size: 1rem;
+  line-height: 1.375rem;
+}
+
+.map__group span {
+  font: 600 0.8125rem / 1.125rem var(--sans);
+}
+
+.map__group::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.1875rem);
+  right: 1rem;
+  border: 0.375rem solid transparent;
+  border-top-color: currentcolor;
+  border-bottom: 0;
+}
+
+.map__group[aria-expanded="true"]::after {
+  transform: rotate(180deg);
+}
+
+.map__group:hover strong {
+  text-decoration: var(--pointed);
+}
+
+.map__group.map__cut {
   background: var(--paper);
   color: var(--ink);
   box-shadow: var(--hollow);
-}
-
-.map__folded .button + span {
-  margin-left: var(--space-2);
 }
 
 .map__legend {
@@ -459,11 +496,19 @@ button.socket:hover {
   margin-bottom: var(--space-2);
 }
 
-.map__list ul {
+.map__list .map__rows,
+.map__rows--wide {
   margin-top: var(--space-4);
 }
 
-.map__list button {
+.map__rows--wide {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 0 var(--space-8);
+  border-bottom: var(--rule);
+}
+
+.map__rows button {
   display: grid;
   grid-template-columns: 4.625rem minmax(0, 1fr) auto;
   gap: 0.625rem;
@@ -501,15 +546,15 @@ button.socket:hover {
   border-top: var(--rule);
 }
 
-.map__list button:hover strong {
+.map__rows button:hover strong {
   text-decoration: var(--pointed);
 }
 
-.map__list button[aria-pressed="true"] strong {
+.map__rows button[aria-pressed="true"] strong {
   text-decoration: underline 4px;
 }
 
-.map__list :is(strong, .plate) {
+.map__rows :is(strong, .plate) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -520,12 +565,6 @@ button.socket:hover {
   display: grid;
   gap: var(--space-4);
   margin-top: var(--space-10);
-}
-
-.map__switches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-8);
 }
 
 .map__links li {
@@ -583,7 +622,7 @@ button.socket:hover {
 /* At phone widths the warning can take most of the space beside a port.
    Keep it under the neighbor it describes. */
 @media (max-width: 25rem) {
-  .map__list button:has(.map__flags) {
+  .map__rows button:has(.map__flags) {
     grid-template-columns: 4.625rem minmax(0, 1fr);
     row-gap: 0;
   }

@@ -72,6 +72,25 @@ var routerAnswered = `(SELECT max(t.answered_at) FROM infrastructure_devices d J
 			OR EXISTS (SELECT 1 FROM infrastructure_addresses i WHERE i.org_id = d.org_id AND i.infrastructure_device_id = d.infrastructure_device_id
 				AND i.address_space_id = a.address_space_id AND i.ip = a.ip)))`
 
+// routerFailed is when the polled device that an address record a names was last asked in vain, and not because of the eye. The
+// newest reading that asks what it is says so until the next one. If that one fails on the way, what's kept of the contact
+// still knows it. That's about all readings, and a table that a device never gives fails while it's there, so it only counts
+// if nothing was answered for an hour before: what it is, is asked at least that often.
+//
+// If the login is held back because somebody else is there than an administrator has approved (see package mayuse),
+// nobody asks. Then it's now, until somebody approves the other MAC: whether that's a newcomer or the device with another
+// interface, nobody can tell. That nobody is seen there says nothing about who is.
+var routerFailed = `CASE WHEN a.router_device_id IS NOT NULL THEN (SELECT max(greatest(CASE WHEN s.withheld = 'other_mac' THEN now() END,
+		CASE WHEN NOT c.last_ok AND split_part(c.last_error, ':', 1) IN ('timeout', 'auth', 'other_device', 'bad_answer') THEN c.last_started_at END,
+		CASE WHEN greatest(k.unanswered_at, k.refused_at, k.other_at) > coalesce(t.answered_at, '-infinity') + interval '1 hour' THEN greatest(k.unanswered_at, k.refused_at, k.other_at) END))
+	FROM infrastructure_devices d LEFT JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
+	LEFT JOIN infrastructure_state t USING (org_id, infrastructure_device_id) LEFT JOIN infrastructure_contact k USING (org_id, infrastructure_device_id)
+	LEFT JOIN collection_coverage c ON c.org_id = d.org_id AND c.eye_id = d.poller_eye_id AND c.method = 'snmp_system' AND c.target_kind = 'device' AND c.target = d.infrastructure_device_id
+	WHERE d.org_id = a.org_id AND d.device_id = a.router_device_id AND ` + InService("d") + `
+		AND (d.address_space_id = a.address_space_id AND d.address = a.ip
+			OR EXISTS (SELECT 1 FROM infrastructure_addresses i WHERE i.org_id = d.org_id AND i.infrastructure_device_id = d.infrastructure_device_id
+				AND i.address_space_id = a.address_space_id AND i.ip = a.ip))) END`
+
 // readThere is whether some polled device is read at the address of an address record a, by what's in the settings: it
 // may not have answered yet, or be out of service or displaced for now. So this doesn't ask for InService, on purpose.
 // Whoever is there meanwhile has to count, or what's in dispute there could be over when somebody reads it again.
@@ -136,7 +155,7 @@ func (t *Tx) Addresses(ctx context.Context, keys identity.Keys) ([]identity.Addr
 			UNION SELECT a.address_space_id, a.ip FROM unnest($9::text[], $10::cidr[], $11::timestamptz[]) AS c (space, net, since) JOIN addresses a
 				ON a.org_id = $1 AND a.address_space_id = c.space AND a.ip <<= c.net AND a.claim_since <= c.since
 		)
-		SELECT a.address_space_id, a.ip, a.generation, a.router_device_id, `+routerAnswered+`, `+readThere+`, `+routerShares+`, a.claim_since, a.claim_last, a.claim_hold_until,
+		SELECT a.address_space_id, a.ip, a.generation, a.router_device_id, `+routerAnswered+`, `+routerFailed+`, `+readThere+`, `+routerShares+`, a.claim_since, a.claim_last, a.claim_hold_until,
 			a.claim_baseline, a.provisional_device_id, a.contests, a.waiting_lookups, a.apart_lookups, a.applied_lookups
 		FROM wanted w JOIN addresses a ON a.org_id = $1 AND a.address_space_id = w.address_space_id AND a.ip = w.ip
 		ORDER BY a.address_space_id COLLATE "C", a.ip
@@ -163,16 +182,16 @@ func scanAddress(row pgx.CollectableRow) (identity.Address, error) {
 		space                   string
 		router, provisional     *string
 		since, last, hold       *time.Time
-		answered                *time.Time
+		answered, failed        *time.Time
 		shared                  []net.HardwareAddr
 		baseline                bool
 		contests                []contest
 		waiting, apart, applied []lookup
 	)
-	err := row.Scan(&space, &a.Key.IP, &a.Generation, &router, &answered, &a.Polled, &shared, &since, &last, &hold, &baseline, &provisional,
+	err := row.Scan(&space, &a.Key.IP, &a.Generation, &router, &answered, &failed, &a.Polled, &shared, &since, &last, &hold, &baseline, &provisional,
 		&contests, &waiting, &apart, &applied)
 	a.Key.Space = identity.SpaceID(space)
-	a.Answered = utc(answered)
+	a.Answered, a.Failed = utc(answered), utc(failed)
 	for _, m := range shared {
 		a.Shared = append(a.Shared, toMAC(m))
 	}
@@ -302,6 +321,31 @@ func (t *Tx) Sightings(ctx context.Context, addrs []identity.AddrSince) ([]ident
 		JOIN sightings s ON s.org_id = $1 AND s.address_space_id = n.space AND s.ip = n.ip AND s.seen_at = n.seen_at`, t.org, c.spaces, c.ips, c.since)
 	older, err := collect(rows, err, "the newest sightings", scanSighting)
 	return append(list, older...), err
+}
+
+var _ identity.VisitLoader = (*Tx)(nil)
+
+// FirstSeen implements identity.VisitLoader. Each one is looked up by itself, so that it ends with the first row it finds: whoever
+// was always there is found at once, and that's what most of them are when many switches fall silent.
+func (t *Tx) FirstSeen(ctx context.Context, org identity.OrgID, visits []identity.Visit) (map[identity.Visit]time.Time, error) {
+	var c columns
+	var macs []string
+	for _, v := range visits {
+		c.spaces, c.ips, macs = append(c.spaces, string(v.Addr.Space)), append(c.ips, v.Addr.IP), append(macs, v.MAC.String())
+	}
+	rows, err := t.Query(ctx, `SELECT u.n, x.seen_at FROM unnest($2::text[], $3::inet[], $4::macaddr[]) WITH ORDINALITY AS u (space, ip, mac, n)
+		CROSS JOIN LATERAL (SELECT s.seen_at FROM sightings s WHERE s.org_id = $1 AND s.address_space_id = u.space AND s.ip = u.ip AND s.mac = u.mac ORDER BY s.seen_at LIMIT 1) x`,
+		org, c.spaces, c.ips, macs)
+	if err != nil {
+		return nil, fmt.Errorf("inventory: loading when MACs were first seen: %w", err)
+	}
+	out := map[identity.Visit]time.Time{}
+	var n int
+	var at time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&n, &at}, func() error { out[visits[n-1]] = at.UTC(); return nil }); err != nil {
+		return nil, fmt.Errorf("inventory: loading when MACs were first seen: %w", err)
+	}
+	return out, nil
 }
 
 func scanSighting(row pgx.CollectableRow) (identity.Sighting, error) {

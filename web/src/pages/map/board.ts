@@ -75,6 +75,8 @@ const bankOf = 48;
 const narrowest = 24;
 /** Ports move together this far if there's less room, and are square then. */
 const tightest = 32;
+/** With more rows than these, the cables between them are bundles that nobody can follow, and a list is easier to read. */
+const mostRows = 6;
 const laneStep = 16;
 const tightStep = 8;
 
@@ -165,8 +167,32 @@ export function layOutBoard({ fronts, neighbors, cables, width }: Options): Boar
   return { width: Math.max(wide, placed.width), height: top, faceHeight: face.height, cells: face.cells, banks: face.banks, unknown: face.unknown, boxes, wires };
 }
 
-/** How wide the switch itself has to be drawn at least. */
-export const leastWidth = (fronts: Front[]): number => topFace(fronts, new Map(), tightest).width;
+/**
+ * Where to put the mark on a cable that's blocked, which goes this far to both sides. Cables can be so close that it would lie
+ * on the next one too, so it's on the longest way down that has a place by itself, or else in the middle of the longest one.
+ */
+export function breakAt(id: string, { wires, boxes, faceHeight }: Board, half: number): Point | undefined {
+  const path = wires.find((w) => w.id === id)?.path ?? [];
+  const end = path.at(-1);
+  const down = path
+    .slice(1)
+    .map((b, i) => ({ x: b.x, top: Math.max(Math.min(path[i]!.y, b.y), faceHeight), bottom: Math.max(path[i]!.y, b.y), upright: path[i]!.x === b.x }))
+    .filter((s) => s.upright && s.bottom > s.top)
+    .toSorted((a, b) => b.bottom - b.top - (a.bottom - a.top));
+  // Other cables can be thick.
+  const others = wires.filter((w) => w.id !== id).flatMap((w) => [w.path, ...w.stems].flatMap((p) => p.slice(1).map((b, i) => ({ left: Math.min(p[i]!.x, b.x) - 3, right: Math.max(p[i]!.x, b.x) + 3, top: Math.min(p[i]!.y, b.y) - 3, bottom: Math.max(p[i]!.y, b.y) + 3 }))));
+  const taken = [...others, ...boxes.map((b) => ({ left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height }))];
+  const isFree = (x: number, y: number) => taken.every((t) => t.right < x - half - 1 || t.left > x + half + 1 || t.bottom < y - 5 || t.top > y + 5);
+  // Both ends have a mark of their own once the cable is chosen, so it keeps away from those if it can.
+  for (const ends of [20, 9]) {
+    for (const { x, top, bottom } of down) {
+      const [from, to] = [top + (top === faceHeight ? ends : 8), bottom - (bottom === end!.y ? ends : 8)];
+      const middle = Math.round((from + to) / 2);
+      for (let off = 0; off <= (to - from) / 2; off++) for (const y of [middle + off, middle - off]) if (y >= from && y <= to && isFree(x, y)) return { x, y };
+    }
+  }
+  return down[0] && { x: down[0].x, y: Math.round((down[0].top + down[0].bottom) / 2) };
+}
 
 /** As wide as ports can be if the whole switch is to fit. */
 function pitchFor(fronts: Front[], width: number): number {
@@ -340,7 +366,7 @@ function place(all: Ordered, exitOf: (c: Cable) => Exit, width: number): { rows:
   const fits = (rows: number) =>
     Array.from({ length: rows }, (_, r) => all.reduce((sum, _, i) => sum + (i % rows === r ? boxOf(i) : i % rows > r ? 3 * near * all[i]!.cables.length : 0) + (i % rows === r ? sizes.gap : 0), 0) - sizes.gap).every((w) => w <= width);
   let count = 1;
-  if (!drawn) while (count < 8 && !fits(count)) count++;
+  if (!drawn) while (count < mostRows && !fits(count)) count++;
 
   const rows: Row[] = [];
   let widest = 0;

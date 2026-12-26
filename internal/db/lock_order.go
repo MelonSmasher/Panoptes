@@ -14,7 +14,8 @@ package db
 //     existing enrichment_jobs by job_id, addresses by (address_space_id, ip),
 //     devices by device_id. Use COLLATE "C" for inventory text keys.
 //  5. Device MACs by (mac, address_space_id), bindings by binding_id,
-//     infrastructure_devices before their children, enrichment_schedule by
+//     infrastructure_devices, gear_tries by try_id, then the other
+//     infrastructure tables, enrichment_schedule by
 //     (device_id, address_space_id), web_pages by (address_space_id, ip, port).
 //     Then dhcp_leases, lease_names and lease_parts, as a deletion does.
 //     For silence, lock infrastructure_devices by ID, then infrastructure_contact by ID,
@@ -22,6 +23,11 @@ package db
 //     infrastructure_unanswered_days belongs to SNMPv2c alone. The timer never touches it.
 //  6. clock_state, a single row for the whole installation. Whoever looks at the clock (observe_clock) does it in
 //     a statement of its own and holds nothing. After it, there's only what's logged or queued.
+//
+// Whoever writes gear_tries holds switches (3): ingest notes what a first look
+// has found, and the api starts and ends tries. So nobody waits for its rows
+// while holding others. A deletion that ends tries takes switches for that,
+// right after deleting.
 //
 // Order the whole set, not each loop iteration. Lock with SELECT ... ORDER BY
 // before a bulk write (ANY doesn't impose order). If discovery needs a later

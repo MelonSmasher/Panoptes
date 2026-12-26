@@ -450,14 +450,18 @@ func (st *State) atHome(addr *Address, s sighting) bool {
 // stillAnswers reports whether a polled device has answered at its own address since somebody else's MAC turned up
 // there. If it has, the MAC is one that it doesn't list, and that was found before the device was. If it hasn't, the
 // device may have been given another address, and somebody else this one. The same goes for an answer that's older than
-// contests look back, however long the MAC has been there. It's always true for a MAC that nobody has.
+// contests look back, however long the MAC has been there, if a reading has failed since. If none has, nobody has asked,
+// because the eye is off or the login is held back, and silence says nothing.
+//
+// A MAC that nobody has counts as the device, unless it's a newcomer (see newcomer).
 func (st *State) stillAnswers(addr *Address, s sighting) bool {
 	k, window, since := addr.Key, 3*minContestWindow, s.at
-	if st.owner(s.mac, k.Space) == nil {
-		return true
-	}
 	if w, _ := st.contestWindow(k, s.at); 3*w > window {
 		window = 3 * w
+	}
+	d := st.owner(s.mac, k.Space)
+	if d == nil {
+		return !st.newcomer(addr, s)
 	}
 	for _, o := range st.seenAround(k, s.at) {
 		if o.MAC == s.mac {
@@ -487,7 +491,58 @@ func (st *State) stillAnswers(addr *Address, s sighting) bool {
 	if !itself.IsZero() {
 		since = latest(since, itself.Add(window))
 	}
-	return addr.Answered.After(since) && !addr.Answered.Before(s.at.Add(-window))
+	return addr.Answered.After(since) && (!addr.Answered.Before(s.at.Add(-window)) || !addr.Failed.After(addr.Answered))
+}
+
+// cameThere returns when a sighting's MAC was first seen at its address. It's only known where loadNewcomers has looked.
+func (st *State) cameThere(s sighting) (came time.Time, known bool) {
+	first, known := st.firsts[Visit{s.key, s.mac}]
+	came = earliest(first, s.at)
+	for _, o := range st.sightings[s.key] {
+		if o.MAC == s.mac {
+			came = earliest(came, o.At)
+		}
+	}
+	return came, known
+}
+
+// newcomer reports whether a MAC that nobody has is somebody else's at a polled device's own address, and not one that
+// the device doesn't list. It can only be somebody's who came after the device answered last. One that was there before
+// that counted as the device, and it answered. If a MAC has been there for as long as the log is sure to go back, nobody can
+// tell. If somebody else had the address already when it was seen, the device has to have been silent for
+// as long as contests look back. Otherwise the device had the address last. Then a reading has to have failed since the MAC
+// came, it has to have been there for as long as contests look back, so that an answer in an eye's outbox had time to
+// arrive, and nobody else may have been seen meanwhile.
+//
+// It can still be the device: a changed passphrase looks the same. Then the device gets its address back with its next
+// answers, like from anybody else (see stillAnswers), and what's left is a device without an address, which goes stale. They
+// aren't made one again by themselves unless the device lists the MAC (see ApplyPoll): nobody could take that back, and
+// from here nobody can tell whether it was a printer.
+func (st *State) newcomer(addr *Address, s sighting) bool {
+	if addr == nil || addr.Router == "" || !s.key.IP.Is4() || st.lists(addr, s.mac) || addr.contestAt(s.at) != nil {
+		return false
+	}
+	if _, gateway := ParseVirtualGateway(s.mac); gateway || st.owner(s.mac, addr.Key.Space) != nil {
+		return false
+	}
+	window, _ := st.contestWindow(addr.Key, s.at)
+	window *= 3
+	came, known := st.cameThere(s)
+	if !known || !addr.Answered.Before(came) || !came.After(s.at.Add(window-st.horizon)) {
+		return false
+	}
+	if open := st.openAt(addr.Key); open != nil && !open.MAC.IsZero() && st.holder(open) != idOf(st.device(addr.Router)) && !open.OpenedAt.After(s.at) {
+		return addr.Answered.Before(s.at.Add(-window))
+	}
+	return addr.Polled && addr.Failed.After(came) && !s.at.Before(came.Add(window)) &&
+		!slices.ContainsFunc(st.seenAround(addr.Key, s.at), func(o Sighting) bool { return o.MAC != s.mac })
+}
+
+// stoodIn reports whether a MAC has counted as a polled device at that one's own address until now. If it's another device
+// again, that isn't back: the polled one is silent.
+func (st *State) stoodIn(s sighting) bool {
+	addr, open := st.addrs[s.key], st.openAt(s.key)
+	return addr != nil && addr.Router != "" && open != nil && st.holder(open) == idOf(st.device(addr.Router)) && open.has(s.mac)
 }
 
 // hasLeft reports whether a polled device is no longer at its own address when somebody else is seen there: for as
@@ -508,6 +563,11 @@ func (st *State) hasLeft(addr *Address, dev *Device, s sighting) bool {
 	}
 	window, _ := st.contestWindow(addr.Key, s.at)
 	from, router := s.at.Add(-3*window), idOf(st.device(addr.Router))
+	// Who has counted as the device there is still taken for it as long as nobody has asked. Anybody else doesn't have to
+	// wait for that: of a device without an eye, or whose login is held back, no reading ever fails.
+	if !addr.Failed.After(addr.Answered) && slices.ContainsFunc(st.at[addr.Key], func(b *Binding) bool { return st.holder(b) == router && b.has(s.mac) }) {
+		return false
+	}
 	return addr.Answered.Before(from) && !slices.ContainsFunc(st.seenAround(addr.Key, s.at), func(o Sighting) bool {
 		_, gateway := ParseVirtualGateway(o.MAC)
 		return !o.At.After(s.at) && o.MAC != s.mac && (gateway || st.lists(addr, o.MAC) || st.owner(o.MAC, addr.Key.Space) == nil ||
@@ -645,9 +705,13 @@ func (r *run) noteParted(a, b DeviceID) {
 }
 
 // outOf takes a sighting's MAC out of what a polled device's own address was bound to, after it turned out to be
-// somebody else's. What was seen of it goes to that one, as far back as is always known.
+// somebody else's. What was seen of it goes to that one, as far back as is always known, or since it came there if it's a
+// newcomer.
 func (r *run) outOf(addr *Address, dev *Device, seen sighting) {
 	k, router, m, since := addr.Key, r.st.device(addr.Router), seen.mac, seen.at.Add(-2*seen.window)
+	if came := r.came[dev.ID]; !came.IsZero() {
+		since = earliest(since, came)
+	}
 	other := func(t time.Time) bool { // whether that's what was seen then
 		found := false
 		for _, s := range r.st.sightings[k] {

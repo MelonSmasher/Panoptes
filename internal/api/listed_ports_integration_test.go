@@ -46,6 +46,7 @@ func (f *fixture) ending() {
 		f.exec(`INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, first_seen, last_seen, current, remote_device_id, remote_interface) VALUES
 			($1, 'core', 'GigabitEthernet1', 'cdp', 'x', '0/2', 'edge-1', $2, $2, true, 'edge', '0/2'), ($1, 'core', 'GigabitEthernet1', 'lldp', 'x', '0/2', 'edge-1', $2, $2, true, 'edge', '0/2'),
 			($1, 'core', 'GigabitEthernet5', 'lldp', 'y', '0/1', 'edge-1', $2, $2, true, 'edge', '0/1'), ($1, 'core', 'GigabitEthernet5', 'lldp', 'z', '0/3', 'edge-1', $2, $2, true, 'edge', '0/3')`, org, noon)
+		f.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at, interfaces_at) VALUES ($1, 'core', $2, $2)`, org, noon)
 		day := func(n float64) time.Time { return noon.Add(-time.Duration(n * 24 * float64(time.Hour))) }
 		f.exec(`INSERT INTO port_states (org_id, infrastructure_device_id, port, status, link, link_after, link_by, link_basis, first_read) VALUES
 			($1, 'core', 'GigabitEthernet2', 'down', 'down', $2, $2, '', $5), ($1, 'core', 'GigabitEthernet3', 'not_present', 'down', $3, $3, '', $5),
@@ -97,9 +98,13 @@ func TestIntegrationListPorts(t *testing.T) {
 		"free for a month":       {&apiv1.ListPortsRequest{FreeDays: 30}, "core 4, core 3", "0 2 0 1"},
 		"free for half a year":   {&apiv1.ListPortsRequest{FreeDays: 180}, "core 4", "0 1 0 1"},
 		"free, and up":           {&apiv1.ListPortsRequest{FreeDays: 30, State: apiv1.PortState_PORT_STATE_UP}, "", "0 2 0 1"},
-		"another VLAN":           {&apiv1.ListPortsRequest{Mismatches: []apiv1.PortMismatch{vlan}}, "core 1, edge 0/2", "2 0 0 0"},
-		"another speed or mode":  {&apiv1.ListPortsRequest{Mismatches: []apiv1.PortMismatch{speed, duplex}}, "core 1, edge 0/2", "2 0 0 0"},
-		"several":                {&apiv1.ListPortsRequest{Vlan: 30, DeviceId: "edge-dev", Text: "core"}, "edge 0/2", "1 0 0 0"},
+		"another VLAN":           {&apiv1.ListPortsRequest{Mismatches: []apiv1.PortMismatch{vlan}}, "core 1", "1 0 0 0"},
+		"another speed or mode":  {&apiv1.ListPortsRequest{Mismatches: []apiv1.PortMismatch{speed, duplex}}, "core 1", "1 0 0 0"},
+		"another VLAN at a site": {&apiv1.ListPortsRequest{SiteId: "hq", Mismatches: []apiv1.PortMismatch{vlan}}, "core 1", "1 0 0 0"},
+		// The end that's asked for, whichever comes first.
+		"another VLAN on a switch": {&apiv1.ListPortsRequest{DeviceId: "edge-dev", Mismatches: []apiv1.PortMismatch{vlan}}, "edge 0/2", "1 0 0 0"},
+		"another VLAN and a text":  {&apiv1.ListPortsRequest{Text: "to the core", Mismatches: []apiv1.PortMismatch{vlan}}, "edge 0/2", "1 0 0 0"},
+		"several":                  {&apiv1.ListPortsRequest{Vlan: 30, DeviceId: "edge-dev", Text: "core"}, "edge 0/2", "1 0 0 0"},
 	} {
 		resp, err := b.ports().ListPorts(t.Context(), connect.NewRequest(tt.req))
 		if err != nil {
@@ -150,11 +155,171 @@ func TestIntegrationListPorts(t *testing.T) {
 	wantCode(t, err, connect.CodeUnauthenticated, "without signing in")
 }
 
+// The ports of a switch that's out of service stay in the database the way that they were on its last day. Nobody may take
+// them for how things are now, and neither may the other ends of its cables.
+func TestIntegrationPortsOfSwitchesInUse(t *testing.T) {
+	t.Parallel()
+	for name, gone := range map[string]string{"out of service": "out_of_service_at", "something else is at its address": "displaced_at"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.ending()
+			b := f.as("acme-member")
+			list := func(req *apiv1.ListPortsRequest) *apiv1.ListPortsResponse {
+				t.Helper()
+				resp, err := b.ports().ListPorts(t.Context(), connect.NewRequest(req))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return resp.Msg
+			}
+			differ := &apiv1.ListPortsRequest{Mismatches: []apiv1.PortMismatch{apiv1.PortMismatch_PORT_MISMATCH_VLAN, apiv1.PortMismatch_PORT_MISMATCH_SPEED, apiv1.PortMismatch_PORT_MISMATCH_DUPLEX}}
+			if got := listedPorts(list(differ)); got != "core 1" {
+				t.Fatalf("while both are in use, the ends that don't match are %q", got)
+			}
+			f.exec(`UPDATE infrastructure_devices SET `+gone+` = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'core'`, noon)
+
+			got := list(&apiv1.ListPortsRequest{})
+			if ports := listedPorts(got); ports != "edge 0/1, edge 0/2, edge 0/3, edge 0/10" || got.GetTotal() != 4 || got.GetUp() != 3 || got.GetDown() != 1 || got.GetSwitchedOff() != 0 {
+				t.Errorf("got %q, %d in all, %d up, %d down, %d switched off", ports, got.GetTotal(), got.GetUp(), got.GetDown(), got.GetSwitchedOff())
+			}
+			for _, p := range got.GetPorts() {
+				if p.GetOtherEnd() != nil || len(p.GetMismatches()) > 0 {
+					t.Errorf("port %s is compared with one of a switch that isn't in use", p.GetPort().GetName())
+				}
+			}
+			if got := list(differ); got.GetTotal() != 0 {
+				t.Errorf("the ends that don't match are %q", listedPorts(got))
+			}
+			if got := list(&apiv1.ListPortsRequest{FreeDays: 30}); got.GetTotal() != 0 || got.GetUnsure() != 1 {
+				t.Errorf("%q are free, and %d can't be told", listedPorts(got), got.GetUnsure())
+			}
+			if got := b.portFile(url.Values{"format": {"csv"}}); got.status != http.StatusOK || strings.Contains(got.body, "acme core") {
+				t.Errorf("the file has %d %s", got.status, got.body)
+			}
+		})
+	}
+}
+
+// If only one end of a cable has been down for long enough, the cable is still in the list, by that end.
+func TestIntegrationFreeEndsThatDiffer(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.ending()
+	b := f.as("acme-member")
+	// The end that comes first went down lately.
+	f.exec(`UPDATE infrastructure_interfaces SET oper_status = 'down' WHERE org_id = 'acme' AND (infrastructure_device_id, name) IN (('core', 'GigabitEthernet1'), ('edge', '0/2'))`)
+	f.exec(`INSERT INTO port_states (org_id, infrastructure_device_id, port, status, link, link_after, link_by, link_basis, first_read) VALUES ('acme', 'core', 'GigabitEthernet1', 'down', 'down', $1, $1, '', $1)`, noon.AddDate(0, 0, -5))
+	f.exec(`UPDATE port_states SET status = 'down', link = 'down', link_after = $1, link_by = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'edge' AND port = '0/2'`, noon.AddDate(0, 0, -60))
+	for days, want := range map[uint32]string{0: "core 1", 1: "core 1", 30: "edge 0/2", 90: ""} {
+		resp, err := b.ports().ListPorts(t.Context(), connect.NewRequest(&apiv1.ListPortsRequest{FreeDays: days, Mismatches: []apiv1.PortMismatch{apiv1.PortMismatch_PORT_MISMATCH_VLAN}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := listedPorts(resp.Msg); got != want || int(resp.Msg.GetTotal()) != len(resp.Msg.GetPorts()) || resp.Msg.GetUnsure() != 0 {
+			t.Errorf("free for %d days: got %q, %d in all, and %d can't be told, want %q", days, got, resp.Msg.GetTotal(), resp.Msg.GetUnsure(), want)
+		}
+	}
+}
+
+// A switch that has gone quiet says how its ports were. Nobody may pull a cable because of that.
+func TestIntegrationPortsOfAQuietSwitch(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.ending()
+	b := f.as("acme-member")
+	list := func(req *apiv1.ListPortsRequest) *apiv1.ListPortsResponse {
+		t.Helper()
+		resp, err := b.ports().ListPorts(t.Context(), connect.NewRequest(req))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Msg
+	}
+	for _, tt := range []struct {
+		name   string
+		quiet  time.Duration
+		free   string // for 30 days
+		unsure uint32
+	}{
+		{"a day", portsOutdated, "core 4, core 3", 1},
+		{"more than a day", portsOutdated + time.Second, "", 3},
+		{"longer than the time", 40 * 24 * time.Hour, "", 3},
+	} {
+		name, told := tt.name, noon.Add(-tt.quiet)
+		f.exec(`UPDATE infrastructure_state SET interfaces_at = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'core'`, told)
+		got := list(&apiv1.ListPortsRequest{FreeDays: 30})
+		if ports := listedPorts(got); ports != tt.free || got.GetUnsure() != tt.unsure || int(got.GetTotal()) != len(got.GetPorts()) {
+			t.Errorf("%s: %q are free, %d in all, and %d can't be told, want %q and %d", name, ports, got.GetTotal(), got.GetUnsure(), tt.free, tt.unsure)
+		}
+		// The ports are still there, with the time that they're from, and those of the other switch are from now.
+		for _, p := range list(&apiv1.ListPortsRequest{}).GetPorts() {
+			if old := p.GetSwitch().GetId() == "core-dev" && tt.quiet > portsOutdated; old != (p.GetAsOf() != nil) || old && !p.GetAsOf().AsTime().Equal(told) {
+				t.Errorf("%s: port %s of %s is as of %v", name, p.GetPort().GetName(), p.GetSwitch().GetName(), p.GetAsOf())
+			}
+		}
+	}
+	rows, err := csv.NewReader(strings.NewReader(b.portFile(url.Values{"format": {"csv"}, "device_id": {"core-dev"}}).body)).ReadAll()
+	if err != nil || len(rows) != 6 || rows[0][len(rows[0])-2] != "as_of" || rows[1][len(rows[1])-2] != noon.Add(-40*24*time.Hour).Format(time.RFC3339) {
+		t.Errorf("the file has %q, %v", rows, err)
+	}
+	// It answers again, and still doesn't say how one of its ports is.
+	f.exec(`UPDATE infrastructure_state SET interfaces_at = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'core'`, noon)
+	for _, tt := range []struct {
+		missing time.Duration
+		free    string
+		unsure  uint32
+	}{{portsOutdated, "core 4, core 3", 1}, {portsOutdated + time.Second, "core 3", 2}} {
+		f.exec(`UPDATE port_states SET missing_since = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'core' AND port IN ('GigabitEthernet4', 'GigabitEthernet2')`, noon.Add(-tt.missing))
+		got := list(&apiv1.ListPortsRequest{FreeDays: 30})
+		if ports := listedPorts(got); ports != tt.free || got.GetUnsure() != tt.unsure {
+			t.Errorf("nobody has said for %v how port 4 is: %q are free, and %d can't be told, want %q and %d", tt.missing, ports, got.GetUnsure(), tt.free, tt.unsure)
+		}
+		for _, p := range list(&apiv1.ListPortsRequest{DeviceId: "core-dev"}).GetPorts() {
+			// That somebody has switched off port 2 is said all the same.
+			old := tt.missing > portsOutdated && p.GetPort().GetName() == "GigabitEthernet4"
+			if old != (p.GetAsOf() != nil) || old && !p.GetAsOf().AsTime().Equal(noon.Add(-tt.missing)) {
+				t.Errorf("after %v, port %s is as of %v", tt.missing, p.GetPort().GetName(), p.GetAsOf())
+			}
+		}
+	}
+	f.exec(`UPDATE port_states SET missing_since = NULL WHERE org_id = 'acme'`)
+	f.exec(`UPDATE infrastructure_state SET interfaces_at = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'core'`, noon.AddDate(0, 0, -40))
+
+	// One that went down a short while before that hasn't been free for long, whatever came after.
+	f.exec(`UPDATE port_states SET link_after = $1, link_by = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'core' AND port = 'GigabitEthernet3'`, noon.AddDate(0, 0, -41))
+	if got := list(&apiv1.ListPortsRequest{FreeDays: 90}); got.GetTotal() != 0 || got.GetUnsure() != 2 {
+		t.Errorf("%q are free for 90 days, and %d can't be told", listedPorts(got), got.GetUnsure())
+	}
+}
+
+// Each of the two ends can be in another state. Whoever asks for one gets the cables that have an end like that.
+func TestIntegrationCablesByState(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.ending()
+	f.exec(`UPDATE infrastructure_interfaces SET oper_status = 'down' WHERE org_id = 'acme' AND infrastructure_device_id = 'core' AND name = 'GigabitEthernet1'`)
+	b := f.as("acme-member")
+	for state, want := range map[apiv1.PortState]string{0: "core 1", apiv1.PortState_PORT_STATE_UP: "edge 0/2", apiv1.PortState_PORT_STATE_DOWN: "core 1", apiv1.PortState_PORT_STATE_SWITCHED_OFF: ""} {
+		resp, err := b.ports().ListPorts(t.Context(), connect.NewRequest(&apiv1.ListPortsRequest{State: state, Mismatches: []apiv1.PortMismatch{apiv1.PortMismatch_PORT_MISMATCH_VLAN}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := resp.Msg
+		if ports := listedPorts(got); ports != want || int(got.GetTotal()) != len(got.GetPorts()) || got.GetUp() != 1 || got.GetDown() != 1 || got.GetSwitchedOff() != 0 {
+			t.Errorf("%v: got %q, %d in all, %d up, %d down, %d switched off, want %q", state, ports, got.GetTotal(), got.GetUp(), got.GetDown(), got.GetSwitchedOff(), want)
+		}
+	}
+}
+
 func TestIntegrationAListedPort(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.ending()
 	f.viewer()
+	// Two that aren't in the inventory yet, on a port that has one device with two addresses.
+	f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES
+		('acme', '00:00:5e:00:53:e1', 30, 'edge', 'edge-dev', '0/1', $1, $1, true), ('acme', '00:00:5e:00:53:e2', 30, 'edge', 'edge-dev', '0/1', $1, $1, true)`, noon.Add(-2*time.Hour))
 	b := f.as("acme-viewer")
 	resp, err := b.ports().ListPorts(t.Context(), connect.NewRequest(&apiv1.ListPortsRequest{}))
 	if err != nil {
@@ -209,6 +374,28 @@ func TestIntegrationAListedPort(t *testing.T) {
 		if diff := cmp.Diff(want, got[name], protocmp.Transform()); diff != "" {
 			t.Errorf("%s (-want +got):\n%s", name, diff)
 		}
+	}
+	// As many as on the switch's own page.
+	own, err := b.devices().GetSwitch(t.Context(), connect.NewRequest(&apiv1.GetSwitchRequest{DeviceId: "edge-dev"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range own.Msg.GetPorts() {
+		if in := got["edge-dev "+p.GetName()]; in != nil && in.GetPort().GetLag() == "" && in.GetPort().GetAttachedCount() != p.GetAttachedCount() {
+			t.Errorf("%s has %d devices in the list, and %d on the switch's page", p.GetName(), in.GetPort().GetAttachedCount(), p.GetAttachedCount())
+		}
+	}
+	if n := got["edge-dev 0/1"].GetPort().GetAttachedCount(); n != 3 {
+		t.Errorf("there are %d devices on 0/1, want 3", n)
+	}
+	// Whoever is on a LAG is on each of its members.
+	f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES ('acme', '00:00:5e:00:53:e3', 30, 'edge', 'edge-dev', 'lag1', $1, $1, true)`, noon)
+	bundle, err := b.ports().ListPorts(t.Context(), connect.NewRequest(&apiv1.ListPortsRequest{Text: "0/3"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := bundle.Msg.GetPorts(); len(p) != 1 || p[0].GetPort().GetAttachedCount() != 1 || p[0].GetLastHost().GetMac() != "00:00:5e:00:53:e3" {
+		t.Errorf("with somebody on its LAG, the list has %v", p)
 	}
 	// With two of them on a cable, there's something in between, and no other end.
 	if p := got["core-dev GigabitEthernet5"]; p.GetOtherEnd() != nil || len(p.GetPort().GetNeighbors()) != 2 {
@@ -356,10 +543,24 @@ func TestIntegrationExportPorts(t *testing.T) {
 	want := map[string]string{
 		"switch_id": "edge-dev", "switch": "acme edge", "site": "acme HQ", "port": "0/2", "description": "Port 2", "alias": "'=cmd|x", "state": "up", "since_after": day(10), "since_by": day(10),
 		"watched_since": day(20), "speed_bps": "10000000000", "duplex": "full", "untagged_vlans": "1", "tagged_vlans": "30, 40", "neighbors": "core-1",
-		"other_switch": "acme core", "other_port": "GigabitEthernet1", "other_speed_bps": "1000000000", "other_duplex": "half", "differ": "vlan, speed, duplex",
+		"other_switch": "acme core", "other_port": "GigabitEthernet1", "other_speed_bps": "1000000000", "other_duplex": "half", "differ": "vlan, speed, duplex", "devices_now": "0", "pvid": "1",
 	}
 	if diff := cmp.Diff(want, cells); diff != "" {
 		t.Errorf("the port (-want +got):\n%s", diff)
+	}
+
+	// One that says who it is over CDP and LLDP is there once, and two that are called the same twice, if they have MAC addresses.
+	neighbors := func(port string) string {
+		t.Helper()
+		rows, err := csv.NewReader(strings.NewReader(b.portFile(url.Values{"format": {"csv"}, "device_id": {"core-dev"}, "text": {port}}).body)).ReadAll()
+		if err != nil || len(rows) != 2 {
+			t.Fatalf("the file has %q, %v", rows, err)
+		}
+		return rows[1][slices.Index(rows[0], "neighbors")]
+	}
+	f.exec(`UPDATE infrastructure_neighbors SET mac = CASE neighbor WHEN 'y' THEN '00:00:5e:00:53:c1' ELSE '00:00:5e:00:53:c2' END::macaddr WHERE org_id = 'acme' AND infrastructure_device_id = 'core' AND port = 'GigabitEthernet5'`)
+	if one, two := neighbors("GigabitEthernet1"), neighbors("GigabitEthernet5"); one != "edge-1" || two != "edge-1, edge-1" {
+		t.Errorf("the neighbors are %q and %q", one, two)
 	}
 
 	got = b.portFile(url.Values{"format": {"json"}, "free_days": {"30"}, "text": {"port"}, "vlan": {"1"}, "state": {"down"}, "site_id": {"hq"}})
@@ -383,7 +584,8 @@ func TestIntegrationExportPorts(t *testing.T) {
 			t.Errorf("port %d isn't the same as in the list (-list +file):\n%s", i, diff)
 		}
 	}
-	logged := []string{`{"per": "port", "ports": "1", "format": "csv"}`, `{"per": "port", "ports": "2", "format": "json"}`}
+	one := `{"per": "port", "ports": "1", "format": "csv"}`
+	logged := []string{one, one, one, `{"per": "port", "ports": "2", "format": "json"}`}
 	if got := exports(); !slices.Equal(got, logged) {
 		t.Errorf("the log has\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(logged, "\n"))
 	}
@@ -401,7 +603,7 @@ func TestIntegrationExportPorts(t *testing.T) {
 	if got := f.browser().portFile(url.Values{"format": {"csv"}}); got.status != http.StatusUnauthorized {
 		t.Errorf("without signing in: %d %s", got.status, got.body)
 	}
-	if n := len(exports()); n != 2 {
+	if n := len(exports()); n != len(logged) {
 		t.Errorf("there are %d exports in the log after that", n)
 	}
 }

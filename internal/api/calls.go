@@ -119,6 +119,7 @@ var calls = map[string]rule{
 	apiv1connect.PortServiceListPortsProcedure:           {least: viewers},
 	apiv1connect.PortServiceListPortHostsProcedure:       {least: viewers},
 	apiv1connect.PortServiceListPortChangesProcedure:     {least: viewers},
+	apiv1connect.PortServiceListVlansProcedure:           {least: viewers},
 	apiv1connect.DeviceServiceListTimelineProcedure:      {least: viewers},
 	apiv1connect.DeviceServiceUpdateDeviceProcedure:      {least: editors, changes: true},
 	apiv1connect.DeviceServiceUpdateDevicesProcedure:     {least: editors, changes: true},

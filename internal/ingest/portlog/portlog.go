@@ -32,8 +32,8 @@ const (
 	slack = 2 * time.Minute
 	// drift is how much a switch's clock can be off: one part in this many.
 	drift = 10_000
-	// longGone is how long a port can be missing without anybody asking what happened meanwhile. One
-	// switch of a stack is gone for a few minutes when it restarts.
+	// longGone is how long a port can be missing, or its switch not be read, without anybody asking what
+	// happened meanwhile. One switch of a stack is gone for a few minutes when it restarts.
 	longGone = 24 * time.Hour
 	// manyChanges is how many ports that were down, and still are, can have been up in between. If that's
 	// so for all of them, and there are this many, the switch doesn't tell the truth.
@@ -92,7 +92,8 @@ type State struct {
 	// Enabled is nil if the switch doesn't say whether somebody has switched the port off.
 	Enabled      *bool
 	EnabledSince Span
-	// FirstRead is when that was, and Missing is since when the port isn't there, if it isn't.
+	// FirstRead is when that was, or when it was read again after a long time without. Whatever is said
+	// about the time before that is the switch's word. Missing is since when the port isn't there, if it isn't.
 	FirstRead, Missing time.Time
 }
 
@@ -249,19 +250,32 @@ func (r Reading) take(known map[string]State, ports []Said) Result {
 	var out Result
 	// Some switches have 0 for all of their ports, which isn't the same as that they've never changed.
 	silent := !slices.ContainsFunc(ports, func(p Said) bool { return p.LastChange != nil && *p.LastChange != 0 })
+	clock := r.Clock
 	if r.Liar || silent {
 		r.Clock = Clock{}
 	}
 	there := map[string]bool{}
 	for _, p := range ports {
+		if p.Status == 0 {
+			continue // nobody has said how it is this time, so nobody has looked at it: it's as good as missing
+		}
 		there[p.Port] = true
 		was, seen := known[p.Port]
-		if linkOf(p.Status) == "" && (!seen || p.Status == 0) {
-			continue // there's nothing to say about it, or nobody asked this time
+		if linkOf(p.Status) == "" && !seen {
+			continue // there's nothing to say about it
 		}
 		is, changes := r.port(p, was, seen)
 		if r.Liar && !is.FirstRead.IsZero() && is.Since.By.Before(is.FirstRead) {
-			is.Since, is.LastChange = Span{By: is.FirstRead, Basis: FromFirst}, nil // that was only its word
+			// That was only its word. But after which moment it came into its state is what somebody has seen, unless it
+			// follows from what the switch said as well.
+			after := is.Since.After
+			if is.LastChange != nil && clock.changed(is.LastChange).exact {
+				after = time.Time{}
+			}
+			is.Since, is.LastChange = Span{After: after, By: is.FirstRead}, nil
+			if after.IsZero() {
+				is.Since.Basis = FromFirst
+			}
 		}
 		if !seen || !is.equal(was) {
 			out.States = append(out.States, is)
@@ -305,21 +319,50 @@ func (r Reading) port(p Said, was State, seen bool) (State, []Change) {
 		}
 		is.Missing = time.Time{}
 	}
-	if !seen {
+	first := is.FirstRead
+	if !seen || r.lateFor(was) {
 		is.FirstRead = r.Ended
 	}
 	var changes []Change
 
 	link, said := linkOf(p.Status), r.Clock.changed(p.LastChange)
+	// anew is all that's known if nobody can tell what has happened lately: it's in its state by now, and has come into it after
+	// what was seen before. That has to stay known, because it beats whatever the switch says, now and at the next readings.
+	anew := Span{After: was.Since.After, By: r.Ended}
+	if link != "" && was.Link != "" && link != was.Link {
+		anew.After = before
+	}
+	if said.any && said.span.By.Before(anew.After.Add(-slack)) {
+		said = claim{}
+	}
+	if anew.After.IsZero() {
+		anew.Basis = FromFirst
+	}
 	// goBy takes the switch's word for when it was.
 	goBy := func() { is.Since, is.LastChange = said.span, p.LastChange }
+	what := WentDown
+	if link == Up {
+		what = CameUp
+	}
+	unknown := seen && r.lateFor(was) && !r.accounts(said, p, was)
+	if !seen || unknown {
+		is.Since, is.LastChange, is.Link = anew, nil, was.Link
+	} else if r.lateFor(was) {
+		is.LastChange = p.LastChange // that it was like that all the time is its word
+	}
 	switch {
 	case link == "":
 		// It's being tested, or doesn't know. Whatever it was before, it'll be again.
-	case !seen || was.Link == "":
-		is.Since, is.LastChange = Span{By: r.Ended, Basis: FromFirst}, nil
+	case !seen || unknown || was.Link == "":
+		is.Since, is.LastChange = anew, nil
 		if said.any {
 			goBy()
+			if is.Since.After = later(is.Since.After, anew.After); !is.Since.After.IsZero() {
+				is.Since.By, is.Since.Basis = later(is.Since.By, is.Since.After), Watched
+			}
+		}
+		if unknown && was.Link != "" && (link != was.Link || said.exact && said.span.By.After(before)) {
+			changes = append(changes, Change{p.Port, what, later(is.Since.After, before), later(is.Since.By, before)})
 		}
 	case link != was.Link:
 		is.Since, is.LastChange = Span{After: before, By: r.Ended}, nil
@@ -332,11 +375,7 @@ func (r Reading) port(p Said, was State, seen bool) (State, []Change) {
 			is.Since.By, is.LastChange = said.span.By, p.LastChange // while it started
 		}
 		// What was seen since the first reading stays apart from what's only its word.
-		is.Since.By = later(is.Since.By, is.FirstRead)
-		what := WentDown
-		if link == Up {
-			what = CameUp
-		}
+		is.Since.By = later(is.Since.By, first)
 		changes = append(changes, Change{p.Port, what, is.Since.After, is.Since.By})
 	case !said.any || was.LastChange != nil && p.LastChange != nil && *was.LastChange == *p.LastChange:
 		// Nothing's new.
@@ -352,10 +391,6 @@ func (r Reading) port(p Said, was State, seen bool) (State, []Change) {
 		}
 		// It has changed twice since then.
 		goBy()
-		what := WentDown
-		if link == Up {
-			what = CameUp
-		}
 		changes = append(changes, Change{p.Port, what, is.Since.After, is.Since.By})
 	case said.exact && is.Since.After.IsZero(), said.exact && said.span.By.Sub(said.span.After) < is.Since.By.Sub(is.Since.After) && said.span.By.After(is.Since.After.Add(-slack)):
 		goBy() // now it's known better
@@ -388,6 +423,25 @@ func (r Reading) port(p Said, was State, seen bool) (State, []Change) {
 	return is, changes
 }
 
+// lateFor is whether the reading before was so long ago that a port could have been used for days since, and be free again.
+// One that was missing then has a time of its own.
+func (r Reading) lateFor(was State) bool {
+	return !r.Before.IsZero() && was.Missing.IsZero() && r.Began.Sub(r.Before) > longGone
+}
+
+// accounts is whether the switch can tell what has happened to a port since the reading before. It can't if it has started
+// since then, because it only remembers what came after. Its clock isn't exact.
+func (r Reading) accounts(said claim, p Said, was State) bool {
+	switch {
+	case !said.any || r.Clock.Started().Add(r.Clock.up/drift).After(r.Before):
+		return false
+	case !said.span.By.After(r.Before):
+		return true
+	}
+	// It has changed meanwhile. If it isn't connected in another way than before, it was up in between, or it wasn't: nobody knows.
+	return said.exact && (linkOf(p.Status) != was.Link || p.Status == was.Status)
+}
+
 // within is whether a span can be between the reading before and this one.
 func (r Reading) within(s Span, before time.Time) bool {
 	return s.By.After(before.Add(-slack)) && s.After.Before(r.Ended.Add(slack))
@@ -404,7 +458,12 @@ func (r Reading) contradicts(known map[string]State, ports []Said) bool {
 		if !seen || !said.any || link == "" || was.Link == "" || !was.Missing.IsZero() {
 			continue
 		}
-		if link != was.Link && !r.Before.IsZero() && said.span.By.Before(r.Before.Add(-slack)) {
+		// Since when it can be in its state at the most, by what was seen.
+		after := was.Since.After
+		if link != was.Link {
+			after = r.Before
+		}
+		if !after.IsZero() && said.span.By.Before(after.Add(-slack)) {
 			if slices.ContainsFunc(ports, func(p Said) bool { return p.LastChange != nil && *p.LastChange != 0 }) {
 				return true // it has changed since, and the switch says that it hasn't
 			}

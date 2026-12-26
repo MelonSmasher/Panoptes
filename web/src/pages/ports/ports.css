@@ -1,0 +1,728 @@
+.portspage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The bar below it is what the page is about, so it takes the place of the thick line. */
+.portspage > .found:has(+ .portbar) {
+  border: 0;
+}
+
+/* Right below the header, which has the same color in one theme. */
+.portspage > .tabs {
+  border-top: var(--thin) solid var(--seam);
+}
+
+.portspage__all {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.portspage__all:hover {
+  text-decoration: var(--pointed);
+}
+
+/* --- All ports as one bar. Solid is in use, and hollow is free, as on the front of a switch. --- */
+.portbar {
+  --bar-height: 3.5rem;
+  display: flex;
+  gap: 3px;
+  min-height: var(--bar-height);
+  padding-inline: 0;
+}
+
+.portbar__part {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: max-content;
+  height: var(--bar-height);
+  padding: 0 1.125rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: var(--control);
+  text-align: left;
+}
+
+button.portbar__part {
+  cursor: pointer;
+}
+
+/* The first number is below the one of the heading, and what's at the edge of the window goes on behind it. */
+.portbar__part:first-child {
+  padding-left: var(--gutter);
+}
+
+.portbar__part:last-child {
+  padding-right: var(--gutter);
+}
+
+.portbar__count {
+  font: var(--loud) var(--size-heading) / 1 var(--sans);
+}
+
+.portbar__part--solid {
+  --focus: var(--on-solid);
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.portbar__part--hollow {
+  box-shadow: var(--hollow);
+}
+
+.portbar__part--faint {
+  box-shadow: inset 0 0 0 var(--thin) var(--dim);
+  color: var(--quiet);
+}
+
+.portbar__part--solid.portbar__part--other {
+  --focus: var(--ink);
+  background: var(--dim);
+  color: var(--ink);
+}
+
+.portbar__part--hollow.portbar__part--other {
+  box-shadow: inset 0 0 0 var(--thin) var(--dim);
+  color: var(--quiet);
+}
+
+button.portbar__part:hover > :last-child {
+  text-decoration: var(--pointed);
+  text-underline-offset: 3px;
+}
+
+.portbar__part:focus-visible {
+  outline-offset: -7px;
+  box-shadow: none;
+}
+
+.portbar__part--hollow:focus-visible {
+  box-shadow: var(--hollow);
+}
+
+/* A pointer, as at the port that's meant on the face of a switch. */
+.portbar__part[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 1.125rem;
+  width: 1.25rem;
+  height: 0.625rem;
+  background: var(--ink);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.portbar__part[aria-pressed="true"]:first-child::after {
+  left: var(--gutter);
+}
+
+/* --- What can be asked for --- */
+.portspage__tools {
+  display: grid;
+  grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr) auto;
+  gap: var(--space-5) var(--space-8);
+  align-items: end;
+  padding-block: var(--space-6) var(--space-5);
+}
+
+.portspage__tools > .filterbar {
+  grid-column: 1 / -1;
+  max-width: none;
+}
+
+.portspage__asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  align-items: baseline;
+}
+
+.portspage__asks .quiet {
+  margin-left: var(--space-2);
+}
+
+.portspage__ask {
+  min-height: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  background: none;
+  font: var(--control);
+  text-align: left;
+  cursor: pointer;
+}
+
+.portspage__ask .loud {
+  margin-right: 0.125rem;
+  font-size: var(--size-heading);
+  line-height: 1;
+}
+
+.portspage__ask > :last-child {
+  text-decoration: underline var(--thin);
+  text-underline-offset: 3px;
+}
+
+.portspage__ask:hover > :last-child {
+  text-decoration-thickness: 4px;
+}
+
+.portspage__ask[aria-pressed="true"] {
+  border-color: var(--ink);
+}
+
+.portspage__ask[aria-pressed="true"] > :last-child {
+  text-decoration: none;
+}
+
+.portspage__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  align-items: center;
+  min-height: var(--control-height);
+}
+
+.portspage__do .word[aria-expanded="true"] {
+  text-decoration-thickness: 4px;
+}
+
+.portspage__more {
+  justify-self: start;
+  min-height: 2.75rem;
+  margin-top: var(--space-3);
+}
+
+/* --- One line for each port --- */
+.portlist,
+.portlist tbody {
+  display: block;
+}
+
+.portlist {
+  --columns: 11.5rem 8rem minmax(0, 1fr) 14.25rem 6.5rem 7rem minmax(0, 1.5fr) minmax(0, 1.25fr);
+}
+
+.portlist--stale {
+  opacity: 0.6;
+}
+
+.portlist thead {
+  position: sticky;
+  z-index: 2;
+  top: var(--header);
+  display: block;
+  border-bottom: var(--rule);
+  background: var(--paper);
+}
+
+.portlist thead tr,
+.portlist__line {
+  display: grid;
+  grid-template-columns: var(--columns);
+  gap: 0 var(--space-4);
+}
+
+.portlist thead th {
+  padding: var(--space-1) 0;
+  color: var(--quiet);
+  font-weight: 400;
+  text-align: left;
+}
+
+.portlist__line {
+  align-items: center;
+  min-height: 2.25rem;
+  border-bottom: var(--thin) solid var(--dim);
+}
+
+.portlist__line--opens {
+  cursor: pointer;
+}
+
+.portlist__line--open {
+  border-color: transparent;
+}
+
+.portlist__line > * {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The outline of what has the focus is around it. */
+.portlist__line > :focus-within {
+  overflow: visible;
+}
+
+.portlist__switch {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.portlist__line--first .portlist__switch,
+.portlist__far .portlist__switch {
+  color: var(--ink);
+  font: var(--loud) 0.875rem / 1.5rem var(--sans);
+  letter-spacing: var(--loud-spacing);
+}
+
+.portlist__called {
+  display: flex;
+  min-width: 0;
+}
+
+/* Its port says where, so the name gives way first. */
+.portlist__neighbor {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.portlist__neighbor > :first-child {
+  min-width: 0;
+}
+
+.portlist__neighbor > .quiet {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.portlist__start {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.portlist__switch a {
+  text-decoration: none;
+}
+
+.portlist__switch a:hover {
+  text-decoration: var(--pointed);
+}
+
+.portlist__port button {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.portlist__socket {
+  display: inline-block;
+  width: 2.125rem;
+  height: 1.5rem;
+  margin-right: var(--space-2);
+  box-shadow: var(--hollow);
+  font: 700 0.8125rem / 1.5rem var(--sans);
+  font-stretch: 90%;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.portlist__socket--up {
+  background: var(--solid);
+  box-shadow: none;
+  color: var(--on-solid);
+}
+
+/* It was like that when its switch last said so. */
+.portlist__line--old .portlist__socket--up {
+  background: var(--dim);
+  color: var(--ink);
+}
+
+.portlist__line--old .portlist__socket--down {
+  box-shadow: inset 0 0 0 var(--thin) var(--dim);
+}
+
+.portlist__socket--switched_off,
+.portlist__socket--unknown {
+  box-shadow: inset 0 0 0 var(--thin) var(--dim);
+  color: var(--quiet);
+}
+
+.portlist__name {
+  display: inline-block;
+  max-width: calc(100% - 2.125rem - var(--space-2));
+  font-weight: var(--strong);
+  vertical-align: middle;
+}
+
+button:hover > .portlist__name {
+  text-decoration: var(--pointed);
+  text-underline-offset: 3px;
+}
+
+.portlist__state,
+.portlist__who,
+.portlist__near {
+  font-weight: var(--strong);
+}
+
+.portlist__state .quiet,
+.portlist__who .quiet,
+.portlist__near .quiet {
+  font-weight: 400;
+}
+
+.portlist__who a,
+.portlist__near a {
+  text-decoration: none;
+}
+
+.portlist__who a:hover,
+.portlist__near a:hover {
+  text-decoration: var(--pointed);
+}
+
+/* In a list where all of them are like that, it's nothing that stands out. */
+.portlist__differ {
+  font-weight: 700;
+}
+
+.portlist__state.quiet {
+  font-weight: 400;
+}
+
+/* What's different is what somebody came for, so none of it is cut off. */
+.portlist__line > .portlist__why {
+  grid-column: span 2;
+  padding-block: 0.375rem;
+  white-space: normal;
+}
+
+/* The other end belongs to the line above it. */
+.portlist__line:has(+ .portlist__far) {
+  border-color: transparent;
+}
+
+.portlist__far .portlist__name {
+  margin-left: calc(2.125rem + var(--space-2));
+}
+
+.portlist__far :is(.portlist__pace--other, .portlist__vlans--other),
+.portlist__line:has(+ .portlist__far .portlist__pace--other) .portlist__pace,
+.portlist__line:has(+ .portlist__far .portlist__vlans--other) .portlist__vlans {
+  font-weight: 700;
+}
+
+/* --- What's known about one of them --- */
+.portlist__more,
+.portlist__more td {
+  display: block;
+  padding: 0;
+}
+
+.portstory {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  margin-bottom: var(--space-4);
+  border: var(--frame-open);
+}
+
+.portstory__about {
+  align-self: center;
+}
+
+.portstory__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  justify-content: end;
+}
+
+.portstory h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--size-label);
+}
+
+.portstory li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1.2fr) minmax(0, 1.4fr) 5rem;
+  gap: 0 var(--space-4);
+  align-items: baseline;
+  padding-block: 0.375rem;
+  border-top: var(--thin) solid var(--dim);
+}
+
+.portstory .mono {
+  white-space: nowrap;
+}
+
+.portstory .portstory__changes li {
+  grid-template-columns: 9rem minmax(0, 1fr);
+}
+
+.portstory li > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.portstory__who,
+.portstory__what {
+  font-weight: var(--strong);
+}
+
+.portstory__past,
+.portstory__past .portstory__who {
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.portstory .word {
+  margin-top: var(--space-2);
+}
+
+/* Who announces itself is below who's there, and only if that's somebody else. */
+@media (max-width: 85rem) {
+  .portlist {
+    --columns: 9rem 8rem minmax(0, 1fr) 11.5rem 6.5rem 6.5rem minmax(0, 1.5fr);
+  }
+
+  .portlist thead tr,
+  .portlist__line {
+    column-gap: var(--space-3);
+  }
+
+  .portlist thead th:last-child,
+  .portlist__near--same,
+  .portlist__line > :empty {
+    display: none;
+  }
+
+  .portlist__line {
+    padding-block: 0.25rem;
+  }
+
+  /* "Down for 6 months, says the switch" */
+  .portlist__line > .portlist__state {
+    white-space: normal;
+  }
+
+  /* Those before it can be missing, so each has its place. */
+  .portlist__state {
+    grid-column: 4;
+  }
+
+  .portlist__pace {
+    grid-column: 5;
+  }
+
+  .portlist__vlans {
+    grid-column: 6;
+  }
+
+  .portlist__who,
+  .portlist__near {
+    grid-column: 7;
+  }
+
+  .portlist__line > .portlist__why {
+    grid-column: 4 / -1;
+  }
+}
+
+@media (max-width: 75rem) {
+  .portlist {
+    --columns: 9rem 8rem 11.5rem 6.5rem 6.5rem minmax(0, 1fr);
+  }
+
+  .portlist thead th:nth-child(3) {
+    display: none;
+  }
+
+  .portlist__said {
+    grid-row: 2;
+    grid-column: 3 / 6;
+  }
+
+  .portlist__state {
+    grid-column: 3;
+  }
+
+  .portlist__pace {
+    grid-column: 4;
+  }
+
+  .portlist__vlans {
+    grid-column: 5;
+  }
+
+  .portlist__who,
+  .portlist__near {
+    grid-column: 6;
+  }
+
+  .portlist__line > .portlist__why {
+    grid-column: 3 / -1;
+  }
+}
+
+@media (max-width: 62.5rem) {
+  .portspage__tools {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .portspage__asks {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  /* The port and how it is, then which switch and how it runs, then what's on it. What isn't known takes no room. */
+  .portlist thead {
+    display: none;
+  }
+
+  .portlist tbody {
+    border-top: var(--rule);
+  }
+
+  .portlist__line {
+    display: flex;
+    flex-wrap: wrap;
+    padding: var(--space-2) 0 var(--space-2) 2.625rem;
+  }
+
+  .portlist__line::before,
+  .portlist__line::after {
+    content: "";
+    flex: 0 0 100%;
+    order: 3;
+  }
+
+  .portlist__line::after {
+    order: 7;
+  }
+
+  .portlist__port {
+    flex: 1 1 auto;
+    order: 1;
+    margin-left: -2.625rem;
+  }
+
+  .portlist__state {
+    order: 2;
+  }
+
+  .portlist__switch {
+    order: 4;
+  }
+
+  .portlist__vlans {
+    order: 5;
+  }
+
+  .portlist__vlans::before {
+    content: attr(data-label) " ";
+  }
+
+  .portlist__pace {
+    order: 6;
+  }
+
+  .portlist__said {
+    order: 8;
+  }
+
+  .portlist__who {
+    order: 9;
+  }
+
+  .portlist__near {
+    order: 10;
+  }
+
+  .portlist__line > .portlist__why {
+    order: 11;
+    padding: 0;
+  }
+
+  .portlist__line > * {
+    line-height: 1.5rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* As high as its line, for a finger. */
+  .portlist__line a {
+    display: inline-block;
+  }
+}
+
+@media (max-width: 43.75rem) {
+  .portbar__part {
+    display: grid;
+    gap: 0.125rem;
+    align-content: center;
+    padding-inline: var(--space-3);
+  }
+
+  .portbar__count {
+    font-size: var(--size-item);
+  }
+
+  .portspage__tools {
+    gap: var(--space-3) var(--space-4);
+    padding-block: var(--space-5) var(--space-4);
+  }
+
+  .portspage__find,
+  .portspage__do {
+    grid-column: 1 / -1;
+  }
+
+  .portspage__asks {
+    display: grid;
+    gap: 0;
+    grid-row: auto;
+  }
+
+  .portspage__do .word,
+  .portstory__do .word {
+    min-height: 2.75rem;
+    line-height: 2.75rem;
+  }
+
+  .portlist__port button {
+    position: relative;
+    overflow: visible;
+  }
+
+  .portlist__port button::after {
+    content: "";
+    position: absolute;
+    inset: -0.625rem 0;
+  }
+
+  .portstory {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-3);
+  }
+
+  .portstory__do {
+    justify-content: start;
+  }
+
+  .portstory li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+}

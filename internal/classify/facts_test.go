@@ -87,6 +87,11 @@ func TestFactsOfPolledDevices(t *testing.T) {
 		"one that says it elsewhere too":  {SNMP{Description: "Meraki MS000-8P Cloud Managed PoE Switch"}, []Unit{unit("MS000-8P-HW", "")}, "Meraki, MS000-8P-HW, -, -"},
 		"Arista switch":                   {SNMP{Description: "Arista Networks EOS version 4.98.7F running on an Arista Networks DCS-7050TX-64"}, nil, "Arista, DCS-7050TX-64?, 4.98.7F, eos 4.98.7F"},
 		"Arista switch with ENTITY-MIB":   {SNMP{Description: "Arista Networks EOS version 4.98.7F running on an Arista Networks DCS-7050TX-64", ObjectID: "1.3.6.1.4.1.30065.1.3011.7050"}, []Unit{unit("DCS-7050TX-64", "")}, "Arista, DCS-7050TX-64, 4.98.7F, eos 4.98.7F"},
+		"UPS with APC's second card":      {SNMP{Description: "APC Web/SNMP Management Card (MB:v9.8.0 PF:v9.8.7 PN:apc_hw05_aos_987.bin AF1:v9.8.6 AN1:apc_hw05_sumx_986.bin MN:AP0000 HR:08 SN: 0A0000A00000 MD:01/05/2020) (Embedded PowerNet SNMP Agent SW v2.2 compatible)", ObjectID: "1.3.6.1.4.1.318.1.3.27"}, nil, "APC, AP0000?, 9.8.7, apc-card-2 9.8.7"},
+		"UPS with APC's third card":       {SNMP{Description: "APC Web/SNMP Management Card (MB:v9.8.0 PF:v9.8.7.6 PN:apc_hw21_aos_9.8.7.6.bin AF1:v9.8.7.5 AN1:apc_hw21_su_9.8.7.5.bin MN:AP0001 HR:03 SN: 0A0000A00001 MD:01/05/2020)", ObjectID: "1.3.6.1.4.1.318.1.3.27"}, nil, "APC, AP0001?, 9.8.7.6, apc-card-3 9.8.7.6"},
+		"UPS with APC's first card":       {SNMP{Description: "APC Web/SNMP Management Card (MB:v9.8.0 PF:v9.8.7.a PN:apc_hw02_aos_987.bin AF1:v9.8.6 AN1:apc_hw02_sumx_986.bin MN:AP0002 HR:A10 SN: 0A0000A00002 MD:01/05/2020)"}, nil, "APC, AP0002?, 9.8.7.a, -"},
+		"APC's card, and nothing else":    {SNMP{Description: "APC Web/SNMP Management Card", ObjectID: "1.3.6.1.4.1.318.1.3.27"}, nil, "-, -, -, -"},
+		"NetBotz":                         {SNMP{Description: "Schneider Electric NetBotz 999 9.8.7.65"}, nil, "APC, NetBotz 999?, 9.8.7.65, -"},
 		"known by its number":             {SNMP{Description: "attic", ObjectID: "1.3.6.1.4.1.14988.1"}, nil, "MikroTik, -, -, routeros"}, //nolint:misspell // its name
 		"no version where one should be":  {SNMP{Description: "U6 something else"}, nil, "-, -, -, -"},
 	} {

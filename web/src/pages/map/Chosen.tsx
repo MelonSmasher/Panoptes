@@ -63,7 +63,7 @@ export function ChosenCable({ root, front, otherFront, connection, trouble, onTo
               {node.polled && node.stale && ", so it doesn't answer now"}
             </>
           )}
-          .{!node.polled && node.kind !== "eye" && " Nobody reads it, so there can be more behind it."}
+          .{!node.polled && node.kind !== "eye" && " Nobody reads it."}
         </p>
         <p className="chosen__do">
           {pull && <PullButton pull={pull} />}
@@ -130,11 +130,11 @@ export function How({ connection: { link, node }, bothRead }: { connection: Conn
           It isn't there any more{link.lastSeen && <>. It was last seen <Ago date={link.lastSeen} /></>}.
         </>
       ) : workedOut(link) ? (
-        "Nobody says so. It's worked out from where addresses are seen, so something else can be in between."
+        "Worked out from where addresses are seen."
       ) : link.bothEnds ? (
         `Both ends say so over ${heard}.`
       ) : (
-        `Only one end says so over ${heard}.${bothRead ? " Both are read, so the cable or something in between may be at fault." : ""}`
+        `Only one end says so over ${heard}${bothRead ? ", though both are read" : ""}.`
       )}
       {link.current && link.stpState === "blocked" && (
         <>

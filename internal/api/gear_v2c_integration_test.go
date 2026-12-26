@@ -13,6 +13,7 @@ import (
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
+	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 )
 
 // oldGear is a switch at an address, with the MAC address that bind gives, and an eye that could read it.
@@ -41,7 +42,12 @@ const (
 
 func newPressing(t *testing.T, routed bool) *pressing {
 	t.Helper()
-	f := newFixture(t, withKey(t), keepsSecrets(t), func(c *Config) { c.ReadsGear = true })
+	return newPressingOn(t, dbtest.New(t), routed)
+}
+
+func newPressingOn(t *testing.T, d *dbtest.DB, routed bool) *pressing {
+	t.Helper()
+	f := newFixtureOn(t, d.App, withKey(t), keepsSecrets(t), func(c *Config) { c.ReadsGear = true })
 	f.networks()
 	p := &pressing{fixture: f, b: f.as("acme-admin"), east: f.enrolled("acme", "east"), routed: routed}
 	if !routed {

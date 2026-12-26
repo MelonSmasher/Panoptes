@@ -21,14 +21,22 @@ known from before the first one. Most switches also say themselves when a port l
 - **What was seen beats what the switch says.** Some never note a change, or have the same time for
   every port. A port that was up at the last reading, and that the switch says has been down for a
   month, shows that. From then on, nothing it says about that is used, and what followed from its word
-  alone starts over at the first reading. After an upgrade, it gets another chance. A switch that has
+  alone starts over at the first reading. The same goes for one that hasn't noted a change that was seen. What was
+  seen also stays known as the moment after which a port came into its state, whatever happens in between. After an upgrade, it gets another chance. A switch that has
   0 for all of its ports says nothing.
 - **A restart of the switch doesn't start anything over.** A port that's down before and after has been
   down all along, as far as anyone can tell.
 - **Somebody who was there for a moment counts,** if the switch says so: a port that was down at both
   readings, and has changed in between, is down since then.
+- **A reading that doesn't say how the ports are is no look at them.** Some switches fail at that for weeks, and
+  answer everything else. Those ports are as good as missing.
 - **A port that's missing for up to a day keeps what's known of it,** because one switch of a stack is
   gone for some minutes when it restarts. After that, it's a new one.
+- **A long time without a reading starts the watching over.** If a switch wasn't read for more than a day,
+  somebody could have used a port and left again. What was known from before only stays if the switch can
+  account for that time: it has been running all along, and says when the port last changed. Otherwise the
+  port is down since the switch started, if it says so, or since it was read again. Also with a switch that can
+  tell, all that's older than the reading after it is only its word, so `first_read` is from then.
 - **Each change is kept for two years,** in `port_changes`, with one row for each port and month. With
   a row for each change, most of it would be keys. At two changes on each working day, 10,000 ports
   were measured to take 234 MB in two years; with a row for each, it would be some 1.8 GB. A port that comes and goes all the time keeps its newest 500 of a month, and

@@ -624,8 +624,8 @@ func TestPropertyContestsWithAThirdHost(t *testing.T) {
 // has gone to another address, whoever gets this one is somebody else.
 func TestPropertyPolledAddresses(t *testing.T) {
 	t.Parallel()
-	heirs, holds := 0, 0
-	for seed := range seeds(t, 150) {
+	heirs, holds, newcomers := 0, 0, 0
+	for seed := range seeds(t, 400) {
 		r := rand.New(rand.NewPCG(seed, 11))
 		s := schedule{hold: 24 * time.Hour, coverage: []identity.Coverage{covered(0, 0)}}
 		if r.IntN(4) == 0 {
@@ -641,7 +641,7 @@ func TestPropertyPolledAddresses(t *testing.T) {
 			MACs: []identity.DeviceMAC{{MAC: mac(listed)}},
 		})
 		w.store.AddInfrastructureMAC(mac(listed))
-		w.store.PutAddress(identity.Address{Key: key(ip1), Router: "router", Answered: at(0)})
+		w.store.PutAddress(identity.Address{Key: key(ip1), Router: "router", Answered: at(0), Polled: true})
 		others := []string{macA, macB, phone}[:r.IntN(4)]
 		shows, gateway := r.IntN(5) > 0, r.IntN(5) == 0
 		listedAt, strangers, seen, first := []int{}, 0, map[string]bool{}, ""
@@ -661,12 +661,24 @@ func TestPropertyPolledAddresses(t *testing.T) {
 				}
 			}
 		}
+		// Somebody goes on asking for it in half of them, or else nobody can tell a new one from the device.
+		asked, askedAt, heirAt := moving.IntN(2) == 0, 0, 0
+		comes := leaves // often only once the address has been empty for a while, so that nothing speaks against them
+		if moving.IntN(4) > 0 {
+			comes += 90 + moving.IntN(120)
+		}
 		for minute := 0; minute < 900; minute += 1 + r.IntN(25) {
 			for readAt+every < min(minute, leaves) {
 				readAt += every
 			}
+			for askedAt+every < minute {
+				askedAt += every
+			}
 			a := w.store.Address(key(ip1))
 			a.Answered = at(readAt)
+			if asked && askedAt > readAt {
+				a.Failed = at(askedAt)
+			}
 			w.store.PutAddress(a)
 			hw, by1 := listed, pick(r, "eye1", "eye2")
 			switch n := r.IntN(3); {
@@ -675,6 +687,9 @@ func TestPropertyPolledAddresses(t *testing.T) {
 			case n == 1 && gateway:
 				hw = vrrp
 			case !shows:
+				continue
+			}
+			if minute >= leaves && minute < comes {
 				continue
 			}
 			if minute >= leaves {
@@ -692,6 +707,7 @@ func TestPropertyPolledAddresses(t *testing.T) {
 			if seen[hw] = true; first == "" {
 				first = hw
 			}
+			was, wasHeld := w.store.Holder(key(ip1))
 			known := w.owner(hw) != "" // one that nobody has still counts as the device, if nothing speaks against it
 			o := saw(pick(r, identity.MethodARP, identity.MethodARPSweep), minute, ip1, hw, by(by1))
 			items := []item{{obs: &o}}
@@ -710,6 +726,17 @@ func TestPropertyPolledAddresses(t *testing.T) {
 			}
 			if hw != heir {
 				otherAt = minute
+			} else if heirAt == 0 {
+				heirAt = minute
+			}
+			if hw == heir && !known && minute-heirAt >= 90 && minute-otherAt > 90 && !w.store.Address(key(ip1)).Contested() {
+				// If it isn't the device that had the address last, but a gateway, nobody has to ask.
+				want := asked && askedAt > heirAt || wasHeld && was.Device != "router" && minute-readAt > 90
+				if own := w.owner(heir) != ""; own != want {
+					t.Fatalf("seed %d, minute %d: whether the new one that came at %d has a device of its own: %v", seed, minute, heirAt, own)
+				} else if own {
+					newcomers++
+				}
 			}
 			gone, theirs := minute-deviceAt > 90 && minute-readAt > 90, held && b.Device == w.owner(heir) && b.MAC == mac(heir)
 			if hw == heir && known && gone && minute-otherAt > 90 && !w.store.Address(key(ip1)).Contested() {
@@ -767,7 +794,126 @@ func TestPropertyPolledAddresses(t *testing.T) {
 			}
 		}
 	}
-	if os.Getenv(seedRounds) == "" && (heirs == 0 || holds == 0) {
+	if os.Getenv(seedRounds) == "" && (heirs == 0 || holds == 0 || newcomers == 0) {
 		t.Error("nobody has got the address of a device that left")
+	}
+}
+
+// Property: somebody whom nobody knows gets the address of a polled device that doesn't answer any more. Whatever order
+// the sightings come in, they're one device of their own in the end. If an answer of the polled device from right after they
+// came is late, they either count as that device or are one of their own, depending on what was known first, but never
+// both. And whoever is a device of their own stays that, whatever the polled one does later, and whatever comes again.
+func TestPropertySomebodyNewAtAPolledAddress(t *testing.T) {
+	t.Parallel()
+	const listed, newcomer = "00:00:5e:00:53:1c", "00:00:5e:00:53:9a"
+	early, returned := 0, 0
+	for seed := range seeds(t, 400) {
+		r := rand.New(rand.NewPCG(seed, 42))
+		s := schedule{hold: 24 * time.Hour, coverage: []identity.Coverage{covered(0, 0)}}
+		if r.IntN(4) == 0 {
+			s.coverage = nil
+		}
+		w, err := s.world()
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.store.PutDevice(identity.Device{
+			ID: "router", Org: "org1", Version: 1, Kind: identity.KindInfrastructure, Status: identity.StatusActive, FirstSeen: at(0), LastSeen: at(0),
+			MACs: []identity.DeviceMAC{{MAC: mac(listed)}},
+		})
+		w.store.AddInfrastructureMAC(mac(listed))
+		w.store.PutAddress(identity.Address{Key: key(ip1), Router: "router", Answered: at(0), Failed: at(210), Polled: true})
+		times := []int{200, 230, 260, 290, 320, 350}
+		r.Shuffle(len(times), func(i, j int) { times[i], times[j] = times[j], times[i] })
+		times = append(times, 380) // one more once everything has arrived
+		late, back := -1, false    // before which of them the answer arrives, and whether the device is back after that
+		switch r.IntN(3) {
+		case 0:
+			late = r.IntN(len(times))
+		case 1:
+			back = true
+		}
+		w.now = at(381)
+		for i, minute := range times {
+			if i == late {
+				a := w.store.Address(key(ip1))
+				a.Answered = at(201 + r.IntN(8))
+				w.store.PutAddress(a)
+				if w.owner(newcomer) == "" {
+					early++
+				}
+			}
+			o, sweep := saw(identity.MethodARPSweep, minute, ip1, newcomer, by("eye1")), sweepOf(minute)
+			items := []item{{obs: &o}}
+			if s.coverage != nil {
+				items = append(items, item{sweep: &sweep})
+			}
+			if _, err := w.apply(items); err != nil {
+				t.Fatalf("seed %d, minute %d: %v", seed, minute, err)
+			}
+			if ch, err := w.apply(items); err != nil || !ch.Empty() {
+				t.Fatalf("seed %d, minute %d: the same again changed %s, %v", seed, minute, show(ch), err)
+			}
+		}
+		was := w.owner(newcomer)
+		if back {
+			returned++
+			now := 380
+			see := func(minute int, hw string) {
+				t.Helper()
+				o, sweep := saw(identity.MethodARPSweep, minute, ip1, hw, by("eye1")), sweepOf(minute)
+				items := []item{{obs: &o}}
+				if s.coverage != nil {
+					items = append(items, item{sweep: &sweep})
+				}
+				now = max(now, minute)
+				w.now = at(now + 1)
+				if _, err := w.apply(items); err != nil {
+					t.Fatalf("seed %d, minute %d: %v", seed, minute, err)
+				}
+			}
+			state := func(answered, failed int) {
+				a := w.store.Address(key(ip1))
+				a.Answered, a.Failed = at(answered), at(failed)
+				w.store.PutAddress(a)
+			}
+			state(495+r.IntN(10), 210)
+			see(500, listed)
+			for minute := 501 + r.IntN(20); minute < 560; minute += 3 + r.IntN(20) {
+				see(minute, pick(r, listed, newcomer, newcomer))
+				if r.IntN(2) == 0 {
+					state(minute+1, 210)
+				}
+				see(pick(r, times...), newcomer) // again
+			}
+			state(560, 570)
+			for minute := 590; minute <= 800; minute += 30 {
+				see(minute, newcomer)
+			}
+		}
+		devices := 0
+		for _, d := range w.store.AllDevices() {
+			if d.Status != identity.StatusMerged {
+				devices++
+			}
+		}
+		b, held := w.store.Holder(key(ip1))
+		owner := w.owner(newcomer)
+		switch {
+		case !held || b.MAC != mac(newcomer) || b.Contested:
+			t.Fatalf("seed %d: the address is with %v (%v)", seed, b.MAC, held)
+		case late >= 0 && (owner == "" && (b.Device != "router" || devices != 1) || owner != "" && (b.Device != owner || devices != 2)):
+			t.Fatalf("seed %d: the address is with %q, the MAC with %q, and there are %d devices", seed, b.Device, owner, devices)
+		case back && owner != was:
+			t.Fatalf("seed %d: the device was back for a while, and who has got its address was %q and is %q", seed, was, owner)
+		case late < 0 && (b.Device == "router" || b.Device != owner || devices != 2):
+			t.Fatalf("seed %d: the device is gone, but the address is with %q, the MAC with %q, and there are %d devices", seed, b.Device, owner, devices)
+		}
+		if d, _ := w.store.Device("router"); len(d.MACs) != 1 {
+			t.Fatalf("seed %d: the device has the MACs %v", seed, d.MACs)
+		}
+	}
+	if os.Getenv(seedRounds) == "" && (early == 0 || returned == 0) {
+		t.Errorf("%d answers came before somebody was made a device, and %d devices were back", early, returned)
 	}
 }

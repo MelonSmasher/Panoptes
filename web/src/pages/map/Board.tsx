@@ -1,9 +1,9 @@
-import { useMemo, useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { useRef, type CSSProperties, type KeyboardEvent } from "react";
 import { memberOf, type Front } from "../../parts/Face";
 import { counted } from "../../parts/words";
 import { visible } from "../../text/untrusted";
 import { Untrusted } from "../../text/Untrusted";
-import { layOutBoard, sizes, type Cable, type Cell, type Neighbor, type Point } from "./board";
+import { breakAt, sizes, type Board as Drawing, type Cell, type Point } from "./board";
 import { look } from "./links";
 import { aboutNode, carries, hasVlan, kinds, labelOf, nameOf, onPort, portsOf, portWords, wrongWith, type Connection } from "./view";
 import type { Trouble } from "../search/parts/trouble";
@@ -13,16 +13,15 @@ import type { Cut } from "./Pulled";
 interface Props {
   root: MapNode;
   fronts: Front[];
+  /** Where everything is. */
+  board: Drawing;
   /** All of its cables, also those that aren't drawn because there are so many of the kind. */
   all: Connection[];
   connections: Connection[];
-  neighbors: Neighbor[];
-  cables: Cable[];
   trouble: Map<string, Trouble>;
   /** Ports that somebody asked for, with a VLAN. The others step back. */
   only?: Set<string>;
   vlan?: number;
-  width: number;
   /** What would be cut off, if somebody asked. */
   cut?: Cut;
   /** The key of a cable, or a port as portKey writes it. */
@@ -35,26 +34,12 @@ export const portKey = (port: string): string => `port ${port}`;
 const line = (path: Point[]) => path.map(({ x, y }, i) => `${i === 0 ? "M" : "L"}${x} ${y}`).join("");
 const at = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({ left: x, top: y, width, height }) as CSSProperties;
 
-/** Midpoint of the longest vertical drop below the switch face, for the spanning-tree break mark. */
-function breakAt(path: Point[], minY: number): Point | undefined {
-  let best: { x: number; y: number; len: number } | undefined;
-  for (let i = 0; i < path.length - 1; i++) {
-    const [a, b] = [path[i]!, path[i + 1]!];
-    if (a.x !== b.x) continue;
-    const top = Math.max(Math.min(a.y, b.y), minY + 14);
-    const bottom = Math.max(a.y, b.y) - 14;
-    const len = bottom - top;
-    if (len >= 10 && (!best || len > best.len)) best = { x: a.x, y: Math.round((top + bottom) / 2), len };
-  }
-  return best && { x: best.x, y: best.y };
-}
-
 /** The switch as it is, with a cable from each port to what's connected there. */
-export function Board({ root, fronts, all, connections, neighbors, cables, trouble, only, vlan, width, cut, chosen, onChoose }: Props) {
-  const board = useMemo(() => layOutBoard({ fronts, neighbors, cables, width }), [fronts, neighbors, cables, width]);
+export function Board({ root, fronts, board, all, connections, trouble, only, vlan, cut, chosen, onChoose }: Props) {
   const by = new Map(connections.map((c) => [c.key, c]));
   const wires = board.wires.map((wire) => ({ ...wire, connection: by.get(wire.id)! }));
-  const cabled = new Map(cables.flatMap((c) => c.ports.map((port) => [port, by.get(c.id)!] as const)));
+  // What's in a port, whether or not its cable is drawn. The first one has it, if two say the same port.
+  const cabled = new Map([...connections, ...all.filter((c) => !by.has(c.key))].toReversed().flatMap((c) => portsOf(c).map((port) => [port, c] as const)));
   const somebody = chosen !== undefined;
   // The chosen one is drawn last, over the others where they cross.
   const inOrder = wires.toSorted((a, b) => Number(a.id === chosen) - Number(b.id === chosen));
@@ -65,7 +50,8 @@ export function Board({ root, fronts, all, connections, neighbors, cables, troub
         {inOrder.map(({ id, path, stems, connection }) => {
           const { link } = connection;
           const blocked = link.current && link.stpState === "blocked";
-          const brk = blocked ? breakAt(path, board.faceHeight) : undefined;
+          const half = link.cables > 1 ? 8 : 6;
+          const brk = blocked ? breakAt(id, board, half) : undefined;
           const className = ["wire", `wire--${look(link)}`, blocked && "wire--blocked", link.cables > 1 && "wire--many", id === chosen ? "wire--chosen" : (somebody || cut?.node(connection.node.id) || cut?.node(root.id) || (vlan !== undefined && !carries(root, connection, vlan))) && "wire--rest"].filter(Boolean).join(" ");
           // Below the switch, where the cable is by itself.
           const [start, end] = [{ x: path.find((p) => p.y >= board.faceHeight)?.x ?? path[0]!.x, y: board.faceHeight }, path.at(-1)!];
@@ -78,7 +64,7 @@ export function Board({ root, fronts, all, connections, neighbors, cables, troub
               {brk && (
                 <>
                   <path className="wire__gap" d={`M${brk.x} ${brk.y - 4}V${brk.y + 4}`} />
-                  <path className="wire__break" d={`M${brk.x - 6} ${brk.y - 3}H${brk.x + 6}M${brk.x - 6} ${brk.y + 3}H${brk.x + 6}`} />
+                  <path className="wire__break" d={`M${brk.x - half} ${brk.y - 3}H${brk.x + half}M${brk.x - half} ${brk.y + 3}H${brk.x + half}`} />
                 </>
               )}
               {id === chosen && [start, end].map(({ x, y }, i) => <rect key={i} className="wire__end" x={x - 6} y={i === 0 ? y + 3 : y - 15} width="12" height="12" />)}

@@ -63,6 +63,8 @@ export const systems: Record<string, { name: string; within?: string }> = {
   sonicos: { name: "SonicOS" },
   "chrome-os": { name: "ChromeOS" },
   "fritz-os": { name: "FRITZ!OS", within: "linux" },
+  "apc-card-2": { name: "APC Network Management Card 2" },
+  "apc-card-3": { name: "APC Network Management Card 3" },
 };
 
 /** What people call a system. One that isn't here goes by its key. */

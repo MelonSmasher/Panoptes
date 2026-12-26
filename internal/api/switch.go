@@ -13,6 +13,7 @@ import (
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/classify"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity/called"
 	"github.com/melonsmasher/panoptes/internal/ingest/topology"
 )
@@ -83,7 +84,7 @@ func (s *Server) locations(ctx context.Context, orgID string, d *apiv1.Device) e
 	}); err != nil {
 		return fmt.Errorf("reading locations: %w", err)
 	}
-	neighbors, err := s.neighbors(ctx, orgID, slices.Collect(maps.Keys(on))...)
+	neighbors, err := s.neighbors(ctx, s.pool, orgID, slices.Collect(maps.Keys(on))...)
 	if err != nil {
 		return err
 	}
@@ -133,8 +134,8 @@ const whoseNeighbor = `SELECT m.device_id FROM device_macs m
 
 // neighbors returns who announces themselves on the ports of polled devices now, by device and port.
 // Those on the members of a LAG are also on the LAG.
-func (s *Server) neighbors(ctx context.Context, orgID string, polledIDs ...string) (map[string]map[string][]*apiv1.Neighbor, error) {
-	rows, err := s.pool.Query(ctx, `
+func (s *Server) neighbors(ctx context.Context, q db.Querier, orgID string, polledIDs ...string) (map[string]map[string][]*apiv1.Neighbor, error) {
+	rows, err := q.Query(ctx, `
 		SELECT n.infrastructure_device_id, n.port, coalesce(p.lag, ''), n.protocol, n.system_name, n.description, n.capabilities, n.remote_port, n.remote_port_description, coalesce(n.mac::text, ''),
 			ARRAY(SELECT host(a) FROM unnest(n.addresses) a), n.last_seen, coalesce(r.device_id, ''), coalesce(r.name, ''), n.remote_interface,
 			coalesce(d.device_id, ''), coalesce(`+calledName+`, ''), n.med,
@@ -302,7 +303,7 @@ func sinceWhen(after, by *time.Time, basis string) *apiv1.Since {
 
 // ports fills in a switch's ports, and what's on them.
 func (s *Server) ports(ctx context.Context, orgID, polledID string, stpFresh bool, resp *apiv1.GetSwitchResponse) error {
-	neighbors, err := s.neighbors(ctx, orgID, polledID)
+	neighbors, err := s.neighbors(ctx, s.pool, orgID, polledID)
 	if err != nil {
 		return err
 	}

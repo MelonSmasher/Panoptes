@@ -38,7 +38,7 @@ func (r *run) touch(d *Device, s sighting) {
 	// one by then is hidden by the rules for all the others, and those are for Expire to go by.
 	if (d.Status == StatusStale || d.Status == StatusRetired) && s.at.After(d.StatusAt) || joined && d.Status == StatusRetired {
 		d.Status, d.StatusAt = StatusActive, s.at
-		if !joined {
+		if !joined && !r.st.stoodIn(s) {
 			r.emit(Event{
 				Type: EventReturned, At: s.at, Baseline: s.baseline, Space: s.space, IP: s.key.IP, LastSeen: d.LastSeen,
 			}, d)

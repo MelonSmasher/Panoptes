@@ -51,6 +51,7 @@ var (
 	_ identity.RouterLoader  = (*Store)(nil)
 	_ identity.AgingLoader   = (*Store)(nil)
 	_ identity.GlimpseLoader = (*Store)(nil)
+	_ identity.VisitLoader   = (*Store)(nil)
 )
 
 // New returns an empty store.
@@ -358,6 +359,19 @@ func (s *Store) newestSweeps() map[string]identity.Sweep {
 
 // PutAddress writes an address record directly.
 func (s *Store) PutAddress(a identity.Address) { s.addresses[a.Key] = stored(a) }
+
+// FirstSeen implements identity.VisitLoader.
+func (s *Store) FirstSeen(_ context.Context, _ identity.OrgID, visits []identity.Visit) (map[identity.Visit]time.Time, error) {
+	out := map[identity.Visit]time.Time{}
+	for _, v := range visits {
+		for _, x := range s.sightings[v.Addr] {
+			if first, ok := out[v]; x.MAC == v.MAC && (!ok || x.At.Before(first)) {
+				out[v] = x.At
+			}
+		}
+	}
+	return out, nil
+}
 
 // Devices implements identity.Loader.
 func (s *Store) Devices(_ context.Context, org identity.OrgID, macs []identity.MAC, ids []identity.DeviceID) ([]identity.Device, error) {

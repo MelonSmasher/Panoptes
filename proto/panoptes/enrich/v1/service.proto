@@ -210,6 +210,9 @@ message Http {
   // Unset if there's no icon.
   Favicon favicon = 11;
   repeated HttpComponent components = 12;
+  // Only after following a redirect. Selected forwarding headers of the last response,
+  // one per line. Empty means none, absent means the worker didn't record them.
+  optional string final_proxy_headers = 13;
 }
 
 message Favicon {

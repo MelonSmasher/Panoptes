@@ -44,7 +44,6 @@
 .pulled__details {
   display: grid;
   gap: var(--space-1);
-  max-width: 46rem;
   font: var(--reading);
 }
 

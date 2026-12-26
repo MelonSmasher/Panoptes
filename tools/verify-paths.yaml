@@ -74,15 +74,46 @@ ready_tests:
       - internal/db/migrations/**
       - proto/panoptes/api/**
       - internal/api/calls.go
+  # Whom a new call is for, and whether it asks again.
+  - package: ./internal/api
+    run: '^(TestEveryChangeAsksOrDoesnt|TestIntegrationEveryCallNeedsItsCaller)$'
+    adds: '^\s*rpc |Procedure:|Pattern:'
+    paths: ['proto/panoptes/api/**', 'internal/api/calls.go']
+  # Which words of a change the log leaves out.
+  - package: ./internal/api
+    run: '^TestIntegrationWhatTheLogLeavesOut$'
+    adds: '^\s*(rpc|((repeated|optional)\s+)?(string|bytes))\s'
+    paths: ['proto/panoptes/api/**']
+  - package: ./internal/api
+    run: '^(TestEveryActionHasWords|TestIntegrationEveryActionCanBeWritten)$'
+    paths: ['internal/api/audit.go']
+  - package: ./internal/api
+    run: '^TestEveryKindOfTimelineEntry$'
+    paths: ['proto/panoptes/api/v1/device.proto']
+  # Whether bytes are sealed with the installation's key.
+  - package: ./internal/api
+    run: '^TestIntegrationEverySealedColumn$'
+    adds: 'bytea|BYTEA'
+    paths: ['internal/db/migrations/**']
+  # Whether all that is known about a device gets as far as the tables, and back.
+  - package: ./internal/ingest/inventory
+    run: '^TestIntegrationEveryFieldIsStored$'
+    paths: ['internal/identity/**', 'internal/ingest/inventory/**']
+    except: ['**/*_test.go']
+  # Queries that people have stored are written anew when the language changes.
+  - package: ./internal/query/stored
+    run: '^TestIntegrationEveryStoredQueryIsKnown$'
+    adds: 'quer(y|ies)|normalized'
+    paths: ['internal/db/migrations/**']
   - package: ./proto/panoptes/envelope/v1
     run: '^TestEveryFieldHasAnExample$'
     paths: ['proto/panoptes/envelope/**']
   - package: ./internal/db
-    run: '^TestIntegrationSchemaConventions$'
+    run: '^TestIntegration(SchemaConventions|MigrationsRoundTrip|FunctionsArePrivate)$'
     paths: ['internal/db/migrations/**']
   # What becomes of the rows of each table when a device is deleted.
   - package: ./internal/ingest/deletion
-    run: '^TestIntegrationEveryTableIsAssigned$'
+    run: '^(TestIntegrationEveryTableIsAssigned|TestIntegrationEveryPointerToADeviceIsCovered|TestEveryEventThatNamesOthersIsCovered)$'
     paths: ['internal/db/migrations/**', 'internal/ingest/deletion/**']
   # What a migration takes away that the version before still needs, and what it replaces without having started from the newest.
   - package: ./internal/db
@@ -107,8 +138,18 @@ ready_tests:
     run: '^TestIntegrationAttackerInTheDatabase$'
     adds: 'FUNCTION|GRANT|DEFINER'
     paths: ['internal/db/migrations/**']
+  # What each type of event means for the page, for whoever is told of it, and for a device that's deleted.
   - package: ./internal/api
     run: '^TestIntegrationEveryTypeOfEvent$'
+    paths: ['proto/panoptes/events/**']
+  - package: ./internal/notifier
+    run: '^TestEvery(ServiceEventIsDescribed|VulnerabilityEventIsDescribed|TriggerHasItsEvent)$'
+    paths: ['proto/panoptes/events/**']
+  - package: ./internal/outbox
+    run: '^TestEveryEventIsAboutOneDeviceOrNot$'
+    paths: ['proto/panoptes/events/**']
+  - package: ./internal/ingest/deletion
+    run: '^TestEveryEventThatNamesOthersIsCovered$'
     paths: ['proto/panoptes/events/**']
   # Every page, with hostile text in every field.
   - web: src/test/hostile.test.tsx

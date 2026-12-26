@@ -5,6 +5,7 @@ import { fakeAuth, page, renderApp } from "../../test/render";
 import { SearchApiProvider } from "../search/data/context";
 import { createSampleApi } from "../search/data/sample";
 import type { SearchApi } from "../search/data/types";
+import { createCampus } from "./data/campus";
 import { createSampleMap } from "./data/sample";
 import { MapApiProvider } from "./data/source";
 import type { MapApi, MapLink, MapNode, SiteMap } from "./data/types";
@@ -34,7 +35,7 @@ test("starts with the site that has the most to show, and the switch with the mo
   await screen.findByRole("heading", { level: 1, name: "Office" });
   expect(app.location()).toBe("/map/site_office");
   expect(await screen.findByRole("heading", { level: 2, name: "sw-office" })).toBeTruthy();
-  await screen.findByText(/of 48 ports in use/);
+  await screen.findByText(/of 50 ports in use/);
   // Each says in words what its line does.
   expect((await neighbor("ap-lobby")).textContent).toBe("ap-lobby13 behind it, access point on Gi1/0/24");
   expect((await neighbor("gw-office")).textContent).toBe("gw-officeRouter, router on lag1");
@@ -77,9 +78,9 @@ describe("a cable", () => {
     renderMap("/map/site_office");
     await user.click(await neighbor("ap-west"));
     const said = screen.getByRole("region", { name: "The cable between sw-office and ap-west" });
-    expect(said.textContent).toContain("Nobody says so. It's worked out from where addresses are seen, so something else can be in between.");
+    expect(said.textContent).toContain("Worked out from where addresses are seen.");
     expect(said.textContent).toContain("A port that isn't known");
-    expect(said.textContent).toContain("Nobody reads it, so there can be more behind it.");
+    expect(said.textContent).toContain("Nobody reads it.");
   });
 
   test("that's blocked by spanning tree is drawn with a break, named in the legend, and says so when chosen or pulled", async () => {
@@ -94,10 +95,25 @@ describe("a cable", () => {
     await user.click(within(said).getByRole("button", { name: /^What if I pull this/ }));
     const pulled = await screen.findByRole("region", { name: "If you pull the cable to sw-lab" });
     // It's the only cable to sw-lab on the map. So it isn't just a backup, whatever spanning tree said.
-    expect(pulled.textContent).toContain("Panoptes can't say whether sw-lab would be cut off.");
-    expect(pulled.textContent).toContain("Spanning tree blocks this link, as far as Panoptes knows.");
+    expect(pulled.textContent).toContain("sw-lab may be cut off.");
+    expect(pulled.textContent).toContain("Spanning tree blocks this link.");
     expect(pulled.textContent).not.toMatch(/backup|nothing goes through it/);
     expect((await neighbor("sw-lab")).textContent).not.toContain("would be cut off");
+  });
+
+  test("that's blocked has its break where no other cable is, also among many", async () => {
+    const campus = createCampus({ oneSite: true });
+    const map = await campus.api.map("site_campus");
+    const links = map.links.map((l): MapLink => (l.a.node === "core-c" && l.b.node === "core-a" ? { ...l, stpState: "blocked", blockedBy: "core-a" } : l));
+    renderMap("/map/site_campus", { map: { ...campus.api, map: async () => ({ ...map, links }) }, search: { switchPorts: async (id) => campus.ports.get(id)!, search: () => Promise.reject(new Error("no")) } });
+    await waitFor(() => expect(document.querySelectorAll(".board .wire")).toHaveLength(15));
+    const points = (path: Element) => [...path.getAttribute("d")!.matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)] as const);
+    const [, left, y, right] = /^M([\d.]+) ([\d.]+)H([\d.]+)/.exec(document.querySelector(".wire--blocked .wire__break")!.getAttribute("d")!)!.map(Number) as [number, number, number, number];
+    const across = [...document.querySelectorAll(".wire:not(.wire--blocked) path:not(.wire__hit)")].flatMap((path) => points(path).flatMap(([x1, y1], i, all) => {
+      const [x0, y0] = all[Math.max(0, i - 1)]!;
+      return Math.max(x0, x1) >= left && Math.min(x0, x1) <= right && Math.max(y0, y1) >= y && Math.min(y0, y1) <= y + 6 ? [`${x0} ${y0} to ${x1} ${y1}`] : [];
+    }));
+    expect(across).toEqual([]);
   });
 
   test("that was blocked when a slow switch was last asked says when that was", async () => {
@@ -259,6 +275,15 @@ describe("what's new or wrong", () => {
   });
 });
 
+test("every socket on the drawing counts, also the uplinks", async () => {
+  renderMap("/map/site_office");
+  const { ports } = await createSampleApi().switchPorts("dev_sw_office");
+  const used = ports.filter((p) => p.physical && (p.attachedCount > 0 || p.status === "up"));
+  expect(used.some((p) => p.name.startsWith("Te"))).toBe(true);
+  await screen.findByText(new RegExp(`, ${used.length} of 50 ports in use$`));
+  expect((await board()).querySelectorAll(".socket")).toHaveLength(50);
+});
+
 test("a switch that doesn't answer is drawn as it was, and counts what was in use", async () => {
   renderMap("/map/site_warehouse");
   const was = await screen.findByText(/were in use then/);
@@ -362,8 +387,22 @@ describe("VLANs", () => {
     await user.click(await button(/^20 storage$/));
     expect((await button(/tank: Likely affected/)).className).not.toContain("socket--dim");
     expect((await button(/^Gi1\/0\/3, 1 device/)).className).toContain("socket--dim");
-    expect(screen.getByText(/in VLAN 20 now/).textContent).toBe("1 device is in VLAN 20 now: 1 on sw-office. A search for it also finds those that have left.");
-    expect(screen.getByRole("link", { name: "A search for it" }).getAttribute("href")).toBe("/?q=site%3AOffice+vlan%3A20");
+    expect(screen.getByText(/in VLAN 20 now/).textContent).toBe("1 device is in VLAN 20 now: 1 on sw-office. Search for them");
+    expect(screen.getByRole("link", { name: "Search for them" }).getAttribute("href")).toBe("/?q=site%3AOffice+vlan%3A20");
+  });
+
+  test("the chosen one is in the page's address, so that a reload keeps it", async () => {
+    const user = userEvent.setup();
+    const { location } = renderMap("/map/site_office?switch=dev_sw_office&vlan=20");
+    expect((await button(/^20 storage$/)).getAttribute("aria-pressed")).toBe("true");
+    await user.click(await button(/^Every VLAN$/));
+    expect(location()).toBe("/map/site_office?switch=dev_sw_office");
+    await user.click(await button(/^20 storage$/));
+    expect(location()).toBe("/map/site_office?switch=dev_sw_office&vlan=20");
+    cleanup();
+    // One that isn't there makes nothing step back.
+    renderMap("/map/site_office?vlan=4000");
+    expect((await button(/^Every VLAN$/)).getAttribute("aria-pressed")).toBe("true");
   });
 
   test("what isn't in it steps back, with its cable, and what is doesn't", async () => {
@@ -411,7 +450,7 @@ describe("getting around", () => {
     await user.click(screen.getByRole("button", { name: "See its cables" }));
     await screen.findByRole("heading", { level: 2, name: "sw-warehouse" });
     expect(app.location()).toBe("/map/site_warehouse?switch=dev_sw_warehouse");
-    expect(screen.getByText(/^Hasn't answered for \d+ (hours|days), so this is how things were$/)).toBeTruthy();
+    expect(screen.getByText(/^Hasn't answered for \d+ (hours|days)$/)).toBeTruthy();
   });
 
   test("another site has its own map", async () => {
@@ -434,7 +473,8 @@ describe("getting around", () => {
     expect(rest.getByRole("list", { name: "Other cables" }).textContent).toMatch(/^sw-lab 3 to ap-west eth0Gone since/);
     // And not ap-west, which is on sw-lab, just above.
     expect(rest.getByText(/^Nobody knows/).textContent).toBe("Nobody knows what these are connected to: ap-attic");
-    await user.click(within(screen.getByRole("region", { name: "Start from another switch" })).getByRole("button", { name: "sw-floor" }));
+    await user.click(screen.getByRole("combobox", { name: "Switch" }));
+    await user.click(screen.getByRole("option", { name: /^sw-floor/ }));
     await screen.findByRole("heading", { level: 2, name: "sw-floor" });
     expect(app.location()).toBe("/map/site_office?switch=dev_floor");
   });
@@ -444,27 +484,133 @@ describe("getting around", () => {
     renderMap("/map/site_office", showing(({ nodes }) => ({ nodes: nodes.map((n) => (n.name === "ap-lobby" || n.name === "eye-office" ? { ...n, kind: "access_point" as const, polled: true, devices: 0, vlans: [], ports: [] } : n)) })));
     expect((await neighbor("ap-lobby")).textContent).toBe("ap-lobby13 behind it, access point on Gi1/0/24");
     expect((await neighbor("eye-office")).textContent).toBe("eye-officeAccess point, access point on Gi1/0/47");
-    expect(within(screen.getByRole("region", { name: "Start from another switch" })).getAllByRole("listitem").map((l) => l.textContent!.trim())).toEqual(["ap-lobby", "eye-office"]);
+    await user.click(screen.getByRole("combobox", { name: "Switch" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringMatching(/^sw-office\d+ devices$/), "ap-lobbyaccess point", "eye-officeaccess point"]);
     // The map has all of them already, so they aren't the rest of the site.
     expect(within(screen.getByRole("region", { name: "The rest of this site" })).queryByText("ap-lobby")).toBeNull();
     await user.click(await button(/^10 clients$/));
     expect((await neighbor("ap-lobby")).closest("li")!.className).not.toContain("neighbor--dim");
   });
 
-  test("many of a kind are one box until somebody wants to see them", async () => {
+  /** The office's switch with some more on its ports, from the first one on. */
+  const withMore = (kind: MapNode["kind"], n: number) => {
+    const like = office.nodes.find((o) => o.kind === "access_point")!;
+    const nodes = Array.from({ length: n }, (_, i): MapNode => ({ ...like, id: `more${i}`, kind, name: `more-${i}`, device: undefined }));
+    const links = nodes.map((node, i): MapLink => ({ ...office.links[2]!, a: { ...office.links[2]!.a, port: `Gi1/0/${i + 1}` }, b: { ...office.links[2]!.b, node: node.id } }));
+    return showing((map) => ({ nodes: [...map.nodes.filter((o) => o.kind !== "access_point"), ...nodes], links: [...map.links.filter((l) => !l.b.node.startsWith("ap")), ...links] }));
+  };
+
+  test("many access points are one box, which opens into a list in the order of the ports", async () => {
     const user = userEvent.setup();
-    const aps = Array.from({ length: 14 }, (_, i): MapNode => ({ ...office.nodes.find((n) => n.kind === "access_point")!, id: `ap${i}x`, name: `ap-${i}`, device: undefined }));
-    const links = aps.map((ap, i): MapLink => ({ ...office.links[2]!, a: { ...office.links[2]!.a, port: `Gi1/0/${i + 27}` }, b: { ...office.links[2]!.b, node: ap.id } }));
-    renderMap("/map/site_office", showing((map) => ({ nodes: [...map.nodes.filter((n) => n.kind !== "access_point"), ...aps], links: [...map.links.filter((l) => !l.b.node.startsWith("ap")), ...links] })));
-    const together = await button(/^14 access points$/);
+    renderMap("/map/site_office", withMore("access_point", 14));
+    const together = await button(/^14 access points/);
     // Without cables, it says where they are.
-    expect(together.closest("li")!.textContent).toBe("14 access points on ports 27 to 40");
-    expect(screen.queryByText("ap-3")).toBeNull();
+    expect(together.textContent).toBe("14 access pointson ports 1 to 14");
+    expect(screen.queryByText("more-3")).toBeNull();
     await user.click(together);
-    expect(await neighbor("ap-3")).toBeTruthy();
-    expect((await board()).querySelectorAll(".wire")).toHaveLength(4 + 14);
-    await user.click(await button(/^Put the access points together again$/));
-    expect(screen.queryByText("ap-3")).toBeNull();
+    expect(together.getAttribute("aria-expanded")).toBe("true");
+    const rows = within(screen.getByRole("list", { name: "The access points" })).getAllByRole("button");
+    expect(rows).toHaveLength(14);
+    // Those with something wrong come first.
+    const plates = rows.filter((row) => !row.querySelector(".flag")).map((row) => Number(row.querySelector(".plate")!.textContent));
+    expect(plates.length).toBeGreaterThan(5);
+    expect(plates).toEqual(plates.toSorted((a, b) => a - b));
+    // The drawing stays as it is.
+    expect((await board()).querySelectorAll(".wire")).toHaveLength(4);
+    await user.click(rows.find((row) => row.textContent!.startsWith("3more-2"))!);
+    expect(screen.getByRole("region", { name: "The cable between sw-office and more-2" })).toBeTruthy();
+    // Its port says so too, though no cable is drawn there.
+    expect((await button(/^Gi1\/0\/3, leads to more-2/)).getAttribute("aria-pressed")).toBe("true");
+    await user.click(together);
+    expect(screen.queryByRole("list", { name: "The access points" })).toBeNull();
+  });
+
+  test("one of many that's gone is red on its port, and comes first in the list", async () => {
+    const user = userEvent.setup();
+    const gone = withMore("access_point", 14);
+    const map = await gone.map!.map!("site_office");
+    // Nothing else is marked, so it's the only one.
+    renderMap("/map/site_office", { search: { search: () => Promise.reject(new Error("no")) }, map: { map: async () => ({ ...map, links: map.links.map((l) => (l.b.node === "more7" ? { ...l, current: false } : l)) }) } });
+    expect((await button(/^Gi1\/0\/8, leads to more-7, which is gone/)).className).toContain("socket--gone");
+    await user.click(await button(/^14 access points/));
+    const [first] = within(screen.getByRole("list", { name: "The access points" })).getAllByRole("button");
+    expect(first!.textContent).toMatch(/^8more-7.*Gone/);
+  });
+
+  test("switches keep a box of their own, up to forty", async () => {
+    renderMap("/map/site_office", withMore("switch", 13));
+    await waitFor(async () => expect((await board()).querySelectorAll(".neighbor")).toHaveLength(4 + 13));
+    expect(screen.queryByRole("button", { name: /^\d+ switches/ })).toBeNull();
+    cleanup();
+    // Two are there anyway.
+    renderMap("/map/site_office", withMore("switch", 39));
+    expect((await button(/^41 switches/)).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("a core with forty switches is a list with the switches first, and a drawing only in a wide window", async () => {
+    const [core, quiet] = [withMore("switch", 38), { search: () => Promise.reject(new Error("no")) }];
+    let width = 1400; // of a window with 1,440
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private tell: (entries: { contentRect: { width: number } }[]) => void) {}
+      observe() { this.tell([{ contentRect: { width } }]); }
+      disconnect() {}
+    });
+    try {
+      renderMap("/map/site_office", { ...core, search: quiet });
+      await waitFor(() => expect(document.querySelectorAll(".map__rows > li > button")).toHaveLength(4 + 38));
+      expect(document.querySelector(".board")).toBeNull();
+      // The eye is on port 47, before one of the switches.
+      expect([...document.querySelectorAll(".map__rows strong")].at(-1)!.textContent).toBe("eye-office");
+      cleanup();
+      width = 1880;
+      renderMap("/map/site_office", { ...core, search: quiet });
+      await waitFor(async () => expect((await board()).querySelectorAll(".neighbor")).toHaveLength(4 + 38));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  describe("the switch at the top", () => {
+    const names = ["sw-library-1fl-02", "sw-library-2fl-03", "sw-library-2fl-10", "sw-gym-mdf-01"];
+    const many = showing((map) => ({ nodes: [...map.nodes, ...names.map((name, i): MapNode => ({ ...office.nodes[0]!, id: `s${i}`, name, device: { id: `dev_s${i}`, name }, devices: i }))] }));
+    const field = () => screen.findByRole<HTMLInputElement>("combobox", { name: "Switch" });
+    const options = () => screen.queryAllByRole("option").map((o) => o.querySelector("bdi")!.textContent);
+
+    test("is found by parts of its name, with the keyboard", async () => {
+      const user = userEvent.setup();
+      const app = renderMap("/map/site_office", many);
+      const input = await field();
+      expect(input.value).toBe("sw-office");
+      await user.click(input);
+      expect(options()).toEqual(["sw-gym-mdf-01", "sw-library-1fl-02", "sw-library-2fl-03", "sw-library-2fl-10", "sw-office"]);
+      // What's there is replaced, and not added to.
+      await user.keyboard("LIB 2fl");
+      expect(options()).toEqual(["sw-library-2fl-03", "sw-library-2fl-10"]);
+      await user.keyboard("{ArrowDown}");
+      expect(document.getElementById(input.getAttribute("aria-activedescendant")!)!.textContent).toMatch(/^sw-library-2fl-10/);
+      await user.keyboard("{Enter}");
+      await screen.findByRole("heading", { level: 2, name: "sw-library-2fl-10" });
+      expect(app.location()).toBe("/map/site_office?switch=dev_s2");
+      expect([input.value, input.getAttribute("aria-expanded")]).toEqual(["sw-library-2fl-10", "false"]);
+    });
+
+    test("stays what it was after Escape, and it says if nothing has that name", async () => {
+      const user = userEvent.setup();
+      const app = renderMap("/map/site_office", many);
+      const input = await field();
+      await user.click(input);
+      await user.keyboard("nowhere");
+      expect(screen.getByText("No switch has that in its name.")).toBeTruthy();
+      await user.keyboard("{Enter}{Escape}");
+      expect([input.value, input.getAttribute("aria-expanded"), options()]).toEqual(["sw-office", "false", []]);
+      expect(app.location()).toBe("/map/site_office");
+    });
+
+    test("isn't a choice if there's only one", async () => {
+      renderMap("/map/site_office");
+      await screen.findByRole("heading", { level: 2, name: "sw-office" });
+      expect(screen.queryByRole("combobox", { name: "Switch" })).toBeNull();
+    });
   });
 });
 
@@ -510,7 +656,7 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     await user.click(await neighbor("sw-warehouse"));
     await user.click(await button(/^What if I pull this/));
     const said = await answer("the cable to sw-warehouse");
-    await waitFor(() => expect(said.textContent).toMatch(/^As far as Panoptes knows, at least \d+ devices would be cut off from gw-office\./));
+    await waitFor(() => expect(said.textContent).toMatch(/^At least \d+ devices would be cut off from gw-office\./));
     expect(document.activeElement).toBe(said);
     // There's one way back, in the bar that stays in sight.
     expect(await screen.findAllByRole("button", { name: "Put it back" })).toHaveLength(1);
@@ -521,7 +667,7 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     expect((await neighbor("ap-lobby")).textContent).not.toContain("cut off");
     expect((await neighbor("gw-office")).parentElement!.textContent).toContain("Checked against this");
     // The numbers beside the switches are those of the list.
-    const [, total] = /at least (\d+) devices/.exec(said.textContent!)!;
+    const [, total] = /^At least (\d+) devices/.exec(said.textContent!)!;
     const each = within(said).getAllByRole("group").map((g) => Number(/(\d+) devices?( through [\w-]+)?, on/.exec(g.textContent!)![1]));
     expect(each.reduce((a, b) => a + b, 0)).toBe(Number(total));
 
@@ -538,7 +684,7 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
   test("the whole group goes hollow when every access point is cut off", async () => {
     const user = userEvent.setup();
     renderMap("/map/site_office", { map: createSampleMap({ full: true }) });
-    const group = await button(/^15 access points$/);
+    const group = await button(/^15 access points/);
     await user.click(await button(/^What if I pull this/));
     await waitFor(() => expect(group.classList.contains("map__cut")).toBe(true));
     await user.keyboard("{Escape}");
@@ -549,11 +695,11 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     const user = userEvent.setup();
     renderMap("/map/site_office");
     const wrong = async () => [...(await board()).querySelectorAll(".socket--bad, .socket--gone")].map((e) => `${e.className} ${e.textContent}`);
-    await screen.findByText(/of 48 ports in use/);
+    await screen.findByText(/of 50 ports in use/);
     await waitFor(async () => expect((await wrong()).length).toBeGreaterThan(0));
     const before = await wrong();
     await user.click(await button(/^What if I pull this/));
-    await within(await answer("sw-office")).findByText(/^As far as Panoptes knows/);
+    await within(await answer("sw-office")).findByText(/would be cut off from|loses its way/);
     expect(await wrong()).toEqual(before);
     // The eye is cut off with it, and it's a machine of its own.
     expect((await neighbor("eye-office")).textContent).toContain("would be cut off");
@@ -578,7 +724,7 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     expect(asked).toHaveBeenCalledTimes(1);
     await user.click(await button(/^What if I pull this/));
     const said = await answer("the cable to ap-lobby");
-    await within(said).findByText(/^As far as Panoptes knows, 13 devices would be cut off from/);
+    await within(said).findByText(/^13 devices would be cut off from/);
     expect(asked.mock.calls[1]![0]).toMatchObject({ node: "sw_office", port: "Gi1/0/24", other: { node: "ap1", port: "eth0" } });
   });
 
@@ -588,7 +734,7 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     await user.click(await button(/^What if I pull this/));
     const said = await answer("sw-office");
     await within(said).findByRole("alert");
-    expect(said.textContent).not.toContain("As far as");
+    expect(said.textContent).not.toContain("loses its way");
     expect((await board()).textContent).not.toContain("would be cut off");
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Front } from "../../parts/Face";
 import { forEachSeed, type Random } from "../../test/random";
-import { layOutBoard, leastWidth, type Board, type Cable, type Neighbor, type Point } from "./board";
+import { breakAt, layOutBoard, type Board, type Cable, type Neighbor, type Point } from "./board";
 import { crossings, lanesOf, type Run } from "./lanes";
 
 const front = (ports: number, uplinks = 0, member = 1): Front => ({
@@ -125,8 +125,7 @@ describe("the board", () => {
 
   test("in a smaller window its ports are closer together, and never too small to hit", () => {
     const fronts = [front(48, 2)];
-    // A laptop's or a tablet's, at 1,024 pixels with 40 at each side.
-    expect(leastWidth(fronts)).toBeLessThanOrEqual(1024 - 80);
+    // The first is a laptop's or a tablet's, at 1,024 pixels with 40 at each side.
     for (const width of [944, 1020, 1100]) {
       const board = layOutBoard({ fronts, neighbors: [{ id: "a" }, { id: "b" }], cables: [cable(gi(1), "a"), cable(gi(48), "b")], width });
       expect(board.width).toBe(width);
@@ -200,6 +199,21 @@ describe("the board", () => {
       const board = layOutBoard({ fronts, neighbors: neighbors.filter((n) => cables.some((c) => c.to === n.id)), cables, width });
       expect([crossed(board), problems(board)]).toEqual([0, []]);
     });
+  });
+});
+
+test("a blocked cable's mark is on the cable, and never on a box", () => {
+  forEachSeed(({ below, pick }) => {
+    const ports = Array.from({ length: 48 }, (_, i) => gi(i + 1));
+    const neighbors = Array.from({ length: 1 + below(30) }, (_, i): Neighbor => ({ id: `n${i}`, front: below(3) === 0 ? front(24, 2) : undefined }));
+    const cables = neighbors.map((n) => cable(ports.splice(below(ports.length), 1 + below(2)), n.id, n.front && pick([gi(1), gi(2), gi(24)])));
+    const board = layOutBoard({ fronts: [front(48)], neighbors, cables, width: pick([944, 1360, 1880]) });
+    for (const { id, path } of board.wires) {
+      const at = breakAt(id, board, 6)!;
+      expect(segmentsOf(id, path).some((s) => upright(s) && s.a.x === at.x && span(s, "y")[0] <= at.y && span(s, "y")[1] >= at.y)).toBe(true);
+      expect(at.y).toBeGreaterThan(board.faceHeight);
+      expect(board.boxes.filter((b) => at.x + 6 > b.x && at.x - 6 < b.x + b.width && at.y + 4 > b.y && at.y - 4 < b.y + b.height)).toEqual([]);
+    }
   });
 });
 

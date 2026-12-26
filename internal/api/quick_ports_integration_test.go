@@ -17,7 +17,7 @@ func (f *fixture) manyPorts(switches, cables int) {
 		SELECT 'acme', 'sw' || n, 1, 'infrastructure', 'active', $1, false, 'hq', $1, $1, $1 FROM generate_series(1, $2::integer) n`, noon, switches)
 	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id, device_id)
 		SELECT 'acme', 'p' || n, 'switch ' || n, '10.0.0.0'::inet + n, 'hq', 'lan', 'east', 'sw' || n FROM generate_series(1, $1::integer) n`, switches)
-	f.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at, forwarding_at) SELECT 'acme', 'p' || n, $1, $1 FROM generate_series(1, $2::integer) n`, noon, switches)
+	f.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at, interfaces_at, forwarding_at) SELECT 'acme', 'p' || n, $1, $1, $1 FROM generate_series(1, $2::integer) n`, noon, switches)
 	f.exec(`INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, description, admin_status, oper_status, speed_bps, duplex, pvid, tagged_vlans, untagged_vlans, role, role_reason)
 		SELECT 'acme', 'p' || n, '1/0/' || p, p, 6, true, 'GigabitEthernet1/0/' || p, 'up', CASE WHEN p % 3 = 0 THEN 'down' ELSE 'up' END, CASE p WHEN 50 THEN 100000000 * (1 + n % 2) ELSE 1000000000 END, 'full', 30,
 			CASE WHEN p > 48 THEN (SELECT array_agg(v) FROM generate_series(31, 130) v) ELSE '{}' END, '{30}', 'edge', ''
@@ -65,6 +65,7 @@ func TestIntegrationManyPorts(t *testing.T) {
 	}{"many cables": {30, true}, "few cables": {4, true}, "many cables, without statistics": {30, false}, "few cables, without statistics": {4, false}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			// "everything" came to 99,345 of these 100,000 rows on 2026-12-26, so the next join in there is one too many.
 			each, shown := 20, 50+3*switches
 			if !c.statistics {
 				each, shown = 20+2*switches, 50+8*switches

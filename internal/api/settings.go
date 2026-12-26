@@ -40,6 +40,24 @@ func (s *Server) change(ctx context.Context, orgID string, fn func(tx pgx.Tx) er
 	})
 }
 
+// Config publication takes settings again. Take it first, then serialize
+// with switch discovery before touching any of the switches it can change.
+func lockSwitchSettings(ctx context.Context, tx pgx.Tx, orgID string) error {
+	if err := server.LockSettings(ctx, tx, orgID); err != nil {
+		return err
+	}
+	return lockSwitches(ctx, tx, orgID)
+}
+
+func (s infrastructureService) changeSwitch(ctx context.Context, orgID string, fn func(pgx.Tx) error) error {
+	return s.writeAgain(ctx, func(tx pgx.Tx) error {
+		if err := lockSwitchSettings(ctx, tx, orgID); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
 // tellEyes writes new configs for these eyes, in the transaction that changes what's in them.
 func (s *Server) tellEyes(ctx context.Context, tx pgx.Tx, orgID string, eyeIDs ...string) error {
 	slices.Sort(eyeIDs) // everyone locks them in this order

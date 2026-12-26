@@ -1013,10 +1013,13 @@ type Http struct {
 	// The places that the worker was sent through to get here, starting with the first redirect.
 	Redirects []string `protobuf:"bytes,10,rep,name=redirects,proto3" json:"redirects,omitempty"`
 	// Unset if there's no icon.
-	Favicon       *Favicon         `protobuf:"bytes,11,opt,name=favicon,proto3" json:"favicon,omitempty"`
-	Components    []*HttpComponent `protobuf:"bytes,12,rep,name=components,proto3" json:"components,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Favicon    *Favicon         `protobuf:"bytes,11,opt,name=favicon,proto3" json:"favicon,omitempty"`
+	Components []*HttpComponent `protobuf:"bytes,12,rep,name=components,proto3" json:"components,omitempty"`
+	// Only after following a redirect. Selected forwarding headers of the last response,
+	// one per line. Empty means none, absent means the worker didn't record them.
+	FinalProxyHeaders *string `protobuf:"bytes,13,opt,name=final_proxy_headers,json=finalProxyHeaders,proto3,oneof" json:"final_proxy_headers,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Http) Reset() {
@@ -1131,6 +1134,13 @@ func (x *Http) GetComponents() []*HttpComponent {
 		return x.Components
 	}
 	return nil
+}
+
+func (x *Http) GetFinalProxyHeaders() string {
+	if x != nil && x.FinalProxyHeaders != nil {
+		return *x.FinalProxyHeaders
+	}
+	return ""
 }
 
 type Favicon struct {
@@ -1858,7 +1868,7 @@ const file_panoptes_enrich_v1_service_proto_rawDesc = "" +
 	"\tupload_id\x18\x01 \x01(\tR\buploadId\x125\n" +
 	"\btaken_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\atakenAt\x12\x19\n" +
 	"\bocr_text\x18\x03 \x01(\tR\aocrText\x12\x12\n" +
-	"\x04hash\x18\x04 \x01(\x05R\x04hash\"\x97\x04\n" +
+	"\x04hash\x18\x04 \x01(\x05R\x04hash\"\xe4\x04\n" +
 	"\x04Http\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\rR\x06status\x12\x19\n" +
 	"\x05title\x18\x02 \x01(\tH\x00R\x05title\x88\x01\x01\x12\"\n" +
@@ -1876,7 +1886,8 @@ const file_panoptes_enrich_v1_service_proto_rawDesc = "" +
 	"\afavicon\x18\v \x01(\v2\x1b.panoptes.enrich.v1.FaviconR\afavicon\x12A\n" +
 	"\n" +
 	"components\x18\f \x03(\v2!.panoptes.enrich.v1.HttpComponentR\n" +
-	"componentsB\b\n" +
+	"components\x123\n" +
+	"\x13final_proxy_headers\x18\r \x01(\tH\aR\x11finalProxyHeaders\x88\x01\x01B\b\n" +
 	"\x06_titleB\r\n" +
 	"\v_title_hashB\f\n" +
 	"\n" +
@@ -1884,7 +1895,8 @@ const file_panoptes_enrich_v1_service_proto_rawDesc = "" +
 	"\r_headers_hashB\t\n" +
 	"\a_serverB\x0e\n" +
 	"\f_server_hashB\v\n" +
-	"\t_location\"9\n" +
+	"\t_locationB\x16\n" +
+	"\x14_final_proxy_headers\"9\n" +
 	"\aFavicon\x12\x12\n" +
 	"\x04hash\x18\x01 \x01(\x05R\x04hash\x12\x1a\n" +
 	"\blocation\x18\x02 \x01(\tR\blocation\"C\n" +

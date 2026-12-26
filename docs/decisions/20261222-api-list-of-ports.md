@@ -15,6 +15,8 @@ people ask that about a whole network, and a switch's own page only answers it f
 - **Two ends are only compared if both are ports of switches that are read,** and there's exactly one
   neighbor on the cable that is one. VLANs differ if one end carries others than the other, or has
   another one untagged. That's also so if a switch simply doesn't know a VLAN that the other one has.
+- **A cable whose ends don't agree is there once,** though both of its ends fit: by the one that comes first of
+  those that the other filters leave. So with a switch or a site, it's the end that's there.
 - **Who was there last** isn't set if nobody ever was. A host that turned out to be behind another switch
   never was.
 - **The file has the same rows,** from `GET /api/v1/export/ports`. It counts, and is in the log, like any

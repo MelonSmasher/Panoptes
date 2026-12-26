@@ -421,8 +421,11 @@ type Address struct {
 	// interfaces, if any. The caller fills it in; the engine never changes it.
 	Router DeviceID
 	// Answered is when that device last answered a reading, if it's read at this address or lists it as its own. Zero:
-	// never. The caller fills it in too, and the engine never changes it.
+	// never. Failed is when the newest reading of it started, if that one failed. Or it's now, if it isn't read because
+	// somebody else is there than an administrator has approved. The caller fills these in too, and the engine never
+	// changes them.
 	Answered time.Time
+	Failed   time.Time
 	// Polled says that a device is read here, also if it hasn't answered yet, or is out of service for now: whoever
 	// gets its login has to be the only one here. Shared are the MACs that Router surely has on its interfaces although
 	// they're another polled device's: a pair can have some in common. The caller fills these in too, and the engine
@@ -491,6 +494,7 @@ func (a *Address) clone() *Address {
 }
 
 func (a *Address) normalize() {
+	a.Answered, a.Failed = stamp(a.Answered), stamp(a.Failed)
 	a.Jobs = nilIfEmpty(a.Jobs)
 	for i := range a.Jobs {
 		a.Jobs[i] = stamp(a.Jobs[i])

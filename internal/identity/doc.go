@@ -93,6 +93,9 @@
 //     part in a contest but doesn't get the address: the device answers there.
 //   - Once the device hasn't answered there, and nothing has been seen there that could be it, for as long as contests
 //     look back, whoever is there has the address like any other host, until the device is seen there again.
+//   - A MAC that nobody has is somebody else's then as well, if a reading has failed since it came (Address.Failed): the
+//     device was asked, and it wasn't there. They stay two unless the device lists that MAC. While nobody asks, silence
+//     says nothing, and whoever counts as the device goes on doing so.
 //   - Somebody else who's seen there first counts as the device until then. That's put right when
 //     they're seen again. If it's them, then the device, and then them again, that's a contest.
 //

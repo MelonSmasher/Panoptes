@@ -56,7 +56,7 @@ var order = []string{
 	// correlate lock addresses and devices.
 	"engine_looks",
 	"enrichment_jobs", "addresses", "devices",
-	"device_macs", "bindings", "infrastructure_devices", "infrastructure_children",
+	"device_macs", "bindings", "infrastructure_devices", "gear_tries", "infrastructure_children",
 	"enrichment_schedule", "web_pages",
 	"dhcp_leases", "lease_names", "lease_parts",
 	"clock_state",

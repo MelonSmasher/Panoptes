@@ -96,8 +96,9 @@ func notLoaded(what string, key any) error {
 
 // State is the part of an organization's inventory that one batch touches.
 type State struct {
-	org  OrgID
-	used bool
+	org     OrgID
+	used    bool
+	horizon time.Duration
 
 	addrs    map[AddrKey]*Address
 	bindings map[BindingID]*Binding
@@ -118,7 +119,10 @@ type State struct {
 	routers  RouterLoader
 	listings map[AddrKey][]*Listing
 	// glimpses are where eyes have seen the hosts themselves that a router reached after nobody was found.
-	glimpses  map[MAC][]Glimpse
+	glimpses map[MAC][]Glimpse
+	// firsts has when MACs that nobody has were first seen at the address of a polled device, as far as that matters (see
+	// loadNewcomers). It's zero if none was.
+	firsts    map[Visit]time.Time
 	polled    map[Table][]time.Time
 	unsettled map[AddrKey]*Unsettled
 	// aging holds the tables that are known to forget hosts, as far as that matters.
@@ -160,6 +164,7 @@ func newState(org OrgID) *State {
 		logSince:      map[AddrKey]time.Time{},
 		listings:      map[AddrKey][]*Listing{},
 		glimpses:      map[MAC][]Glimpse{},
+		firsts:        map[Visit]time.Time{},
 		polled:        map[Table][]time.Time{},
 		unsettled:     map[AddrKey]*Unsettled{},
 		aging:         map[Table]bool{},
@@ -254,11 +259,85 @@ func (e *Engine) Load(ctx context.Context, l Loader, b Batch) (*State, error) {
 			}
 		}
 	}
-	return st, st.loadGlimpses(ctx, reached, earliestPoll)
+	if err := st.loadGlimpses(ctx, reached, earliestPoll); err != nil {
+		return nil, err
+	}
+	return st, e.loadNewcomers(ctx, st, l, b)
+}
+
+// Visit is a MAC at an address.
+type Visit struct {
+	Addr AddrKey
+	MAC  MAC
+}
+
+// VisitLoader is what a Loader implements too, if it can tell when a MAC was first seen at an address. Without it, a MAC that
+// nobody has always counts as the polled device whose address it's at (see State.newcomer).
+type VisitLoader interface {
+	// FirstSeen returns when each MAC was first seen at its address, by all sightings that are kept. Those that never were
+	// are left out.
+	FirstSeen(ctx context.Context, org OrgID, visits []Visit) (map[Visit]time.Time, error)
+}
+
+// loadNewcomers loads what it takes to tell whether a MAC that nobody has is a newcomer at a polled device's own address. That's
+// only asked where the device is silent or somebody else has the address. If it is one, everything that was seen since it
+// came goes with it (see outOf), so that's loaded as well.
+func (e *Engine) loadNewcomers(ctx context.Context, st *State, l Loader, b Batch) error {
+	from, ok := l.(VisitLoader)
+	open := map[AddrKey]bool{}
+	for k, a := range st.addrs {
+		held := st.openAt(k)
+		if a.Router != "" && k.IP.Is4() && (a.Polled && a.Failed.After(a.Answered) || held != nil && !held.MAC.IsZero() && st.holder(held) != idOf(st.device(a.Router))) {
+			open[k] = true
+		}
+	}
+	if !ok || len(open) == 0 {
+		return nil
+	}
+	list, _, _ := e.sightings(b)
+	list = slices.DeleteFunc(list, func(s sighting) bool { return !open[s.key] || s.mac.IsZero() || st.owner(s.mac, s.space) != nil })
+	for _, s := range list {
+		st.firsts[Visit{s.key, s.mac}] = time.Time{}
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	visits := slices.SortedFunc(maps.Keys(st.firsts), func(a, b Visit) int { return cmp.Or(a.Addr.Compare(b.Addr), a.MAC.Compare(b.MAC)) })
+	seen, err := from.FirstSeen(ctx, st.org, visits)
+	if err != nil {
+		return fmt.Errorf("identity: load when MACs came to addresses: %w", err)
+	}
+	for v, at := range seen {
+		st.firsts[v] = stamp(at)
+	}
+	since := map[AddrKey]time.Time{}
+	for _, s := range list {
+		if a := st.addrs[s.key]; st.newcomer(a, s) {
+			came, _ := st.cameThere(s)
+			since[s.key] = earliest(since[s.key], came)
+		}
+	}
+	if len(since) == 0 {
+		return nil
+	}
+	var logs []AddrSince
+	for _, k := range slices.SortedFunc(maps.Keys(since), AddrKey.Compare) {
+		logs = append(logs, AddrSince{Addr: k, Since: since[k]})
+	}
+	rows, err := l.Sightings(ctx, logs)
+	if err != nil {
+		return fmt.Errorf("identity: load what was seen of newcomers: %w", err)
+	}
+	for _, x := range rows {
+		x.At = stamp(x.At)
+		st.addSighting(x)
+	}
+	return nil
 }
 
 func load(ctx context.Context, l Loader, keys Keys) (*State, error) {
 	st := newState(keys.Org)
+	st.horizon = keys.Horizon
 	if err := st.loadTables(ctx, l, &keys); err != nil {
 		return nil, err
 	}

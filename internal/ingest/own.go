@@ -61,10 +61,16 @@ const aGateways = `(b.device_id IS NULL AND b.mac IS NOT NULL)`
 
 // anotherHas is true if some other host, or a virtual gateway, has the address i.ip, for a row i of
 // infrastructure_addresses and its device d. That's also the last one that did, if it was only found
-// gone: it may be off for the night. It hasn't got it any more once it has another address there. $2 is
-// the time.
+// gone: it may be off for the night. It hasn't got it any more once it has another address there. One whose MAC
+// the device has where it's polled is the device itself, with a MAC that it doesn't list (see checkClaims). But a device
+// can answer there with anybody's MAC. So whoever had the address long before that MAC was seen where the device is
+// polled keeps it. $2 is the time.
 const anotherHas = `EXISTS (SELECT 1 FROM bindings b LEFT JOIN devices h USING (org_id, device_id)
-	WHERE b.org_id = $1 AND b.address_space_id = i.address_space_id AND b.ip = i.ip AND (h.kind = 'mac' OR ` + aGateways + `) AND (b.closed_at IS NULL
+	WHERE b.org_id = $1 AND b.address_space_id = i.address_space_id AND b.ip = i.ip AND (h.kind = 'mac' OR ` + aGateways + `)
+		AND NOT EXISTS (SELECT 1 FROM bindings o WHERE o.org_id = $1 AND o.address_space_id = d.address_space_id AND o.ip = d.address AND o.closed_at IS NULL AND o.device_id = d.device_id AND o.mac = b.mac
+			AND b.opened_at >= (SELECT min(g.seen_at) FROM sightings g WHERE g.org_id = $1 AND g.address_space_id = d.address_space_id AND g.ip = d.address AND g.mac = b.mac)
+				- 3 * greatest(interval '30 minutes', (SELECT max(c.sweep_interval) FROM arp_coverage c WHERE c.org_id = $1 AND c.address_space_id = d.address_space_id AND c.cidr >>= d.address AND c.covered_until IS NULL)))
+		AND (b.closed_at IS NULL
 		OR b.close_reason IN ('absent', 'unwatched') AND b.closed_at > $2::timestamptz - $3::interval
 			AND NOT EXISTS (SELECT 1 FROM bindings n WHERE n.org_id = $1 AND n.device_id = h.device_id AND n.address_space_id = b.address_space_id AND family(n.ip) = family(b.ip) AND n.closed_at IS NULL)
 			AND NOT EXISTS (SELECT 1 FROM bindings n WHERE n.org_id = $1 AND n.address_space_id = b.address_space_id AND n.ip = b.ip AND n.opened_at > b.closed_at AND n.device_id = d.device_id)))`
@@ -148,6 +154,8 @@ func (e *evidence) checkClaims(ctx context.Context, tx pgx.Tx) error {
 				AND NOT EXISTS (SELECT 1 FROM infrastructure_devices d WHERE d.org_id = $1 AND d.device_id = a.router_device_id AND ` + inventory.InService("d") + `
 					AND (d.address_space_id = a.address_space_id AND d.address = a.ip
 						OR NOT o.virtual AND (EXISTS (SELECT 1 FROM seen x WHERE x.space = d.address_space_id AND x.ip = d.address AND x.mac = o.mac)
+								AND NOT EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND b.mac = o.mac AND b.device_id <> d.device_id
+									AND NOT EXISTS (SELECT 1 FROM infrastructure_state t WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.answered_at > b.opened_at))
 							OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND b.mac = o.mac
 								AND (b.device_id = d.device_id OR EXISTS (SELECT 1 FROM infrastructure_state t WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.answered_at > b.opened_at))))
 							AND NOT ` + atAround("d.address_space_id", "d.address", "g.device_id = d.device_id") + `))`,

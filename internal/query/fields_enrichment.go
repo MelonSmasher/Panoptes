@@ -20,7 +20,7 @@ var enrichmentFields = []*Field{
 	{Name: "cpe", Keys: AnyKey, Group: Service, Type: Words, Phase: 5, Example: "openbsd:openssh",
 		Doc: "Words in one of the software's CPE identifiers"},
 	{Name: "service.os", Keys: AnyKey, Group: Service, Type: Words, Phase: 5, Single: true, Path: "os", Example: "windows",
-		Doc: "Words in the operating system the service reports, which can be that of a container. os: is what the device runs"},
+		Doc: "Words in the operating system the service reports"},
 	{Name: "app", Keys: AnyKey, Group: Service, Type: Words, Phase: 5, Single: true, Path: "app.name", Example: "nextcloud",
 		Doc: "Words in the name of the application that the web page belongs to"},
 	{Name: "app.version", Keys: AnyKey, Group: Service, Type: Keyword, Phase: 5, Single: true, Example: "35.0.4",

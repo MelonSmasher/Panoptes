@@ -145,11 +145,21 @@ func Of(s *enrichv1.Service) Proxy {
 // Inspect also lists each independent sign for the device fact. A page can belong to another proxy behind this one.
 func Inspect(s *enrichv1.Service) (Proxy, []Proxy) {
 	if s.GetProtocol() == "http" {
-		all := added(headersOf(s.GetData()), s.GetSsl().GetCert().GetSubjectCn())
-		// The banner came from the first answer, the page from the last. They can have different owners.
-		if len(s.GetHttp().GetRedirects()) != 0 {
-			for i := range all {
-				all[i].Level = Probably
+		h := s.GetHttp()
+		var all []Proxy
+		if len(h.GetRedirects()) == 0 {
+			all = added(headersOf(s.GetData()), s.GetSsl().GetCert().GetSubjectCn())
+		} else {
+			// The banner and certificate describe the first reply. They don't establish
+			// who supplied the final page, even if both requests went to the same port.
+			if h.FinalProxyHeaders != nil {
+				all = added(headersOf(h.GetFinalProxyHeaders()), "")
+			}
+			for _, p := range added(headersOf(s.GetData()), s.GetSsl().GetCert().GetSubjectCn()) {
+				if !slices.ContainsFunc(all, func(a Proxy) bool { return a.Sign == p.Sign }) {
+					p.Level = Probably
+					all = append(all, p)
+				}
 			}
 		}
 		if name := page(s); name != "" {

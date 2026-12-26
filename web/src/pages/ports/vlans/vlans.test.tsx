@@ -1,0 +1,162 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test } from "vitest";
+import { fakeAuth, page, renderApp } from "../../../test/render";
+import { createSampleMap } from "../../map/data/sample";
+import { MapApiProvider } from "../../map/data/source";
+import "../../search/testing"; // for what jsdom lacks
+import { createSamplePorts } from "../data/sample";
+import { PortsApiProvider } from "../data/source";
+import type { PortsApi, Vlan } from "../data/types";
+import PortsPage from "../PortsPage";
+import VlansPage from "./VlansPage";
+
+function renderVlans(at: string, overrides: Partial<PortsApi> = {}, { full = false, empty = false, role = "admin" as "admin" | "viewer" } = {}) {
+  const api: PortsApi = { ...createSamplePorts({ full, empty }), ...overrides };
+  const provide = (Page: React.ComponentType) => () => (
+    <MapApiProvider value={createSampleMap({ full, empty })}>
+      <PortsApiProvider value={api}>
+        <Page />
+      </PortsApiProvider>
+    </MapApiProvider>
+  );
+  return renderApp([page("/ports", provide(PortsPage)), page("/ports/vlans", provide(VlansPage))], { at, auth: fakeAuth({ signedIn: { role } }) });
+}
+
+const vlan = (id: number, more: Partial<Vlan> = {}): Vlan => ({ id, names: [], moreNames: 0, untaggedPorts: 0, taggedPorts: 0, switches: 1, devices: 0, query: "", ...more });
+const some = [
+  vlan(10, { names: ["staff"], untaggedPorts: 40, switches: 3, devices: 1200, query: "vlan:10" }),
+  vlan(30, { names: ["Guests", "guest", "VLAN0030"], moreNames: 4, untaggedPorts: 1, taggedPorts: 12, switches: 12, devices: 1, query: "vlan:30" }),
+  vlan(77, { switches: 0, devices: 3, query: "vlan:77" }),
+  vlan(99, { names: ["Old"], taggedPorts: 2 }),
+  vlan(301),
+];
+const only = (list: Vlan[]): Partial<PortsApi> => ({ vlans: async () => list });
+
+const heading = (name: RegExp | string) => screen.findByRole("heading", { level: 1, name });
+const lines = () => within(screen.getByRole("table", { name: "VLANs" })).getAllByRole("row").slice(1).map((row) => [...row.children].map((c) => c.textContent));
+
+test("every VLAN has its names, who's in it, and on how many ports and switches it is", async () => {
+  renderVlans("/ports/vlans", only(some));
+  await heading("5 VLANs");
+  expect(lines()).toEqual([
+    ["10", "staff", "1,200 devices", "40 ports untagged", "3 switches"],
+    ["30", "Guests also guest, VLAN0030 and 4 more", "1 device", "13 ports 1 untagged, 12 tagged", "12 switches"],
+    ["77", "No name", "3 devices", "On no port", "None tells of it"],
+    ["99", "Old", "Nobody there", "2 ports tagged", "1 switch"],
+    ["301", "No name", "Nobody there", "On no port", "1 switch"],
+  ]);
+  // From here to who's in it, and to the ports.
+  expect(screen.getByRole("link", { name: "1 device in VLAN 30" }).getAttribute("href")).toBe("/?q=vlan%3A30");
+  expect(screen.getByRole("link", { name: "13 ports with VLAN 30" }).getAttribute("href")).toBe("/ports?vlan=30");
+});
+
+test("those that nobody is in are one click away", async () => {
+  const user = userEvent.setup();
+  const { location } = renderVlans("/ports/vlans", only(some));
+  await user.click(await screen.findByRole("button", { name: "2 with nobody there" }));
+  await heading("2 VLANs with nobody there");
+  expect(location()).toBe("/ports/vlans?who=nobody");
+  expect(lines()).toEqual([
+    ["99", "Old", "2 ports tagged", "1 switch"],
+    ["301", "No name", "On no port", "1 switch"],
+  ]);
+  expect(screen.queryByRole("columnheader", { name: "Devices now" })).toBeNull();
+  // What it's compared with stays.
+  expect(screen.getByRole("button", { name: "3 with somebody there" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "2 with nobody there" }));
+  await heading("5 VLANs");
+});
+
+test("finds one by the start of its number, or by any of its names", async () => {
+  const user = userEvent.setup();
+  const { location } = renderVlans("/ports/vlans?find=30", only(some));
+  await heading("2 VLANs, with “30”");
+  expect(lines().map(([id]) => id)).toEqual(["30", "301"]);
+  const field = screen.getByRole("searchbox", { name: "Find a VLAN" });
+  await user.clear(field);
+  await user.type(field, "GUEST");
+  await heading("1 VLAN, with “GUEST”");
+  expect(location()).toBe("/ports/vlans?find=GUEST");
+  await user.clear(field);
+  await user.type(field, "nothing like it");
+  await screen.findByRole("heading", { name: "No VLAN is like that" });
+  await user.click(screen.getByRole("button", { name: "Show every VLAN" }));
+  await heading("5 VLANs");
+});
+
+test("a site has its own, and its ports are those of the site", async () => {
+  const user = userEvent.setup();
+  const { location } = renderVlans("/ports/vlans");
+  await heading("3 VLANs");
+  await user.selectOptions(await screen.findByLabelText("Site"), "Warehouse");
+  await heading("3 VLANs at Warehouse");
+  expect(location()).toBe("/ports/vlans?site=site_warehouse");
+  await user.click(screen.getByRole("link", { name: /ports with VLAN 30$/ }));
+  // As many as were promised, on the other page.
+  const total = (await createSamplePorts().ports({ siteId: "site_warehouse", vlan: 30 }, {})).total;
+  await heading(`${total} ports at Warehouse, in VLAN 30`);
+});
+
+test("another site has no number until its own is there", async () => {
+  const user = userEvent.setup();
+  let answer = () => {};
+  const slow = new Promise<void>((done) => (answer = done));
+  renderVlans("/ports/vlans", { vlans: async (site) => (site ? slow.then(() => [some[0]!]) : some) });
+  await heading("5 VLANs");
+  await user.selectOptions(await screen.findByLabelText("Site"), "Warehouse");
+  await heading("VLANs at Warehouse");
+  expect(screen.queryByRole("group", { name: "VLANs by whether anybody is there" })).toBeNull();
+  answer();
+  await heading("1 VLAN at Warehouse");
+});
+
+test("the numbers of ports are those of the list, in the sample as on the server", { timeout: 40_000 }, async () => {
+  const api = createSamplePorts({ full: true });
+  for (const v of (await api.vlans("")).slice(0, 8)) expect([v.id, (await api.ports({ vlan: v.id }, { size: 1 })).total]).toEqual([v.id, v.untaggedPorts + v.taggedPorts]);
+});
+
+test("the two lists lead to each other", async () => {
+  const user = userEvent.setup();
+  const { location } = renderVlans("/ports/vlans");
+  await heading("3 VLANs");
+  const tabs = within(screen.getByRole("navigation", { name: "All switches" }));
+  expect(tabs.getByRole("link", { name: "VLANs" }).getAttribute("aria-current")).toBe("page");
+  await user.click(tabs.getByRole("link", { name: "Ports" }));
+  await heading("76 ports");
+  expect(location()).toBe("/ports");
+  expect(within(screen.getByRole("navigation", { name: "All switches" })).getByRole("link", { name: "VLANs" }).getAttribute("aria-current")).toBeNull();
+});
+
+test("only so many lines come at once", async () => {
+  const user = userEvent.setup();
+  renderVlans("/ports/vlans", only(Array.from({ length: 450 }, (_, i) => vlan(i + 1))));
+  await heading("450 VLANs");
+  expect(lines()).toHaveLength(300);
+  await user.click(screen.getByRole("button", { name: "Show all 450" }));
+  expect(lines()).toHaveLength(450);
+});
+
+test("without any, and when the server refuses", async () => {
+  renderVlans("/ports/vlans", {}, { empty: true });
+  await screen.findByRole("heading", { name: "No switch has told of a VLAN yet" });
+  expect(screen.getByRole("link", { name: "Set up your switches" })).toBeTruthy();
+  cleanup();
+  renderVlans("/ports/vlans", {}, { empty: true, role: "viewer" });
+  await screen.findByRole("heading", { name: "No switch has told of a VLAN yet" });
+  expect(screen.queryByRole("link", { name: "Set up your switches" })).toBeNull();
+  cleanup();
+  renderVlans("/ports/vlans?site=gone", {
+    vlans: async () => {
+      throw new ConnectError("there's no such site", Code.NotFound);
+    },
+  });
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/no such site/i));
+});
+
+test("a name that a switch gives stays text", async () => {
+  renderVlans("/ports/vlans", only([vlan(5, { names: ["evil\u202egnp", "\u202eother"] })]));
+  await heading("1 VLAN");
+  expect(document.body.textContent).not.toContain("\u202e");
+});

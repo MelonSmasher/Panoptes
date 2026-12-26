@@ -18,6 +18,7 @@ import (
 const (
 	up      = envelopev1.InterfaceOperStatus_INTERFACE_OPER_STATUS_UP
 	down    = envelopev1.InterfaceOperStatus_INTERFACE_OPER_STATUS_DOWN
+	tested  = envelopev1.InterfaceOperStatus_INTERFACE_OPER_STATUS_TESTING
 	missing = envelopev1.InterfaceOperStatus_INTERFACE_OPER_STATUS_NOT_PRESENT
 	on      = envelopev1.InterfaceAdminStatus_INTERFACE_ADMIN_STATUS_UP
 	off     = envelopev1.InterfaceAdminStatus_INTERFACE_ADMIN_STATUS_DOWN
@@ -62,7 +63,12 @@ func (y *story) read(m float64, ports ...func(*story) Said) {
 		r.Ports = append(r.Ports, p(y))
 	}
 	out := r.Take(y.states)
+	stored := map[string]bool{}
 	for _, s := range out.States {
+		if stored[s.Port] {
+			y.news = append(y.news, s.Port+" is stored twice") // which Postgres refuses
+		}
+		stored[s.Port] = true
 		y.states[s.Port] = s
 	}
 	for _, c := range out.Changes {
@@ -229,8 +235,8 @@ func TestSinceWhen(t *testing.T) {
 		// After days, it can be another module.
 		y.read(75, all[2])
 		y.read(75+2*day, port("a", down, nil), port("b", up, nil), all[2])
-		y.want(t, "a", Down, "since 2955.2 at least first")
-		y.want(t, "b", Up, "since 2955.2 at least first")
+		y.want(t, "a", Down, "-5000.5 to 2955.2")
+		y.want(t, "b", Up, "60 to 2955.2")
 	})
 	t.Run("a port without its transceiver", func(t *testing.T) {
 		t.Parallel()
@@ -257,6 +263,170 @@ func TestSinceWhen(t *testing.T) {
 			t.Errorf("the news are %q", y.news)
 		}
 	})
+}
+
+// Somebody could have used a port for weeks while nobody read its switch. Then it isn't free since before that.
+func TestLongWithoutAReading(t *testing.T) {
+	t.Parallel()
+	const day, gap = 24 * 60, 60 * 24 * 60
+	first := func(y *story, name string) string { return span(Span{By: y.states[name].FirstRead}) }
+	t.Run("the switch doesn't say when ports change", func(t *testing.T) {
+		t.Parallel()
+		y := newStory(-10 * day)
+		y.read(0, port("a", down, nil), port("b", up, nil), port("c", down, nil), port("d", down, nil))
+		y.read(day-1, port("a", down, nil), port("b", up, nil), port("c", down, nil), port("d", down, nil))
+		y.want(t, "a", Down, "since 0.2 at least first") // a day is no long time
+		y.read(gap, port("a", down, nil), port("b", down, nil), port("c", tested, nil), port("d", 0, nil))
+		y.want(t, "a", Down, "since 86400.2 at least first")
+		y.want(t, "b", Down, "1439 to 86400.2") // that's known
+		// These two didn't say how they are, and the next reading has none of that long time before it.
+		y.read(gap+15, port("a", down, nil), port("b", down, nil), port("c", down, nil), port("d", down, nil))
+		y.want(t, "c", Down, "since 86400.2 at least first")
+		y.want(t, "d", Down, "since 86415.2 at least first")
+		if want := []string{"b down 1439 to 86400.2"}; !slices.Equal(y.news, want) {
+			t.Errorf("the news are %q, want %q", y.news, want)
+		}
+	})
+	t.Run("the switch has started since", func(t *testing.T) {
+		t.Parallel()
+		y := newStory(-10 * day)
+		y.read(0, port("a", down, -60), port("b", down, -60), port("c", up, -60))
+		y.started = gap - 5*day
+		y.read(gap, port("a", down, gap-5*day+1), port("b", down, gap-day), port("c", down, gap-5*day+1))
+		// It was in that state when the switch started, and before that, nobody knows.
+		y.want(t, "a", Down, "-60 to 79201.7")
+		y.want(t, "b", Down, "84959.9 to 84960.1")
+		y.want(t, "c", Down, "0 to 79201.7")
+		if want := []string{"b down 84959.9 to 84960.1", "c down 0 to 79201.7"}; !slices.Equal(y.news, want) {
+			t.Errorf("the news are %q, want %q", y.news, want)
+		}
+	})
+	t.Run("the switch can tell", func(t *testing.T) {
+		t.Parallel()
+		y := newStory(-10 * day)
+		y.read(0, port("a", down, -60), port("b", down, -60), port("c", up, -60), port("d", down, -60), port("e", down, -60))
+		y.read(gap, port("a", down, -60), port("b", down, 5*day), port("c", down, 5*day), port("d", missing, 5*day), port("e", down, nil))
+		y.want(t, "a", Down, "at -60")
+		y.want(t, "b", Down, "7192.1 to 7207.9") // somebody was there
+		y.want(t, "c", Down, "7192.1 to 7207.9")
+		y.want(t, "d", Down, "7192.1 to 7207.9") // it could have been in use before somebody took out its transceiver
+		y.want(t, "e", Down, "-60 to 86400.2")
+		// But all of that is only its word.
+		for _, name := range []string{"a", "b", "c", "d", "e"} {
+			if got := first(y, name); got != "since 86400.2 at least" {
+				t.Errorf("%s has been watched %s", name, got)
+			}
+		}
+	})
+}
+
+// Some switches never note a change for some of their ports. What was seen beats that, also after nobody has looked for days.
+func TestSeenAndSaidOtherwise(t *testing.T) {
+	t.Parallel()
+	const day = 24 * 60
+	// It says that a has been the way it is for 200 days, whatever it does. b is there so that it says anything at all.
+	says := func(s envelopev1.InterfaceOperStatus) []func(*story) Said {
+		return []func(*story) Said{port("a", s, -200*day), port("b", down, -60)}
+	}
+	saysNothing := []func(*story) Said{port("a", down, nil), port("b", down, nil)}
+	states := []func(*story) Said{port("a", 0, nil), port("b", 0, nil)}
+	begin := func() *story {
+		y := newStory(-300 * day)
+		y.read(0, says(up)...)
+		return y
+	}
+	t.Run("caught before the gap", func(t *testing.T) {
+		t.Parallel()
+		y := begin()
+		y.read(15, saysNothing...) // it had no time to say when
+		y.want(t, "a", Down, "0 to 15.2")
+		y.read(30, says(down)...)
+		y.want(t, "a", Down, "0 to 15.2")
+		if !y.liar {
+			t.Error("nobody noticed that it can't be so")
+		}
+		y.want(t, "b", Down, "since 0.2 at least first") // that was only its word, too
+		y.read(30+3*day, says(down)...)
+		y.want(t, "a", Down, "0 to 4350.2")
+		y.read(45+3*day, says(down)...)
+		y.want(t, "a", Down, "0 to 4350.2")
+		// It gets another chance after an upgrade, and what was seen is still known.
+		y.liar = false
+		y.read(60+6*day, says(down)...)
+		y.want(t, "a", Down, "0 to 8700.2")
+		y.read(75+6*day, says(down)...)
+		y.want(t, "a", Down, "0 to 8700.2")
+		if !y.liar {
+			t.Error("it's believed again")
+		}
+	})
+	t.Run("it only says so after the gap", func(t *testing.T) {
+		t.Parallel()
+		y := begin()
+		y.read(15, saysNothing...)
+		y.read(15+3*day, saysNothing...)
+		y.want(t, "a", Down, "0 to 4335.2")
+		y.read(30+3*day, says(down)...)
+		y.want(t, "a", Down, "0 to 4335.2")
+	})
+	t.Run("caught long after it was seen", func(t *testing.T) {
+		t.Parallel()
+		y := newStory(0)
+		y.read(5, port("a", up, nil), port("b", down, nil))
+		// It says that a went down while the switch was starting, which could be so.
+		y.read(2*day, port("a", down, 10), port("b", down, 3))
+		y.want(t, "a", Down, "5 to 10.3")
+		y.read(15+2*day, port("a", down, 10), port("b", up, 3))
+		if !y.liar {
+			t.Error("nobody noticed that b has changed")
+		}
+		y.want(t, "a", Down, "5 to 2880.2") // it was up five minutes after the start, and that stays known
+	})
+	t.Run("without the states for days", func(t *testing.T) {
+		t.Parallel()
+		y, z := begin(), begin()
+		y.read(15, saysNothing...)
+		for m := 30; m <= 30+3*day; m += day / 2 {
+			y.read(float64(m), states...)
+			z.read(float64(m), states...)
+		}
+		y.read(45+3*day, saysNothing...)
+		y.want(t, "a", Down, "0 to 4365.2")
+		y.read(60+3*day, says(down)...)
+		y.want(t, "a", Down, "0 to 4365.2")
+		// The other one was up when somebody last looked, and says at once that it's been down for 200 days.
+		z.read(45+3*day, says(down)...)
+		z.want(t, "a", Down, "0 to 4365.2")
+		z.read(60+3*day, says(down)...)
+		z.want(t, "a", Down, "0 to 4365.2")
+	})
+}
+
+// A switch can answer for weeks without saying how its ports are. Nobody has looked at them then.
+func TestWithoutTheStates(t *testing.T) {
+	t.Parallel()
+	const day = 24 * 60
+	y := newStory(-10 * day)
+	y.read(0, port("a", down, nil), port("b", up, nil))
+	for m := 15; m < 60*day; m += day / 2 {
+		y.read(float64(m), port("a", 0, nil), port("b", 0, nil))
+	}
+	for _, name := range []string{"a", "b"} {
+		if m := y.states[name].Missing; !m.Equal(at(0)) {
+			t.Errorf("nobody has looked at %s since %v", name, m)
+		}
+	}
+	y.read(60*day, port("a", down, nil), port("b", down, nil))
+	y.read(60*day+15, port("a", down, nil), port("b", down, nil))
+	y.want(t, "a", Down, "since 86400.2 at least first")
+	y.want(t, "b", Down, "0 to 86400.2")
+	// For less than a day, nothing starts over.
+	y.read(60*day+30, port("a", 0, nil), port("b", 0, nil))
+	y.read(61*day, port("a", down, nil), port("b", down, nil))
+	y.want(t, "a", Down, "since 86400.2 at least first")
+	if len(y.news) > 0 {
+		t.Errorf("the news are %q", y.news)
+	}
 }
 
 func TestSwitchedOff(t *testing.T) {
@@ -410,7 +580,29 @@ func simulate(t *testing.T, seed int) (exact int, liar bool) {
 		}
 		now = next
 
+		if liar && r.IntN(12) == 0 {
+			liar = false // it runs another version now, and gets another chance
+		}
 		reading := Reading{Began: now, Ended: now.Add(time.Duration(1+r.IntN(20)) * time.Second), Before: before, Liar: liar}
+		take := func() {
+			out := reading.Take(known)
+			stored := map[string]bool{}
+			for _, s := range out.States {
+				if stored[s.Port] {
+					t.Errorf("seed %d: port %s is stored twice", seed, s.Port)
+				}
+				known[s.Port], stored[s.Port] = s, true
+			}
+			liar, before = out.Liar, now
+		}
+		if len(polls) > 0 && r.IntN(12) == 0 {
+			// It answers, and doesn't say how its ports are.
+			for i := range was {
+				reading.Ports = append(reading.Ports, Said{Port: strconv.Itoa(i)})
+			}
+			take()
+			continue
+		}
 		notes := kind != silent && r.IntN(8) > 0
 		if notes {
 			after := reading.Ended.Sub(reading.Began)
@@ -441,11 +633,7 @@ func simulate(t *testing.T, seed int) (exact int, liar bool) {
 			reading.Ports = append(reading.Ports, p)
 		}
 		polls = append(polls, poll)
-		out := reading.Take(known)
-		for _, s := range out.States {
-			known[s.Port] = s
-		}
-		liar, before = out.Liar, now
+		take()
 		if liar && kind != stuck {
 			t.Errorf("seed %d: a switch that's honest isn't believed", seed)
 		}
@@ -472,10 +660,28 @@ func simulate(t *testing.T, seed int) (exact int, liar bool) {
 					visible = true
 				}
 			}
+			// After a long time without a reading, it's never said to have been like that since before, unless the switch
+			// could tell. Then nobody knows of a change before it either.
+			forgotten := false
+			for j, p := range polls {
+				if j == 0 || p.at.Sub(polls[j-1].at) <= longGone {
+					continue
+				}
+				if w.since.After(polls[j-1].at) && !w.since.After(p.at) && (kind != stuck || s.LastChange == nil) && w.since.After(s.Since.By.Add(slack+time.Second)) {
+					fail("nobody was looking when it changed")
+				}
+				forgotten = forgotten || !w.since.After(polls[j-1].at)
+			}
 			if len(w.all) == 0 || w.since.Before(polls[0].at) {
 				visible = kind != stuck || liar // there's nothing to miss
 			}
 			const close = slack + time.Second
+			// Whatever the switch says, and however long nobody looked.
+			for _, p := range polls {
+				if p.up[i] != w.up && p.at.After(s.Since.By.Add(close)) {
+					fail(fmt.Sprintf("somebody has seen it otherwise at %v", p.at))
+				}
+			}
 			switch {
 			case !visible:
 			case kind == stuck && s.LastChange != nil: // a lie that nobody could see through
@@ -483,7 +689,7 @@ func simulate(t *testing.T, seed int) (exact int, liar bool) {
 				fail("it has changed since")
 			case !s.Since.After.IsZero() && w.since.Before(s.Since.After.Add(-close)):
 				fail("it hasn't changed since")
-			case other && s.Since.After.IsZero():
+			case other && s.Since.After.IsZero() && !forgotten:
 				fail("nobody remembers when it changed")
 			}
 			if !s.Since.After.IsZero() && s.Since.By.Sub(s.Since.After) < 10*time.Second {

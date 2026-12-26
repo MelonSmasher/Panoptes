@@ -41,6 +41,8 @@ const (
 	// PortServiceListPortChangesProcedure is the fully-qualified name of the PortService's
 	// ListPortChanges RPC.
 	PortServiceListPortChangesProcedure = "/panoptes.api.v1.PortService/ListPortChanges"
+	// PortServiceListVlansProcedure is the fully-qualified name of the PortService's ListVlans RPC.
+	PortServiceListVlansProcedure = "/panoptes.api.v1.PortService/ListVlans"
 )
 
 // PortServiceClient is a client for the panoptes.api.v1.PortService service.
@@ -53,6 +55,9 @@ type PortServiceClient interface {
 	ListPortHosts(context.Context, *connect.Request[v1.ListPortHostsRequest]) (*connect.Response[v1.ListPortHostsResponse], error)
 	// ListPortChanges returns when a port went up and down, the newest first, for up to two years.
 	ListPortChanges(context.Context, *connect.Request[v1.ListPortChangesRequest]) (*connect.Response[v1.ListPortChangesResponse], error)
+	// ListVlans returns the VLANs of all switches that are in use, by number: those that a switch knows, that
+	// are on a port, or that a device is in. It's NOT_FOUND if there's no such site.
+	ListVlans(context.Context, *connect.Request[v1.ListVlansRequest]) (*connect.Response[v1.ListVlansResponse], error)
 }
 
 // NewPortServiceClient constructs a client for the panoptes.api.v1.PortService service. By default,
@@ -84,6 +89,12 @@ func NewPortServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(portServiceMethods.ByName("ListPortChanges")),
 			connect.WithClientOptions(opts...),
 		),
+		listVlans: connect.NewClient[v1.ListVlansRequest, v1.ListVlansResponse](
+			httpClient,
+			baseURL+PortServiceListVlansProcedure,
+			connect.WithSchema(portServiceMethods.ByName("ListVlans")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -92,6 +103,7 @@ type portServiceClient struct {
 	listPorts       *connect.Client[v1.ListPortsRequest, v1.ListPortsResponse]
 	listPortHosts   *connect.Client[v1.ListPortHostsRequest, v1.ListPortHostsResponse]
 	listPortChanges *connect.Client[v1.ListPortChangesRequest, v1.ListPortChangesResponse]
+	listVlans       *connect.Client[v1.ListVlansRequest, v1.ListVlansResponse]
 }
 
 // ListPorts calls panoptes.api.v1.PortService.ListPorts.
@@ -109,6 +121,11 @@ func (c *portServiceClient) ListPortChanges(ctx context.Context, req *connect.Re
 	return c.listPortChanges.CallUnary(ctx, req)
 }
 
+// ListVlans calls panoptes.api.v1.PortService.ListVlans.
+func (c *portServiceClient) ListVlans(ctx context.Context, req *connect.Request[v1.ListVlansRequest]) (*connect.Response[v1.ListVlansResponse], error) {
+	return c.listVlans.CallUnary(ctx, req)
+}
+
 // PortServiceHandler is an implementation of the panoptes.api.v1.PortService service.
 type PortServiceHandler interface {
 	// ListPorts is INVALID_ARGUMENT if a filter makes no sense, and NOT_FOUND if there's no such site or
@@ -119,6 +136,9 @@ type PortServiceHandler interface {
 	ListPortHosts(context.Context, *connect.Request[v1.ListPortHostsRequest]) (*connect.Response[v1.ListPortHostsResponse], error)
 	// ListPortChanges returns when a port went up and down, the newest first, for up to two years.
 	ListPortChanges(context.Context, *connect.Request[v1.ListPortChangesRequest]) (*connect.Response[v1.ListPortChangesResponse], error)
+	// ListVlans returns the VLANs of all switches that are in use, by number: those that a switch knows, that
+	// are on a port, or that a device is in. It's NOT_FOUND if there's no such site.
+	ListVlans(context.Context, *connect.Request[v1.ListVlansRequest]) (*connect.Response[v1.ListVlansResponse], error)
 }
 
 // NewPortServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -146,6 +166,12 @@ func NewPortServiceHandler(svc PortServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(portServiceMethods.ByName("ListPortChanges")),
 		connect.WithHandlerOptions(opts...),
 	)
+	portServiceListVlansHandler := connect.NewUnaryHandler(
+		PortServiceListVlansProcedure,
+		svc.ListVlans,
+		connect.WithSchema(portServiceMethods.ByName("ListVlans")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/panoptes.api.v1.PortService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PortServiceListPortsProcedure:
@@ -154,6 +180,8 @@ func NewPortServiceHandler(svc PortServiceHandler, opts ...connect.HandlerOption
 			portServiceListPortHostsHandler.ServeHTTP(w, r)
 		case PortServiceListPortChangesProcedure:
 			portServiceListPortChangesHandler.ServeHTTP(w, r)
+		case PortServiceListVlansProcedure:
+			portServiceListVlansHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -173,4 +201,8 @@ func (UnimplementedPortServiceHandler) ListPortHosts(context.Context, *connect.R
 
 func (UnimplementedPortServiceHandler) ListPortChanges(context.Context, *connect.Request[v1.ListPortChangesRequest]) (*connect.Response[v1.ListPortChangesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.PortService.ListPortChanges is not implemented"))
+}
+
+func (UnimplementedPortServiceHandler) ListVlans(context.Context, *connect.Request[v1.ListVlansRequest]) (*connect.Response[v1.ListVlansResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.PortService.ListVlans is not implemented"))
 }

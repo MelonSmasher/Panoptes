@@ -175,10 +175,10 @@ function Group({ group: { name, through, devices, list, more, query, ports }, op
           </li>
         ))}
       </ul>
-      {more > 0 && <p>And {more.toLocaleString("en")} more that aren't listed here.</p>}
+      {more > 0 && <p>And {more.toLocaleString("en")} more</p>}
       {query && (
         <p>
-          <QueryLink query={query}>Search for them</QueryLink>, which also finds those that were last seen there and have left.
+          <QueryLink query={query}>Search for them</QueryLink>
         </p>
       )}
     </details>

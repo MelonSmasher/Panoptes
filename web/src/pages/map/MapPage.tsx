@@ -5,6 +5,7 @@ import { useSession } from "../../auth/SessionGate";
 import { Face, frontsOf, type Front } from "../../parts/Face";
 import { QueryLink } from "../../parts/QueryLink";
 import { SearchBar } from "../../parts/SearchBar";
+import { useChoices } from "../../parts/useChoices";
 import { useShown } from "../../parts/useShown";
 import { useWidth } from "../../parts/useWidth";
 import { Words } from "../../parts/Words";
@@ -19,13 +20,14 @@ import { forHowLong } from "../search/parts/Ago";
 import { namesOf, troubleOn, useDevicesOn, type Trouble } from "../search/parts/trouble";
 import { Loaded } from "../settings/parts";
 import { Board, portKey } from "./Board";
-import { leastWidth } from "./board";
+import { layOutBoard } from "./board";
 import { ChosenCable, ChosenPort } from "./Chosen";
 import { mapQuery, pullQuery, sitesQuery, useMapApi } from "./data/source";
 import type { MapNode, MapSite, Pick, SiteMap } from "./data/types";
 import { endQuery, inVlan, linkKey, look } from "./links";
+import { SwitchChooser } from "./SwitchChooser";
 import { cutBy, PullButton, PulledAnswer, usePull, type Cut } from "./Pulled";
-import { aboutNode, addressOf, connectionsOf, kinds, mostOfAKind, nameOf, onPort, portRanges, portsOf, portWords, rootOf, topOf, troubleAt, wiring, wrongWith, type Connection } from "./view";
+import { aboutNode, addressOf, connectionsOf, isGear, kinds, mostFaces, mostOf, nameOf, onPort, portRanges, portsOf, portWords, rootOf, topOf, troubleAt, wiring, wrongWith, type Connection } from "./view";
 import "../../parts/section.css";
 import "./map.css";
 
@@ -78,12 +80,15 @@ function Site({ site, sites }: { site: MapSite; sites: MapSite[] }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { data: map, error, refetch } = useQuery(mapQuery(useMapApi(), site.id));
-  const [vlan, setVlan] = useState("");
   const admin = useSession().session.role === "admin";
   useTitle(`Map of ${site.name}`);
   const root = map && rootOf(map, params.get("switch"));
   const vlans = map?.vlans.filter((v) => v.id !== undefined) ?? [];
+  const [chosen, choose] = useChoices("vlan");
+  const vlan = vlans.some((v) => String(v.id) === chosen.vlan) ? chosen.vlan : "";
   const only = vlan === "" ? undefined : Number(vlan);
+  const starts = map?.nodes.filter((n) => n.polled && !n.otherSite) ?? [];
+  const onTop = (node: MapNode) => (node.otherSite ? void navigate(`${mapPath(node.otherSite.id)}?${new URLSearchParams({ switch: addressOf(node) })}`) : setParams((was) => new URLSearchParams([...[...was].filter(([name]) => name !== "switch"), ["switch", addressOf(node)]])));
   return (
     <>
       <header className="map__head bleed">
@@ -99,8 +104,9 @@ function Site({ site, sites }: { site: MapSite; sites: MapSite[] }) {
               options={sites.map((s) => ({ value: s.id, name: s.polled === 0 ? `${s.name}, where nothing is read` : s.name }))}
             />
           )}
+          {root && starts.some((n) => n.id !== root.id) && <SwitchChooser nodes={starts} root={root} onChoose={onTop} />}
           {vlans.length > 0 && (
-            <Words label="VLAN" value={vlan} onChange={setVlan} options={[{ value: "", name: "Every VLAN" }, ...vlans.map(({ id, name }) => ({ value: String(id), name: name ? `${id} ${name}` : String(id) }))]} />
+            <Words label="VLAN" value={vlan} onChange={(id) => choose("vlan", id)} options={[{ value: "", name: "Every VLAN" }, ...vlans.map(({ id, name }) => ({ value: String(id), name: name ? `${id} ${name}` : String(id) }))]} />
           )}
         </div>
       </header>
@@ -118,7 +124,7 @@ function Site({ site, sites }: { site: MapSite; sites: MapSite[] }) {
           map={map}
           root={root}
           vlan={only}
-          onTop={(node) => (node.otherSite ? void navigate(`${mapPath(node.otherSite.id)}?${new URLSearchParams({ switch: addressOf(node) })}`) : setParams({ switch: addressOf(node) }))}
+          onTop={onTop}
         />
       )}
     </>
@@ -146,12 +152,12 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
 
   // Its own ports, and those of the switches that it leads to. Without them, there are still the ones that the map knows.
   const { data: ports } = useQuery({ ...portsQuery(search, root.device?.id ?? ""), enabled: root.device !== undefined, retry: false });
-  const others = [...new Map(all.filter((c) => c.node.polled && c.node.device).map((c) => [c.node.device!.id, c.node])).values()].slice(0, mostOfAKind);
+  const others = [...new Map(all.filter((c) => c.node.polled && c.node.device).map((c) => [c.node.device!.id, c.node])).values()].slice(0, mostFaces);
   const faces = useQueries({ queries: others.map((node) => ({ ...portsQuery(search, node.device!.id), retry: false })) });
   const { hits, missing, looking } = useDevicesOn(root.device?.id);
 
   const many = Map.groupBy(new Map(all.map((c) => [c.node.id, c.node])).values(), (node) => node.kind);
-  const folded = [...many].flatMap(([kind, nodes]) => (nodes.length > mostOfAKind && !open.includes(kind) ? [{ kind, nodes }] : []));
+  const folded = [...many].flatMap(([kind, nodes]) => (nodes.length > mostOf(kind) ? [{ kind, nodes }] : []));
   const connections = all.filter((c) => !folded.some((f) => f.kind === c.node.kind));
   const frontOf = new Map(others.flatMap((node, i): [string, Front][] => (faces[i]?.data ? frontsOf(faces[i].data.ports).slice(0, 1).map((front) => [node.id, front]) : [])));
   const fronts = useMemo(() => topOf(root, connectionsOf(map, root), ports), [map, root, ports]);
@@ -170,8 +176,11 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
   const pulling = cable && cable.link.cables > 1 ? `all ${cable.link.cables} cables` : "the cable";
   const what = cable ? `${pulling} to ${visible(nameOf(cable.node))}` : port !== undefined ? `port ${visible(port)}` : visible(nameOf(root));
   const { neighbors, cables } = wiring(connections, fronts, (node) => frontOf.get(node.id), cut?.measured);
-  const drawn = width >= Math.max(leastDrawn, leastWidth(fronts));
-  const inUse = fronts.flatMap((f) => f.ports).filter((p) => p.used).length;
+  // A drawing that's wider than the page hides what's at its right end, and the list hides nothing.
+  const board = width >= leastDrawn ? layOutBoard({ fronts, neighbors, cables, width }) : undefined;
+  const drawn = board !== undefined && board.width <= width;
+  // Every socket that's drawn, as on the switch's own page.
+  const sockets = fronts.flatMap((f) => [...f.ports, ...f.uplinks]);
   const looks = new Set(connections.map((c) => look(c.link)));
   return (
     <>
@@ -187,10 +196,10 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
           <h2>
             <Untrusted text={nameOf(root)} />
           </h2>
-          {root.stale && <p className="flag">{root.lastSeen ? `Hasn't answered for ${forHowLong(root.lastSeen)}` : "Doesn't answer"}, so this is how things were</p>}
+          {root.stale && <p className="flag">{root.lastSeen ? `Hasn't answered for ${forHowLong(root.lastSeen)}` : "Doesn't answer"}</p>}
           <p className="quiet">
             {root.description && <Untrusted text={`${root.description}, `} />}
-            <QueryLink query={root.query}>{counted(root.devices, "device")}</QueryLink>, {inUse} of {counted(fronts.reduce((n, f) => n + f.ports.length, 0), "port")} {root.stale ? "were in use then" : "in use"}
+            <QueryLink query={root.query}>{counted(root.devices, "device")}</QueryLink>, {sockets.filter((p) => p.used).length} of {counted(sockets.length, "port")} {root.stale ? "were in use then" : "in use"}
           </p>
           {chosen === undefined && !pull.asked && (
             <p>
@@ -202,34 +211,40 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
         </header>
         {drawn ? (
           <div className="map__scroll">
-            <Board root={root} fronts={fronts} all={all} connections={connections} neighbors={neighbors} cables={cables} trouble={trouble} only={only} vlan={vlan} width={width} cut={cut} chosen={chosen} onChoose={choose} />
+            <Board root={root} fronts={fronts} board={board} all={all} connections={connections} trouble={trouble} only={only} vlan={vlan} cut={cut} chosen={chosen} onChoose={choose} />
           </div>
         ) : (
-          <PortList root={root} fronts={fronts} all={all} connections={connections} trouble={trouble} vlan={vlan} cut={cut} chosen={chosen} onChoose={choose} />
+          <PortList wide={width >= leastDrawn} root={root} fronts={fronts} all={all} connections={connections} trouble={trouble} vlan={vlan} cut={cut} chosen={chosen} onChoose={choose} />
         )}
-        {(folded.length > 0 || open.length > 0) && (
+        {folded.length > 0 && (
           <ul className="map__folded">
-            {folded.map(({ kind, nodes }) => (
-              <li key={kind}>
-                <button className={cut && nodes.every((node) => cut.node(node.id)) ? "button map__cut" : "button"} type="button" onClick={() => setOpen([...open, kind])}>
-                  {nodes.length} {kinds[kind].many}
-                </button>{" "}
-                {/* They have no cables on the drawing, so this says where they'd start. */}
-                <span className="quiet">{whereOf(all.filter((c) => c.node.kind === kind), fronts)}</span>
-              </li>
-            ))}
-            {open.map((kind) => (
-              <li key={kind}>
-                <button className="word" type="button" onClick={() => setOpen(open.filter((k) => k !== kind))}>
-                  Put the {kinds[kind as MapNode["kind"]].many} together again
-                </button>
-              </li>
-            ))}
+            {folded.map(({ kind, nodes }) => {
+              const own = all.filter((c) => c.node.kind === kind);
+              const shown = open.includes(kind);
+              return (
+                <li key={kind}>
+                  <button className={cut && nodes.every((node) => cut.node(node.id)) ? "map__group map__cut" : "map__group"} type="button" aria-expanded={shown} onClick={() => setOpen(shown ? open.filter((k) => k !== kind) : [...open, kind])}>
+                    <strong className="loud">
+                      {nodes.length} {kinds[kind].many}
+                    </strong>
+                    {/* They have no cables on the drawing, so this says where they'd start. */}
+                    <span>{whereOf(own, fronts)}</span>
+                  </button>
+                  {shown && (
+                    <ul className="map__rows map__rows--wide" aria-label={`The ${kinds[kind].many}`}>
+                      {rowsOf(own, fronts, trouble).map(({ key, ...row }) => (
+                        <PortRow key={key} {...row} root={root} fronts={fronts} vlan={vlan} cut={cut} chosen={chosen === key} onChoose={choose} />
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
         {drawn && connections.length > 0 && <Legend looks={looks} many={connections.some((c) => c.link.cables > 1)} blocked={connections.some((c) => c.link.current && c.link.stpState === "blocked")} bad={trouble.size > 0} gone={looks.has("old")} />}
       </div>
-      <Elsewhere map={map} root={root} onTop={onTop} />
+      <Elsewhere map={map} root={root} />
     </>
   );
 }
@@ -265,7 +280,7 @@ function About({ map, vlan }: { map: SiteMap; vlan?: number }) {
           {found.query && (
             <>
               {" "}
-              <QueryLink query={found.query}>A search for it</QueryLink> also finds those that have left.
+              <QueryLink query={found.query}>Search for them</QueryLink>
             </>
           )}
         </p>
@@ -328,6 +343,8 @@ function Legend({ looks, many, blocked, bad, gone }: { looks: Set<ReturnType<typ
 }
 
 interface PortListProps {
+  /** There's room for several columns. */
+  wide: boolean;
   root: MapNode;
   fronts: Front[];
   /** All of its cables, and those that aren't put together with others of their kind. */
@@ -343,12 +360,30 @@ interface PortListProps {
 /** How sure it is that a cable is there. Without room for cables, it takes words. */
 const doubts: Partial<Record<ReturnType<typeof look>, string>> = { one: "Only one end says so", guess: "Worked out from where addresses are seen" };
 
+interface Row {
+  key: string;
+  ports: string[];
+  connection?: Connection;
+  trouble?: Trouble;
+}
+
+/** In the order of the switch's ports, after what's new or wrong, and after what the network is made of. */
+function rowsOf(connections: Connection[], fronts: Front[], trouble: Map<string, Trouble>, more: Row[] = []): Row[] {
+  const order = new Map(fronts.flatMap((f) => [...f.ports, ...f.uplinks]).map((p, i) => [p.name, i]));
+  const place = ({ ports }: Row) => order.get(ports[0]!) ?? Infinity;
+  const isWrong = ({ connection: c, trouble: found }: Row) => found !== undefined || (c !== undefined && wrongWith(c) !== undefined);
+  const leadsOn = ({ connection: c }: Row) => c !== undefined && isGear(c.node);
+  return [...connections.map((c): Row => ({ key: c.key, ports: portsOf(c), connection: c, trouble: troubleAt(c, trouble) })), ...more].toSorted(
+    (a, b) => Number(isWrong(b)) - Number(isWrong(a)) || Number(leadsOn(b)) - Number(leadsOn(a)) || place(a) - place(b) || 0,
+  );
+}
+
 /**
  * The same without room for cables: the switch, and then what's on its ports, the new and wrong things first.
  * A port has one line. What it leads to comes first, or somebody would take a device behind an access point for
  * what's plugged in.
  */
-function PortList({ root, fronts, all, connections, trouble, vlan, cut, chosen, onChoose }: PortListProps) {
+function PortList({ wide, root, fronts, all, connections, trouble, vlan, cut, chosen, onChoose }: PortListProps) {
   const gone = connections.filter((c) => !c.link.current).flatMap(portsOf);
   // Something at the other end says so, whatever the switch calls the port.
   const wired = new Set(all.filter((c) => c.link.current).flatMap(portsOf));
@@ -357,68 +392,23 @@ function PortList({ root, fronts, all, connections, trouble, vlan, cut, chosen, 
     const own = (p: Front["ports"][number]) => ({ ...p, used: (p.used || wired.has(p.name)) && !cut?.port(p.name) && !disconnected.has(p.name), marked: trouble.has(p.name) || gone.includes(p.name) });
     return { ports: front.ports.map(own), uplinks: front.uplinks.map(own) };
   };
-  const uplinks = new Set(fronts.flatMap((f) => f.uplinks.map((p) => p.name)));
-  const socket = (port: string) => (port ? portWords(port, uplinks.has(port), fronts.length > 1) : "?");
-  const ports = fronts.flatMap((f) => [...f.ports, ...f.uplinks]);
-  const order = new Map(ports.map((p, i) => [p.name, i]));
   // Nobody should take somebody behind an access point for what's plugged in, only because that one is with its kind.
   const shown = all.filter((c) => connections.includes(c) || troubleAt(c, trouble));
   const cabled = new Set(shown.flatMap((c) => [c.here.port, ...c.here.members]));
-  const rows = [
-    ...shown.map((c) => ({ key: c.key, ports: portsOf(c), connection: c, trouble: troubleAt(c, trouble) })),
-    ...[...trouble].filter(([port]) => !cabled.has(port)).map(([port, found]) => ({ key: portKey(port), ports: [port], connection: undefined, trouble: found })),
-  ].toSorted((a, b) => Number(isWrong(b)) - Number(isWrong(a)) || (order.get(a.ports[0]!) ?? Infinity) - (order.get(b.ports[0]!) ?? Infinity));
-  const listed = new Set(rows.flatMap((r) => r.ports));
-  const others = ports.filter((p) => p.used && !listed.has(p.name)).length;
+  const rows = rowsOf(shown, fronts, trouble, [...trouble].filter(([port]) => !cabled.has(port)).map(([port, found]) => ({ key: portKey(port), ports: [port], trouble: found })));
+  // Those that share a box say below on which ports they are.
+  const listed = new Set([...rows.flatMap((r) => r.ports), ...all.flatMap(portsOf)]);
+  const others = fronts.flatMap((f) => [...f.ports, ...f.uplinks]).filter((p) => p.used && !listed.has(p.name)).length;
   const more = `${counted(others, "more port")} ${root.stale ? "were in use" : "in use"}`;
   return (
     <div className="map__list">
       {fronts.map((front, i) => (
         <Face key={i} front={mark(front)} size="medium" />
       ))}
-      <ul>
-        {rows.map(({ key, ports: own, connection: c, trouble: found }) => {
-          const wrong = c && wrongWith(c);
-          const left = c && !c.link.current;
-          const off = cut && (c ? cut.node(c.node.id) : own.every(cut.port));
-          // The neighbor itself, or somebody behind it.
-          const itself = !c || found?.names[0] === nameOf(c.node);
-          const doubt = c && doubts[look(c.link)];
-          return (
-            <li key={key}>
-              <button type="button" aria-pressed={chosen === key} onClick={() => onChoose(key)}>
-                <span className={["plate", found && "plate--bad", left && "plate--was plate--bad", off && !found && !left && "plate--was"].filter(Boolean).join(" ")}>{own.map(socket).join(", ")}</span>
-                <span className="map__who">
-                  <strong>
-                    <Untrusted text={c ? nameOf(c.node) : found!.names[0]!} name />
-                    {!c && found!.names.length > 1 && ` and ${found!.names.length - 1} more`}
-                  </strong>
-                  {c && (
-                    <span className="quiet">
-                      <Untrusted text={aboutNode(c.node, onPort(root, c, vlan), vlan)} />
-                      {doubt && `. ${doubt}`}
-                      {c.link.current && c.link.stpState === "blocked" && ". Blocked by spanning tree"}
-                      {c.link.current && c.link.stpState === "unknown" && ". Spanning tree state isn't known"}
-                    </span>
-                  )}
-                  {off && <span>Would be cut off</span>}
-                  {c && cut?.measured(c.node.id) && <span>Checked against this</span>}
-                  {found && !itself && (
-                    <span>
-                      Behind it: <Untrusted text={namesOf(found)} />
-                    </span>
-                  )}
-                </span>
-                {(wrong || found) && (
-                  <span className="map__flags">
-                    {wrong && <span className="flag">{wrong}</span>}
-                    {found && <span className="flag">{found.why}</span>}
-                  </span>
-                )}
-              </button>
-            </li>
-          );
-        })}
+      <ul className={wide ? "map__rows map__rows--wide" : "map__rows"}>
+        {rows.map(({ key, ...row }) => (
+          <PortRow key={key} {...row} root={root} fronts={fronts} vlan={vlan} cut={cut} chosen={chosen === key} onChoose={onChoose} />
+        ))}
         {others > 0 && (
           <li className="map__others">
             {root.device ? <Link to={`/device/${encodeURIComponent(root.device.id)}/network`}>{more}</Link> : more}
@@ -429,82 +419,115 @@ function PortList({ root, fronts, all, connections, trouble, vlan, cut, chosen, 
   );
 }
 
-const isWrong = ({ connection, trouble }: { connection?: Connection; trouble?: Trouble }) => trouble !== undefined || (connection !== undefined && wrongWith(connection) !== undefined);
+interface PortRowProps extends Omit<Row, "key"> {
+  root: MapNode;
+  fronts: Front[];
+  vlan?: number;
+  cut?: Cut;
+  chosen: boolean;
+  onChoose(id: string): void;
+}
 
-/** What the switch at the top has no cable to, and the other switches that the map can start from. */
-function Elsewhere({ map, root, onTop }: { map: SiteMap; root: MapNode; onTop(node: MapNode): void }) {
-  const others = map.nodes.filter((n) => n.id !== root.id && n.polled && !n.otherSite);
-  const linked = new Set(map.links.flatMap((l) => [l.a.node, l.b.node]));
-  const far = map.nodes.filter((n) => !linked.has(n.id) && !n.polled);
-  const links = map.links.filter((l) => l.a.node !== root.id && l.b.node !== root.id);
-  const nodeOf = (id: string) => map.nodes.find((n) => n.id === id);
+/** One port, and what it leads to. */
+function PortRow({ ports: own, connection: c, trouble: found, root, fronts, vlan, cut, chosen, onChoose }: PortRowProps) {
+  const uplinks = new Set(fronts.flatMap((f) => f.uplinks.map((p) => p.name)));
+  const socket = (port: string) => (port ? portWords(port, uplinks.has(port), fronts.length > 1) : "?");
+  const wrong = c && wrongWith(c);
+  const left = c && !c.link.current;
+  const off = cut && (c ? cut.node(c.node.id) : own.every(cut.port));
+  // The neighbor itself, or somebody behind it.
+  const itself = !c || found?.names[0] === nameOf(c.node);
+  const doubt = c && doubts[look(c.link)];
   return (
-    <>
-      {links.length + far.length > 0 && (
-        <section className="map__rest" aria-labelledby="rest">
-          <h2 id="rest">The rest of this site</h2>
-          {links.length > 0 && (
-            <ul className="map__links" aria-label="Other cables">
-              {links.map((link) => {
-                const [a, b] = [nodeOf(link.a.node), nodeOf(link.b.node)];
-                if (!a || !b) return null;
-                const end = (node: MapNode, side: typeof link.a) => (
-                  <>
-                    <strong>
-                      <Untrusted text={nameOf(node)} />
-                    </strong>{" "}
-                    {side.port && (
-                      <QueryLink query={endQuery(side, node)} label={`${visible(side.port)} of ${visible(nameOf(node))}`}>
-                        <Untrusted text={side.port} />
-                      </QueryLink>
-                    )}
-                  </>
-                );
-                return (
-                  <li key={linkKey(link)}>
-                    <span>
-                      {end(a, link.a)} to {end(b, link.b)}
-                    </span>
-                    {link.current ? (
-                      <span className="quiet">
-                        {[
-                          { both: "Both ends say so", one: "Only one end says so", guess: "Worked out from where addresses are seen", old: "" }[look(link)],
-                          link.stpState === "blocked" && "Blocked by spanning tree",
-                        ]
-                          .filter(Boolean)
-                          .join(". ")}
-                      </span>
-                    ) : (
-                      <span className="flag">{wrongWith({ key: "", link, here: link.a, there: link.b, node: b })}</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+    <li>
+      <button type="button" aria-pressed={chosen} onClick={() => onChoose(c ? c.key : portKey(own[0]!))}>
+        <span className={["plate", found && "plate--bad", left && "plate--was plate--bad", off && !found && !left && "plate--was"].filter(Boolean).join(" ")}>{own.map(socket).join(", ")}</span>
+        <span className="map__who">
+          <strong>
+            <Untrusted text={c ? nameOf(c.node) : found!.names[0]!} name />
+            {!c && found!.names.length > 1 && ` and ${found!.names.length - 1} more`}
+          </strong>
+          {c && (
+            <span className="quiet">
+              <Untrusted text={aboutNode(c.node, onPort(root, c, vlan), vlan)} />
+              {doubt && `. ${doubt}`}
+              {c.link.current && c.link.stpState === "blocked" && ". Blocked by spanning tree"}
+              {c.link.current && c.link.stpState === "unknown" && ". Spanning tree state isn't known"}
+            </span>
           )}
-          {far.length > 0 && (
-            <p>
-              Nobody knows what these are connected to: <Untrusted text={list(far.map(nameOf))} />
-            </p>
+          {off && <span>Would be cut off</span>}
+          {c && cut?.measured(c.node.id) && <span>Checked against this</span>}
+          {found && !itself && (
+            <span>
+              Behind it: <Untrusted text={namesOf(found)} />
+            </span>
           )}
-        </section>
-      )}
-      {others.length > 0 && (
-        <section className="map__rest" aria-labelledby="others">
-          <h2 id="others">Start from another switch</h2>
-          <ul className="map__switches">
-            {others.map((node) => (
-              <li key={node.id}>
-                <button className="word" type="button" onClick={() => onTop(node)}>
-                  <Untrusted text={nameOf(node)} />
-                </button>{" "}
-                <span className="quiet">{node.stale ? "doesn't answer" : node.devices > 0 && counted(node.devices, "device")}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </>
+        </span>
+        {(wrong || found) && (
+          <span className="map__flags">
+            {wrong && <span className="flag">{wrong}</span>}
+            {found && <span className="flag">{found.why}</span>}
+          </span>
+        )}
+      </button>
+    </li>
   );
 }
 
+/** What nobody finds by going from switch to switch: what's gone somewhere else, and what no switch that's read leads to. */
+function Elsewhere({ map, root }: { map: SiteMap; root: MapNode }) {
+  const nodeOf = new Map(map.nodes.map((n) => [n.id, n]));
+  const linked = new Set(map.links.flatMap((l) => [l.a.node, l.b.node]));
+  const far = map.nodes.filter((n) => !linked.has(n.id) && !n.polled);
+  const links = map.links.filter((l) => l.a.node !== root.id && l.b.node !== root.id && (!l.current || ![l.a, l.b].some((end) => nodeOf.get(end.node)?.polled)));
+  if (links.length + far.length === 0) return null;
+  return (
+    <section className="map__rest" aria-labelledby="rest">
+      <h2 id="rest">The rest of this site</h2>
+      {links.length > 0 && (
+        <ul className="map__links" aria-label="Other cables">
+          {links.map((link) => {
+            const [a, b] = [nodeOf.get(link.a.node), nodeOf.get(link.b.node)];
+            if (!a || !b) return null;
+            const end = (node: MapNode, side: typeof link.a) => (
+              <>
+                <strong>
+                  <Untrusted text={nameOf(node)} />
+                </strong>{" "}
+                {side.port && (
+                  <QueryLink query={endQuery(side, node)} label={`${visible(side.port)} of ${visible(nameOf(node))}`}>
+                    <Untrusted text={side.port} />
+                  </QueryLink>
+                )}
+              </>
+            );
+            return (
+              <li key={linkKey(link)}>
+                <span>
+                  {end(a, link.a)} to {end(b, link.b)}
+                </span>
+                {link.current ? (
+                  <span className="quiet">
+                    {[
+                      { both: "Both ends say so", one: "Only one end says so", guess: "Worked out from where addresses are seen", old: "" }[look(link)],
+                      link.stpState === "blocked" && "Blocked by spanning tree",
+                    ]
+                      .filter(Boolean)
+                      .join(". ")}
+                  </span>
+                ) : (
+                  <span className="flag">{wrongWith({ key: "", link, here: link.a, there: link.b, node: b })}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {far.length > 0 && (
+        <p>
+          Nobody knows what these are connected to: <Untrusted text={list(far.map(nameOf))} />
+        </p>
+      )}
+    </section>
+  );
+}

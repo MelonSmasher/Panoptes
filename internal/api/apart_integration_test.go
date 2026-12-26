@@ -65,6 +65,7 @@ var readsToTry = map[string]string{
 	"PortService/ListPorts":       "{}\n{\"siteId\": \"hq\", \"freeDays\": 1}\n{\"deviceId\": \"dev\", \"vlan\": 1}\n{\"deviceId\": \"theirs\"}\n{\"siteId\": \"{site}\"}\n{\"neighbor\": \"a\", \"text\": \"0\"}\n{\"mismatches\": [\"PORT_MISMATCH_VLAN\", \"PORT_MISMATCH_SPEED\", \"PORT_MISMATCH_DUPLEX\"]}",
 	"PortService/ListPortHosts":   "{\"deviceId\": \"dev\", \"port\": \"80\"}\n{\"deviceId\": \"theirs\", \"port\": \"80\"}",
 	"PortService/ListPortChanges": "{\"deviceId\": \"dev\", \"port\": \"80\"}\n{\"deviceId\": \"theirs\", \"port\": \"80\"}",
+	"PortService/ListVlans":       "{}\n{\"siteId\": \"hq\"}\n{\"siteId\": \"{site}\"}",
 
 	"ScanService/GetPictureSettings": `{}`,
 	"ScanService/GetDeviceScans":     "{\"deviceId\": \"dev\"}\n{\"deviceId\": \"theirs\"}",

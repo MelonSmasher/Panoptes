@@ -319,6 +319,8 @@ type run struct {
 	cause    *cause
 	replaced *Binding
 	housed   map[DeviceID]bool
+	// came is when new devices came to a polled device's address, for those that are newcomers there.
+	came map[DeviceID]time.Time
 	// turned has, for each address, the table that has just learned or forgotten something about it.
 	turned map[AddrKey]Table
 
@@ -345,7 +347,7 @@ func (e *Engine) start(st *State, now time.Time) *run {
 	return &run{
 		Engine: e, st: st, now: stamp(now),
 		reindex: map[DeviceID]bool{}, baseline: map[AddrKey]bool{}, news: map[AddrKey][]Span{}, arrived: map[AddrKey][]Answer{},
-		days: map[DeviceDay]bool{}, housed: map[DeviceID]bool{}, turned: map[AddrKey]Table{},
+		days: map[DeviceDay]bool{}, housed: map[DeviceID]bool{}, came: map[DeviceID]time.Time{}, turned: map[AddrKey]Table{},
 	}
 }
 
@@ -393,7 +395,12 @@ func (r *run) observe(s sighting) error {
 				!s.at.Add(-s.window).After(addr.Claim.Last) {
 				s.baseline = s.baseline || addr.Claim.Baseline
 			}
+			var came time.Time
+			if r.st.newcomer(addr, s) {
+				came, _ = r.st.cameThere(s)
+			}
 			dev = r.newDevice(s)
+			r.came[dev.ID] = came
 		}
 	}
 	if dev != nil {

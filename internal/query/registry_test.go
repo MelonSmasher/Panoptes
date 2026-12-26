@@ -109,6 +109,16 @@ func TestFiltersComeByPhase(t *testing.T) {
 	}
 }
 
+// The page with all filters lists them one below the other, and nobody reads a paragraph there.
+func TestEachFilterIsDescribedInOneSentence(t *testing.T) {
+	t.Parallel()
+	for _, f := range Default().Fields(99) {
+		if strings.Contains(f.Doc, ". ") || len(f.Doc) > 160 {
+			t.Errorf("%s takes more than a sentence: %q", f.Name, f.Doc)
+		}
+	}
+}
+
 func TestIndexPath(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]string{

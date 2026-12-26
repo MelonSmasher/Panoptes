@@ -415,6 +415,38 @@ func (l *lines) String() string {
 	return l.text.String()
 }
 
+// guarding has a firewall guard say the same until the test is over, as often as a real one. A check only counts for status.MaxAge, and on a busy
+// machine a test can take longer than that.
+func guarding(t *testing.T, dir string, s status.Status) {
+	t.Helper()
+	check := func() error {
+		now, err := status.Now()
+		if err != nil {
+			return err
+		}
+		s.Checked = now
+		return status.Write(dir, s)
+	}
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(status.Interval):
+				if err := check(); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+	}()
+	t.Cleanup(func() { close(stop); <-stopped })
+}
+
 // smallSwitch is a device with two ports, one of which has a host.
 func smallSwitch(t *testing.T) *snmptest.Agent {
 	t.Helper()
@@ -514,14 +546,8 @@ func TestAnEyeReadsASwitch(t *testing.T) {
 	if n := len(agent.Requests()); n > 0 {
 		t.Errorf("without a guard, it asks the switch %d things", n)
 	}
-	now, err := status.Now()
-	if err != nil {
-		t.Fatal(err)
-	}
 	// The simulated switch is on this host, and so behind the loopback interface.
-	if err := status.Write(o.GuardDir, status.Status{State: status.OK, Management: []string{"lo"}, Checked: now}); err != nil {
-		t.Fatal(err)
-	}
+	guarding(t, o.GuardDir, status.Status{State: status.OK, Management: []string{"lo"}})
 	says("that it has read the system", snmpSystem, ran)
 	says("that it has read the interfaces", snmpInterfaces, ran)
 

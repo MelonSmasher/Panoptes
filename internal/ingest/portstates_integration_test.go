@@ -112,14 +112,14 @@ func TestIntegrationSinceWhenPortsAreDown(t *testing.T) {
 	three.AdminStatus = offNow.Enum()
 	c.read(t, 30, c.eth(1, "0/1", downNow, 7), c.eth(2, "0/2", downNow, 26), three)
 	c.since(t, "0/1 down 7.0 to 7.0 ", "0/2 down 26.0 to 26.0 ", "0/3 down 5.0 to 5.0 ", "0/4 down -90.0 to -90.0 ")
-	c.changes(t, "0/1 2 7.0 2", "0/2 2 26.0 2", "0/3 2 15.0 901", "0/3 4 30.0 601")
+	c.changes(t, "0/1 2 7.0 2", "0/2 2 26.0 2", "0/3 2 15.0 901", "0/3 4 30.0 901")
 	c.w.want(t, "the ports that are missing, or switched off", fmt.Sprintf(`SELECT port AS a, enabled AS b, `+minutes+` AS c FROM port_states WHERE NOT enabled OR missing_since IS NOT NULL ORDER BY 1`,
-		"coalesce(missing_since, enabled_by)", c.w.at(0).Format(time.RFC3339)), "0/3 false 30.0", "0/4 true 20.0")
+		"coalesce(missing_since, enabled_by)", c.w.at(0).Format(time.RFC3339)), "0/3 false 30.0", "0/4 true 15.0")
 
 	// A port with another name is the same port.
 	c.read(t, 45, c.eth(1, "Reception", downNow, 7), c.eth(2, "0/2", downNow, 26), three, old)
 	c.since(t, "0/2 down 26.0 to 26.0 ", "0/3 down 5.0 to 5.0 ", "0/4 down -90.0 to -90.0 ", "Reception down 7.0 to 7.0 ")
-	c.changes(t, "0/2 2 26.0 2", "0/3 2 15.0 901", "0/3 4 30.0 601", "Reception 2 7.0 2")
+	c.changes(t, "0/2 2 26.0 2", "0/3 2 15.0 901", "0/3 4 30.0 901", "Reception 2 7.0 2")
 
 	state := fmt.Sprintf(`SELECT `+minutes+` AS a, last_change_wrong AS b FROM infrastructure_state`, "started_at", c.w.at(0).Format(time.RFC3339))
 	c.w.want(t, "when it started", state, "-14400.0 false")

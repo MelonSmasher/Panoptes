@@ -133,6 +133,8 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
         status: current ? "up" : "down",
         bitsPerSecond: 1e9,
         lag: host.name?.startsWith("gw-") ? "lag1" : "",
+        // Its Wi-Fi for guests is in another one.
+        tagged: phone?.includes("wlan_access_point") ? [50] : [],
         alias: host.name === "tank" ? "storage rack" : "",
         neighbors,
         attached,

@@ -10,7 +10,7 @@ import "panoptes/api/v1/search.proto";
 // and who was there. Only those count where a cable goes in, and that the switch lists now.
 //
 // GET /api/v1/export/ports has the same list as a file, with the same filters in the URL by their names
-// here, mismatches several times if need be, and format: csv or json. SearchResponse.export_limit says
+// here, mismatches several times if need be, and format: csv or json. ListPortsResponse.export_limit says
 // where it stops.
 service PortService {
   // ListPorts is INVALID_ARGUMENT if a filter makes no sense, and NOT_FOUND if there's no such site or
@@ -21,6 +21,9 @@ service PortService {
   rpc ListPortHosts(ListPortHostsRequest) returns (ListPortHostsResponse);
   // ListPortChanges returns when a port went up and down, the newest first, for up to two years.
   rpc ListPortChanges(ListPortChangesRequest) returns (ListPortChangesResponse);
+  // ListVlans returns the VLANs of all switches that are in use, by number: those that a switch knows, that
+  // are on a port, or that a device is in. It's NOT_FOUND if there's no such site.
+  rpc ListVlans(ListVlansRequest) returns (ListVlansResponse);
 }
 
 // A port has to fit all of the filters that are set.
@@ -33,14 +36,16 @@ message ListPortsRequest {
   string text = 3;
   PortState state = 4;
   // Only ports that are down, that nobody has switched off, and that have been down for at least so many
-  // days. Those that have been down the longest come first.
+  // days. Those that have been down the longest come first. If the switch hasn't told for more than a day
+  // how its ports are, none of them counts as free.
   uint32 free_days = 5;
   // Those that carry a VLAN, tagged or not. The member of a LAG carries what the LAG does.
   uint32 vlan = 6;
   // A part of the name or the MAC address of who announces itself there.
   string neighbor = 7;
   // Those where the two ends of the cable don't agree on any of these. Both ends have to be ports of
-  // switches that are read.
+  // switches that are read. Each cable is there once, by the end that comes first of those that fit the
+  // other filters.
   repeated PortMismatch mismatches = 8;
   // Up to 500. 0 means 100.
   uint32 page_size = 9;
@@ -77,17 +82,21 @@ message ListPortsResponse {
   uint32 up = 4;
   uint32 down = 5;
   uint32 switched_off = 6;
-  // If free_days is set: how many others are down, and haven't been watched for long enough to tell.
+  // If free_days is set: how many others are down, and haven't been watched for long enough to tell, or
+  // not until now.
   uint32 unsure = 7;
+  // How many ports a file has at most, such as from GET /api/v1/export/ports.
+  uint32 export_limit = 8;
 }
 
 message ListedPort {
   Named switch = 1;
   Named site = 2;
-  // As in GetSwitch, without what's attached.
+  // As in GetSwitch, without what's attached, and with how many devices that is now.
   GetSwitchResponse.Port port = 3;
   PortState state = 4;
-  // When it was first read. Nothing is known from before, unless link_since has it.
+  // When it was first read, or read again after more than a day without. Nothing is known from before, unless
+  // link_since has it. Then that's only the switch's word.
   google.protobuf.Timestamp watched_since = 5;
   // A query for what's on it now. Empty if there can be none.
   string query = 6;
@@ -97,6 +106,9 @@ message ListedPort {
   repeated PortMismatch mismatches = 8;
   // Who was there last, or still is. Unset if nobody ever was, as far as it's known.
   PortHost last_host = 9;
+  // Set if the switch hasn't told for more than a day how its ports are, or this one. All of this is from
+  // then, and nobody knows how it is now.
+  google.protobuf.Timestamp as_of = 10;
 
   message OtherEnd {
     PortRef port = 1;
@@ -165,4 +177,31 @@ message PortChange {
     WHAT_SWITCHED_ON = 3;
     WHAT_SWITCHED_OFF = 4;
   }
+}
+
+message ListVlansRequest {
+  string site_id = 1;
+}
+
+message ListVlansResponse {
+  repeated Vlan vlans = 1;
+}
+
+// Vlan is all that goes by one number. Two sites can use the same one for different networks.
+message Vlan {
+  uint32 id = 1;
+  // What the switches call it, the most common name first. Empty if none of them has a name for it.
+  repeated string names = 2;
+  // How many more names it has. There's a limit, for switches that each have one of their own.
+  uint32 more_names = 3;
+  // How many ports have it untagged, and how many others have it tagged. Together, they're as many as
+  // ListPorts finds for it.
+  uint32 untagged_ports = 4;
+  uint32 tagged_ports = 5;
+  // How many switches know it, or have it on a port.
+  uint32 switches = 6;
+  // How many devices are in it now.
+  uint32 devices = 7;
+  // Finds them, and those that were in it when they were last seen. Empty if there's nobody.
+  string query = 8;
 }

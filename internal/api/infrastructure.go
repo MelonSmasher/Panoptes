@@ -835,7 +835,9 @@ func (s infrastructureService) CreateInfrastructureDevice(ctx context.Context, r
 	}
 	d.id = db.NewID()
 	resp := &apiv1.CreateInfrastructureDeviceResponse{}
-	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+	requested := d
+	err = s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
+		d = requested
 		if err := d.place(ctx, tx, who.orgID); err != nil {
 			return err
 		}
@@ -903,7 +905,9 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 	}
 	d.id = req.Msg.GetInfrastructureDeviceId()
 	resp := &apiv1.UpdateInfrastructureDeviceResponse{}
-	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+	requested := d
+	err = s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
+		d = requested
 		old, err := s.getInfrastructure(ctx, tx, who.orgID, d.id)
 		if err != nil {
 			return err
@@ -1044,13 +1048,16 @@ func (d *infrastructure) setByHand(ctx context.Context, tx pgx.Tx, orgID string)
 
 // leaveAlone keeps a device that somebody deletes from being read again by itself in a minute. That goes by its MAC address, in
 // every network, so it has to be the device's own and not that of whoever has got its address since. A record can have
-// answered without a device. Then only an approved MAC address is known to be its own.
+// answered without a device. Then only an approved MAC address is known to be its own. If it has never answered, whoever is
+// there is the one that somebody has added.
 func (s infrastructureService) leaveAlone(ctx context.Context, tx pgx.Tx, orgID, id, by string) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by)
 		SELECT d.org_id, m.management_network_id, coalesce(b.mac::text, host(d.address)), d.address, b.mac, 'leave', $3, $4
 		FROM infrastructure_devices d JOIN management_networks m ON m.org_id = d.org_id AND m.address_space_id = d.address_space_id AND m.cidr >>= d.address
+			LEFT JOIN infrastructure_snmp s ON s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id
 			LEFT JOIN LATERAL (SELECT mac FROM bindings b WHERE b.org_id = d.org_id AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.closed_at IS NULL AND NOT b.contested AND b.mac IS NOT NULL AND (b.device_id = d.device_id
-				OR d.device_id IS NULL AND NOT EXISTS (SELECT 1 FROM infrastructure_snmp s WHERE s.org_id = d.org_id AND s.infrastructure_device_id = d.infrastructure_device_id AND cardinality(s.approved_macs) > 0 AND b.mac <> ALL (s.approved_macs))) LIMIT 1) b ON true
+				OR d.device_id IS NULL AND CASE WHEN cardinality(s.approved_macs) > 0 THEN b.mac = ANY (s.approved_macs)
+					ELSE NOT EXISTS (SELECT 1 FROM infrastructure_state t WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.answered_at IS NOT NULL) END) LIMIT 1) b ON true
 		WHERE d.org_id = $1 AND d.infrastructure_device_id = $2 AND d.by_network AND d.displaced_at IS NULL
 		ON CONFLICT (org_id, management_network_id, about) DO UPDATE SET wanted = 'leave', as_new = false, chosen_at = EXCLUDED.chosen_at, chosen_by = EXCLUDED.chosen_by`, orgID, id, s.now(), by); err != nil {
 		return fmt.Errorf("noting that a device isn't to be read again: %w", err)
@@ -1061,10 +1068,7 @@ func (s infrastructureService) leaveAlone(ctx context.Context, tx pgx.Tx, orgID,
 // DeleteInfrastructureDevice implements the service.
 func (s infrastructureService) DeleteInfrastructureDevice(ctx context.Context, req *connect.Request[apiv1.DeleteInfrastructureDeviceRequest]) (*connect.Response[apiv1.DeleteInfrastructureDeviceResponse], error) {
 	who, id := caller(ctx), req.Msg.GetInfrastructureDeviceId()
-	err := s.change(ctx, who.orgID, func(tx pgx.Tx) error {
-		if err := lockSwitches(ctx, tx, who.orgID); err != nil {
-			return err
-		}
+	err := s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
 		old, err := s.getInfrastructure(ctx, tx, who.orgID, id)
 		if err != nil {
 			return err
@@ -1098,7 +1102,7 @@ func (s infrastructureService) DeleteInfrastructureDevice(ctx context.Context, r
 func (s infrastructureService) TakeInfrastructureDeviceOutOfService(ctx context.Context, req *connect.Request[apiv1.TakeInfrastructureDeviceOutOfServiceRequest]) (*connect.Response[apiv1.TakeInfrastructureDeviceOutOfServiceResponse], error) {
 	who, id := caller(ctx), req.Msg.GetInfrastructureDeviceId()
 	resp := &apiv1.TakeInfrastructureDeviceOutOfServiceResponse{}
-	err := s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+	err := s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
 		old, err := s.getInfrastructure(ctx, tx, who.orgID, id)
 		if err != nil {
 			return err
@@ -1131,7 +1135,7 @@ func (s infrastructureService) TakeInfrastructureDeviceOutOfService(ctx context.
 func (s infrastructureService) BringInfrastructureDeviceBack(ctx context.Context, req *connect.Request[apiv1.BringInfrastructureDeviceBackRequest]) (*connect.Response[apiv1.BringInfrastructureDeviceBackResponse], error) {
 	who, id := caller(ctx), req.Msg.GetInfrastructureDeviceId()
 	resp := &apiv1.BringInfrastructureDeviceBackResponse{}
-	err := s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+	err := s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
 		old, err := s.getInfrastructure(ctx, tx, who.orgID, id)
 		if err != nil {
 			return err
@@ -1211,7 +1215,8 @@ func parseUnicastMAC(raw string) (string, error) {
 // device's: in its own binding, and either listed by the device, or seen there by an eye since that
 // began and before the device answered last. A MAC that nobody has goes into the device's binding too
 // if it turns up there after the device has left, and so does whoever had the address before it. The
-// binding and its sources can be far older than that.
+// binding and its sources can be far older than that. Nor is one approved that isn't listed and is
+// another device's: it counts as this one there as long as this one answers, and can be a printer's.
 func autoApproveMAC(ctx context.Context, tx pgx.Tx, orgID, space string, addr netip.Addr, forInfraID string) ([]net.HardwareAddr, error) {
 	if !addr.Unmap().Is4() {
 		return nil, nil
@@ -1233,7 +1238,8 @@ func autoApproveMAC(ctx context.Context, tx pgx.Tx, orgID, space string, addr ne
 				WHERE d.org_id = b.org_id AND d.infrastructure_device_id = $4 AND b.device_id = d.device_id
 					AND (EXISTS (SELECT 1 FROM device_macs m WHERE m.org_id = d.org_id AND m.device_id = d.device_id AND m.mac = b.mac)
 						OR EXISTS (SELECT 1 FROM infrastructure_state t JOIN sightings g ON g.org_id = t.org_id AND g.address_space_id = b.address_space_id AND g.ip = b.ip AND g.mac = b.mac AND g.seen_at >= b.opened_at AND g.seen_at < t.answered_at
-							WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.answered_at > b.opened_at))))
+							WHERE t.org_id = d.org_id AND t.infrastructure_device_id = d.infrastructure_device_id AND t.answered_at > b.opened_at)
+						AND NOT EXISTS (SELECT 1 FROM device_macs v WHERE v.org_id = d.org_id AND v.mac = b.mac AND v.device_id <> d.device_id AND v.address_space_id IN ('', b.address_space_id)))))
 		LIMIT 1`, orgID, space, addr, forInfraID).Scan(&mac)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -1252,7 +1258,7 @@ func (s infrastructureService) ApproveInfrastructureMac(ctx context.Context, req
 		return nil, err
 	}
 	resp := &apiv1.ApproveInfrastructureMacResponse{}
-	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+	err = s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
 		old, err := s.getInfrastructure(ctx, tx, who.orgID, id)
 		if err != nil {
 			return err
@@ -1303,7 +1309,7 @@ func (s infrastructureService) RemoveInfrastructureMac(ctx context.Context, req 
 		return nil, err
 	}
 	resp := &apiv1.RemoveInfrastructureMacResponse{}
-	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+	err = s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
 		old, err := s.getInfrastructure(ctx, tx, who.orgID, id)
 		if err != nil {
 			return err

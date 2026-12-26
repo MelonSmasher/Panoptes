@@ -23,7 +23,7 @@ export function rootOf({ nodes, links }: SiteMap, chosen: string | null): MapNod
   const read = nodes.filter((n) => n.polled);
   const picked = read.find((n) => chosen && addressOf(n) === chosen);
   if (picked) return picked;
-  const gear = new Set(nodes.filter((n) => n.kind === "switch" || n.kind === "router").map((n) => n.id));
+  const gear = new Set(nodes.filter(isGear).map((n) => n.id));
   const [cables, others] = [new Map<string, number>(), new Map<string, Set<string>>()];
   for (const { a, b, current } of links) {
     if (a.node === b.node) continue;
@@ -54,8 +54,13 @@ export function portWords(port: string, uplink: boolean, stacked: boolean): stri
   return unit ? `${unit}/${labelOf(port, uplink)}` : labelOf(port, uplink);
 }
 
-/** More of a kind than this share a box, until somebody asks for them. */
-export const mostOfAKind = 12;
+/** What a network is made of. The others hang on it. */
+export const isGear = ({ kind }: Pick<MapNode, "kind">): boolean => kind === "switch" || kind === "router";
+
+/** More of a kind than this share a box. Somebody goes from switch to switch, so those stay for longer. */
+export const mostOf = (kind: MapNode["kind"]): number => (isGear({ kind }) ? 40 : 12);
+/** How many neighbors are asked for their own ports. More of them don't fit next to each other anyway. */
+export const mostFaces = 12;
 
 export interface Connection {
   key: string;

@@ -25,6 +25,10 @@ test("has every filter, under what it's about", async () => {
   expect(await names("Its services")).toContain("mdns.service");
 });
 
+test("says what each filter looks for in one sentence", async () => {
+  for (const { name, doc } of await createSampleApi().filters()) expect(`${name}: ${doc}`).not.toMatch(/\. |.{190}/);
+});
+
 test("switch ports and vulnerabilities have groups of their own", async () => {
   const [some] = await createSampleApi().filters();
   const filters: Filter[] = [

@@ -655,7 +655,7 @@ func TestIntegrationEveryFieldIsStored(t *testing.T) {
 
 	addr := filled[identity.Address]()
 	addr.Key, addr.Provisional = key, ""
-	addr.Router, addr.Answered, addr.Polled, addr.Shared, addr.Jobs = "", time.Time{}, false, nil, nil // the engine never writes these
+	addr.Router, addr.Answered, addr.Failed, addr.Polled, addr.Shared, addr.Jobs = "", time.Time{}, time.Time{}, false, nil, nil // the engine never writes these
 	claimed := identity.Address{Key: identity.AddrKey{Space: "lan", IP: ips[1]}, Provisional: other.ID}
 
 	answer := filled[identity.Answer]()

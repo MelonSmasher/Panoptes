@@ -213,6 +213,9 @@ func (s *site) browse(ctx context.Context, conn net.Conn) (*enrichv1.Service, er
 		out.Http.Redirects = append(out.GetHttp().GetRedirects(), location)
 		at, last = next, p
 	}
+	if first != last {
+		out.Http.FinalProxyHeaders = proto.String(finalProxyHeaders(last.header))
+	}
 	html := s.describe(out, last)
 	if first != last && out.GetProduct() == "" {
 		identify(out, first.header.Get("Server"), webServers)
@@ -223,6 +226,22 @@ func (s *site) browse(ctx context.Context, conn net.Conn) (*enrichv1.Service, er
 	}
 	belongsTo(out, last, html, missed || failed)
 	return out, nil
+}
+
+// finalProxyHeaders keeps only the fields needed to attribute the final answer.
+// Keep complete lines so a value cut short cannot change what the classifier concludes.
+func finalProxyHeaders(h http.Header) string {
+	var b strings.Builder
+	for _, key := range []string{"Via", "Server", "X-Varnish", "X-Kong-Upstream-Latency", "X-Envoy-Upstream-Service-Time"} {
+		for _, value := range h.Values(key) {
+			line := steady(key+": "+value) + "\n"
+			if len(line) > contract.MaxText-b.Len() || contract.Text(value, contract.MaxText) != value || strings.ContainsAny(value, "\r\n") {
+				continue
+			}
+			b.WriteString(line)
+		}
+	}
+	return b.String()
 }
 
 // belongsTo fills in which application a page is a part of. If the server has a problem, it's a page about that, and says
@@ -281,12 +300,29 @@ func headerNames(head []byte) string {
 }
 
 // fleeting are headers that are different in every answer and say nothing about the server.
-var fleeting = regexp.MustCompile(`(?i)^(date|age|expires|x-request-id|x-correlation-id|x-trace-id|traceparent|x-runtime|x-response-time|x-amz-request-id|x-amz-id-2|cf-ray):`)
+var fleeting = regexp.MustCompile(`(?i)^(date|age|expires|x-request-id|x-correlation-id|x-trace-id|traceparent|x-runtime|x-response-time|x-amz-request-id|x-amz-id-2|cf-ray|x-kong-request-id):`)
 
 var (
 	cookie = regexp.MustCompile(`(?i)^(set-cookie:\s*[^=;]+=)[^;]*`)
 	nonce  = regexp.MustCompile(`'nonce-[^']*'`)
+
+	// requests are a request's number in Varnish, and also that of the one whose answer it had kept.
+	requests = regexp.MustCompile(`(?i)^(x-varnish:\s*)[0-9]+( [0-9]+)?\s*$`)
+	// took is how many milliseconds a proxy or a server behind it needed.
+	took = regexp.MustCompile(`(?i)^(x-kong-(?:upstream|proxy|response)-latency:\s*|x-envoy-upstream-service-time:\s*)[0-9]+\s*$`)
 )
+
+// steady writes 1 for the numbers in a header that are different in every answer. That it's there at all says that a proxy
+// passed something on: see package proxies.
+func steady(line string) string {
+	if m := requests.FindStringSubmatch(line); m != nil {
+		if m[2] != "" {
+			return m[1] + "1 1"
+		}
+		return m[1] + "1"
+	}
+	return took.ReplaceAllString(line, "${1}1")
+}
 
 // banner returns the status line and headers as text. It leaves out what's different every
 // time, so that the same server always has the same banner, and the values of cookies, because
@@ -298,7 +334,7 @@ func banner(head []byte) string {
 		if fleeting.MatchString(line) {
 			continue
 		}
-		line = cookie.ReplaceAllString(line, "${1}...")
+		line = steady(cookie.ReplaceAllString(line, "${1}..."))
 		lines = append(lines, nonce.ReplaceAllString(line, "'nonce-...'"))
 	}
 	return strings.Join(lines, "\n")

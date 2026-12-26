@@ -126,7 +126,15 @@ func (i *installation) fromNetDisco(t *testing.T) {
 		}
 		return names
 	}
-	preview := command("To add: 1\n")
+	// The router's MAC address is from a maker of telephones. Until Panoptes has looked at who a switch says that it is, the preview asks
+	// to look at it first. A preview changes nothing, so it can be asked for again.
+	var preview string
+	eventually(t, "the router passes for one", 60*time.Second, func() error {
+		if preview = command("To add: 1"); !strings.Contains(preview, "To add: 1\n") {
+			return errors.New(preview)
+		}
+		return nil
+	})
 	if got := known(); !slices.Equal(got, []string{"access-1", "core-1"}) {
 		t.Errorf("after the preview, the devices are %q", got)
 	}

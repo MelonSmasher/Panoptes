@@ -509,11 +509,15 @@ func (s *Server) writeAgain(ctx context.Context, fn func(tx pgx.Tx) error) error
 	return s.writeLockedAgain(ctx, lockCaller(ctx), fn)
 }
 
+func retryChange(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && (pe.Code == "40P01" || pe.Code == "40001")
+}
+
 func (s *Server) writeLockedAgain(ctx context.Context, lock, fn func(pgx.Tx) error) error {
 	for try := 1; ; try++ {
 		err := s.writeLocked(ctx, lock, fn)
-		var pe *pgconn.PgError
-		if err == nil || try == manyTries || !errors.As(err, &pe) || pe.Code != "40P01" && pe.Code != "40001" {
+		if try == manyTries || !retryChange(err) {
 			return err
 		}
 		// Nothing of the last try is there any more, but that it has counted.

@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/api/v1/port.proto.
  */
 export const file_panoptes_api_v1_port: GenFile = /*@__PURE__*/
-  fileDesc("ChpwYW5vcHRlcy9hcGkvdjEvcG9ydC5wcm90bxIPcGFub3B0ZXMuYXBpLnYxIvgBChBMaXN0UG9ydHNSZXF1ZXN0Eg8KB3NpdGVfaWQYASABKAkSEQoJZGV2aWNlX2lkGAIgASgJEgwKBHRleHQYAyABKAkSKQoFc3RhdGUYBCABKA4yGi5wYW5vcHRlcy5hcGkudjEuUG9ydFN0YXRlEhEKCWZyZWVfZGF5cxgFIAEoDRIMCgR2bGFuGAYgASgNEhAKCG5laWdoYm9yGAcgASgJEjEKCm1pc21hdGNoZXMYCCADKA4yHS5wYW5vcHRlcy5hcGkudjEuUG9ydE1pc21hdGNoEhEKCXBhZ2Vfc2l6ZRgJIAEoDRIOCgZjdXJzb3IYCiABKAkiowEKEUxpc3RQb3J0c1Jlc3BvbnNlEioKBXBvcnRzGAEgAygLMhsucGFub3B0ZXMuYXBpLnYxLkxpc3RlZFBvcnQSEwoLbmV4dF9jdXJzb3IYAiABKAkSDQoFdG90YWwYAyABKA0SCgoCdXAYBCABKA0SDAoEZG93bhgFIAEoDRIUCgxzd2l0Y2hlZF9vZmYYBiABKA0SDgoGdW5zdXJlGAcgASgNIq4ECgpMaXN0ZWRQb3J0EiYKBnN3aXRjaBgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIkCgRzaXRlGAIgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEjUKBHBvcnQYAyABKAsyJy5wYW5vcHRlcy5hcGkudjEuR2V0U3dpdGNoUmVzcG9uc2UuUG9ydBIpCgVzdGF0ZRgEIAEoDjIaLnBhbm9wdGVzLmFwaS52MS5Qb3J0U3RhdGUSMQoNd2F0Y2hlZF9zaW5jZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFcXVlcnkYBiABKAkSNwoJb3RoZXJfZW5kGAcgASgLMiQucGFub3B0ZXMuYXBpLnYxLkxpc3RlZFBvcnQuT3RoZXJFbmQSMQoKbWlzbWF0Y2hlcxgIIAMoDjIdLnBhbm9wdGVzLmFwaS52MS5Qb3J0TWlzbWF0Y2gSLAoJbGFzdF9ob3N0GAkgASgLMhkucGFub3B0ZXMuYXBpLnYxLlBvcnRIb3N0GpMBCghPdGhlckVuZBImCgRwb3J0GAEgASgLMhgucGFub3B0ZXMuYXBpLnYxLlBvcnRSZWYSDgoGc3RhdHVzGAIgASgJEhEKCXNwZWVkX2JwcxgDIAEoBBIOCgZkdXBsZXgYBCABKAkSFAoMdGFnZ2VkX3ZsYW5zGAUgAygNEhYKDnVudGFnZ2VkX3ZsYW5zGAYgAygNIvABCghQb3J0SG9zdBImCgZkZXZpY2UYASABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSCwoDbWFjGAIgASgJEhEKBHZsYW4YAyABKA1IAIgBARIoCgRmcm9tGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBImCgJ0bxgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF9zZWVuX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdjdXJyZW50GAcgASgIQgcKBV92bGFuIkcKFExpc3RQb3J0SG9zdHNSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCRIMCgRwb3J0GAIgASgJEg4KBmN1cnNvchgDIAEoCSJWChVMaXN0UG9ydEhvc3RzUmVzcG9uc2USKAoFaG9zdHMYASADKAsyGS5wYW5vcHRlcy5hcGkudjEuUG9ydEhvc3QSEwoLbmV4dF9jdXJzb3IYAiABKAkiSQoWTGlzdFBvcnRDaGFuZ2VzUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkSDAoEcG9ydBgCIAEoCRIOCgZjdXJzb3IYAyABKAkibgoXTGlzdFBvcnRDaGFuZ2VzUmVzcG9uc2USLAoHY2hhbmdlcxgBIAMoCzIbLnBhbm9wdGVzLmFwaS52MS5Qb3J0Q2hhbmdlEhMKC25leHRfY3Vyc29yGAIgASgJEhAKCGxlZnRfb3V0GAMgASgNIsoBCgpQb3J0Q2hhbmdlEi4KBHdoYXQYASABKA4yIC5wYW5vcHRlcy5hcGkudjEuUG9ydENoYW5nZS5XaGF0EiUKBXNpbmNlGAIgASgLMhYucGFub3B0ZXMuYXBpLnYxLlNpbmNlImUKBFdoYXQSFAoQV0hBVF9VTlNQRUNJRklFRBAAEgsKB1dIQVRfVVAQARINCglXSEFUX0RPV04QAhIUChBXSEFUX1NXSVRDSEVEX09OEAMSFQoRV0hBVF9TV0lUQ0hFRF9PRkYQBCpsCglQb3J0U3RhdGUSGgoWUE9SVF9TVEFURV9VTlNQRUNJRklFRBAAEhEKDVBPUlRfU1RBVEVfVVAQARITCg9QT1JUX1NUQVRFX0RPV04QAhIbChdQT1JUX1NUQVRFX1NXSVRDSEVEX09GRhADKngKDFBvcnRNaXNtYXRjaBIdChlQT1JUX01JU01BVENIX1VOU1BFQ0lGSUVEEAASFgoSUE9SVF9NSVNNQVRDSF9WTEFOEAESFwoTUE9SVF9NSVNNQVRDSF9TUEVFRBACEhgKFFBPUlRfTUlTTUFUQ0hfRFVQTEVYEAMypwIKC1BvcnRTZXJ2aWNlElIKCUxpc3RQb3J0cxIhLnBhbm9wdGVzLmFwaS52MS5MaXN0UG9ydHNSZXF1ZXN0GiIucGFub3B0ZXMuYXBpLnYxLkxpc3RQb3J0c1Jlc3BvbnNlEl4KDUxpc3RQb3J0SG9zdHMSJS5wYW5vcHRlcy5hcGkudjEuTGlzdFBvcnRIb3N0c1JlcXVlc3QaJi5wYW5vcHRlcy5hcGkudjEuTGlzdFBvcnRIb3N0c1Jlc3BvbnNlEmQKD0xpc3RQb3J0Q2hhbmdlcxInLnBhbm9wdGVzLmFwaS52MS5MaXN0UG9ydENoYW5nZXNSZXF1ZXN0GigucGFub3B0ZXMuYXBpLnYxLkxpc3RQb3J0Q2hhbmdlc1Jlc3BvbnNlQr0BChNjb20ucGFub3B0ZXMuYXBpLnYxQglQb3J0UHJvdG9QAVo9Z2l0aHViLmNvbS9tZWxvbnNtYXNoZXIvcGFub3B0ZXMvZ2VuL2dvL3Bhbm9wdGVzL2FwaS92MTthcGl2MaICA1BBWKoCD1Bhbm9wdGVzLkFwaS5WMcoCD1Bhbm9wdGVzXEFwaVxWMeICG1Bhbm9wdGVzXEFwaVxWMVxHUEJNZXRhZGF0YeoCEVBhbm9wdGVzOjpBcGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_panoptes_api_v1_device, file_panoptes_api_v1_search]);
+  fileDesc("ChpwYW5vcHRlcy9hcGkvdjEvcG9ydC5wcm90bxIPcGFub3B0ZXMuYXBpLnYxIvgBChBMaXN0UG9ydHNSZXF1ZXN0Eg8KB3NpdGVfaWQYASABKAkSEQoJZGV2aWNlX2lkGAIgASgJEgwKBHRleHQYAyABKAkSKQoFc3RhdGUYBCABKA4yGi5wYW5vcHRlcy5hcGkudjEuUG9ydFN0YXRlEhEKCWZyZWVfZGF5cxgFIAEoDRIMCgR2bGFuGAYgASgNEhAKCG5laWdoYm9yGAcgASgJEjEKCm1pc21hdGNoZXMYCCADKA4yHS5wYW5vcHRlcy5hcGkudjEuUG9ydE1pc21hdGNoEhEKCXBhZ2Vfc2l6ZRgJIAEoDRIOCgZjdXJzb3IYCiABKAkiuQEKEUxpc3RQb3J0c1Jlc3BvbnNlEioKBXBvcnRzGAEgAygLMhsucGFub3B0ZXMuYXBpLnYxLkxpc3RlZFBvcnQSEwoLbmV4dF9jdXJzb3IYAiABKAkSDQoFdG90YWwYAyABKA0SCgoCdXAYBCABKA0SDAoEZG93bhgFIAEoDRIUCgxzd2l0Y2hlZF9vZmYYBiABKA0SDgoGdW5zdXJlGAcgASgNEhQKDGV4cG9ydF9saW1pdBgIIAEoDSLZBAoKTGlzdGVkUG9ydBImCgZzd2l0Y2gYASABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSJAoEc2l0ZRgCIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBI1CgRwb3J0GAMgASgLMicucGFub3B0ZXMuYXBpLnYxLkdldFN3aXRjaFJlc3BvbnNlLlBvcnQSKQoFc3RhdGUYBCABKA4yGi5wYW5vcHRlcy5hcGkudjEuUG9ydFN0YXRlEjEKDXdhdGNoZWRfc2luY2UYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBXF1ZXJ5GAYgASgJEjcKCW90aGVyX2VuZBgHIAEoCzIkLnBhbm9wdGVzLmFwaS52MS5MaXN0ZWRQb3J0Lk90aGVyRW5kEjEKCm1pc21hdGNoZXMYCCADKA4yHS5wYW5vcHRlcy5hcGkudjEuUG9ydE1pc21hdGNoEiwKCWxhc3RfaG9zdBgJIAEoCzIZLnBhbm9wdGVzLmFwaS52MS5Qb3J0SG9zdBIpCgVhc19vZhgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAakwEKCE90aGVyRW5kEiYKBHBvcnQYASABKAsyGC5wYW5vcHRlcy5hcGkudjEuUG9ydFJlZhIOCgZzdGF0dXMYAiABKAkSEQoJc3BlZWRfYnBzGAMgASgEEg4KBmR1cGxleBgEIAEoCRIUCgx0YWdnZWRfdmxhbnMYBSADKA0SFgoOdW50YWdnZWRfdmxhbnMYBiADKA0i8AEKCFBvcnRIb3N0EiYKBmRldmljZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBILCgNtYWMYAiABKAkSEQoEdmxhbhgDIAEoDUgAiAEBEigKBGZyb20YBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKAnRvGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxsYXN0X3NlZW5fYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB2N1cnJlbnQYByABKAhCBwoFX3ZsYW4iRwoUTGlzdFBvcnRIb3N0c1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEgwKBHBvcnQYAiABKAkSDgoGY3Vyc29yGAMgASgJIlYKFUxpc3RQb3J0SG9zdHNSZXNwb25zZRIoCgVob3N0cxgBIAMoCzIZLnBhbm9wdGVzLmFwaS52MS5Qb3J0SG9zdBITCgtuZXh0X2N1cnNvchgCIAEoCSJJChZMaXN0UG9ydENoYW5nZXNSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCRIMCgRwb3J0GAIgASgJEg4KBmN1cnNvchgDIAEoCSJuChdMaXN0UG9ydENoYW5nZXNSZXNwb25zZRIsCgdjaGFuZ2VzGAEgAygLMhsucGFub3B0ZXMuYXBpLnYxLlBvcnRDaGFuZ2USEwoLbmV4dF9jdXJzb3IYAiABKAkSEAoIbGVmdF9vdXQYAyABKA0iygEKClBvcnRDaGFuZ2USLgoEd2hhdBgBIAEoDjIgLnBhbm9wdGVzLmFwaS52MS5Qb3J0Q2hhbmdlLldoYXQSJQoFc2luY2UYAiABKAsyFi5wYW5vcHRlcy5hcGkudjEuU2luY2UiZQoEV2hhdBIUChBXSEFUX1VOU1BFQ0lGSUVEEAASCwoHV0hBVF9VUBABEg0KCVdIQVRfRE9XThACEhQKEFdIQVRfU1dJVENIRURfT04QAxIVChFXSEFUX1NXSVRDSEVEX09GRhAEIiMKEExpc3RWbGFuc1JlcXVlc3QSDwoHc2l0ZV9pZBgBIAEoCSI5ChFMaXN0VmxhbnNSZXNwb25zZRIkCgV2bGFucxgBIAMoCzIVLnBhbm9wdGVzLmFwaS52MS5WbGFuIpUBCgRWbGFuEgoKAmlkGAEgASgNEg0KBW5hbWVzGAIgAygJEhIKCm1vcmVfbmFtZXMYAyABKA0SFgoOdW50YWdnZWRfcG9ydHMYBCABKA0SFAoMdGFnZ2VkX3BvcnRzGAUgASgNEhAKCHN3aXRjaGVzGAYgASgNEg8KB2RldmljZXMYByABKA0SDQoFcXVlcnkYCCABKAkqbAoJUG9ydFN0YXRlEhoKFlBPUlRfU1RBVEVfVU5TUEVDSUZJRUQQABIRCg1QT1JUX1NUQVRFX1VQEAESEwoPUE9SVF9TVEFURV9ET1dOEAISGwoXUE9SVF9TVEFURV9TV0lUQ0hFRF9PRkYQAyp4CgxQb3J0TWlzbWF0Y2gSHQoZUE9SVF9NSVNNQVRDSF9VTlNQRUNJRklFRBAAEhYKElBPUlRfTUlTTUFUQ0hfVkxBThABEhcKE1BPUlRfTUlTTUFUQ0hfU1BFRUQQAhIYChRQT1JUX01JU01BVENIX0RVUExFWBADMvsCCgtQb3J0U2VydmljZRJSCglMaXN0UG9ydHMSIS5wYW5vcHRlcy5hcGkudjEuTGlzdFBvcnRzUmVxdWVzdBoiLnBhbm9wdGVzLmFwaS52MS5MaXN0UG9ydHNSZXNwb25zZRJeCg1MaXN0UG9ydEhvc3RzEiUucGFub3B0ZXMuYXBpLnYxLkxpc3RQb3J0SG9zdHNSZXF1ZXN0GiYucGFub3B0ZXMuYXBpLnYxLkxpc3RQb3J0SG9zdHNSZXNwb25zZRJkCg9MaXN0UG9ydENoYW5nZXMSJy5wYW5vcHRlcy5hcGkudjEuTGlzdFBvcnRDaGFuZ2VzUmVxdWVzdBooLnBhbm9wdGVzLmFwaS52MS5MaXN0UG9ydENoYW5nZXNSZXNwb25zZRJSCglMaXN0VmxhbnMSIS5wYW5vcHRlcy5hcGkudjEuTGlzdFZsYW5zUmVxdWVzdBoiLnBhbm9wdGVzLmFwaS52MS5MaXN0VmxhbnNSZXNwb25zZUK9AQoTY29tLnBhbm9wdGVzLmFwaS52MUIJUG9ydFByb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9hcGkvdjE7YXBpdjGiAgNQQViqAg9QYW5vcHRlcy5BcGkuVjHKAg9QYW5vcHRlc1xBcGlcVjHiAhtQYW5vcHRlc1xBcGlcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6QXBpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_panoptes_api_v1_device, file_panoptes_api_v1_search]);
 
 /**
  * A port has to fit all of the filters that are set.
@@ -51,7 +51,8 @@ export type ListPortsRequest = Message<"panoptes.api.v1.ListPortsRequest"> & {
 
   /**
    * Only ports that are down, that nobody has switched off, and that have been down for at least so many
-   * days. Those that have been down the longest come first.
+   * days. Those that have been down the longest come first. If the switch hasn't told for more than a day
+   * how its ports are, none of them counts as free.
    *
    * @generated from field: uint32 free_days = 5;
    */
@@ -73,7 +74,8 @@ export type ListPortsRequest = Message<"panoptes.api.v1.ListPortsRequest"> & {
 
   /**
    * Those where the two ends of the cable don't agree on any of these. Both ends have to be ports of
-   * switches that are read.
+   * switches that are read. Each cable is there once, by the end that comes first of those that fit the
+   * other filters.
    *
    * @generated from field: repeated panoptes.api.v1.PortMismatch mismatches = 8;
    */
@@ -145,11 +147,19 @@ export type ListPortsResponse = Message<"panoptes.api.v1.ListPortsResponse"> & {
   switchedOff: number;
 
   /**
-   * If free_days is set: how many others are down, and haven't been watched for long enough to tell.
+   * If free_days is set: how many others are down, and haven't been watched for long enough to tell, or
+   * not until now.
    *
    * @generated from field: uint32 unsure = 7;
    */
   unsure: number;
+
+  /**
+   * How many ports a file has at most, such as from GET /api/v1/export/ports.
+   *
+   * @generated from field: uint32 export_limit = 8;
+   */
+  exportLimit: number;
 };
 
 /**
@@ -174,7 +184,7 @@ export type ListedPort = Message<"panoptes.api.v1.ListedPort"> & {
   site?: Named | undefined;
 
   /**
-   * As in GetSwitch, without what's attached.
+   * As in GetSwitch, without what's attached, and with how many devices that is now.
    *
    * @generated from field: panoptes.api.v1.GetSwitchResponse.Port port = 3;
    */
@@ -186,7 +196,8 @@ export type ListedPort = Message<"panoptes.api.v1.ListedPort"> & {
   state: PortState;
 
   /**
-   * When it was first read. Nothing is known from before, unless link_since has it.
+   * When it was first read, or read again after more than a day without. Nothing is known from before, unless
+   * link_since has it. Then that's only the switch's word.
    *
    * @generated from field: google.protobuf.Timestamp watched_since = 5;
    */
@@ -219,6 +230,14 @@ export type ListedPort = Message<"panoptes.api.v1.ListedPort"> & {
    * @generated from field: panoptes.api.v1.PortHost last_host = 9;
    */
   lastHost?: PortHost | undefined;
+
+  /**
+   * Set if the switch hasn't told for more than a day how its ports are, or this one. All of this is from
+   * then, and nobody knows how it is now.
+   *
+   * @generated from field: google.protobuf.Timestamp as_of = 10;
+   */
+  asOf?: Timestamp | undefined;
 };
 
 /**
@@ -503,6 +522,107 @@ export const PortChange_WhatSchema: GenEnum<PortChange_What> = /*@__PURE__*/
   enumDesc(file_panoptes_api_v1_port, 8, 0);
 
 /**
+ * @generated from message panoptes.api.v1.ListVlansRequest
+ */
+export type ListVlansRequest = Message<"panoptes.api.v1.ListVlansRequest"> & {
+  /**
+   * @generated from field: string site_id = 1;
+   */
+  siteId: string;
+};
+
+/**
+ * Describes the message panoptes.api.v1.ListVlansRequest.
+ * Use `create(ListVlansRequestSchema)` to create a new message.
+ */
+export const ListVlansRequestSchema: GenMessage<ListVlansRequest> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_port, 9);
+
+/**
+ * @generated from message panoptes.api.v1.ListVlansResponse
+ */
+export type ListVlansResponse = Message<"panoptes.api.v1.ListVlansResponse"> & {
+  /**
+   * @generated from field: repeated panoptes.api.v1.Vlan vlans = 1;
+   */
+  vlans: Vlan[];
+};
+
+/**
+ * Describes the message panoptes.api.v1.ListVlansResponse.
+ * Use `create(ListVlansResponseSchema)` to create a new message.
+ */
+export const ListVlansResponseSchema: GenMessage<ListVlansResponse> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_port, 10);
+
+/**
+ * Vlan is all that goes by one number. Two sites can use the same one for different networks.
+ *
+ * @generated from message panoptes.api.v1.Vlan
+ */
+export type Vlan = Message<"panoptes.api.v1.Vlan"> & {
+  /**
+   * @generated from field: uint32 id = 1;
+   */
+  id: number;
+
+  /**
+   * What the switches call it, the most common name first. Empty if none of them has a name for it.
+   *
+   * @generated from field: repeated string names = 2;
+   */
+  names: string[];
+
+  /**
+   * How many more names it has. There's a limit, for switches that each have one of their own.
+   *
+   * @generated from field: uint32 more_names = 3;
+   */
+  moreNames: number;
+
+  /**
+   * How many ports have it untagged, and how many others have it tagged. Together, they're as many as
+   * ListPorts finds for it.
+   *
+   * @generated from field: uint32 untagged_ports = 4;
+   */
+  untaggedPorts: number;
+
+  /**
+   * @generated from field: uint32 tagged_ports = 5;
+   */
+  taggedPorts: number;
+
+  /**
+   * How many switches know it, or have it on a port.
+   *
+   * @generated from field: uint32 switches = 6;
+   */
+  switches: number;
+
+  /**
+   * How many devices are in it now.
+   *
+   * @generated from field: uint32 devices = 7;
+   */
+  devices: number;
+
+  /**
+   * Finds them, and those that were in it when they were last seen. Empty if there's nobody.
+   *
+   * @generated from field: string query = 8;
+   */
+  query: string;
+};
+
+/**
+ * Describes the message panoptes.api.v1.Vlan.
+ * Use `create(VlanSchema)` to create a new message.
+ */
+export const VlanSchema: GenMessage<Vlan> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_port, 11);
+
+/**
  * @generated from enum panoptes.api.v1.PortState
  */
 export enum PortState {
@@ -575,7 +695,7 @@ export const PortMismatchSchema: GenEnum<PortMismatch> = /*@__PURE__*/
  * and who was there. Only those count where a cable goes in, and that the switch lists now.
  *
  * GET /api/v1/export/ports has the same list as a file, with the same filters in the URL by their names
- * here, mismatches several times if need be, and format: csv or json. SearchResponse.export_limit says
+ * here, mismatches several times if need be, and format: csv or json. ListPortsResponse.export_limit says
  * where it stops.
  *
  * @generated from service panoptes.api.v1.PortService
@@ -612,6 +732,17 @@ export const PortService: GenService<{
     methodKind: "unary";
     input: typeof ListPortChangesRequestSchema;
     output: typeof ListPortChangesResponseSchema;
+  },
+  /**
+   * ListVlans returns the VLANs of all switches that are in use, by number: those that a switch knows, that
+   * are on a port, or that a device is in. It's NOT_FOUND if there's no such site.
+   *
+   * @generated from rpc panoptes.api.v1.PortService.ListVlans
+   */
+  listVlans: {
+    methodKind: "unary";
+    input: typeof ListVlansRequestSchema;
+    output: typeof ListVlansResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_panoptes_api_v1_port, 0);

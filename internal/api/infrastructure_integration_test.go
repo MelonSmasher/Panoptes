@@ -1350,17 +1350,19 @@ func TestIntegrationSwitchV3ToV2CDoesNotAutoApproveAStrangersMAC(t *testing.T) {
 		first   int    // and when
 		seen    int    // when an eye saw the MAC there for the first time
 		opened  int    // when the row began; the switch answered last at 60
+		owned   bool   // whether the MAC is another device's
 		want    []string
 	}{
-		"it came after a listed one":                      {stranger, []string{listed}, "arp", 0, 200, 0, nil},
-		"it came where no MAC had been seen":              {stranger, nil, "arp", 200, 200, 0, nil},
-		"something had answered there without a MAC":      {stranger, nil, "ip_sweep", -30, 75, -30, nil},
-		"the one before it turned out to be somebody's":   {stranger, nil, "arp", 0, 200, 0, nil},
-		"one that had the address before the switch":      {stranger, nil, "arp", 70, -20, 0, nil},
-		"one that isn't listed was there before":          {stranger, nil, "arp", 10, 10, 0, []string{stranger}},
-		"one that isn't listed is back after a while":     {stranger, nil, "arp", 180, 10, 180, nil},
-		"a listed one came after one that isn't":          {listed, []string{stranger}, "arp", 0, 200, 0, []string{listed}},
-		"a listed one is back, and hasn't answered since": {listed, nil, "arp", 180, 180, 180, []string{listed}},
+		"it came after a listed one":                         {stranger, []string{listed}, "arp", 0, 200, 0, false, nil},
+		"it came where no MAC had been seen":                 {stranger, nil, "arp", 200, 200, 0, false, nil},
+		"something had answered there without a MAC":         {stranger, nil, "ip_sweep", -30, 75, -30, false, nil},
+		"the one before it turned out to be somebody's":      {stranger, nil, "arp", 0, 200, 0, false, nil},
+		"one that had the address before the switch":         {stranger, nil, "arp", 70, -20, 0, false, nil},
+		"one that isn't listed was there before":             {stranger, nil, "arp", 10, 10, 0, false, []string{stranger}},
+		"one that isn't listed is back after a while":        {stranger, nil, "arp", 180, 10, 180, false, nil},
+		"a listed one came after one that isn't":             {listed, []string{stranger}, "arp", 0, 200, 0, false, []string{listed}},
+		"a listed one is back, and hasn't answered since":    {listed, nil, "arp", 180, 180, 180, false, []string{listed}},
+		"one that isn't listed was, and is another device's": {stranger, nil, "arp", 10, 10, 0, true, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1383,6 +1385,10 @@ func TestIntegrationSwitchV3ToV2CDoesNotAutoApproveAStrangersMAC(t *testing.T) {
 						jsonb_build_object('method', $7::text, 'reporter', 'east', 'first', $5::timestamptz, 'last', $6::timestamptz)))`,
 				swIP, tt.mac, tt.earlier, at(tt.opened), at(tt.first), at(230), tt.method)
 			f.exec(`INSERT INTO sightings (org_id, address_space_id, ip, seen_at, mac) VALUES ('acme', 'lan', $1::text::inet, $2, $3::text::macaddr)`, swIP, at(tt.seen), tt.mac)
+			if tt.owned {
+				f.device("acme", "printer-dev", "active")
+				f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, 'printer-dev')`, tt.mac)
+			}
 
 			call(t, admin.session().Confirm, &apiv1.ConfirmRequest{CurrentPassword: password})
 			got := call(t, s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{
@@ -1442,12 +1448,17 @@ func TestIntegrationDeleteByNetworkSwitchDoesNotLeaveAloneNewHolder(t *testing.T
 		swMAC      = "00:00:5e:00:53:11"
 		printerMAC = "00:00:5e:00:53:12"
 	)
-	for name, tt := range map[string]struct{ device, approved, holder, mac, about string }{
-		"printer holds address":                           {"sw-dev", "", "printer-dev", printerMAC, swIP},
-		"switch holds its own address":                    {"sw-dev", "", "sw-dev", swMAC, swMAC},
-		"it has never answered":                           {"", "", "printer-dev", printerMAC, printerMAC},
-		"without a device, and its approved MAC is there": {"", swMAC, "sw-dev", swMAC, swMAC},
-		"without a device, and another MAC is there":      {"", swMAC, "printer-dev", printerMAC, swIP},
+	for name, tt := range map[string]struct {
+		device, approved   string
+		answered           bool
+		holder, mac, about string
+	}{
+		"printer holds address":                                  {"sw-dev", "", false, "printer-dev", printerMAC, swIP},
+		"switch holds its own address":                           {"sw-dev", "", false, "sw-dev", swMAC, swMAC},
+		"it has never answered":                                  {"", "", false, "printer-dev", printerMAC, printerMAC},
+		"without a device, and its approved MAC is there":        {"", swMAC, false, "sw-dev", swMAC, swMAC},
+		"without a device, and another MAC is there":             {"", swMAC, false, "printer-dev", printerMAC, swIP},
+		"it has answered, and nothing says which MAC is its own": {"", "", true, "printer-dev", printerMAC, swIP},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1472,6 +1483,9 @@ func TestIntegrationDeleteByNetworkSwitchDoesNotLeaveAloneNewHolder(t *testing.T
 			f.exec(`UPDATE infrastructure_devices SET by_network = true, device_id = nullif($2, '') WHERE infrastructure_device_id = $1`, id, tt.device)
 			if tt.approved != "" {
 				f.exec(`UPDATE infrastructure_snmp SET version = 'v2c', username = '', auth_protocol = '', priv_protocol = '', approved_macs = ARRAY[$2::text::macaddr] WHERE infrastructure_device_id = $1`, id, tt.approved)
+			}
+			if tt.answered {
+				f.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at) VALUES ('acme', $1, now() - interval '1 day')`, id)
 			}
 			f.exec(`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, mac, device_id, generation, opened_at, last_bound, last_observed, source_interval)
 				VALUES ('acme', 'b-1', 'lan', $1::text::inet, $2::text::macaddr, $3, 1, now(), now(), now(), '30 minutes')`,

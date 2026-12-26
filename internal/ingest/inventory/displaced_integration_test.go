@@ -4,7 +4,9 @@ package inventory
 
 import (
 	"context"
+	"maps"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -151,4 +153,100 @@ func TestIntegrationRouterSharesRequiresSignedV3AndMakerMAC(t *testing.T) {
 	must(t, pool, `UPDATE device_macs SET mac = $1::text::macaddr WHERE device_id = 'd1'`, makerOwn)
 	must(t, pool, `UPDATE infrastructure_interfaces SET mac = $1::text::macaddr WHERE infrastructure_device_id = 'sw1' AND if_index = 1`, makerOwn)
 	shared("maker-assigned own MAC restored", 1)
+}
+
+// Address.Failed is when a polled device was asked what it is and didn't answer, or now, if its login is held back because
+// somebody else is there.
+func TestIntegrationWhenAReadingHasFailed(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewBeside(t, dbtest.Usual).Seen
+	seed(t, pool)
+	store := New(dbtest.AppOf(pool), Config{})
+	must(t, pool, insertDevice, "acme", "d1", "infrastructure", "active", "hq", nil)
+	must(t, pool, `INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id, device_id)
+		VALUES ('acme', 'sw1', 'sw1', '192.0.2.1', 'hq', 'lan', 'east', 'd1')`)
+	must(t, pool, `INSERT INTO addresses (org_id, address_space_id, ip, router_device_id) VALUES ('acme', 'lan', '192.0.2.1', 'd1')`)
+
+	failedAt := start.Add(20 * time.Minute)
+	checkFailed := func(what string, want time.Time) {
+		t.Helper()
+		if err := store.Update(t.Context(), org, func(ctx context.Context, tx *Tx) error {
+			list, err := tx.Addresses(ctx, identity.Keys{Org: org, Addrs: []identity.AddrKey{{Space: "lan", IP: netip.MustParseAddr("192.0.2.1")}}})
+			if err != nil {
+				return err
+			}
+			if !list[0].Failed.Equal(want) {
+				t.Errorf("%s: Failed = %v, want %v", what, list[0].Failed, want)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkFailed("no coverage row yet", time.Time{})
+	must(t, pool, `INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, version, credentials, withheld)
+		VALUES ('acme', 'sw1', 'v2c', '\x01', '')`)
+	must(t, pool, `INSERT INTO collection_coverage (org_id, eye_id, method, target_kind, target, since, last_started_at, last_completed_at, last_ok, last_error)
+		VALUES ('acme', 'east', 'snmp_system', 'device', 'sw1', $1, $2, $2, true, '')`, start, failedAt)
+	checkFailed("poll succeeded", time.Time{})
+	must(t, pool, `UPDATE collection_coverage SET last_ok = false, last_error = 'path: no route' WHERE target = 'sw1'`)
+	checkFailed("eye path error does not count as device failure", time.Time{})
+	must(t, pool, `UPDATE collection_coverage SET last_ok = false, last_error = 'timeout: nobody' WHERE target = 'sw1'`)
+	checkFailed("timeout failure counts", failedAt)
+	must(t, pool, `UPDATE collection_coverage SET method = 'snmp_fdb' WHERE target = 'sw1'`)
+	checkFailed("a table that it doesn't give says nothing", time.Time{})
+	must(t, pool, `UPDATE collection_coverage SET method = 'snmp_system' WHERE target = 'sw1'`)
+	must(t, pool, `UPDATE infrastructure_snmp SET withheld = 'excluded' WHERE infrastructure_device_id = 'sw1'`)
+	checkFailed("it failed before the login was held back", failedAt)
+	must(t, pool, `UPDATE infrastructure_snmp SET withheld = 'not_seen_now' WHERE infrastructure_device_id = 'sw1'`)
+	checkFailed("that nobody is seen there says nothing new", failedAt)
+	must(t, pool, `UPDATE infrastructure_snmp SET withheld = 'other_mac' WHERE infrastructure_device_id = 'sw1'`)
+	if err := store.Update(t.Context(), org, func(ctx context.Context, tx *Tx) error {
+		list, err := tx.Addresses(ctx, identity.Keys{Org: org, Addrs: []identity.AddrKey{{Space: "lan", IP: netip.MustParseAddr("192.0.2.1")}}})
+		if err == nil && time.Since(list[0].Failed).Abs() > time.Minute {
+			t.Errorf("held back because somebody else is there: Failed = %v, want now", list[0].Failed)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	must(t, pool, `UPDATE infrastructure_snmp SET withheld = '' WHERE infrastructure_device_id = 'sw1'`)
+	must(t, pool, `UPDATE collection_coverage SET last_error = 'auth: wrong password' WHERE target = 'sw1'`)
+	checkFailed("auth failure counts", failedAt)
+	must(t, pool, `UPDATE infrastructure_devices SET displaced_at = now() WHERE infrastructure_device_id = 'sw1'`)
+	checkFailed("displaced device", time.Time{})
+}
+
+// FirstSeen has the first of all sightings of a MAC at an address, whoever else was there, and none of the others'.
+func TestIntegrationWhenAMACWasFirstSeen(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewBeside(t, dbtest.Usual).Seen
+	seed(t, pool)
+	store := New(dbtest.AppOf(pool), Config{})
+	const a, b, c = "00:00:5e:00:53:0a", "00:00:5e:00:53:0b", "00:00:5e:00:53:0c"
+	for _, x := range []struct {
+		minute  int
+		ip, mac string
+	}{{0, "192.0.2.1", b}, {10, "192.0.2.1", a}, {20, "192.0.2.1", a}, {30, "192.0.2.1", b}, {5, "192.0.2.2", a}} {
+		must(t, pool, `INSERT INTO sightings (org_id, address_space_id, ip, seen_at, mac) VALUES ('acme', 'lan', $1::text::inet, $2, $3::text::macaddr)`, x.ip, start.Add(time.Duration(x.minute)*time.Minute), x.mac)
+	}
+	visit := func(ip, mac string) identity.Visit {
+		m, err := identity.ParseMAC(mac)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return identity.Visit{Addr: identity.AddrKey{Space: "lan", IP: netip.MustParseAddr(ip)}, MAC: m}
+	}
+	want := map[identity.Visit]time.Time{
+		visit("192.0.2.1", b): start, visit("192.0.2.1", a): start.Add(10 * time.Minute), visit("192.0.2.2", a): start.Add(5 * time.Minute),
+	}
+	if err := store.Update(t.Context(), org, func(ctx context.Context, tx *Tx) error {
+		got, err := tx.FirstSeen(ctx, org, append(slices.Collect(maps.Keys(want)), visit("192.0.2.1", c), visit("192.0.2.2", b)))
+		if !maps.EqualFunc(got, want, time.Time.Equal) {
+			t.Errorf("first seen: %v, want %v", got, want)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 }

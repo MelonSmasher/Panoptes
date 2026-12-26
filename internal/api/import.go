@@ -19,7 +19,6 @@ import (
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
-	"github.com/melonsmasher/panoptes/internal/enroll/server"
 	"github.com/melonsmasher/panoptes/internal/roles"
 )
 
@@ -107,26 +106,44 @@ func (i *SwitchImport) Run(ctx context.Context, list []ImportedSwitch, fallback 
 	if len(list) > maxImport {
 		return nil, fmt.Errorf("that's %d devices, and up to %d can be added at once", len(list), maxImport)
 	}
-	var results []ImportResult
-	err := func() error {
+	var results, approved []ImportResult
+	var approvedStamp []byte
+	var approvedOrg string
+	attempt := func() error {
 		orgID, err := i.organization(ctx)
 		if err != nil {
 			return err
 		}
 		return pgx.BeginFunc(ctx, i.s.pool, func(tx pgx.Tx) error { // nobody is signed in on the host
-			if err := server.LockSettings(ctx, tx, orgID); err != nil {
+			if err := lockSwitchSettings(ctx, tx, orgID); err != nil {
 				return err
 			}
 			var stamp []byte
 			if results, stamp, err = i.add(ctx, tx, orgID, list, fallback); err != nil {
 				return err
 			}
-			if !confirm(slices.Clone(results), stamp) {
+			// A deadlock at commit can come after confirmation. Only reuse
+			// the answer for exactly what was shown to the operator.
+			if approvedOrg != "" {
+				if approvedOrg != orgID || !slices.Equal(approved, results) || !bytes.Equal(approvedStamp, stamp) {
+					return errors.New("the import changed while waiting, review it again")
+				}
+				return nil
+			}
+			if !confirm(slices.Clone(results), bytes.Clone(stamp)) {
 				return errNotConfirmed
 			}
+			approvedOrg, approved, approvedStamp = orgID, results, stamp
 			return nil
 		})
-	}()
+	}
+	var err error
+	for try := 1; ; try++ {
+		err = attempt()
+		if try == manyTries || !retryChange(err) {
+			break
+		}
+	}
 	if err != nil && !errors.Is(err, errNotConfirmed) {
 		if why, ok := refusal(err); ok {
 			return nil, errors.New(why)

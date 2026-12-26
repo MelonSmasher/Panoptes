@@ -296,12 +296,16 @@ func (s infrastructureService) ReadGearOverV2C(ctx context.Context, req *connect
 	if !s.cfg.ReadsGear {
 		return nil, refuse(connect.CodeFailedPrecondition, "%s", gearIsOnlyListed)
 	}
-	all, err := checkChoices(req.Msg.GetChoices(), req.Msg.GetLeave())
-	if err != nil {
+	if _, err := checkChoices(req.Msg.GetChoices(), req.Msg.GetLeave()); err != nil {
 		return nil, err
 	}
 	resp := &apiv1.ReadGearOverV2CResponse{}
-	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
+	err := s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
+		// It can be the second try. What the first one has noted beside each choice doesn't count any more.
+		all, err := checkChoices(req.Msg.GetChoices(), req.Msg.GetLeave())
+		if err != nil {
+			return err
+		}
 		m, err := getManagementNetwork(ctx, tx, who.orgID, req.Msg.GetManagementNetworkId())
 		if err != nil {
 			return err
@@ -323,7 +327,7 @@ func (s infrastructureService) ReadGearOverV2C(ctx context.Context, req *connect
 		if err := s.takeBack(ctx, tx, who.orgID, all); err != nil {
 			return err
 		}
-		resp.Reading, resp.NotRead = 0, nil // it can be the second try
+		resp.Reading, resp.NotRead = 0, nil
 		var eyes []string
 		alone := 0
 		for _, c := range all {

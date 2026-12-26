@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -46,9 +47,16 @@ func (c *camera) serve(conn net.Conn, done chan<- struct{}) {
 		}
 	}()
 	out = make(chan []byte)
+	over := make(chan struct{})
+	defer close(over)
 	go func() {
-		for b := range out {
-			if _, err := conn.Write(b); err != nil {
+		for {
+			select {
+			case b := <-out:
+				if _, err := conn.Write(b); err != nil {
+					return
+				}
+			case <-over:
 				return
 			}
 		}
@@ -371,22 +379,25 @@ func TestTeardownAfterTimeoutAndCancel(t *testing.T) {
 	t.Parallel()
 	t.Run("timeout", func(t *testing.T) {
 		t.Parallel()
-		cam := &camera{sdp: h264}
-		a, b := net.Pipe()
-		done := make(chan struct{})
-		go cam.serve(b, done)
-		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-		defer cancel()
-		_ = a.SetDeadline(time.Now().Add(50 * time.Millisecond))
-		p, taken, err := First(ctx, a, "rtsp://192.0.2.7:554/", nil)
-		_ = a.Close()
-		<-done
-		if p != nil || !taken || err == nil {
-			t.Fatalf("got %v, taken %v, %v", p, taken, err)
-		}
-		if last := cam.heard[len(cam.heard)-1]; last != "TEARDOWN rtsp://192.0.2.7:554/" {
-			t.Errorf("the last request is %q, want TEARDOWN", last)
-		}
+		// A made-up clock: it only goes on once the camera has been asked for everything.
+		synctest.Test(t, func(t *testing.T) {
+			cam := &camera{sdp: h264}
+			a, b := net.Pipe()
+			done := make(chan struct{})
+			go cam.serve(b, done)
+			ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+			defer cancel()
+			_ = a.SetDeadline(time.Now().Add(50 * time.Millisecond))
+			p, taken, err := First(ctx, a, "rtsp://192.0.2.7:554/", nil)
+			_ = a.Close()
+			<-done
+			if p != nil || !taken || err == nil {
+				t.Fatalf("got %v, taken %v, %v", p, taken, err)
+			}
+			if last := cam.heard[len(cam.heard)-1]; last != "TEARDOWN rtsp://192.0.2.7:554/" {
+				t.Errorf("the last request is %q, want TEARDOWN", last)
+			}
+		})
 	})
 	t.Run("cancel during goodbye", func(t *testing.T) {
 		t.Parallel()

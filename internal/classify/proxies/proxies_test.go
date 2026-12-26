@@ -212,8 +212,15 @@ func TestTraefikKnowsNoName(t *testing.T) {
 			t.Errorf("%s: %+v", name, p)
 		}
 	}
+	// After a redirect, the certificate and the page can belong to different programs. Only the last answer's own headers prove anything.
+	for final, want := range map[string]Proxy{"": {"traefik", Probably, false, "traefik-certificate"}, "X-Varnish: 2\n": Known("varnish-header")} {
+		p := Of(unknown(func(s *enrichv1.Service) { s.Http.Redirects, s.Http.FinalProxyHeaders = []string{"/admin"}, &final }))
+		if p != want {
+			t.Errorf("after a redirect with %q: %+v, want %+v", final, p, want)
+		}
+	}
 	if p := Of(unknown(func(s *enrichv1.Service) { s.Http.Redirects = []string{"/admin"} })); p.Level != Probably {
-		t.Errorf("after a redirect: %+v", p)
+		t.Errorf("after a redirect that an older worker followed: %+v", p)
 	}
 }
 
