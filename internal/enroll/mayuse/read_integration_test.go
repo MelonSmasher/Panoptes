@@ -58,7 +58,10 @@ func TestIntegrationWhoAnswersIsThere(t *testing.T) {
 		elsewhere = `WITH n AS (INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id) VALUES ('acme', 'branch', 'lan', '198.51.100.0/24', 'hq') RETURNING *)
 			INSERT INTO gear_choices (org_id, management_network_id, about, ip, mac, wanted, chosen_at, chosen_by) SELECT org_id, management_network_id, $1, '198.51.100.7', $1::text::macaddr, 'leave', now() - $2::interval, 'sam' FROM n`
 		// said has it be that long since it has said what it's made of.
-		said    = `UPDATE infrastructure_hardware SET last_at = now() - $1::interval`
+		said = `UPDATE infrastructure_hardware SET last_at = now() - $1::interval`
+		// asked has its eye ask it each hour since then.
+		asked = `INSERT INTO collection_runs (org_id, eye_id, snapshot_id, started_at, completed_at, received_at, method, target_kind, target, config_version, complete, rows, counted_from, counted_until)
+			SELECT 'acme', 'east', 'run ' || n, n, n, n, 'snmp_system', 'device', 'core', 1, true, 1, n, n FROM generate_series(now() - $1::interval, now(), interval '1 hour') n`
 		its     = "00:00:5e:00:53:01"
 		another = "00:00:5e:00:53:02"
 	)
@@ -83,7 +86,10 @@ func TestIntegrationWhoAnswersIsThere(t *testing.T) {
 		"after two days, the last one in vain was hours ago":                 {[]change{{ago, []any{"2 days"}}, {vain, []any{"45 hours"}}}, MACNotSeen, false},
 		"after three days, the last one in vain was yesterday":               {[]change{{ago, []any{"3 days"}}, {vain, []any{"47 hours"}}}, Yes, true},
 		"it answers again after days, and hasn't said yet what it's made of": {[]change{{said, []any{"3 days"}}, {vain, []any{"-1 day"}}}, Yes, true},
-		"it has answered for days without saying it":                         {[]change{{said, []any{"3 days"}}, {vain, []any{"-60 hours"}}}, MACNotSeen, false},
+		"it has answered for days without saying it":                         {[]change{{said, []any{"3 days"}}, {vain, []any{"-60 hours"}}, {asked, []any{"3 days"}}}, MACNotSeen, false},
+		"its eye was off for days, and has only just asked it":               {[]change{{said, []any{"3 days"}}, {asked, []any{"30 minutes"}}}, Yes, true},
+		"its eye was off for days, and it has answered for hours since":      {[]change{{said, []any{"3 days"}}, {asked, []any{"5 hours"}}}, MACNotSeen, false},
+		"its eye was off for more than a week":                               {[]change{{said, []any{"9 days"}}, {asked, []any{"30 minutes"}}}, MACNotSeen, false},
 		"it answers again, and said it more than a week ago":                 {[]change{{said, []any{"9 days"}}, {vain, []any{"-1 day"}}}, MACNotSeen, false},
 		"after a week, nobody asks any more":                                 {[]change{{ago, []any{"8 days"}}, {vain, []any{"6 days"}}}, MACNotSeen, false},
 		"one question in vain, and it's asked every two hours": {[]change{{ago, []any{"3 hours"}}, {vain, []any{"2 hours"}},
@@ -92,7 +98,7 @@ func TestIntegrationWhoAnswersIsThere(t *testing.T) {
 		"it answered before somebody approved who's there": {[]change{{`UPDATE infrastructure_snmp SET address_approved_at = now()`, nil}}, MACNotSeen, false},
 		"it has never said what it's made of":              {[]change{{`DELETE FROM infrastructure_hardware`, nil}}, MACNotSeen, false},
 		"it says nothing that could be compared":           {[]change{{`UPDATE infrastructure_hardware SET serial_numbers = '{}', port_macs = '{}'`, nil}}, MACNotSeen, false},
-		"whoever answers hasn't said it for days":          {[]change{{`UPDATE infrastructure_hardware SET last_at = now() - interval '2 days'`, nil}}, MACNotSeen, false},
+		"whoever answers hasn't said it for days":          {[]change{{said, []any{"2 days"}}, {asked, []any{"2 days"}}}, MACNotSeen, false},
 		"what it says contradicts that":                    {[]change{{`UPDATE infrastructure_hardware SET unclear_since = now()`, nil}}, MACNotSeen, false},
 		"other hardware has answered":                      {[]change{{`UPDATE infrastructure_devices SET other_at = now()`, nil}}, OtherHardware, false},
 		"a router sees somebody else there":                {[]change{{binding, []any{another, "1 minute", nil, false, "snmp_neighbors"}}}, OtherMAC, false},

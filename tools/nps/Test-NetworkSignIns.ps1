@@ -70,7 +70,7 @@ foreach ($assembly in 'System.Net.Http','System.Runtime.Serialization') {
 }
 $types = $tree.FindAll({ param($node) $node -is [Management.Automation.Language.TypeExpressionAst] -or $node -is [Management.Automation.Language.TypeConstraintAst] }, $true)
 $allowed = @(
-    'bool','char','datetime','int','long','object','object[]','string','switch','uri','void','xml','regex','Console','Convert','DateTimeKind','Math','TimeSpan',
+    'bool','char','datetime','int','long','object','object[]','string','switch','type','uri','void','xml','regex','Console','Convert','DateTimeKind','Math','TimeSpan',
     'Diagnostics.Eventing.Reader.EventBookmark','Diagnostics.Eventing.Reader.EventLogQuery','Diagnostics.Eventing.Reader.EventLogReader','Diagnostics.Eventing.Reader.PathType',
     'Diagnostics.Process','Diagnostics.Stopwatch','IO.File','IO.FileAccess','IO.FileMode','IO.FileShare','IO.IOException','IO.MemoryStream','IO.Path',
     'Net.Http.Headers.AuthenticationHeaderValue','Net.Http.HttpClientHandler','Net.Http.HttpClient','Net.Http.StringContent','Net.NetworkCredential',

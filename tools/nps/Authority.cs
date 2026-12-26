@@ -8,7 +8,11 @@ using System.Security.Cryptography.X509Certificates;
 
 public static class SignInAuthority {
     public static HttpClientHandler Create(string path, string fingerprint) {
+#if HAS_CERTIFICATE_LOADER
+        var authority = X509CertificateLoader.LoadCertificateFromFile(path);
+#else
         var authority = new X509Certificate2(path);
+#endif
         if (!Matches(authority, fingerprint))
             throw new ArgumentException("The authority fingerprint does not match.");
         var handler = new HttpClientHandler();

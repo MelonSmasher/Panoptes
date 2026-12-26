@@ -88,9 +88,9 @@ gunicorn: "gunicorn" "" on "" ["cpe:2.3:a:gunicorn:gunicorn:*:*:*:*:*:*:*:*"]
 httpd: "Apache httpd" "2.4.72" on "" ["cpe:2.3:a:apache:http_server:2.4.72:*:*:*:*:*:*:*"]
   next to SSH from alma: likely, alpine: likely, debian: likely, ubuntu: likely
 influx1: "InfluxDB" "1.8.10" on "" ["cpe:2.3:a:influxdata:influxdb:1.8.10:*:*:*:*:*:*:*"]
-  next to SSH from alma: possible, alpine: likely, debian: possible, ubuntu: possible
+  next to SSH from alma: likely, alpine: likely, debian: likely, ubuntu: likely
 influx2: "InfluxDB" "2.10.3" on "" ["cpe:2.3:a:influxdata:influxdb:2.10.3:*:*:*:*:*:*:*"]
-  next to SSH from alma: possible, alpine: likely, debian: possible, ubuntu: possible
+  next to SSH from alma: likely, alpine: likely, debian: likely, ubuntu: likely
 jenkins: "Jenkins" "2.580.3" on "" ["cpe:2.3:a:eclipse:jetty:12.1.14:*:*:*:*:*:*:*" "cpe:2.3:a:jenkins:jenkins:2.580.3:*:*:*:*:*:*:*"]
   next to SSH from alma: likely, alpine: likely, debian: likely, ubuntu: likely
 jetty12: "Jetty" "12.1.16" on "" ["cpe:2.3:a:eclipse:jetty:12.1.16:*:*:*:*:*:*:*"]

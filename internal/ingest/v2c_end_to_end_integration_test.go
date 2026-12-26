@@ -405,27 +405,31 @@ func TestIntegrationOldGearThatNobodyElseSees(t *testing.T) {
 		t.Fatalf("it's to be read again, and the eye has a login for %d", n)
 	}
 
-	// It was off for three days, and yesterday it was asked in vain. Now it answers. What it says it is comes first, and its ports after that. If
-	// the server looks in between, it keeps its login.
+	// It was off for three days, and yesterday it was asked in vain. Or its eye was off for as long, and nobody has asked it. Now it answers. What
+	// it says it is comes first, and its ports after that. If the server looks in between, it keeps its login.
 	l.exec(t, `UPDATE infrastructure_snmp SET address_approved_at = now() - interval '30 days'`)
-	l.exec(t, `UPDATE infrastructure_state SET answered_at = now() - interval '3 days'`)
-	l.exec(t, `UPDATE infrastructure_hardware SET first_at = now() - interval '4 days', last_at = now() - interval '3 days'`)
-	l.exec(t, `INSERT INTO infrastructure_unanswered_days (org_id, infrastructure_device_id, day, at) SELECT org_id, infrastructure_device_id, (now() - interval '1 day')::date, now() - interval '1 day' FROM infrastructure_devices`)
-	l.writesConfig()
-	l.only = envelopev1.Method_METHOD_SNMP_SYSTEM
-	l.reads()
-	l.want(t, "whether it has answered, and whether its ports were read", `SELECT t.answered_at > now() - interval '1 hour' AS a, h.last_at > now() - interval '1 hour' AS b FROM infrastructure_state t, infrastructure_hardware h`, "true false")
-	l.writesConfig()
-	if n := l.asks(); n != 1 {
-		t.Errorf("it has only just begun to answer, and the eye has a login for %d", n)
+	for _, was := range []string{"it", "its eye"} {
+		l.exec(t, `UPDATE infrastructure_state SET answered_at = now() - interval '3 days'`)
+		l.exec(t, `UPDATE infrastructure_hardware SET first_at = now() - interval '4 days', last_at = now() - interval '3 days'`)
+		if was == "it" {
+			l.exec(t, `INSERT INTO infrastructure_unanswered_days (org_id, infrastructure_device_id, day, at) SELECT org_id, infrastructure_device_id, (now() - interval '1 day')::date, now() - interval '1 day' FROM infrastructure_devices`)
+		}
+		l.writesConfig()
+		l.only = envelopev1.Method_METHOD_SNMP_SYSTEM
+		l.reads()
+		l.want(t, was+" was off: whether it has answered, and whether its ports were read", `SELECT t.answered_at > now() - interval '1 hour' AS a, h.last_at > now() - interval '1 hour' AS b FROM infrastructure_state t, infrastructure_hardware h`, "true false")
+		l.writesConfig()
+		if n := l.asks(); n != 1 {
+			t.Errorf("%s was off, it has only just begun to answer, and the eye has a login for %d", was, n)
+		}
+		l.only = 0
+		l.reads()
+		l.want(t, was+" was off: whether its ports were read", `SELECT last_at > now() - interval '1 hour' AS a FROM infrastructure_hardware`, "true")
+		l.exec(t, `DELETE FROM infrastructure_unanswered_days`)
 	}
-	l.only = 0
-	l.reads()
-	l.want(t, "whether its ports were read", `SELECT last_at > now() - interval '1 hour' AS a FROM infrastructure_hardware`, "true")
-	l.exec(t, `DELETE FROM infrastructure_unanswered_days`)
 
 	// A virtual machine takes the address, and the same community string. Its MAC addresses are made up, so they don't say that it's another
-	// device. They don't say that it's this one either, so nothing renews the login, and after a day it ends.
+	// device. They don't say that it's this one either, so nothing renews the login, and it ends a day later.
 	l.reads()
 	made := `SELECT port_macs::text AS a, last_at AS b FROM infrastructure_hardware`
 	its := l.query(t, made)
@@ -439,11 +443,13 @@ func TestIntegrationOldGearThatNobodyElseSees(t *testing.T) {
 	l.reads()
 	l.want(t, "what it's made of, and since when that's known", made, its...)
 	l.want(t, "whose ports there are", `SELECT DISTINCT substr(mac::text, 13, 2) AS a FROM infrastructure_interfaces`, "11")
-	l.exec(t, `UPDATE infrastructure_hardware SET first_at = first_at - interval '25 hours', last_at = last_at - interval '25 hours'`)
+	l.exec(t, `UPDATE infrastructure_hardware SET first_at = now() - interval '4 days', last_at = now() - interval '3 days'`)
+	l.exec(t, `INSERT INTO collection_runs (org_id, eye_id, snapshot_id, started_at, completed_at, received_at, method, target_kind, target, config_version, complete, rows, counted_from, counted_until)
+		SELECT org_id, 'east', 'yesterday', n, n, n, 'snmp_system', 'device', infrastructure_device_id, 1, true, 1, n, n FROM infrastructure_devices, (SELECT now() - interval '1 day') x (n)`)
 	l.reads()
 	l.writesConfig()
 	if n := l.asks(); n != 0 {
-		t.Errorf("for a day, nobody has said that it's this device, and the eye has a login for %d", n)
+		t.Errorf("for days, nobody has said that it's this device, and the eye has a login for %d", n)
 	}
 	l.exec(t, `UPDATE infrastructure_hardware SET last_at = now()`)
 	l.agents[at] = attic

@@ -9,6 +9,9 @@ if (-not [Net.Http.HttpClientHandler].GetProperty('ServerCertificateCustomValida
 }
 $options = @{ Path = (Join-Path $PSScriptRoot 'Authority.cs') }
 if ($PSVersionTable.PSVersion.Major -eq 5) { $options.ReferencedAssemblies = @('System.dll','System.Security.dll','System.Net.Http.dll') }
+if ('System.Security.Cryptography.X509Certificates.X509CertificateLoader' -as [type]) {
+    $options.CompilerOptions = '/define:HAS_CERTIFICATE_LOADER'
+}
 Add-Type @options
 function New-TestKey {
     if ($PSVersionTable.PSVersion.Major -eq 5) { return [Security.Cryptography.RSACng]::new(2048) }

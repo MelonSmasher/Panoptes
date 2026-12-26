@@ -27,7 +27,8 @@ var elsewhere = map[cpe.Product]string{
 	{Vendor: "envoyproxy", Name: "envoy"}:                        "",
 	{Vendor: "filezilla-project", Name: "filezilla_server"}:      "", // for Windows
 	{Vendor: "gitea", Name: "gitea"}:                             "",
-	{Vendor: "jenkins", Name: "jenkins"}:                         "", // out of Debian and Ubuntu since 2015. The makers have their own.
+	{Vendor: "influxdata", Name: "influxdb"}:                     "1.6.7", // in Debian 12 and Ubuntu 24.04. Neither has ever had version 2.
+	{Vendor: "jenkins", Name: "jenkins"}:                         "",      // out of Debian and Ubuntu since 2015. The makers have their own.
 	{Vendor: "linuxfoundation", Name: "vitess"}:                  "",
 	{Vendor: "litespeedtech", Name: "litespeed_web_server"}:      "", // sold by its makers
 	{Vendor: "microsoft", Name: "exchange_server"}:               "",
@@ -58,6 +59,8 @@ var byMakers = map[cpe.Product]*regexp.Regexp{
 	{Vendor: "apache", Name: "http_server"}: regexp.MustCompile(`(?i)\bApache/\S+ \(Unix\)`),
 	// 11.8.10-MariaDB-ubu2404, and 10.6.5-MariaDB-1:10.6.5+maria~focal before.
 	{Vendor: "mariadb", Name: "mariadb"}: regexp.MustCompile(`(?i)-mariadb-(?:ubu\d{4}|deb\d+\b|\S*\+maria~)`),
+	// Somebody has installed it by hand. Windows only updates the one that it comes with, and that one doesn't say this.
+	openSSH: regexp.MustCompile(`(?i)Win32-OpenSSH-GitHub`),
 }
 
 // quiet are the versions of OpenSSH that Red Hat Enterprise Linux and those that are built from it have, by
@@ -83,8 +86,20 @@ func builtBySystem(names []name, s Service, systems []string) bool {
 }
 
 // redHat is what the scanner calls it, and what counts for those that are built from it. debian counts for
-// Ubuntu, too, if there's only its SSH to go by.
-const redHat, debian = "Red Hat Enterprise Linux", "Debian"
+// Ubuntu, too, if there's only its SSH to go by, and its version could be from either.
+const redHat, debian, raspbian, ubuntu = "Red Hat Enterprise Linux", "Debian", "Raspbian", "Ubuntu"
+
+// ubuntus are the versions of OpenSSH in Ubuntu's long-term releases from 14.04 to 24.04. No release of Debian has had
+// any of them.
+var ubuntus = []string{"6.6.1p1", "7.2p2", "7.6p1", "8.2p1", "8.9p1", "9.6p1"}
+
+// whoseSSH returns the system that OpenSSH from Debian or Ubuntu is from, by its version.
+func (n name) whoseSSH() string {
+	if slices.Contains(ubuntus, n.Version+n.Update) {
+		return ubuntu
+	}
+	return debian
+}
 
 func (n name) isRedHatSSH() bool {
 	return n.Key().Canonical() == openSSH && n.Update == cpe.Any && slices.Contains(quiet, n.Version)

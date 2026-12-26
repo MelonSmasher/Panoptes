@@ -720,6 +720,24 @@ func TestAPolledDevicesOldAddressChangesHands(t *testing.T) {
 	}
 }
 
+// A known printer has a silent device's address, and isn't seen for hours. Meanwhile, the device answers there. So the printer's
+// MAC is one that the device doesn't list, and that's still so when the same message comes again (see lab.batch), and for the
+// next sightings, until the device has been silent for as long as contests look back.
+func TestWhoCountsAsThePolledDeviceGoesOnDoingSo(t *testing.T) {
+	t.Parallel()
+	l, id := polled(t)
+	l.apply(arp(1, ip3, macA), arp(2, ip1, macC))
+	l.apply(arp(110, ip1, macA))
+	l.want("who has the address while the device is silent", l.holder(ip1).Device, l.device(macA).ID)
+	l.answered(300)
+	for _, minute := range []int{310, 340, 370} {
+		l.apply(arp(minute, ip1, macA))
+		l.want(fmt.Sprintf("who has it at minute %d", minute), []any{l.holder(ip1).Device, l.holder(ip1).MAC}, []any{id, mac(macA)})
+	}
+	l.apply(arp(400, ip1, macA))
+	l.want("who has it once the device is silent again", l.holder(ip1).Device, l.device(macA).ID)
+}
+
 // If a polled device was read at its address before it was seen there, whoever was seen in between must leave the
 // device's row once the device is seen there, even if they aren't seen there again.
 func TestSomebodyIsSeenBetweenTheAnswerAndTheDevice(t *testing.T) {

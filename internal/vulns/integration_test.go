@@ -945,6 +945,47 @@ func TestIntegrationOnlyOnACertainSystem(t *testing.T) {
 	w.want("the matches on Windows", w.lines(why), "192.0.2.1 likely confirmed {}", "192.0.2.2 likely confirmed {}")
 }
 
+// Hardly anybody uses ssh on a switch. A hole in there is no reason to wake somebody.
+func TestIntegrationNotInTheServer(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	server, client := w.record("CVE-2024-0001", "", "", "high"), w.record("CVE-2024-0002", "", "", "critical")
+	server.Description, client.Description = "sshd in OpenSSH before 9.0 does something", "The feature in ssh-agent in OpenSSH before 9.0 does something"
+	for _, c := range []*feed.CVE{&server, &client} {
+		c.Configurations = []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{
+			Vulnerable: true, Criteria: "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*", EndExcluding: "9.0",
+		}}}}}}
+	}
+	w.load(server, client)
+	w.kev("CVE-2024-0002")
+	w.serve("192.0.2.1", 22, w.long(), "", "server:1.4")
+	w.exec(`UPDATE active_services SET cpes = '{cpe:2.3:a:openbsd:openssh:8.1:*:*:*:*:*:*:*}'`)
+	w.want("only the server's is news", w.drain(), "d1 vuln.new false CVE-2024-0001")
+	w.want("both stay visible", w.lines(`SELECT cve_id, confidence, caveats::text FROM vuln_matches ORDER BY 1`), "CVE-2024-0001 likely {}", "CVE-2024-0002 possible {client}")
+}
+
+// Nobody repairs Debian 10 any more. What was published before that ended is as doubtful as ever.
+func TestIntegrationNobodyRepairsIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("d1")
+	w.bind("d1", "192.0.2.1")
+	before, after := w.record("CVE-2024-0001", "", "", "high"), w.record("CVE-2024-0002", "", "", "critical")
+	before.Published, after.Published = time.Date(2023, 5, 1, 0, 0, 0, 0, time.UTC), time.Date(2024, 8, 1, 0, 0, 0, 0, time.UTC)
+	for _, c := range []*feed.CVE{&before, &after} {
+		c.Configurations = []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{
+			Vulnerable: true, Criteria: "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*", EndExcluding: "2.4.62",
+		}}}}}}
+	}
+	w.load(before, after)
+	w.serve("192.0.2.1", 80, w.long(), "Debian", "server:1.4")
+	w.exec(`UPDATE active_services SET cpes = '{cpe:2.3:a:apache:http_server:2.4.38:*:*:*:*:*:*:*}'`)
+	w.want("what nobody repairs is news", w.drain(), "d1 vuln.new false CVE-2024-0002")
+	w.want("the matches", w.lines(`SELECT cve_id, confidence, caveats::text FROM vuln_matches ORDER BY 1`), "CVE-2024-0001 possible {packaged}", "CVE-2024-0002 likely {}")
+}
+
 // If the rules have changed, and there's much new data as well, it's the data that people hear of.
 func TestIntegrationRulesAndData(t *testing.T) {
 	t.Parallel()

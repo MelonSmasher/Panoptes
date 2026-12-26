@@ -546,6 +546,7 @@ func (v *visit) matchesOf(ctx context.Context, some []int) error {
 // candidate is a CVE that's about software that the device has.
 type candidate struct {
 	id          string
+	words       match.Words
 	nvd, vendor []match.Configuration
 	products    []string
 	exploited   bool
@@ -612,15 +613,15 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 		}
 	}
 	rows, _ := v.Query(ctx, `
-		SELECT c.cve_id, c.configurations, c.vendor_configurations, w.products, k.cve_id IS NOT NULL FROM (
+		SELECT c.cve_id, left(c.description, 600), c.published_at, c.configurations, c.vendor_configurations, w.products, k.cve_id IS NOT NULL FROM (
 			SELECT p.cve_id, array_agg(DISTINCT p.vendor || ':' || p.product) AS products
 			FROM vuln_cve_products p JOIN (SELECT DISTINCT * FROM unnest($1::text[], $2::text[]) AS n (vendor, product)) n USING (vendor, product)
 			GROUP BY p.cve_id) w
 		JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)`, vendors, products)
 	var c candidate
 	var nvd, vendor []byte
-	_, err = pgx.ForEachRow(rows, []any{&c.id, &nvd, &vendor, &c.products, &c.exploited}, func() error {
-		c.nvd, c.vendor = nil, nil
+	_, err = pgx.ForEachRow(rows, []any{&c.id, &c.words.Description, &c.words.Published, &nvd, &vendor, &c.products, &c.exploited}, func() error {
+		c.nvd, c.vendor, c.words.ID = nil, nil, c.id
 		if err := errors.Join(json.Unmarshal(nvd, &c.nvd), json.Unmarshal(vendor, &c.vendor)); err != nil {
 			return fmt.Errorf("%s: %w", c.id, err)
 		}
@@ -630,7 +631,8 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 				continue
 			}
 			v.spent += compared
-			if m, ok := v.engine.weigh(software[i], c.id, c.nvd, c.vendor); ok {
+			if m, ok := v.engine.weigh(software[i].At(c.words.Published), c.id, c.nvd, c.vendor); ok {
+				m = m.Reconsider(c.words)
 				if c.exploited && m.WithoutRepair() {
 					m.Confidence = match.Likely // attackers don't wait until somebody names one
 				}

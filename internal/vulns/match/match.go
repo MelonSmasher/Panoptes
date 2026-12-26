@@ -105,6 +105,8 @@ const (
 	// System means that it only matters on a certain system, or together with something else, and that nothing
 	// here speaks for that. Needs says what it is.
 	System Caveat = "system"
+	// Client means that only the programs that connect to others have it, and not the server that was found.
+	Client Caveat = "client"
 )
 
 // Platform is whether the software runs on what it has to for the vulnerability to matter.
@@ -154,6 +156,8 @@ type Software struct {
 	names  []name                 // the service's own
 	device map[cpe.Product][]name // those of all of the device's services
 	system system
+	// until is the last day on which the system repaired it, such as 2024-06-30. Empty: it still does, or nobody knows.
+	until string
 }
 
 // Service is what was found on one port.
@@ -206,6 +210,7 @@ func Device(services []Service) []Software {
 		}
 		out[i].system.packaged = builtBySystem(out[i].names, s, systems)
 	}
+	repairsEnd(services, out, comes)
 	return out
 }
 
@@ -218,8 +223,9 @@ func hostOf(s Service, about Software) string {
 		return s.OS
 	case s.OS == "" && slices.ContainsFunc(about.names, name.isRedHatSSH):
 		return redHat
-	case slices.ContainsFunc(about.names, name.isDebianSSH):
-		return debian
+	}
+	if i := slices.IndexFunc(about.names, name.isDebianSSH); i >= 0 {
+		return about.names[i].whoseSSH()
 	}
 	return ""
 }
@@ -245,7 +251,7 @@ func parse(list []string) []name {
 // Rules stands for the rules in here. It has to go up whenever they give other results, so that
 // every device is compared again. The golden test notices. A process with a lower number leaves the
 // devices to those with a higher one.
-const Rules = 8
+const Rules = 9
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -256,7 +262,7 @@ func Unchecked(cpes []string) bool {
 
 // Key is the same for two services of a device if every comparison gives the same for both.
 func (s Software) Key() string {
-	key := fmt.Sprintf("%+v", s.system)
+	key := fmt.Sprintf("%+v %s", s.system, s.until)
 	for _, n := range s.names {
 		key += fmt.Sprintf("\n%t %q", n.packaged, n.String())
 	}
@@ -518,7 +524,7 @@ func (s Software) check(c Criterion) result {
 		if c.Caveat != "" {
 			caveats = append(caveats, c.Caveat)
 		}
-		if (s.system.packaged || have.packaged) && want.Part == "a" {
+		if (s.system.packaged || have.packaged) && want.Part == "a" && !have.overtaken(c) {
 			caveats = append(caveats, Packaged)
 		}
 		m := &Match{CPE: have.String(), Criterion: c, Confidence: Likely, Caveats: caveats}

@@ -322,11 +322,13 @@ func TestWhatNoDistributionBuilds(t *testing.T) {
 		{"apache:couchdb", "3.5.4", none, "", ""},
 		{"amazon:opensearch", "2.17.0", none, "", ""},
 		{"minio:minio", "2025-01-01", none, "", ""},
+		{"influxdata:influxdb", "2.7.10", none, "", ""},
+		{"influxdata:influxdb", "1.6.7", none, "", linuxes},
 		{"redis:redis", "7.4.12", "Linux", "# Server", linuxes}, // it could be either
 		{"eclipse:jetty", "9.4.58", none, "", linuxes},
 
 		// Those that would say so.
-		{"f5:nginx", "1.27.5", none, "Server: nginx/1.27.5", "Debian Nobody Rocky"},
+		{"f5:nginx", "1.27.5", none, "Server: nginx/1.27.5", "Debian Rocky"}, // only Ubuntu has had OpenSSH 9.6p1, and its nginx says so
 		{"oracle:mysql", "8.4.13", none, "8.4.13", "Rocky"},
 		{"oracle:mysql", "8.0.46", "Ubuntu", "8.0.46-0ubuntu0.24.04.6", all},
 		{"isc:bind", "9.18.50", none, "version.bind: 9.18.50", ""},
@@ -357,6 +359,12 @@ func TestWhatNoDistributionBuilds(t *testing.T) {
 		if got := New(ssh[host]).system.packaged; got != want {
 			t.Errorf("the SSH of %s by itself counts as the system's: %t", host, got)
 		}
+	}
+
+	// Windows doesn't update the one that somebody has installed by hand.
+	github := Service{CPEs: []string{"cpe:2.3:a:openbsd:openssh:9.8:*:*:*:*:*:*:*"}, OS: "Windows", Banner: "SSH-2.0-OpenSSH_for_Windows_9.8 Win32-OpenSSH-GitHub"}
+	if New(github).system.packaged {
+		t.Error("the SSH for Windows from GitHub counts as the one of Windows")
 	}
 
 	// The image of MariaDB's makers says that they've built it on Ubuntu. That says nothing about the host.

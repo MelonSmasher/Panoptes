@@ -505,6 +505,8 @@ func caveatText(c match.Caveat) string {
 		return "The NVD and the vendor don't agree on whether this version has it."
 	case match.System:
 		return "It only matters on some systems, or together with other software, and Panoptes doesn't know whether that's so here."
+	case match.Client:
+		return "Only the programs that connect to other servers have it, and not the server that was found here. It matters if somebody uses them on this device."
 	case match.OtherNumbers:
 		return "Only a version of Apple's own package is named, and those have other numbers than CUPS itself."
 	}

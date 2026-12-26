@@ -48,25 +48,38 @@ the result.
   with. Less than 250,000 CVEs that can be read, 1,000 of KEV, or 250,000 scores isn't all of it. The same goes for
   what's in a bundle.
 - **A match is `likely` or `possible`.** It's possible if something about the version isn't known,
-  and `caveats` says what. Software from a distribution is always possible, because distributions
-  repair old versions without changing the number. The system tells, or the version itself
+  and `caveats` says what. Software from a distribution is only possible as a rule, because
+  distributions repair old versions without changing the number. Two exceptions are further down. The system tells, or the version itself
   (`1.2.3-4ubuntu5`). Only likely ones cause alerts.
 - **If a CVE needs a certain system, something has to speak for it.** `platform` says `unconfirmed` if that isn't
   known for sure. The match is still likely if only the system's version isn't known, or if any Linux will do and
   nobody has said what it is. Otherwise, it's possible, with the caveat `system`, and the page names the system.
   Until December 2026 it was likely, too. Then a way into OpenSSH that only works on Alpine Linux was exploited, and
   every switch with an older OpenSSH raised that alarm.
+- **A hole in a program next to the server isn't the server's.** The NVD has one name for sshd, ssh, scp and
+  ssh-agent. What was found on the port is sshd, so a CVE that's only about the others is possible, with the caveat
+  `client`. The start of its text tells: `match/words.go` has how OpenSSH, Dropbear and Oracle write it, and a few that were
+  read one by one. What doesn't fit counts as the server's. If only the text of a CVE changes later, nothing is compared again.
 - **Many servers don't say who built them.** If another service of the device names a system that comes with
   its own software, or Apache httpd says "Linux" of any kind, this one counts as that system's too. It may miss
   an alert for something that somebody installed by hand. The other way around, everything on every Rocky
   Linux would raise alerts for what was repaired long ago. Rocky Linux's own SSH doesn't say where it's from,
   so the four versions that Red Hat's systems have had since RHEL 7 count as theirs. Debian and Ubuntu can be
-  told to leave their name out, too, but they still say "p1", which OpenSSH's own server never does.
+  told to leave their name out, too, but they still say "p1", which OpenSSH's own server never does. Which of the
+  two it is follows from the version, as far as only Ubuntu has had it.
 - **That's only for what a system can have built.** Nearly every host has SSH from Ubuntu, Debian or Red Hat's
   family. `match/built.go` lists what no distribution has, such as Jenkins, SQL Server and newer versions of
   Elasticsearch and MongoDB, with the last version that one had. It also has the packages that always name
   their distribution, such as Ubuntu's nginx: without the name, it's from elsewhere. The archives were asked
   in December 2026. Whoever adds a product to the scanner looks there, too.
+- **It's only a doubt while somebody repairs it.** `match/repairs.go` has Debian's releases, by the versions that only
+  they had, with the end of their long-term support. What was published later is likely, although some pay
+  for longer support. Ubuntu's longer support is free for a few machines, so it isn't in there, and neither is Red Hat's.
+- **OpenSSH for Windows from GitHub is what its makers have released,** because Windows doesn't update it. Its banner is the
+  same for 9.8.1, 9.8.2 and 9.8.3, so a repair that only came with one of those looks as if it were missing.
+- **Some packages take over their makers' new versions:** MariaDB, MySQL and PostgreSQL. If a newer version of the
+  same branch was still affected, or repaired it, we take it that an older package has no repair, and the match is likely.
+  Nobody promises that: a distribution may still have put a single repair into an old version.
 - **What a server leaves out makes the match possible.** CUPS only says 2.4, and OpenSSH's own servers say 9.3
   for both 9.3p1 and 9.3p2. `cpe.numbers` has how much of a version each product has to give.
 - **Some products need rules of their own:** SQL Server, which the NVD names by the year, Jenkins with its two

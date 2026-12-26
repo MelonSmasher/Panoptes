@@ -189,9 +189,12 @@ var readThere = `(d.displaced_at IS NULL AND EXISTS (SELECT 1 FROM infrastructur
 	JOIN LATERAL (SELECT * FROM infrastructure_hardware h WHERE h.org_id = $1 AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1) rh ON true
 	WHERE rt.org_id = $1 AND rt.infrastructure_device_id = d.infrastructure_device_id AND rt.answered_at > now() - interval '7 days'
 		AND rh.last_at > s.address_approved_at AND (rh.last_at > rt.answered_at - greatest(interval '1 day', 3 * s.topology_every)
-			-- After an outage, it answers before it has said what it's made of.
-			OR rh.last_at > now() - interval '8 days' AND EXISTS (SELECT 1 FROM infrastructure_unanswered_days rv WHERE rv.org_id = $1 AND rv.infrastructure_device_id = d.infrastructure_device_id
-				AND rv.at > rh.last_at AND rv.at > rt.answered_at - interval '2 days'))
+			-- After an outage, it answers before it has said what it's made of. So it does after its eye was off: then nobody has asked it in between.
+			-- Whoever answers and never says it was asked, so that doesn't last.
+			OR rh.last_at > now() - interval '8 days' AND (EXISTS (SELECT 1 FROM infrastructure_unanswered_days rv WHERE rv.org_id = $1 AND rv.infrastructure_device_id = d.infrastructure_device_id
+					AND rv.at > rh.last_at AND rv.at > rt.answered_at - interval '2 days')
+				OR NOT EXISTS (SELECT 1 FROM collection_runs rr WHERE rr.org_id = $1 AND rr.target_kind = 'device' AND rr.target = d.infrastructure_device_id AND rr.method IN ('snmp_system', 'snmp_interfaces')
+					AND rr.started_at > rh.last_at + greatest(interval '1 day', 3 * s.topology_every) AND rr.started_at < rt.answered_at - interval '1 hour')))
 		AND rh.unclear_since IS NULL AND (rh.serial_numbers <> '{}' OR rh.port_macs <> '{}')
 		AND NOT EXISTS (SELECT 1 FROM infrastructure_unanswered_days ru WHERE ru.org_id = $1 AND ru.infrastructure_device_id = d.infrastructure_device_id
 			AND ru.at > rt.answered_at + greatest(interval '1 hour', 3 * least(s.topology_every, s.fdb_every, s.neighbors_every))

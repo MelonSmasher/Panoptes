@@ -466,13 +466,16 @@ func (st *State) stillAnswers(addr *Address, s sighting) bool {
 	}
 	// What the device answered while it was seen there itself, or shortly after, says nothing about the other one.
 	var itself time.Time
+	open := st.openAt(k)
 	for _, b := range st.at[k] {
 		if st.holder(b) == idOf(st.device(addr.Router)) && !b.has(s.mac) {
 			itself = latest(itself, b.lastSeenByOthers())
 		}
 		// One that ended is about another time that it was there, and one that had other MACs too doesn't tell since
-		// when this one has been.
-		if b.MAC != s.mac || len(b.Earlier) > 0 || !b.Open() && (b.CloseReason != CloseContested || b.LastBound.Before(s.at.Add(-window))) {
+		// when this one has been. But if the device's own row has followed right after it, nothing else ended it than
+		// this very question, and it has to get the same answer the next time.
+		handed := b.CloseReason == CloseTaken && open != nil && st.holder(open) == idOf(st.device(addr.Router)) && b.ClosedAt.Equal(open.OpenedAt)
+		if b.MAC != s.mac || len(b.Earlier) > 0 || !b.Open() && !handed && (b.CloseReason != CloseContested || b.LastBound.Before(s.at.Add(-window))) {
 			continue
 		}
 		for _, src := range b.Sources {
