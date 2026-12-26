@@ -59,6 +59,11 @@ message CheckWorkerRequest {
   // True if this worker supports whole-block port scanning (Job.block). Older workers say false, so the server never
   // sends them blocks.
   bool whole_blocks = 12;
+  // True if it goes by CheckWorkerResponse.site_ids. An older one takes every job of its address spaces, so its sites don't count.
+  bool sites = 13;
+  // Why it scans nothing: whoever runs it wants the host's firewall guard to limit it first, and that doesn't. Empty if it doesn't wait for
+  // that. guard_problem is empty then, since it reaches nothing.
+  string waits_for_guard = 14;
 }
 
 // GuardReach is what the firewall guard on a worker's host lets through. It's for people to see. Only the
@@ -84,6 +89,8 @@ message CheckWorkerResponse {
   bool unchanged = 1;
   // The address spaces that the worker is assigned to. It connects to nothing in any other.
   repeated AddressSpaceLimits address_spaces = 2;
+  // The sites that it's only for. It gets no jobs for any others then. Without any, it gets those that aren't a site's own.
+  repeated string site_ids = 4;
   bytes digest = 3;
 }
 
@@ -121,6 +128,8 @@ message EnrollWorkerResponse {
   // The address spaces that it's assigned to, and gets jobs for.
   repeated string address_space_ids = 3;
   Access access = 4;
+  // As in CheckWorkerResponse.
+  repeated string site_ids = 5;
 }
 
 message RenewWorkerRequest {
@@ -134,6 +143,8 @@ message RenewWorkerResponse {
   // They may have changed, and with them what the JWT allows.
   repeated string address_space_ids = 1;
   Access access = 2;
+  // As in CheckWorkerResponse.
+  repeated string site_ids = 3;
 }
 
 message EnrollRequest {

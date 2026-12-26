@@ -61,6 +61,8 @@ Settings are environment variables:
   PANOPTES_WORKER_NEVER        addresses and ranges that it leaves alone whatever a job says,
                                separated by commas. Its own and those of the services it uses
                                always count.
+  PANOPTES_WORKER_NEEDS_GUARD  true: it scans nothing unless hostguard's rules are in place on its host
+                               and say where it may go (default false)
   PANOPTES_WORKER_BROWSER_DIR  the directory that it shares with panoptes-browser's container.
                                Without it, there are no screenshots.
   PANOPTES_WORKER_OCR_DIR      the same for panoptes-ocr, which reads the text in them
@@ -196,6 +198,11 @@ func options(lookup func(string) (string, bool), stderr io.Writer) (worker.Optio
 		StateDir: get("STATE_DIR", defaultStateDir), Version: programVersion(),
 		BrowserDir: get("WORKER_BROWSER_DIR", ""), OCRDir: get("WORKER_OCR_DIR", ""), DecoderDir: get("WORKER_DECODER_DIR", ""), GuardDir: get("HOSTGUARD_STATUS_DIR", status.DefaultDir),
 		Jobs: number("WORKER_JOBS"), Rate: number("WORKER_RATE"), Concurrency: number("WORKER_CONNECTIONS"), NearHops: number("WORKER_NEAR_HOPS"),
+	}
+	if s := get("WORKER_NEEDS_GUARD", "false"); s == "true" || s == "false" {
+		o.NeedsGuard = s == "true"
+	} else { // whoever set it wanted a limit, so it doesn't start without
+		errs = append(errs, errors.New(envPrefix+"WORKER_NEEDS_GUARD has to be true or false"))
 	}
 	for item := range strings.SplitSeq(get("WORKER_NEVER", ""), ",") {
 		if item = strings.TrimSpace(item); item == "" {

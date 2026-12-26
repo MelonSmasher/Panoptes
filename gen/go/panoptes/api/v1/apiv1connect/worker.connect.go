@@ -48,6 +48,9 @@ const (
 	// WorkerServiceRevokeWorkerProcedure is the fully-qualified name of the WorkerService's
 	// RevokeWorker RPC.
 	WorkerServiceRevokeWorkerProcedure = "/panoptes.api.v1.WorkerService/RevokeWorker"
+	// WorkerServiceListScansBySiteProcedure is the fully-qualified name of the WorkerService's
+	// ListScansBySite RPC.
+	WorkerServiceListScansBySiteProcedure = "/panoptes.api.v1.WorkerService/ListScansBySite"
 )
 
 // WorkerServiceClient is a client for the panoptes.api.v1.WorkerService service.
@@ -65,6 +68,8 @@ type WorkerServiceClient interface {
 	// RevokeWorker shuts a worker out within seconds, and its tokens stop working. To let it back in,
 	// give it a new token.
 	RevokeWorker(context.Context, *connect.Request[v1.RevokeWorkerRequest]) (*connect.Response[v1.RevokeWorkerResponse], error)
+	// ListScansBySite says how far the scans have got at each site, and which workers did them.
+	ListScansBySite(context.Context, *connect.Request[v1.ListScansBySiteRequest]) (*connect.Response[v1.ListScansBySiteResponse], error)
 }
 
 // NewWorkerServiceClient constructs a client for the panoptes.api.v1.WorkerService service. By
@@ -108,6 +113,12 @@ func NewWorkerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(workerServiceMethods.ByName("RevokeWorker")),
 			connect.WithClientOptions(opts...),
 		),
+		listScansBySite: connect.NewClient[v1.ListScansBySiteRequest, v1.ListScansBySiteResponse](
+			httpClient,
+			baseURL+WorkerServiceListScansBySiteProcedure,
+			connect.WithSchema(workerServiceMethods.ByName("ListScansBySite")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -118,6 +129,7 @@ type workerServiceClient struct {
 	createWorkerToken *connect.Client[v1.CreateWorkerTokenRequest, v1.CreateWorkerTokenResponse]
 	updateWorker      *connect.Client[v1.UpdateWorkerRequest, v1.UpdateWorkerResponse]
 	revokeWorker      *connect.Client[v1.RevokeWorkerRequest, v1.RevokeWorkerResponse]
+	listScansBySite   *connect.Client[v1.ListScansBySiteRequest, v1.ListScansBySiteResponse]
 }
 
 // ListWorkers calls panoptes.api.v1.WorkerService.ListWorkers.
@@ -145,6 +157,11 @@ func (c *workerServiceClient) RevokeWorker(ctx context.Context, req *connect.Req
 	return c.revokeWorker.CallUnary(ctx, req)
 }
 
+// ListScansBySite calls panoptes.api.v1.WorkerService.ListScansBySite.
+func (c *workerServiceClient) ListScansBySite(ctx context.Context, req *connect.Request[v1.ListScansBySiteRequest]) (*connect.Response[v1.ListScansBySiteResponse], error) {
+	return c.listScansBySite.CallUnary(ctx, req)
+}
+
 // WorkerServiceHandler is an implementation of the panoptes.api.v1.WorkerService service.
 type WorkerServiceHandler interface {
 	// ListWorkers returns all of them by name, the revoked ones last.
@@ -160,6 +177,8 @@ type WorkerServiceHandler interface {
 	// RevokeWorker shuts a worker out within seconds, and its tokens stop working. To let it back in,
 	// give it a new token.
 	RevokeWorker(context.Context, *connect.Request[v1.RevokeWorkerRequest]) (*connect.Response[v1.RevokeWorkerResponse], error)
+	// ListScansBySite says how far the scans have got at each site, and which workers did them.
+	ListScansBySite(context.Context, *connect.Request[v1.ListScansBySiteRequest]) (*connect.Response[v1.ListScansBySiteResponse], error)
 }
 
 // NewWorkerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -199,6 +218,12 @@ func NewWorkerServiceHandler(svc WorkerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(workerServiceMethods.ByName("RevokeWorker")),
 		connect.WithHandlerOptions(opts...),
 	)
+	workerServiceListScansBySiteHandler := connect.NewUnaryHandler(
+		WorkerServiceListScansBySiteProcedure,
+		svc.ListScansBySite,
+		connect.WithSchema(workerServiceMethods.ByName("ListScansBySite")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/panoptes.api.v1.WorkerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case WorkerServiceListWorkersProcedure:
@@ -211,6 +236,8 @@ func NewWorkerServiceHandler(svc WorkerServiceHandler, opts ...connect.HandlerOp
 			workerServiceUpdateWorkerHandler.ServeHTTP(w, r)
 		case WorkerServiceRevokeWorkerProcedure:
 			workerServiceRevokeWorkerHandler.ServeHTTP(w, r)
+		case WorkerServiceListScansBySiteProcedure:
+			workerServiceListScansBySiteHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -238,4 +265,8 @@ func (UnimplementedWorkerServiceHandler) UpdateWorker(context.Context, *connect.
 
 func (UnimplementedWorkerServiceHandler) RevokeWorker(context.Context, *connect.Request[v1.RevokeWorkerRequest]) (*connect.Response[v1.RevokeWorkerResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.WorkerService.RevokeWorker is not implemented"))
+}
+
+func (UnimplementedWorkerServiceHandler) ListScansBySite(context.Context, *connect.Request[v1.ListScansBySiteRequest]) (*connect.Response[v1.ListScansBySiteResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.WorkerService.ListScansBySite is not implemented"))
 }

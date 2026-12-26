@@ -275,7 +275,7 @@ func listRanges(ctx context.Context, q db.Querier, orgID, id string, now time.Ti
 		}
 		p.every, p.ports, p.rate = time.Duration(sweep)*time.Minute, len(ports), int(set.GetPacketsPerSecond())
 		r.SweepSeconds = uint32(p.load(eyeRate).takes.Seconds()) //nolint:gosec // it's capped far below
-		r.PortScan, r.EyeGuard = scans.of(r.GetAddressSpace().GetId(), p.cidr, set.GetSkipPortScan()), scans.eyeChange(r.GetEye().GetId(), p.iface)
+		r.PortScan, r.EyeGuard = scans.of(r.GetAddressSpace().GetId(), r.GetSite().GetId(), p.cidr, set.GetSkipPortScan()), scans.eyeChange(r.GetEye().GetId(), p.iface)
 		if last != nil {
 			sweeps.FinishedAt, sweeps.LastOkAt = timestamp(last), timestamp(lastOK)
 			r.LastSweep = sweeps
@@ -501,7 +501,7 @@ func (s settingsService) CheckRange(ctx context.Context, req *connect.Request[ap
 			orgID, r.space, r.cidr, r.id).Scan(&elsewhere); err != nil {
 			return fmt.Errorf("looking for the same range at another eye: %w", err)
 		}
-		resp.PortScan, resp.EyeGuard = scans.of(r.space, r.cidr, elsewhere || !r.portScan), scans.eyeChange(r.eye, r.iface)
+		resp.PortScan, resp.EyeGuard = scans.of(r.space, req.Msg.GetSettings().GetSiteId(), r.cidr, elsewhere || !r.portScan), scans.eyeChange(r.eye, r.iface)
 		if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT v.cidr::text FROM visitor_networks v WHERE v.org_id = $1 AND v.address_space_id = $2 AND v.cidr >>= $3 AND v.removed_at IS NULL LIMIT 1), '')`,
 			orgID, r.space, r.cidr).Scan(&resp.VisitorNetwork); err != nil {
 			return fmt.Errorf("looking for a network for visitors: %w", err)

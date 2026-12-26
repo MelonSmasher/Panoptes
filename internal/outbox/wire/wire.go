@@ -32,7 +32,7 @@ const TypeHeader = "Panoptes-Type"
 const (
 	Events        = "evt.*.*.*"                       // evt.<org>.<object>.<what>
 	IndexTriggers = "idx.*.*"                         // idx.<org>.<device>
-	EnrichJobs    = "enrich.*.*.*"                    // enrich.<org>.<aspace>.<device>
+	EnrichJobs    = "enrich.*.*.*"                    // enrich.<org>.<aspace>.<device>, or enrich.<org>.<aspace>=<site>.<device>
 	EyeConfigs    = "$KV." + EyeConfigBucket + ".*.*" // $KV.eye-config.<org>.<eye>
 	Commands      = "cmd.*.*"                         // cmd.<org>.<eye>
 )
@@ -49,6 +49,15 @@ func IndexSubject(orgID, deviceID string) string { return "idx." + orgID + "." +
 // EnrichSubject is where the pending enrichment job of a device is published.
 func EnrichSubject(orgID, addressSpaceID, deviceID string) string {
 	return "enrich." + orgID + "." + addressSpaceID + "." + deviceID
+}
+
+// SiteLane takes the place of the address space in EnrichSubject for a job that only the workers of one site get. Without a site, it's
+// the address space itself.
+func SiteLane(addressSpaceID, siteID string) string {
+	if siteID == "" {
+		return addressSpaceID
+	}
+	return addressSpaceID + "=" + siteID
 }
 
 // EyeConfigSubject is where an eye's config is published. It's the subject behind the key

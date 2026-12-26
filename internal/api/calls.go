@@ -312,6 +312,7 @@ var calls = map[string]rule{
 	apiv1connect.InfrastructureServicePutSnmpLoginsTogetherProcedure:           {least: admins, changes: true, asks: "having switches share a login"},
 
 	apiv1connect.WorkerServiceListWorkersProcedure:       {least: admins},
+	apiv1connect.WorkerServiceListScansBySiteProcedure:   {least: admins},
 	apiv1connect.WorkerServiceCreateWorkerProcedure:      {least: admins, changes: true, asks: "making a token for a worker"},
 	apiv1connect.WorkerServiceCreateWorkerTokenProcedure: {least: admins, changes: true, asks: "making a token for a worker"},
 	apiv1connect.WorkerServiceUpdateWorkerProcedure:      {least: admins, changes: true},

@@ -91,14 +91,17 @@ func Eye(orgID, siteID, eyeID, nkey string) (Grant, error) {
 }
 
 // WorkerTemplate is what the holder of a JWT from the key for workers may do. The tags are org and
-// worker, and space for each address space. The server repeats a subject for every space, and
-// leaves it out if there's none.
+// worker, space for each address space, and site for each site that it's only for. The server repeats a subject for every
+// space and every site, and leaves it out if there's none.
 func WorkerTemplate() jwt.UserPermissionLimits {
-	const org, worker, space = "{{tag(org)}}", "{{tag(worker)}}", "{{tag(space)}}"
+	const org, worker, space, site = "{{tag(org)}}", "{{tag(worker)}}", "{{tag(space)}}", "{{tag(site)}}"
 	consumer := natsauth.EnrichConsumer(org, space)
+	own := natsauth.EnrichConsumer(org, natsauth.SiteLane(space, site))
 	return limited(grant(holder, publish{
 		"$JS.API.CONSUMER.MSG.NEXT.ENRICH." + consumer,
 		"$JS.ACK.ENRICH." + consumer + ".>",
+		"$JS.API.CONSUMER.MSG.NEXT.ENRICH." + own,
+		"$JS.ACK.ENRICH." + own + ".>",
 		natsauth.WorkerSubject("results." + org + "." + space + "." + worker),
 	}, nil))
 }
@@ -108,18 +111,33 @@ func WorkerTemplate() jwt.UserPermissionLimits {
 // With this many, they take up half of it at most. The server itself could take 500.
 const MaxSpaces = 20
 
+// MaxSites is how many sites a worker can be for.
+const MaxSites = 50
+
+// MaxLanes is how many a worker's sites times its address spaces can be. For each, it needs a subscription, and there are maxSubscriptions.
+const MaxLanes = 64
+
 // Worker is for the enrichment worker with this ID and this public nkey, which an admin has
-// assigned these address spaces.
-func Worker(orgID, workerID, nkey string, addressSpaceIDs []string) (Grant, error) {
-	if err := check(nkey, append([]string{orgID, workerID}, addressSpaceIDs...)...); err != nil {
+// assigned these address spaces, and maybe some sites that it's only for.
+func Worker(orgID, workerID, nkey string, addressSpaceIDs []string, siteIDs ...string) (Grant, error) {
+	if err := check(nkey, slices.Concat([]string{orgID, workerID}, addressSpaceIDs, siteIDs)...); err != nil {
 		return Grant{}, err
 	}
 	if len(addressSpaceIDs) > MaxSpaces {
 		return Grant{}, fmt.Errorf("permissions: a worker can't have more than %d address spaces", MaxSpaces)
 	}
+	if len(siteIDs) > MaxSites {
+		return Grant{}, fmt.Errorf("permissions: a worker can't have more than %d sites", MaxSites)
+	}
+	if len(addressSpaceIDs)*len(siteIDs) > MaxLanes {
+		return Grant{}, fmt.Errorf("permissions: a worker can't have more than %d sites, times its address spaces", MaxLanes)
+	}
 	tags := []string{"org:" + orgID, "worker:" + workerID}
 	for _, id := range addressSpaceIDs {
 		tags = append(tags, "space:"+id)
+	}
+	for _, id := range siteIDs {
+		tags = append(tags, "site:"+id)
 	}
 	return Grant{Tags: tags}, nil
 }

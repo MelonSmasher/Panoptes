@@ -153,6 +153,7 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
 
   /** The revoked ones last. */
   workers(signal?: AbortSignal): Promise<Worker[]>;
+  scansBySite(signal?: AbortSignal): Promise<SiteScans[]>;
   createWorker(worker: WorkerSettings): Promise<CreatedWorker>;
   /** Moves a worker to another host, or lets it back in. Its old keys work until this is used. */
   createWorkerToken(id: string): Promise<CreatedWorker>;
@@ -388,7 +389,7 @@ export interface RangeOffer {
 
 export interface PortScan {
   /** Partly: the guard lets the worker into some of it. Unknown is one that this app doesn't know. */
-  state: "scanned" | "off" | "no_worker" | "worker_offline" | "guarded" | "partly" | "excluded" | "unknown";
+  state: "scanned" | "off" | "no_worker" | "no_worker_at_site" | "worker_offline" | "waits_for_guard" | "guarded" | "partly" | "excluded" | "unknown";
   /** The one that this is about. */
   worker?: Named;
   /** What would let it in, if the guard is in the way. */
@@ -699,10 +700,17 @@ export interface WorkerSettings {
   name: string;
   /** Whose devices it connects to. Without any, it does nothing. */
   spaceIds: string[];
+  /** The sites that it's only for. Without any, it's for all that isn't a site's own. */
+  siteIds: string[];
 }
 
 export interface Worker extends Named {
   spaces: Named[];
+  sites: Named[];
+  /** Its version doesn't know about sites, so they don't count yet. */
+  ignoresSites?: boolean;
+  /** Why it scans nothing: its host is set to have the firewall guard limit it first, and that doesn't, in the worker's words. */
+  waitsForGuard?: string;
   state: WorkerState;
   lastHeard?: Date;
   /** When it got the keys that it has now. */
@@ -721,6 +729,30 @@ export interface Worker extends Named {
   tooOld?: boolean;
   /** Why its host's firewall guard doesn't hold it back, in the worker's words. Not set if it does, or if there's none. */
   unguarded?: string;
+}
+
+/** How far the scans have got at a site. A device counts where its own page says that it is. */
+export interface SiteScans {
+  /** Not set for devices of which nobody knows where they are. */
+  site?: Named;
+  devices: number;
+  /** In the last 24 hours. */
+  scanned: number;
+  waiting: number;
+  waitingSince?: Date;
+  underway: number;
+  /** The most first. */
+  byWorker: { worker: Named; devices: number }[];
+  /** Who scans there now. */
+  inCharge: Named[];
+  /** Those are only for this site, and maybe others. */
+  own: boolean;
+  /** When its own workers were last heard, if none of them is there. */
+  ownSilentSince?: Date;
+  /** A worker without sites is there, and could take over. */
+  standIn: boolean;
+  /** The address spaces where nobody scans the site's devices. */
+  nobodyIn: Named[];
 }
 
 export interface CreatedWorker {

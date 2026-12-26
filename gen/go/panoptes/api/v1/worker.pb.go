@@ -113,8 +113,16 @@ type Worker struct {
 	GuardProblem string `protobuf:"bytes,14,opt,name=guard_problem,json=guardProblem,proto3" json:"guard_problem,omitempty"`
 	// It's shut out because it logged in to the message bus under another name than its own.
 	SuspendedForOtherName bool `protobuf:"varint,15,opt,name=suspended_for_other_name,json=suspendedForOtherName,proto3" json:"suspended_for_other_name,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// The sites that it's only for, by name. Without any, it's for everything in its address spaces that no other worker has as its
+	// site's own.
+	Sites []*Named `protobuf:"bytes,17,rep,name=sites,proto3" json:"sites,omitempty"`
+	// It has sites, and its version doesn't know that yet. Until it's been upgraded, it's as if it had none.
+	IgnoresSites bool `protobuf:"varint,18,opt,name=ignores_sites,json=ignoresSites,proto3" json:"ignores_sites,omitempty"`
+	// It scans nothing until the host's firewall guard limits which networks it reaches, because whoever runs it wants that. This is why the
+	// guard doesn't, in the worker's words. Empty if it doesn't wait for that. Only while it's online.
+	WaitsForGuard string `protobuf:"bytes,19,opt,name=waits_for_guard,json=waitsForGuard,proto3" json:"waits_for_guard,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Worker) Reset() {
@@ -250,6 +258,27 @@ func (x *Worker) GetSuspendedForOtherName() bool {
 		return x.SuspendedForOtherName
 	}
 	return false
+}
+
+func (x *Worker) GetSites() []*Named {
+	if x != nil {
+		return x.Sites
+	}
+	return nil
+}
+
+func (x *Worker) GetIgnoresSites() bool {
+	if x != nil {
+		return x.IgnoresSites
+	}
+	return false
+}
+
+func (x *Worker) GetWaitsForGuard() string {
+	if x != nil {
+		return x.WaitsForGuard
+	}
+	return ""
 }
 
 // WorkerToken lets a worker in, once.
@@ -406,7 +435,9 @@ type CreateWorkerRequest struct {
 	// It can have none, and get them later.
 	AddressSpaceIds []string `protobuf:"bytes,2,rep,name=address_space_ids,json=addressSpaceIds,proto3" json:"address_space_ids,omitempty"`
 	// How long the token can be used. 0 means an hour. Up to a week.
-	Minutes       uint32 `protobuf:"varint,3,opt,name=minutes,proto3" json:"minutes,omitempty"`
+	Minutes uint32 `protobuf:"varint,3,opt,name=minutes,proto3" json:"minutes,omitempty"`
+	// See Worker.sites. It can have 50 at most.
+	SiteIds       []string `protobuf:"bytes,4,rep,name=site_ids,json=siteIds,proto3" json:"site_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -460,6 +491,13 @@ func (x *CreateWorkerRequest) GetMinutes() uint32 {
 		return x.Minutes
 	}
 	return 0
+}
+
+func (x *CreateWorkerRequest) GetSiteIds() []string {
+	if x != nil {
+		return x.SiteIds
+	}
+	return nil
 }
 
 type CreateWorkerResponse struct {
@@ -624,8 +662,10 @@ type UpdateWorkerRequest struct {
 	WorkerId        string                 `protobuf:"bytes,1,opt,name=worker_id,json=workerId,proto3" json:"worker_id,omitempty"`
 	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	AddressSpaceIds []string               `protobuf:"bytes,3,rep,name=address_space_ids,json=addressSpaceIds,proto3" json:"address_space_ids,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Unset leaves them as they are: without its sites, a worker would be for everything.
+	Sites         *WorkerSites `protobuf:"bytes,5,opt,name=sites,proto3" json:"sites,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateWorkerRequest) Reset() {
@@ -679,6 +719,58 @@ func (x *UpdateWorkerRequest) GetAddressSpaceIds() []string {
 	return nil
 }
 
+func (x *UpdateWorkerRequest) GetSites() *WorkerSites {
+	if x != nil {
+		return x.Sites
+	}
+	return nil
+}
+
+// WorkerSites are all of a worker's sites. Without any in here, it has none. Times its address spaces, it can be 64 at most.
+type WorkerSites struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SiteIds       []string               `protobuf:"bytes,1,rep,name=site_ids,json=siteIds,proto3" json:"site_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkerSites) Reset() {
+	*x = WorkerSites{}
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkerSites) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkerSites) ProtoMessage() {}
+
+func (x *WorkerSites) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkerSites.ProtoReflect.Descriptor instead.
+func (*WorkerSites) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *WorkerSites) GetSiteIds() []string {
+	if x != nil {
+		return x.SiteIds
+	}
+	return nil
+}
+
 type UpdateWorkerResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Worker        *Worker                `protobuf:"bytes,1,opt,name=worker,proto3" json:"worker,omitempty"`
@@ -688,7 +780,7 @@ type UpdateWorkerResponse struct {
 
 func (x *UpdateWorkerResponse) Reset() {
 	*x = UpdateWorkerResponse{}
-	mi := &file_panoptes_api_v1_worker_proto_msgTypes[9]
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -700,7 +792,7 @@ func (x *UpdateWorkerResponse) String() string {
 func (*UpdateWorkerResponse) ProtoMessage() {}
 
 func (x *UpdateWorkerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_worker_proto_msgTypes[9]
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -713,7 +805,7 @@ func (x *UpdateWorkerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateWorkerResponse.ProtoReflect.Descriptor instead.
 func (*UpdateWorkerResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{9}
+	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *UpdateWorkerResponse) GetWorker() *Worker {
@@ -732,7 +824,7 @@ type RevokeWorkerRequest struct {
 
 func (x *RevokeWorkerRequest) Reset() {
 	*x = RevokeWorkerRequest{}
-	mi := &file_panoptes_api_v1_worker_proto_msgTypes[10]
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -744,7 +836,7 @@ func (x *RevokeWorkerRequest) String() string {
 func (*RevokeWorkerRequest) ProtoMessage() {}
 
 func (x *RevokeWorkerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_worker_proto_msgTypes[10]
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -757,7 +849,7 @@ func (x *RevokeWorkerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeWorkerRequest.ProtoReflect.Descriptor instead.
 func (*RevokeWorkerRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{10}
+	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RevokeWorkerRequest) GetWorkerId() string {
@@ -775,7 +867,7 @@ type RevokeWorkerResponse struct {
 
 func (x *RevokeWorkerResponse) Reset() {
 	*x = RevokeWorkerResponse{}
-	mi := &file_panoptes_api_v1_worker_proto_msgTypes[11]
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -787,7 +879,7 @@ func (x *RevokeWorkerResponse) String() string {
 func (*RevokeWorkerResponse) ProtoMessage() {}
 
 func (x *RevokeWorkerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_worker_proto_msgTypes[11]
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -800,14 +892,295 @@ func (x *RevokeWorkerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeWorkerResponse.ProtoReflect.Descriptor instead.
 func (*RevokeWorkerResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{11}
+	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{12}
+}
+
+type ListScansBySiteRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListScansBySiteRequest) Reset() {
+	*x = ListScansBySiteRequest{}
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListScansBySiteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListScansBySiteRequest) ProtoMessage() {}
+
+func (x *ListScansBySiteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListScansBySiteRequest.ProtoReflect.Descriptor instead.
+func (*ListScansBySiteRequest) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{13}
+}
+
+type ListScansBySiteResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// By name. The last one can have no site: that's for devices of which nobody knows where they are.
+	Sites         []*SiteScans `protobuf:"bytes,1,rep,name=sites,proto3" json:"sites,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListScansBySiteResponse) Reset() {
+	*x = ListScansBySiteResponse{}
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListScansBySiteResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListScansBySiteResponse) ProtoMessage() {}
+
+func (x *ListScansBySiteResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListScansBySiteResponse.ProtoReflect.Descriptor instead.
+func (*ListScansBySiteResponse) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListScansBySiteResponse) GetSites() []*SiteScans {
+	if x != nil {
+		return x.Sites
+	}
+	return nil
+}
+
+// SiteScans is how it stands with the scans of the devices at one site. A device that has an address in several address spaces is scanned
+// in each, and still counts once.
+type SiteScans struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Unset for devices at no site.
+	Site *Named `protobuf:"bytes,1,opt,name=site,proto3" json:"site,omitempty"`
+	// Those that are scanned at all: not the ones that are hidden, excluded or switched off, or that have no address.
+	Devices uint32 `protobuf:"varint,2,opt,name=devices,proto3" json:"devices,omitempty"`
+	// In the last 24 hours, whoever did it, and also if a scan didn't get to its end.
+	Scanned uint32 `protobuf:"varint,3,opt,name=scanned,proto3" json:"scanned,omitempty"`
+	// It's their turn, and no worker has begun yet.
+	Waiting uint32 `protobuf:"varint,4,opt,name=waiting,proto3" json:"waiting,omitempty"`
+	// A worker is at them right now, or about to be.
+	Underway uint32 `protobuf:"varint,5,opt,name=underway,proto3" json:"underway,omitempty"`
+	// Since when the one that waits the longest does.
+	WaitingSince *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=waiting_since,json=waitingSince,proto3" json:"waiting_since,omitempty"`
+	// Whoever has done some in the last 24 hours, the most first.
+	ByWorker []*SiteScans_ByWorker `protobuf:"bytes,7,rep,name=by_worker,json=byWorker,proto3" json:"by_worker,omitempty"`
+	// Who's in charge there now, by name: the site's own workers, or those without sites. Nobody means that its devices aren't scanned.
+	InCharge []*Named `protobuf:"bytes,8,rep,name=in_charge,json=inCharge,proto3" json:"in_charge,omitempty"`
+	// Those are the site's own. If own_silent_since is set, that's about where they're missing.
+	OwnWorkers bool `protobuf:"varint,9,opt,name=own_workers,json=ownWorkers,proto3" json:"own_workers,omitempty"`
+	// It has workers of its own, and none of them is there. Since when nothing has been heard of them. After an hour, workers without sites
+	// take over, if there are any.
+	OwnSilentSince *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=own_silent_since,json=ownSilentSince,proto3" json:"own_silent_since,omitempty"`
+	// Those are missing, and a worker without sites is there that could take over.
+	StandIn bool `protobuf:"varint,11,opt,name=stand_in,json=standIn,proto3" json:"stand_in,omitempty"`
+	// Address spaces where the site has devices, and that nobody in in_charge is for. Those devices aren't scanned.
+	NobodyIn      []*Named `protobuf:"bytes,12,rep,name=nobody_in,json=nobodyIn,proto3" json:"nobody_in,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SiteScans) Reset() {
+	*x = SiteScans{}
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SiteScans) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteScans) ProtoMessage() {}
+
+func (x *SiteScans) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteScans.ProtoReflect.Descriptor instead.
+func (*SiteScans) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *SiteScans) GetSite() *Named {
+	if x != nil {
+		return x.Site
+	}
+	return nil
+}
+
+func (x *SiteScans) GetDevices() uint32 {
+	if x != nil {
+		return x.Devices
+	}
+	return 0
+}
+
+func (x *SiteScans) GetScanned() uint32 {
+	if x != nil {
+		return x.Scanned
+	}
+	return 0
+}
+
+func (x *SiteScans) GetWaiting() uint32 {
+	if x != nil {
+		return x.Waiting
+	}
+	return 0
+}
+
+func (x *SiteScans) GetUnderway() uint32 {
+	if x != nil {
+		return x.Underway
+	}
+	return 0
+}
+
+func (x *SiteScans) GetWaitingSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.WaitingSince
+	}
+	return nil
+}
+
+func (x *SiteScans) GetByWorker() []*SiteScans_ByWorker {
+	if x != nil {
+		return x.ByWorker
+	}
+	return nil
+}
+
+func (x *SiteScans) GetInCharge() []*Named {
+	if x != nil {
+		return x.InCharge
+	}
+	return nil
+}
+
+func (x *SiteScans) GetOwnWorkers() bool {
+	if x != nil {
+		return x.OwnWorkers
+	}
+	return false
+}
+
+func (x *SiteScans) GetOwnSilentSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OwnSilentSince
+	}
+	return nil
+}
+
+func (x *SiteScans) GetStandIn() bool {
+	if x != nil {
+		return x.StandIn
+	}
+	return false
+}
+
+func (x *SiteScans) GetNobodyIn() []*Named {
+	if x != nil {
+		return x.NobodyIn
+	}
+	return nil
+}
+
+type SiteScans_ByWorker struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Worker *Named                 `protobuf:"bytes,1,opt,name=worker,proto3" json:"worker,omitempty"`
+	// How many of the site's devices it has scanned in the last 24 hours.
+	Devices       uint32 `protobuf:"varint,2,opt,name=devices,proto3" json:"devices,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SiteScans_ByWorker) Reset() {
+	*x = SiteScans_ByWorker{}
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SiteScans_ByWorker) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteScans_ByWorker) ProtoMessage() {}
+
+func (x *SiteScans_ByWorker) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_worker_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteScans_ByWorker.ProtoReflect.Descriptor instead.
+func (*SiteScans_ByWorker) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_worker_proto_rawDescGZIP(), []int{15, 0}
+}
+
+func (x *SiteScans_ByWorker) GetWorker() *Named {
+	if x != nil {
+		return x.Worker
+	}
+	return nil
+}
+
+func (x *SiteScans_ByWorker) GetDevices() uint32 {
+	if x != nil {
+		return x.Devices
+	}
+	return 0
 }
 
 var File_panoptes_api_v1_worker_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_worker_proto_rawDesc = "" +
 	"\n" +
-	"\x1cpanoptes/api/v1/worker.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\xe8\x05\n" +
+	"\x1cpanoptes/api/v1/worker.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\xe3\x06\n" +
 	"\x06Worker\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\tR\bworkerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12=\n" +
@@ -827,7 +1200,10 @@ const file_panoptes_api_v1_worker_proto_rawDesc = "" +
 	"\x0fsuspended_until\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\x0esuspendedUntil\x12\x17\n" +
 	"\atoo_old\x18\r \x01(\bR\x06tooOld\x12#\n" +
 	"\rguard_problem\x18\x0e \x01(\tR\fguardProblem\x127\n" +
-	"\x18suspended_for_other_name\x18\x0f \x01(\bR\x15suspendedForOtherName\"\x84\x01\n" +
+	"\x18suspended_for_other_name\x18\x0f \x01(\bR\x15suspendedForOtherName\x12,\n" +
+	"\x05sites\x18\x11 \x03(\v2\x16.panoptes.api.v1.NamedR\x05sites\x12#\n" +
+	"\rignores_sites\x18\x12 \x01(\bR\fignoresSites\x12&\n" +
+	"\x0fwaits_for_guard\x18\x13 \x01(\tR\rwaitsForGuard\"\x84\x01\n" +
 	"\vWorkerToken\x12\x1b\n" +
 	"\x06secret\x18\x01 \x01(\tB\x03\x80\x01\x01R\x06secret\x12\x1d\n" +
 	"\n" +
@@ -836,11 +1212,12 @@ const file_panoptes_api_v1_worker_proto_rawDesc = "" +
 	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x14\n" +
 	"\x12ListWorkersRequest\"H\n" +
 	"\x13ListWorkersResponse\x121\n" +
-	"\aworkers\x18\x01 \x03(\v2\x17.panoptes.api.v1.WorkerR\aworkers\"o\n" +
+	"\aworkers\x18\x01 \x03(\v2\x17.panoptes.api.v1.WorkerR\aworkers\"\x8a\x01\n" +
 	"\x13CreateWorkerRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12*\n" +
 	"\x11address_space_ids\x18\x02 \x03(\tR\x0faddressSpaceIds\x12\x18\n" +
-	"\aminutes\x18\x03 \x01(\rR\aminutes\"{\n" +
+	"\aminutes\x18\x03 \x01(\rR\aminutes\x12\x19\n" +
+	"\bsite_ids\x18\x04 \x03(\tR\asiteIds\"{\n" +
 	"\x14CreateWorkerResponse\x12/\n" +
 	"\x06worker\x18\x01 \x01(\v2\x17.panoptes.api.v1.WorkerR\x06worker\x122\n" +
 	"\x05token\x18\x02 \x01(\v2\x1c.panoptes.api.v1.WorkerTokenR\x05token\"Q\n" +
@@ -849,29 +1226,54 @@ const file_panoptes_api_v1_worker_proto_rawDesc = "" +
 	"\aminutes\x18\x02 \x01(\rR\aminutes\"\x80\x01\n" +
 	"\x19CreateWorkerTokenResponse\x12/\n" +
 	"\x06worker\x18\x01 \x01(\v2\x17.panoptes.api.v1.WorkerR\x06worker\x122\n" +
-	"\x05token\x18\x02 \x01(\v2\x1c.panoptes.api.v1.WorkerTokenR\x05token\"r\n" +
+	"\x05token\x18\x02 \x01(\v2\x1c.panoptes.api.v1.WorkerTokenR\x05token\"\xa6\x01\n" +
 	"\x13UpdateWorkerRequest\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\tR\bworkerId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12*\n" +
-	"\x11address_space_ids\x18\x03 \x03(\tR\x0faddressSpaceIds\"G\n" +
+	"\x11address_space_ids\x18\x03 \x03(\tR\x0faddressSpaceIds\x122\n" +
+	"\x05sites\x18\x05 \x01(\v2\x1c.panoptes.api.v1.WorkerSitesR\x05sites\"(\n" +
+	"\vWorkerSites\x12\x19\n" +
+	"\bsite_ids\x18\x01 \x03(\tR\asiteIds\"G\n" +
 	"\x14UpdateWorkerResponse\x12/\n" +
 	"\x06worker\x18\x01 \x01(\v2\x17.panoptes.api.v1.WorkerR\x06worker\"2\n" +
 	"\x13RevokeWorkerRequest\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\tR\bworkerId\"\x16\n" +
-	"\x14RevokeWorkerResponse*\xb1\x01\n" +
+	"\x14RevokeWorkerResponse\"\x18\n" +
+	"\x16ListScansBySiteRequest\"K\n" +
+	"\x17ListScansBySiteResponse\x120\n" +
+	"\x05sites\x18\x01 \x03(\v2\x1a.panoptes.api.v1.SiteScansR\x05sites\"\xe6\x04\n" +
+	"\tSiteScans\x12*\n" +
+	"\x04site\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x04site\x12\x18\n" +
+	"\adevices\x18\x02 \x01(\rR\adevices\x12\x18\n" +
+	"\ascanned\x18\x03 \x01(\rR\ascanned\x12\x18\n" +
+	"\awaiting\x18\x04 \x01(\rR\awaiting\x12\x1a\n" +
+	"\bunderway\x18\x05 \x01(\rR\bunderway\x12?\n" +
+	"\rwaiting_since\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\fwaitingSince\x12@\n" +
+	"\tby_worker\x18\a \x03(\v2#.panoptes.api.v1.SiteScans.ByWorkerR\bbyWorker\x123\n" +
+	"\tin_charge\x18\b \x03(\v2\x16.panoptes.api.v1.NamedR\binCharge\x12\x1f\n" +
+	"\vown_workers\x18\t \x01(\bR\n" +
+	"ownWorkers\x12D\n" +
+	"\x10own_silent_since\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x0eownSilentSince\x12\x19\n" +
+	"\bstand_in\x18\v \x01(\bR\astandIn\x123\n" +
+	"\tnobody_in\x18\f \x03(\v2\x16.panoptes.api.v1.NamedR\bnobodyIn\x1aT\n" +
+	"\bByWorker\x12.\n" +
+	"\x06worker\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06worker\x12\x18\n" +
+	"\adevices\x18\x02 \x01(\rR\adevices*\xb1\x01\n" +
 	"\vWorkerState\x12\x1c\n" +
 	"\x18WORKER_STATE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19WORKER_STATE_NOT_ENROLLED\x10\x01\x12\x18\n" +
 	"\x14WORKER_STATE_WAITING\x10\x02\x12\x17\n" +
 	"\x13WORKER_STATE_ONLINE\x10\x03\x12\x18\n" +
 	"\x14WORKER_STATE_OFFLINE\x10\x04\x12\x18\n" +
-	"\x14WORKER_STATE_REVOKED\x10\x052\xec\x03\n" +
+	"\x14WORKER_STATE_REVOKED\x10\x052\xd2\x04\n" +
 	"\rWorkerService\x12X\n" +
 	"\vListWorkers\x12#.panoptes.api.v1.ListWorkersRequest\x1a$.panoptes.api.v1.ListWorkersResponse\x12[\n" +
 	"\fCreateWorker\x12$.panoptes.api.v1.CreateWorkerRequest\x1a%.panoptes.api.v1.CreateWorkerResponse\x12j\n" +
 	"\x11CreateWorkerToken\x12).panoptes.api.v1.CreateWorkerTokenRequest\x1a*.panoptes.api.v1.CreateWorkerTokenResponse\x12[\n" +
 	"\fUpdateWorker\x12$.panoptes.api.v1.UpdateWorkerRequest\x1a%.panoptes.api.v1.UpdateWorkerResponse\x12[\n" +
-	"\fRevokeWorker\x12$.panoptes.api.v1.RevokeWorkerRequest\x1a%.panoptes.api.v1.RevokeWorkerResponseB\xbf\x01\n" +
+	"\fRevokeWorker\x12$.panoptes.api.v1.RevokeWorkerRequest\x1a%.panoptes.api.v1.RevokeWorkerResponse\x12d\n" +
+	"\x0fListScansBySite\x12'.panoptes.api.v1.ListScansBySiteRequest\x1a(.panoptes.api.v1.ListScansBySiteResponseB\xbf\x01\n" +
 	"\x13com.panoptes.api.v1B\vWorkerProtoP\x01Z=github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1;apiv1\xa2\x02\x03PAX\xaa\x02\x0fPanoptes.Api.V1\xca\x02\x0fPanoptes\\Api\\V1\xe2\x02\x1bPanoptes\\Api\\V1\\GPBMetadata\xea\x02\x11Panoptes::Api::V1b\x06proto3"
 
 var (
@@ -887,7 +1289,7 @@ func file_panoptes_api_v1_worker_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_worker_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_panoptes_api_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_panoptes_api_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_panoptes_api_v1_worker_proto_goTypes = []any{
 	(WorkerState)(0),                  // 0: panoptes.api.v1.WorkerState
 	(*Worker)(nil),                    // 1: panoptes.api.v1.Worker
@@ -899,43 +1301,60 @@ var file_panoptes_api_v1_worker_proto_goTypes = []any{
 	(*CreateWorkerTokenRequest)(nil),  // 7: panoptes.api.v1.CreateWorkerTokenRequest
 	(*CreateWorkerTokenResponse)(nil), // 8: panoptes.api.v1.CreateWorkerTokenResponse
 	(*UpdateWorkerRequest)(nil),       // 9: panoptes.api.v1.UpdateWorkerRequest
-	(*UpdateWorkerResponse)(nil),      // 10: panoptes.api.v1.UpdateWorkerResponse
-	(*RevokeWorkerRequest)(nil),       // 11: panoptes.api.v1.RevokeWorkerRequest
-	(*RevokeWorkerResponse)(nil),      // 12: panoptes.api.v1.RevokeWorkerResponse
-	(*Named)(nil),                     // 13: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil),     // 14: google.protobuf.Timestamp
+	(*WorkerSites)(nil),               // 10: panoptes.api.v1.WorkerSites
+	(*UpdateWorkerResponse)(nil),      // 11: panoptes.api.v1.UpdateWorkerResponse
+	(*RevokeWorkerRequest)(nil),       // 12: panoptes.api.v1.RevokeWorkerRequest
+	(*RevokeWorkerResponse)(nil),      // 13: panoptes.api.v1.RevokeWorkerResponse
+	(*ListScansBySiteRequest)(nil),    // 14: panoptes.api.v1.ListScansBySiteRequest
+	(*ListScansBySiteResponse)(nil),   // 15: panoptes.api.v1.ListScansBySiteResponse
+	(*SiteScans)(nil),                 // 16: panoptes.api.v1.SiteScans
+	(*SiteScans_ByWorker)(nil),        // 17: panoptes.api.v1.SiteScans.ByWorker
+	(*Named)(nil),                     // 18: panoptes.api.v1.Named
+	(*timestamppb.Timestamp)(nil),     // 19: google.protobuf.Timestamp
 }
 var file_panoptes_api_v1_worker_proto_depIdxs = []int32{
-	13, // 0: panoptes.api.v1.Worker.address_spaces:type_name -> panoptes.api.v1.Named
-	14, // 1: panoptes.api.v1.Worker.created_at:type_name -> google.protobuf.Timestamp
+	18, // 0: panoptes.api.v1.Worker.address_spaces:type_name -> panoptes.api.v1.Named
+	19, // 1: panoptes.api.v1.Worker.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: panoptes.api.v1.Worker.state:type_name -> panoptes.api.v1.WorkerState
-	14, // 3: panoptes.api.v1.Worker.last_heard_at:type_name -> google.protobuf.Timestamp
-	14, // 4: panoptes.api.v1.Worker.enrolled_at:type_name -> google.protobuf.Timestamp
-	14, // 5: panoptes.api.v1.Worker.revoked_at:type_name -> google.protobuf.Timestamp
-	14, // 6: panoptes.api.v1.Worker.token_expires_at:type_name -> google.protobuf.Timestamp
-	14, // 7: panoptes.api.v1.Worker.suspended_until:type_name -> google.protobuf.Timestamp
-	14, // 8: panoptes.api.v1.WorkerToken.expires_at:type_name -> google.protobuf.Timestamp
-	1,  // 9: panoptes.api.v1.ListWorkersResponse.workers:type_name -> panoptes.api.v1.Worker
-	1,  // 10: panoptes.api.v1.CreateWorkerResponse.worker:type_name -> panoptes.api.v1.Worker
-	2,  // 11: panoptes.api.v1.CreateWorkerResponse.token:type_name -> panoptes.api.v1.WorkerToken
-	1,  // 12: panoptes.api.v1.CreateWorkerTokenResponse.worker:type_name -> panoptes.api.v1.Worker
-	2,  // 13: panoptes.api.v1.CreateWorkerTokenResponse.token:type_name -> panoptes.api.v1.WorkerToken
-	1,  // 14: panoptes.api.v1.UpdateWorkerResponse.worker:type_name -> panoptes.api.v1.Worker
-	3,  // 15: panoptes.api.v1.WorkerService.ListWorkers:input_type -> panoptes.api.v1.ListWorkersRequest
-	5,  // 16: panoptes.api.v1.WorkerService.CreateWorker:input_type -> panoptes.api.v1.CreateWorkerRequest
-	7,  // 17: panoptes.api.v1.WorkerService.CreateWorkerToken:input_type -> panoptes.api.v1.CreateWorkerTokenRequest
-	9,  // 18: panoptes.api.v1.WorkerService.UpdateWorker:input_type -> panoptes.api.v1.UpdateWorkerRequest
-	11, // 19: panoptes.api.v1.WorkerService.RevokeWorker:input_type -> panoptes.api.v1.RevokeWorkerRequest
-	4,  // 20: panoptes.api.v1.WorkerService.ListWorkers:output_type -> panoptes.api.v1.ListWorkersResponse
-	6,  // 21: panoptes.api.v1.WorkerService.CreateWorker:output_type -> panoptes.api.v1.CreateWorkerResponse
-	8,  // 22: panoptes.api.v1.WorkerService.CreateWorkerToken:output_type -> panoptes.api.v1.CreateWorkerTokenResponse
-	10, // 23: panoptes.api.v1.WorkerService.UpdateWorker:output_type -> panoptes.api.v1.UpdateWorkerResponse
-	12, // 24: panoptes.api.v1.WorkerService.RevokeWorker:output_type -> panoptes.api.v1.RevokeWorkerResponse
-	20, // [20:25] is the sub-list for method output_type
-	15, // [15:20] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	19, // 3: panoptes.api.v1.Worker.last_heard_at:type_name -> google.protobuf.Timestamp
+	19, // 4: panoptes.api.v1.Worker.enrolled_at:type_name -> google.protobuf.Timestamp
+	19, // 5: panoptes.api.v1.Worker.revoked_at:type_name -> google.protobuf.Timestamp
+	19, // 6: panoptes.api.v1.Worker.token_expires_at:type_name -> google.protobuf.Timestamp
+	19, // 7: panoptes.api.v1.Worker.suspended_until:type_name -> google.protobuf.Timestamp
+	18, // 8: panoptes.api.v1.Worker.sites:type_name -> panoptes.api.v1.Named
+	19, // 9: panoptes.api.v1.WorkerToken.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 10: panoptes.api.v1.ListWorkersResponse.workers:type_name -> panoptes.api.v1.Worker
+	1,  // 11: panoptes.api.v1.CreateWorkerResponse.worker:type_name -> panoptes.api.v1.Worker
+	2,  // 12: panoptes.api.v1.CreateWorkerResponse.token:type_name -> panoptes.api.v1.WorkerToken
+	1,  // 13: panoptes.api.v1.CreateWorkerTokenResponse.worker:type_name -> panoptes.api.v1.Worker
+	2,  // 14: panoptes.api.v1.CreateWorkerTokenResponse.token:type_name -> panoptes.api.v1.WorkerToken
+	10, // 15: panoptes.api.v1.UpdateWorkerRequest.sites:type_name -> panoptes.api.v1.WorkerSites
+	1,  // 16: panoptes.api.v1.UpdateWorkerResponse.worker:type_name -> panoptes.api.v1.Worker
+	16, // 17: panoptes.api.v1.ListScansBySiteResponse.sites:type_name -> panoptes.api.v1.SiteScans
+	18, // 18: panoptes.api.v1.SiteScans.site:type_name -> panoptes.api.v1.Named
+	19, // 19: panoptes.api.v1.SiteScans.waiting_since:type_name -> google.protobuf.Timestamp
+	17, // 20: panoptes.api.v1.SiteScans.by_worker:type_name -> panoptes.api.v1.SiteScans.ByWorker
+	18, // 21: panoptes.api.v1.SiteScans.in_charge:type_name -> panoptes.api.v1.Named
+	19, // 22: panoptes.api.v1.SiteScans.own_silent_since:type_name -> google.protobuf.Timestamp
+	18, // 23: panoptes.api.v1.SiteScans.nobody_in:type_name -> panoptes.api.v1.Named
+	18, // 24: panoptes.api.v1.SiteScans.ByWorker.worker:type_name -> panoptes.api.v1.Named
+	3,  // 25: panoptes.api.v1.WorkerService.ListWorkers:input_type -> panoptes.api.v1.ListWorkersRequest
+	5,  // 26: panoptes.api.v1.WorkerService.CreateWorker:input_type -> panoptes.api.v1.CreateWorkerRequest
+	7,  // 27: panoptes.api.v1.WorkerService.CreateWorkerToken:input_type -> panoptes.api.v1.CreateWorkerTokenRequest
+	9,  // 28: panoptes.api.v1.WorkerService.UpdateWorker:input_type -> panoptes.api.v1.UpdateWorkerRequest
+	12, // 29: panoptes.api.v1.WorkerService.RevokeWorker:input_type -> panoptes.api.v1.RevokeWorkerRequest
+	14, // 30: panoptes.api.v1.WorkerService.ListScansBySite:input_type -> panoptes.api.v1.ListScansBySiteRequest
+	4,  // 31: panoptes.api.v1.WorkerService.ListWorkers:output_type -> panoptes.api.v1.ListWorkersResponse
+	6,  // 32: panoptes.api.v1.WorkerService.CreateWorker:output_type -> panoptes.api.v1.CreateWorkerResponse
+	8,  // 33: panoptes.api.v1.WorkerService.CreateWorkerToken:output_type -> panoptes.api.v1.CreateWorkerTokenResponse
+	11, // 34: panoptes.api.v1.WorkerService.UpdateWorker:output_type -> panoptes.api.v1.UpdateWorkerResponse
+	13, // 35: panoptes.api.v1.WorkerService.RevokeWorker:output_type -> panoptes.api.v1.RevokeWorkerResponse
+	15, // 36: panoptes.api.v1.WorkerService.ListScansBySite:output_type -> panoptes.api.v1.ListScansBySiteResponse
+	31, // [31:37] is the sub-list for method output_type
+	25, // [25:31] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_worker_proto_init() }
@@ -950,7 +1369,7 @@ func file_panoptes_api_v1_worker_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_worker_proto_rawDesc), len(file_panoptes_api_v1_worker_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

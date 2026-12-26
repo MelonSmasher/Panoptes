@@ -266,6 +266,17 @@ func (r *Results) settle(ctx context.Context, a *applier, have *run, completed b
 	if a.cancelled && !complete {
 		return r.finishedCancelled(ctx, a.Tx, string(a.org), a.job, have.end)
 	}
+	if a.cancelled {
+		// It had tried everything before it heard that it was taken back. Then nobody has cancelled anything, and nobody needs another look.
+		var recalled bool
+		err := a.QueryRow(ctx, `WITH j AS (SELECT job_id, cancelled_at FROM enrichment_jobs WHERE org_id = $1 AND job_id = $2 AND recalled),
+				calm AS (UPDATE enrichment_schedule s SET asked_at = NULL FROM j WHERE s.org_id = $1 AND s.device_id = $3 AND s.address_space_id = $4 AND s.job_id = j.job_id AND s.asked_at = j.cancelled_at)
+			SELECT EXISTS (SELECT 1 FROM j)`, a.org, a.job.GetJobId(), a.job.GetDeviceId(), a.space).Scan(&recalled)
+		if err != nil {
+			return fmt.Errorf("results: finding out whether a job was taken back: %w", err)
+		}
+		a.cancelled = !recalled
+	}
 	if complete {
 		if err := a.lockPages(ctx, have.pages); err != nil {
 			return err

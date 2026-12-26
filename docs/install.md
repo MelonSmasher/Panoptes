@@ -431,6 +431,17 @@ does. What you've excluded still holds. The worker's page says so, and its log. 
 urgent alert. To see what's wrong, run `sudo panoptes-hostguard status` on that host. If you take hostguard off
 with `--purge` and install it again, start the worker again too, or it goes on without looking.
 
+**If a worker should do nothing without those rules,** write this into `.env` before you start it, further down: into
+`deploy/compose/.env` on the central host, and on any other next to `enrichment.yaml`.
+
+```sh
+PANOPTES_WORKER_NEEDS_GUARD=true
+```
+
+If it runs already, use the command that started it once more. Such a worker stops within 10 seconds when hostguard says that its rules are gone,
+and within 40 if hostguard itself has stopped. It connects to nothing until they're back and have a section `[worker]`. Its page says that it
+waits, and why.
+
 Then add the worker in the web UI, under **Settings**, and choose the address spaces that it's
 for. That gives you a command with a token. On the central host, enroll it like this, add `worker`
 to `COMPOSE_PROFILES` in `deploy/compose/.env`, and start it:
@@ -545,6 +556,30 @@ accepted the picture. It checks every minute.
 
 Screenshots aren't part of a backup, but the text that was read from the current ones is. After a
 restore, they're taken again within a day.
+
+### A worker for each site
+
+If one address space spans several sites, a worker at each of them scans what's near it. Add a worker on a host at each site, and choose its
+sites under **Settings → Workers**. From then on:
+
+- A site with a worker of its own is only scanned by that one. All others are scanned by workers without sites.
+- An address is at the site of the smallest range that has it. If none does, it's where an eye or a router has seen it.
+- If a site's own worker is away, its devices wait for an hour. Then workers without sites scan them, if one has been there for all of that
+  hour. After the central services themselves were away, they wait as well, so nobody at another site steps in for that. Another site's
+  worker never does.
+
+Upgrade the central services first and then the workers. Until a worker has this version, its sites don't count, and the page says so.
+Changing its sites needs no new enrollment: it knows within a minute. Scans that it has begun by then or is about to are ended, and done
+by whoever has the site now.
+
+A device with an address at each of two sites is scanned at the one that its page names, and only at the addresses there.
+
+If the worker's host shouldn't let it anywhere else either, **Firewall guard** at the worker has the sections for hostguard to copy. That's a
+choice: without them the worker scans all the same. If it should rather not, put `PANOPTES_WORKER_NEEDS_GUARD=true` into `.env` on its host. Then
+it waits until hostguard's rules are in place, and the page says so.
+
+**Scans by site** on the same page shows for each site how many devices were scanned in the last 24 hours, by which worker, and how many
+are waiting.
 
 ## 10. Look for known vulnerabilities
 

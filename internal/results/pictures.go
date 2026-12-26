@@ -46,7 +46,7 @@ func hadWebPictures(ctx context.Context, tx pgx.Tx, job *enrichv1.Job, now time.
 	}
 	if err := tx.QueryRow(ctx, `SELECT NOT coalesce(bool_or(s.first_seen > j.at), false) AND bool_or(j.at IS NOT NULL) FROM (
 			SELECT max(coalesce(finished_at, issued_at)) AS at FROM enrichment_jobs WHERE org_id = $1 AND `+isDevice("device_id", "$2")+` AND address_space_id = $3
-				AND issued_at > $4 AND web_pictures AND outcome IS DISTINCT FROM 'refused') j
+				AND issued_at > $4 AND web_pictures AND (NOT recalled OR outcome = 'complete') AND outcome IS DISTINCT FROM 'refused') j
 		LEFT JOIN active_services s ON s.org_id = $1 AND `+isDevice("s.device_id", "$2")+` AND s.address_space_id = $3 AND s.protocol = 'http'`,
 		job.GetOrgId(), job.GetDeviceId(), job.GetAddressSpaceId(), now.Add(-screenAgain)).Scan(&had); err != nil {
 		return false, fmt.Errorf("results: looking for the last pictures of web pages: %w", err)

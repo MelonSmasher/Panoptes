@@ -55,7 +55,7 @@ func EnrollWorker(ctx context.Context, r WorkerRequest) (Identity, error) {
 			return Identity{}, errors.New("the server's answer makes no sense: it has no worker")
 		}
 		return Identity{
-			OrgID: resp.Msg.GetOrgId(), WorkerID: resp.Msg.GetWorkerId(), AddressSpaceIDs: resp.Msg.GetAddressSpaceIds(),
+			OrgID: resp.Msg.GetOrgId(), WorkerID: resp.Msg.GetWorkerId(), AddressSpaceIDs: resp.Msg.GetAddressSpaceIds(), SiteIDs: resp.Msg.GetSiteIds(),
 			NATSURLs: resp.Msg.GetAccess().GetNatsUrls(), JWT: resp.Msg.GetAccess().GetJwt(),
 		}, nil
 	})
@@ -73,6 +73,8 @@ type Worker struct {
 	// blockStops are what holds for whole blocks only, by address space.
 	blockStops map[string]BlockStops
 	digest     []byte
+	// sites are the ones that it's only for.
+	sites []string
 }
 
 // BlockStops says what holds for whole-block scans in one address space.
@@ -115,6 +117,8 @@ type Report struct {
 	// GuardProblem is why the host's firewall guard doesn't limit which networks the worker reaches,
 	// although there is one. It's empty if the guard does, or if there's none.
 	GuardProblem string
+	// WaitsForGuard is why it scans nothing until the guard does, if it was told to wait for that.
+	WaitsForGuard string
 	// Host is the host's name, and Reach which networks the guard lets the worker into. Reach is nil if that isn't
 	// known, or if nothing limits it.
 	Host  string
@@ -163,7 +167,7 @@ func (w *Worker) Check(ctx context.Context, now Report) (Limits, error) {
 	resp, err := client.CheckWorker(ctx, connect.NewRequest(&enrollv1.CheckWorkerRequest{
 		Nkey: w.e.nkey, Nonce: start.Msg.GetNonce(), Signature: signature,
 		KnownDigest: w.digest, Version: now.Version, Jobs: uint32(max(now.Jobs, 0)), GuardProblem: now.GuardProblem, //nolint:gosec // a handful
-		BusNames: natsauth.Names, GuardReach: now.reach(), Places: uint32(max(now.Places, 0)), RoutedPerMinute: goesBy, WholeBlocks: now.WholeBlocks, //nolint:gosec // likewise
+		BusNames: natsauth.Names, GuardReach: now.reach(), Places: uint32(max(now.Places, 0)), RoutedPerMinute: goesBy, WholeBlocks: now.WholeBlocks, Sites: true, WaitsForGuard: now.WaitsForGuard, //nolint:gosec // likewise
 	}))
 	if connect.CodeOf(err) == connect.CodePermissionDenied {
 		return nil, ErrRevoked
@@ -205,10 +209,18 @@ func (w *Worker) Check(ctx context.Context, now Report) (Limits, error) {
 		blockStops[l.GetAddressSpaceId()] = BlockStops{Off: l.GetBlocksOff(), Exclusions: bExcl}
 	}
 	w.limits, w.routed, w.cancelled, w.blockStops, w.digest = limits, routed, cancelled, blockStops, resp.Msg.GetDigest()
-	if spaces := slices.Sorted(maps.Keys(limits)); !slices.Equal(spaces, slices.Sorted(slices.Values(w.e.Identity().AddressSpaceIDs))) {
+	w.sites = slices.Sorted(slices.Values(resp.Msg.GetSiteIds()))
+	if spaces := slices.Sorted(maps.Keys(limits)); !slices.Equal(spaces, slices.Sorted(slices.Values(w.e.Identity().AddressSpaceIDs))) || !slices.Equal(w.sites, slices.Sorted(slices.Values(w.e.Identity().SiteIDs))) {
 		w.e.renewSoon() // the JWT still says what was so when it was issued
 	}
 	return maps.Clone(limits), nil
+}
+
+// Sites returns the sites that the worker is only for, going by the last answer to Check. Without any, it's for all that isn't a site's own.
+func (w *Worker) Sites() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.sites)
 }
 
 // Routed returns how many connections a minute the worker may start through routers, for each of its address spaces, going

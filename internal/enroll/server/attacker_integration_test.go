@@ -208,7 +208,7 @@ func TestIntegrationAttackerInTheDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"cancelled_jobs", "check_worker", "enroll_eye", "enroll_worker", "enrolled_eye", "enrolled_worker", "note_bus_names", "note_guard_problem", "note_guard_reach", "note_upload", "note_worker_blocks", "note_worker_joined", "note_worker_places", "open_upload", "share_routers", "shares_of_workers", "suspended_until", "worker_block_stops", "worker_shares"}; !slices.Equal(functions, want) {
+	if want := []string{"cancelled_jobs", "check_worker", "enroll_eye", "enroll_worker", "enrolled_eye", "enrolled_worker", "note_bus_names", "note_guard_problem", "note_guard_reach", "note_upload", "note_worker_blocks", "note_worker_joined", "note_worker_places", "note_worker_sites", "open_upload", "share_routers", "shares_of_workers", "sites_of_worker", "suspended_until", "worker_block_stops", "worker_shares"}; !slices.Equal(functions, want) {
 		t.Errorf("it may call %v, want %v", functions, want)
 	}
 }

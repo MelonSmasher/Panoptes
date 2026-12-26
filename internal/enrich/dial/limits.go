@@ -42,6 +42,8 @@ type Limits struct {
 	blocksKnown bool
 	// news is closed when there's something newer.
 	news chan struct{}
+	// notBefore is when Forget was called last. An answer from before that says nothing any more.
+	notBefore time.Duration
 	// changed is called when something newer is there, without the lock.
 	changed []func()
 
@@ -70,7 +72,7 @@ func (l *Limits) now() time.Duration {
 // Moment at which that was still so: take it before asking, not after.
 func (l *Limits) Set(asOf time.Duration, spaces map[string][]netip.Prefix) {
 	l.mu.Lock()
-	if l.known && asOf < l.asOf {
+	if l.known && asOf < l.asOf || asOf < l.notBefore {
 		l.mu.Unlock()
 		return // an answer that took longer than the one to a later question
 	}
@@ -79,6 +81,17 @@ func (l *Limits) Set(asOf time.Duration, spaces map[string][]netip.Prefix) {
 		close(l.news)
 		l.news = nil
 	}
+	changed := l.changed
+	l.mu.Unlock()
+	for _, f := range changed {
+		f()
+	}
+}
+
+// Forget allows nothing any more, from right now until something newer is set. Connections that are open end.
+func (l *Limits) Forget() {
+	l.mu.Lock()
+	l.known, l.notBefore = false, l.now()
 	changed := l.changed
 	l.mu.Unlock()
 	for _, f := range changed {

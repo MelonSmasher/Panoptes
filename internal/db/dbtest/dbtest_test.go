@@ -1,6 +1,7 @@
 package dbtest
 
 import (
+	"context"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -33,6 +34,54 @@ func TestTemplateHash(t *testing.T) {
 		if hash(files) == base {
 			t.Errorf("the hash didn't change when a migration was %s", what)
 		}
+	}
+}
+
+func TestTemplatesChangeAtUTCMidnight(t *testing.T) {
+	t.Parallel()
+	var cache templates
+	base := &server{template: "tmpl_0123"}
+	var prepared int
+	get := func(at time.Time) *server {
+		t.Helper()
+		s, err := cache.forDay(base, func() time.Time { return at }, func(*server, context.Context) error {
+			prepared++
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	midnight := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	west := time.FixedZone("west", -5*60*60)
+	before := get(midnight.Add(-time.Second).In(west))
+	plain, beside := before.template, before.withNeighbor()
+	after := get(midnight.In(west))
+	if after.template == plain || after.withNeighbor() == beside {
+		t.Fatal("yesterday's template was reused after UTC midnight")
+	}
+	if before.template != plain || before.withNeighbor() != beside {
+		t.Fatal("the template changed for a test already running")
+	}
+	if get(midnight.Add(23*time.Hour)) != after || prepared != 2 {
+		t.Fatalf("expected one setup per UTC day, got %d", prepared)
+	}
+}
+
+func TestTemplateSetupCrossesMidnight(t *testing.T) {
+	t.Parallel()
+	var cache templates
+	at := time.Date(2030, 1, 1, 23, 59, 59, 0, time.UTC)
+	s, err := cache.forDay(&server{template: "tmpl_0123"}, func() time.Time { return at }, func(*server, context.Context) error {
+		at = at.Add(time.Second)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.template != "tmpl_0123_20300102" {
+		t.Errorf("after setup the template was %s", s.template)
 	}
 }
 

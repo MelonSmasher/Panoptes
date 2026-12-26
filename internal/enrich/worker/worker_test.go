@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/netip"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,10 +21,13 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
+	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/enrich/contract"
 	"github.com/melonsmasher/panoptes/internal/enrich/dial"
+	"github.com/melonsmasher/panoptes/internal/enrich/scan"
 	"github.com/melonsmasher/panoptes/internal/enroll"
 	"github.com/melonsmasher/panoptes/internal/enroll/client"
+	"github.com/melonsmasher/panoptes/internal/natsauth"
 	"github.com/melonsmasher/panoptes/internal/natsauth/natstest"
 	"github.com/melonsmasher/panoptes/internal/natsauth/permissions"
 	"github.com/melonsmasher/panoptes/internal/outbox/wire"
@@ -675,4 +679,304 @@ func TestACancelledJob(t *testing.T) {
 	if got := <-begun; got != "3" {
 		t.Errorf("job %s has begun as well", got)
 	}
+}
+
+// A worker with sites only gets their jobs, also right after they've changed. What was on its way to it by then, it gives back untouched.
+func TestAWorkerWithSites(t *testing.T) {
+	t.Parallel()
+	harbor, mill := natsauth.SiteLane("home", "harbor"), natsauth.SiteLane("home", "mill")
+	p := newPlant(t, "home", harbor, mill)
+	a := &assignment{id: client.Identity{OrgID: "acme", WorkerID: "w1", AddressSpaceIDs: []string{"home"}, SiteIDs: []string{"harbor"}, NATSURLs: []string{p.nats.URL()}}}
+	r, err := newRunner(p.nats.WorkerAt(t, "acme", "w1", []string{"home"}, []string{"harbor", "mill"}), a.get, Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.check, r.poll, r.pause, r.again, r.fetch = 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond, 200*time.Millisecond
+	r.limits.Set(dial.Moment()+24*time.Hour, map[string][]netip.Prefix{"home": nil})
+	r.setSites([]string{"harbor"})
+	var did []string
+	var mu sync.Mutex
+	r.scan = func(ctx context.Context, j *enrichv1.Job, send func(*enrichv1.Result) error) error {
+		mu.Lock()
+		did = append(did, j.GetJobId())
+		mu.Unlock()
+		return done(ctx, j, send)
+	}
+	at := func(id, site string) {
+		j := job(id, "home", "192.0.2.10")
+		j.ForSiteId = site
+		p.publish(t, wire.EnrichSubject("acme", natsauth.SiteLane("home", site), j.GetDeviceId()), j)
+	}
+	next := p.results(t)
+	at("any", "")
+	at("harbor", "harbor")
+	at("mill", "mill")
+	start(t, r)
+	if res := next(); res.GetJobId() != "harbor" || res.AddressSpaceID != "home" {
+		t.Errorf("it did %+v", res)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := p.waiting(t); n != 2 {
+		t.Errorf("%d jobs are left, want the two that aren't its site's", n)
+	}
+
+	// It hears of its other site, and its JWT isn't for that one yet: it does nothing meanwhile.
+	r.setSites([]string{"mill"})
+	eventually(t, "it has let go of its old site", func() bool { return len(r.lanes()) == 0 })
+	time.Sleep(300 * time.Millisecond)
+	at("late", "harbor")
+	msg, err := p.admin.Consumer(t.Context(), relay.StreamEnrich, natsauth.EnrichConsumer("acme", harbor))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One that has arrived just before that is given back.
+	got, err := r.look(t.Context(), new(*nats.Subscription), harbor)
+	if err != nil || got == nil {
+		t.Fatalf("the job didn't come: %v, %v", got, err)
+	}
+	r.do(t.Context(), lane{"home", "harbor"}, got)
+	eventually(t, "the job is back on the bus", func() bool {
+		info, err := msg.Info(t.Context())
+		return err == nil && info.NumRedelivered+int(info.NumPending)+info.NumAckPending > 0
+	})
+	mu.Lock()
+	if slices.Contains(did, "late") {
+		t.Error("it did a job of a site that it isn't for any more")
+	}
+	mu.Unlock()
+	a.mu.Lock()
+	a.id.SiteIDs = []string{"mill"}
+	a.mu.Unlock()
+	if res := next(); res.GetJobId() != "mill" {
+		t.Errorf("then it did %+v", res)
+	}
+	// Its result comes before it's off the bus.
+	eventually(t, "only the one for anybody and the one for harbor are left", func() bool { return p.waiting(t) == 2 })
+}
+
+// Its permissions are only for its own sites, on top of what every worker of the address space may.
+func TestAWorkerMayOnlyReadItsSites(t *testing.T) {
+	t.Parallel()
+	harbor, mill := natsauth.SiteLane("home", "harbor"), natsauth.SiteLane("home", "mill")
+	p := newPlant(t, "home", harbor, mill)
+	r, err := newRunner(p.nats.WorkerAt(t, "acme", "w1", []string{"home"}, []string{"harbor"}), (&assignment{id: client.Identity{OrgID: "acme"}}).get, Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.fetch = time.Second
+	for l, may := range map[string]bool{"home": true, harbor: true, mill: false} {
+		if _, err := r.look(t.Context(), new(*nats.Subscription), l); (err == nil) != may {
+			t.Errorf("asking for jobs of %s: %v, and it may: %v", l, err, may)
+		}
+	}
+}
+
+// It gets another site in the middle of a job. Somebody else has the old one now, and does all of it, so it stops.
+func TestAWorkerLosesItsSite(t *testing.T) {
+	t.Parallel()
+	harbor := natsauth.SiteLane("home", "harbor")
+	p := newPlant(t, "home", harbor)
+	a := &assignment{id: client.Identity{OrgID: "acme", WorkerID: "w1", AddressSpaceIDs: []string{"home"}, SiteIDs: []string{"harbor"}, NATSURLs: []string{p.nats.URL()}}}
+	r, err := newRunner(p.nats.WorkerAt(t, "acme", "w1", []string{"home"}, []string{"harbor"}), a.get, Options{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.check, r.poll, r.pause, r.again, r.fetch = 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond, 100*time.Millisecond
+	r.limits.Set(dial.Moment()+24*time.Hour, map[string][]netip.Prefix{"home": nil})
+	r.setSites([]string{"harbor"})
+	began, ended := make(chan struct{}, 1), make(chan error, 1)
+	r.scan = func(ctx context.Context, _ *enrichv1.Job, _ func(*enrichv1.Result) error) error {
+		began <- struct{}{}
+		select {
+		case <-ctx.Done():
+			ended <- context.Cause(ctx)
+		case <-time.After(20 * time.Second):
+			ended <- nil
+		}
+		return nil
+	}
+	j := job("1", "home", "192.0.2.10")
+	j.ForSiteId = "harbor"
+	p.publish(t, wire.EnrichSubject("acme", harbor, j.GetDeviceId()), j)
+	start(t, r)
+	<-began
+	r.setSites([]string{"harbor", "mill"}) // one more is no reason to stop
+	select {
+	case err := <-ended:
+		t.Fatalf("it stopped because it got one more: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	r.setSites([]string{"mill"})
+	if err := <-ended; !errors.Is(err, errOtherSites) {
+		t.Errorf("it stopped because of %v", err)
+	}
+	if n := p.waiting(t); n != 1 {
+		t.Errorf("%d jobs are on the bus, want the one that somebody else does now", n)
+	}
+}
+
+// Two jobs that are still on the bus, though nobody wants them from there any more. One was taken back, and is refused. The other is on a lane that
+// isn't its own, which makes no sense, so it's dropped. Nothing is connected to, and they don't come again.
+func TestJobsThatAreForSomebodyElse(t *testing.T) {
+	t.Parallel()
+	p := newPlant(t, "home", "lab")
+	r, _ := p.worker(t, "w1", "home", "lab")
+	r.scan = func(_ context.Context, j *enrichv1.Job, _ func(*enrichv1.Result) error) error {
+		t.Errorf("it began job %s", j.GetJobId())
+		return nil
+	}
+	back, wrong := job("back", "home", "192.0.2.10"), job("wrong", "lab", "192.0.2.11")
+	back.StartBefore = timestamppb.New(time.Now().Add(50 * time.Minute)) // it was taken back ten minutes ago
+	wrong.ForSiteId = "mill"
+	p.issue(t, back)
+	p.issue(t, wrong)
+	r.cancel([]string{"back"})
+	next := p.results(t)
+	start(t, r)
+	if res := next(); res.GetJobId() != "back" || res.GetOutcome() != enrichv1.JobOutcome_JOB_OUTCOME_REFUSED {
+		t.Errorf("it said %v", res)
+	}
+	eventually(t, "they're off the bus", func() bool { return p.waiting(t) == 0 })
+}
+
+// As many lanes as a worker can have, with IDs like those that this program makes. It logs in, hears about all of them, and stays below what the
+// bus lets it have. The login has all of the IDs in it, and the bus takes 4,096 bytes. A tenth of that has to stay free here.
+func TestAsManySitesAsThereCanBe(t *testing.T) {
+	t.Parallel()
+	ids := func(n int) (list []string) {
+		for range n {
+			list = append(list, db.NewID())
+		}
+		return list
+	}
+	org, worker := db.NewID(), db.NewID()
+	for _, tt := range []struct{ spaces, sites int }{{1, permissions.MaxSites}, {2, 32}, {permissions.MaxSpaces, 3}} {
+		spaces, sites := ids(tt.spaces), ids(tt.sites)
+		last := natsauth.SiteLane(spaces[tt.spaces-1], sites[tt.sites-1])
+		var lanes []string
+		limits := map[string][]netip.Prefix{}
+		for _, space := range spaces {
+			limits[space] = nil
+			for _, site := range sites {
+				lanes = append(lanes, natsauth.SiteLane(space, site))
+			}
+		}
+		p := newPlant(t)
+		for _, l := range lanes {
+			if _, err := p.relay.CreateOrUpdateConsumer(t.Context(), relay.StreamEnrich, relay.JobConsumer(org, l)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		config, err := os.ReadFile(p.nats.Config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.nats.Configure(t, string(config)+"\nmax_control_line: 3686\n")
+		p.nats.Restart(t)
+		id := client.Identity{OrgID: org, WorkerID: worker, AddressSpaceIDs: spaces, SiteIDs: sites, NATSURLs: []string{p.nats.URL()}}
+		r, err := newRunner(p.nats.WorkerAt(t, org, worker, spaces, sites, nats.Name("panoptes-worker "+worker)), (&assignment{id: id}).get, Options{Log: slog.New(slog.DiscardHandler), Jobs: len(lanes)}) // while it has a job, there are fewer places than lanes, and it asks in another way
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.poll, r.pause, r.rest, r.fetch = 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond, 100*time.Millisecond
+		r.scan = func(ctx context.Context, j *enrichv1.Job, send func(*enrichv1.Result) error) error {
+			time.Sleep(200 * time.Millisecond) // so that all lanes come by
+			return done(ctx, j, send)
+		}
+		r.limits.Set(dial.Moment()+24*time.Hour, limits)
+		r.setSites(sites)
+		next := p.results(t)
+		stop := start(t, r)
+		most := 0
+		for i := range 8 {
+			j := job(strconv.Itoa(i), spaces[tt.spaces-1], "192.0.2.10")
+			j.OrgId, j.ForSiteId = org, sites[tt.sites-1]
+			p.publish(t, wire.EnrichSubject(org, last, j.GetDeviceId()), j)
+			next()
+			most = max(most, r.nc.NumSubscriptions())
+		}
+		if most > 80 {
+			t.Errorf("%d address spaces with %d sites take %d subscriptions, and there are 100", tt.spaces, tt.sites, most)
+		}
+		r.mu.Lock()
+		for lane, why := range r.problem {
+			t.Errorf("%d address spaces with %d sites: %s: %s", tt.spaces, tt.sites, lane, why)
+		}
+		r.mu.Unlock()
+		stop()
+	}
+}
+
+// With many lanes, each has one subscription at a time, and not one for each way of asking.
+func TestOneSubscriptionForEachOfManyLanes(t *testing.T) {
+	t.Parallel()
+	p := newPlant(t, "home")
+	r, _ := p.worker(t, "w1", "home")
+	r.fetch = 50 * time.Millisecond
+	var sub, inbox *nats.Subscription
+	ask := func(lanes int32) {
+		t.Helper()
+		r.pulling.Store(lanes)
+		for _, wait := range []bool{true, false} {
+			r.onlyOne(wait, &sub, &inbox)
+			var err error
+			if wait {
+				_, err = r.next(t.Context(), &sub, "home")
+			} else {
+				_, err = r.look(t.Context(), &inbox, "home")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if ask(2); sub == nil || inbox == nil {
+		t.Error("with two lanes, it doesn't keep both")
+	}
+	if ask(fewLanes + 1); sub != nil || inbox == nil {
+		t.Error("with many lanes, it keeps what it doesn't need")
+	}
+}
+
+// Two sites with a worker each that only gets to its own devices, and many jobs for both. Without sites, each would take whatever comes and refuse
+// half of it, and faster than the other one scans. Here, nobody refuses anything.
+func TestTwoWorkersAtTwoSites(t *testing.T) {
+	t.Parallel()
+	const each = 100
+	nets := map[string]netip.Prefix{"harbor": netip.MustParsePrefix("192.0.2.0/24"), "mill": netip.MustParsePrefix("198.51.100.0/24")}
+	p := newPlant(t, "home", natsauth.SiteLane("home", "harbor"), natsauth.SiteLane("home", "mill"))
+	for i := range each {
+		for site, net := range nets {
+			ip := net.Addr().As4()
+			ip[3] = byte(i + 1)
+			j := job(site+"-"+strconv.Itoa(i), "home", netip.AddrFrom4(ip).String())
+			j.ForSiteId = site
+			p.publish(t, wire.EnrichSubject("acme", natsauth.SiteLane("home", site), j.GetDeviceId()), j)
+		}
+	}
+	next := p.results(t)
+	for site, net := range nets {
+		id := client.Identity{OrgID: "acme", WorkerID: "at-" + site, AddressSpaceIDs: []string{"home"}, SiteIDs: []string{site}, NATSURLs: []string{p.nats.URL()}}
+		r, err := newRunner(p.nats.WorkerAt(t, "acme", id.WorkerID, []string{"home"}, []string{site}), (&assignment{id: id}).get, Options{Log: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.poll, r.pause, r.rest = 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond
+		r.limits.Set(dial.Moment()+24*time.Hour, map[string][]netip.Prefix{"home": nil})
+		r.setSites([]string{site})
+		r.scan = func(ctx context.Context, j *enrichv1.Job, send func(*enrichv1.Result) error) error {
+			if ip, _ := contract.Addr(j.GetTargets()[0].GetIp()); !net.Contains(ip) {
+				return send(scan.Refuse(j)) // as with a firewall guard that doesn't let it there
+			}
+			return done(ctx, j, send)
+		}
+		start(t, r)
+	}
+	for range 2 * each {
+		res := next()
+		if site, _, _ := strings.Cut(res.GetJobId(), "-"); res.GetOutcome() != enrichv1.JobOutcome_JOB_OUTCOME_COMPLETE || res.WorkerID != "at-"+site {
+			t.Errorf("job %s: %s says %s", res.GetJobId(), res.WorkerID, res.GetOutcome())
+		}
+	}
+	eventually(t, "nothing is left on the bus", func() bool { return p.waiting(t) == 0 })
 }

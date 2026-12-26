@@ -144,6 +144,8 @@ type due struct {
 	// cancelled is when the next look is if somebody has cancelled the last one, and it's lost: nobody has said that it ended.
 	// Nil: it wasn't cancelled, or somebody has asked for another one since.
 	cancelled *time.Time
+	// lane is where its job goes.
+	lane lane
 	// lost says that the last job is lost, and nobody has asked for another one since.
 	lost bool
 }
@@ -176,12 +178,17 @@ func (r *Results) issueFor(ctx context.Context, tx pgx.Tx, org string, waitFor *
 	if more, err = r.sort(ctx, tx, org); err != nil {
 		return false, err
 	}
-	circles, err := r.circles(ctx, tx, org)
+	workers, err := loadCrew(ctx, tx, org, r.cfg.Now())
 	if err != nil {
 		return false, err
 	}
-	for _, c := range circles {
-		again, err := r.issueIn(ctx, tx, org, c, waitFor)
+	d, unknown, err := workers.desk(ctx, tx, org, r.cfg.Now(), r.cfg.Never)
+	if err != nil {
+		return false, err
+	}
+	more = more || unknown
+	for _, c := range workers.circles() {
+		again, err := r.issueIn(ctx, tx, org, c, d, waitFor)
 		if err != nil {
 			return false, err
 		}
@@ -191,7 +198,7 @@ func (r *Results) issueFor(ctx context.Context, tx pgx.Tx, org string, waitFor *
 }
 
 // issueIn fills the free places of some workers, and reports whether there may be more to do.
-func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle, waitFor *[]string) (more bool, err error) {
+func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle, at *desk, waitFor *[]string) (more bool, err error) {
 	now := r.cfg.Now()
 	o, err := r.out(ctx, tx, org, c)
 	if err != nil {
@@ -201,12 +208,14 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 	if room <= 0 {
 		return false, nil
 	}
-	var open []string
-	for _, s := range c.spaces {
-		if o.at[s] < c.at[s] {
-			open = append(open, s)
+	var free []lane
+	for _, l := range c.lanes {
+		if o.at[l] < c.at[l] {
+			free = append(free, l)
 		}
 	}
+	open, _ := split(free)
+	inLine, lineArgs := at.inLine(free, 6)
 	var lists [3][]due
 	for i, sql := range []string{
 		`s.goes_first ORDER BY s.reason = 'requested' DESC, s.due_at`,
@@ -214,13 +223,17 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 		`s.goes_first IS NOT TRUE ORDER BY s.due_at`,
 	} {
 		rows, _ := tx.Query(ctx, `
-			SELECT s.device_id, s.address_space_id, s.reason, coalesce(e.profile, 'default'), coalesce(e.off, false), coalesce(s.goes_first, false),
+			SELECT s.device_id, s.address_space_id, s.at_site, s.reason, coalesce(e.profile, 'default'), coalesce(e.off, false), coalesce(s.goes_first, false),
 				(SELECT j.cancelled_at + coalesce(e.every, $5) FROM enrichment_jobs j WHERE j.org_id = s.org_id AND j.job_id = s.job_id AND j.finished_at IS NULL AND NOT j.block_only AND (s.asked_at > s.issued_at) IS NOT TRUE),
 				coalesce(`+issued+` AND (s.asked_at > s.issued_at) IS NOT TRUE, false)
 			FROM enrichment_schedule s LEFT JOIN enrichment_choices e USING (org_id, device_id)
-			WHERE s.org_id = $1 AND s.address_space_id = ANY($2) AND s.due_at <= $3 AND `+sql+`, s.device_id, s.address_space_id LIMIT $4 FOR UPDATE OF s SKIP LOCKED`, org, open, now, room, r.cfg.Every)
+			WHERE s.org_id = $1 AND s.address_space_id = ANY($2) AND s.due_at <= $3 AND `+inLine+` AND `+sql+`, s.device_id, s.address_space_id LIMIT $4 FOR UPDATE OF s SKIP LOCKED`,
+			append([]any{org, open, now, room, r.cfg.Every}, lineArgs...)...)
 		if lists[i], err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (d due, err error) {
-			return d, row.Scan(&d.device, &d.space, &d.reason, &d.profile, &d.off, &d.first, &d.cancelled, &d.lost)
+			var site *string
+			err = row.Scan(&d.device, &d.space, &site, &d.reason, &d.profile, &d.off, &d.first, &d.cancelled, &d.lost)
+			d.lane = at.laneOf(d.space, site)
+			return d, err
 		}); err != nil {
 			return false, err
 		}
@@ -233,7 +246,7 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 	// The usual scans come first. While one of them has been waiting for more than an hour, nobody gets a block, whoever asked for it.
 	late := false
 	if blocksOn {
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM enrichment_schedule WHERE org_id = $1 AND address_space_id = ANY ($2) AND due_at < $3)`, org, c.spaces, now.Add(-tooLate)).Scan(&late); err != nil {
+		if late, err = c.late(ctx, tx, org, at, now); err != nil {
 			return false, err
 		}
 	}
@@ -241,16 +254,21 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 	if late {
 		places = 0
 	}
-	rounds, err := r.roundsDue(ctx, tx, org, open, places, now)
+	rounds, err := r.roundsDue(ctx, tx, org, free, at, places, now)
 	if err != nil {
 		return false, err
 	}
 	// They come first, but only on their own places. The rest is for everybody else.
 	list := c.chooseRounds(&o, rounds, otherDue)
 	list = append(list, c.choose(&o, lists[0], lists[1], lists[2])...)
+	chosen := len(list)
+	if list, err = at.sure(ctx, tx, org, list); err != nil {
+		return false, err
+	}
+	moved := len(list) < chosen
 	otherDue = len(lists[0])+len(lists[1]) > 1 || o.all > 1
 	if len(list) == 0 {
-		return false, nil
+		return moved, nil
 	}
 	if r.cfg.Screens || r.cfg.Cameras {
 		ids := make([]string, len(list))
@@ -271,7 +289,7 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 	exclusions := map[string][]netip.Prefix{}
 	var out outbox.Batch
 	comparers := map[string]*comparer{}
-	skipped := false
+	skipped := moved
 	var longer map[inSpace]bool
 	if blocksOn {
 		all := make([]inSpace, len(list))
@@ -311,6 +329,9 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 		job := r.newJob(org, d.space, d, now, longer[inSpace{d.device, d.space}], inParts)
 		if !d.off {
 			if job.Targets, job.NearTargets, err = targets(ctx, tx, org, d.space, d.device, exclusions[d.space]); err != nil {
+				return false, err
+			}
+			if err := at.keep(ctx, tx, org, d.device, d.lane, &job.Targets, &job.NearTargets); err != nil {
 				return false, err
 			}
 		}
@@ -358,6 +379,7 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 				}
 			}
 		}
+		job.ForSiteId = d.lane.site
 		kept := job
 		// A job for a block alone takes no pictures. Nor does anybody of a machine or a medical device, whatever is allowed.
 		if !blockOnly && why.why != WithheldMachine {
@@ -407,8 +429,8 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 		}
 		lost := job.GetStartBefore().AsTime().Add(totalLimit + lostAfter)
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO enrichment_jobs (org_id, job_id, device_id, address_space_id, issued_at, start_before, job, goes_first, by_age, lost_at, screen_grant, camera_grant, screen_ports, camera_ports, has_block, block_only, web_pictures) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, `+grantSQL("$3", "vnc")+`, `+grantSQL("$3", "camera")+`, $11, $12, $13, $14, $15)`,
-			org, job.GetJobId(), d.device, d.space, now, job.GetStartBefore().AsTime(), stored, d.first, d.byAge, lost, screens, cameras, hasBlock, blockOnly, len(job.GetUploads()) > 0); err != nil {
+			INSERT INTO enrichment_jobs (org_id, job_id, device_id, address_space_id, issued_at, start_before, job, goes_first, by_age, lost_at, screen_grant, camera_grant, screen_ports, camera_ports, has_block, block_only, web_pictures, for_site_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, `+grantSQL("$3", "vnc")+`, `+grantSQL("$3", "camera")+`, $11, $12, $13, $14, $15, $16)`,
+			org, job.GetJobId(), d.device, d.space, now, job.GetStartBefore().AsTime(), stored, d.first, d.byAge, lost, screens, cameras, hasBlock, blockOnly, len(job.GetUploads()) > 0, orNull(d.lane.site)); err != nil {
 			return false, err
 		}
 		// The next block of a round can come in the same moment in which the one before it ended.
@@ -418,7 +440,7 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 			org, d.device, d.space, lost, job.GetJobId(), now, blocksOn, d.reason); err != nil {
 			return false, err
 		}
-		out.EnrichJob(org, d.space, d.device, job)
+		out.EnrichJobAt(org, d.space, d.lane.site, d.device, job)
 	}
 	return skipped || len(list) >= issueBatch, out.Write(ctx, tx)
 }
@@ -617,6 +639,15 @@ func (r *Results) clean(ctx context.Context) error {
 		return fmt.Errorf("results: %w", err)
 	}
 	for _, org := range orgs {
+		if err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+			return r.recall(ctx, tx, string(org))
+		}); err != nil {
+			return err
+		}
+		// By itself, so that it isn't in anybody's way with the locks that it takes back jobs with. The next round still comes after it.
+		if err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error { return r.lookAgain(ctx, tx, string(org)) }); err != nil {
+			return err
+		}
 		if err := r.store.Update(ctx, org, func(ctx context.Context, tx *inventory.Tx) error {
 			if err := carryOver(ctx, tx, org, "", nil); err != nil {
 				return err
@@ -665,10 +696,14 @@ func (r *Results) fillSchedule(ctx context.Context, now time.Time) error {
 		}
 	}
 	// Where the firewall guard on a worker's host has kept it out, it's different as soon as somebody has changed that.
-	// Until then, there's a try now and then.
-	if _, err := r.pool.Exec(ctx, `UPDATE enrichment_schedule s SET due_at = $1 WHERE s.refused_looks > 0 AND s.outcome = 'refused' AND s.due_at > $1 AND s.finished_at >= s.issued_at
+	// Until then, there's a try now and then. It starts to count anew, too: one more that's refused isn't the eighth in a row. Whatever can't be
+	// scanned at all is due at no time, and the first of the statements above sees to that.
+	if _, err := r.pool.Exec(ctx, `UPDATE enrichment_schedule s SET due_at = $1, refused_looks = 0 WHERE s.refused_looks > 0 AND s.outcome = 'refused' AND s.due_at > $1 AND s.due_at <> 'infinity' AND s.finished_at >= s.issued_at
 		AND s.refusals @> '[{"why": "guarded"}]' AND EXISTS (SELECT 1 FROM worker_address_spaces a JOIN workers w USING (org_id, worker_id)
-			WHERE a.org_id = s.org_id AND a.address_space_id = s.address_space_id AND w.guard_reach_at > s.finished_at)`, now); err != nil {
+			WHERE a.org_id = s.org_id AND a.address_space_id = s.address_space_id 
+				-- Or one has got its sites since. Before, whoever came first took the job, and could have been at the wrong site. Until all of
+				-- them have heard of the sites, that goes on for a moment.
+				AND (w.guard_reach_at > s.finished_at OR EXISTS (SELECT 1 FROM worker_sites l WHERE l.org_id = w.org_id AND l.worker_id = w.worker_id AND l.added_at + interval '2 minutes' > s.finished_at)))`, now); err != nil {
 		return fmt.Errorf("results: looking where workers get to by now: %w", err)
 	}
 	// The ones that are part of another device now. A retired one can come back, and keeps when it was

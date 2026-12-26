@@ -247,16 +247,22 @@ func (i *installation) dontScan(t *testing.T, device string) {
 // on a worker's host.
 func (i *installation) addWorker(t *testing.T, name string) {
 	t.Helper()
+	i.addWorkerAt(t, name, "/var/lib/panoptes-worker")
+}
+
+// addWorkerAt adds one that's only for some sites. dir is where it keeps its state.
+func (i *installation) addWorkerAt(t *testing.T, name, dir string, sites ...string) {
+	t.Helper()
 	var spaces []string
 	for _, site := range call(t, i.settings.GetSettings, &apiv1.GetSettingsRequest{}).GetSites() {
 		if site.GetSiteId() == i.site {
 			spaces = append(spaces, site.GetAddressSpace().GetId())
 		}
 	}
-	made := sure(t, i, i.workers.CreateWorker, &apiv1.CreateWorkerRequest{Name: name, AddressSpaceIds: spaces})
+	made := sure(t, i, i.workers.CreateWorker, &apiv1.CreateWorkerRequest{Name: name, AddressSpaceIds: spaces, SiteIds: sites})
 	eventually(t, "the worker has enrolled", 30*time.Second, func() error {
 		cmd := exec.CommandContext(t.Context(), "panoptes-worker", "enroll", "--server", made.GetToken().GetServerUrl(), "--token", "-")
-		cmd.Env = append(os.Environ(), "PANOPTES_STATE_DIR=/var/lib/panoptes-worker")
+		cmd.Env = append(os.Environ(), "PANOPTES_STATE_DIR="+dir)
 		cmd.Stdin = strings.NewReader(made.GetToken().GetSecret() + "\n")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("%w: %s", err, out)
@@ -290,7 +296,12 @@ func (i *installation) cantScan(t *testing.T, device, why string) {
 // contacts returns how many packets one of the lab's hosts has had from the worker.
 func contacts(t *testing.T, host string) int {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+host+":8099/contacts?from="+hosts["scanner"].ip, nil)
+	return contactsFrom(t, host, hosts["scanner"].ip)
+}
+
+func contactsFrom(t *testing.T, host, ip string) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+host+":8099/contacts?from="+ip, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

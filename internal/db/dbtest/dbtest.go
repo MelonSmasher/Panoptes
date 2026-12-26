@@ -1,6 +1,6 @@
 // Package dbtest gives each test its own migrated Postgres database.
 //
-// The migrations run once, into a template database named after a hash of them. Every
+// The migrations run once per UTC day, into a template named for the day and a hash of them. Every
 // test clones that, which takes milliseconds, and drops its clone when it ends. Worktrees
 // with different migrations get different templates, so they can share one server.
 //
@@ -177,7 +177,7 @@ func create(t testing.TB, from template) *DB {
 	case migrated:
 		stmt += " TEMPLATE " + s.template
 	case beside:
-		if err := makeBeside(); err != nil {
+		if err := s.makeBeside(); err != nil {
 			t.Fatalf("dbtest: %v", err)
 		}
 		stmt += " TEMPLATE " + s.withNeighbor()
@@ -203,26 +203,57 @@ func create(t testing.TB, from template) *DB {
 	return d
 }
 
-// server is what one test process shares: a superuser connection, and the template.
+// A test process shares one admin pool. Each day's templates have their own setup.
 type server struct {
-	base     *url.URL
-	admin    *pgxpool.Pool
-	template string
+	base       *url.URL
+	admin      *pgxpool.Pool
+	template   string
+	makeBeside func() error
 }
 
-var shared = sync.OnceValues(func() (*server, error) {
+var connection = sync.OnceValues(func() (*server, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	s, err := connect(ctx)
+	return connect(ctx)
+})
+
+type templates struct {
+	mu      sync.Mutex
+	current *server
+}
+
+var daily templates
+
+func shared() (*server, error) {
+	base, err := connection()
 	if err != nil {
 		return nil, err
 	}
-	if err := s.prepare(ctx); err != nil {
-		s.admin.Close()
-		return nil, err
+	return daily.forDay(base, time.Now, (*server).prepare)
+}
+
+// Migrations create partitions relative to the UTC date. Check on every clone because a test
+// process can cross midnight. Keep yesterday's server intact for tests already using it.
+func (t *templates) forDay(base *server, now func() time.Time, prepare func(*server, context.Context) error) (*server, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	for {
+		name := base.template + "_" + now().UTC().Format("20060102")
+		if t.current != nil && t.current.template == name {
+			return t.current, nil
+		}
+		s := *base
+		s.template = name
+		s.makeBeside = sync.OnceValue(s.prepareBeside)
+		if err := prepare(&s, ctx); err != nil {
+			return nil, err
+		}
+		// Waiting for the setup lock or running migrations can itself cross midnight.
+		t.current = &s
 	}
-	return s, nil // the admin pool lives as long as the process
-})
+}
 
 func connect(ctx context.Context) (*server, error) {
 	raw := os.Getenv(envURL)

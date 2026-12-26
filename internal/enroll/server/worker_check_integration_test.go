@@ -3,6 +3,8 @@
 package server_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/netip"
@@ -137,6 +139,25 @@ func TestIntegrationAWorkerAsksWhatToLeaveAlone(t *testing.T) {
 	exec(`UPDATE enrichment_settings SET off = false WHERE device_id = 'before'`)
 	want("one address is gone, and one device is switched on", "dmz=198.51.100.0/24,198.51.100.20/32 home=2001:db8::20/128")
 	exec(`DELETE FROM enrichment_settings`)
+
+	// Its sites, which it hears of like that too. They only count once it says that it goes by them.
+	exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'harbor', 'Harbor', 'home')`)
+	i.Tx(t, func(tx pgx.Tx) error {
+		return server.SetWorkerSites(t.Context(), tx, "acme", workerID, []string{"harbor"})
+	})
+	if got, err := checkWorker(t, c, k, enroll.WorkerCheckProof, digest); err != nil || got.GetUnchanged() || !slices.Equal(got.GetSiteIds(), []string{"harbor"}) {
+		t.Errorf("a worker with a site hears %v, %v", got, err)
+	}
+	var knows bool
+	if err := i.DB.App.QueryRow(t.Context(), `SELECT knows_sites FROM workers`).Scan(&knows); err != nil || knows {
+		t.Errorf("a worker that says nothing about sites goes by them: %v, %v", knows, err)
+	}
+	if err := pgx.BeginFunc(t.Context(), i.DB.App, func(tx pgx.Tx) error {
+		return server.SetWorkerSites(t.Context(), tx, "acme", workerID, []string{"harbor", "nowhere"})
+	}); !errors.Is(err, server.ErrNoSite) {
+		t.Errorf("a site that isn't there: %v", err)
+	}
+	i.Tx(t, func(tx pgx.Tx) error { return server.SetWorkerSites(t.Context(), tx, "acme", workerID, nil) })
 
 	i.Tx(t, func(tx pgx.Tx) error { return server.SetWorkerAddressSpaces(t.Context(), tx, "acme", workerID, nil) })
 	want("no address space at all", "")
@@ -327,7 +348,7 @@ func TestIntegrationWorkersShareTheRouters(t *testing.T) {
 	want("it has been revoked", one, map[string]uint32{"home": 1800})
 }
 
-// A worker hears which jobs somebody has cancelled, in its own address spaces, until they've ended.
+// A worker hears which jobs somebody has cancelled, in its own address spaces, until they've ended, or until they can't be on the bus any more.
 func TestIntegrationWorkersHearOfCancelledJobs(t *testing.T) {
 	t.Parallel()
 	i := enrolltest.Start(t, enrolltest.Options{})
@@ -340,15 +361,16 @@ func TestIntegrationWorkersHearOfCancelledJobs(t *testing.T) {
 	if _, err := i.DB.App.Exec(t.Context(), `INSERT INTO enrichment_jobs (org_id, job_id, device_id, address_space_id, issued_at, start_before, lost_at, job, cancelled_at, finished_at, outcome) VALUES
 		('acme', 'running', 'd1', 'home', now(), now(), now() + interval '1 hour', '', now(), NULL, NULL), ('acme', 'wanted', 'd2', 'home', now(), now(), now() + interval '1 hour', '', NULL, NULL, NULL),
 		('acme', 'over', 'd3', 'home', now(), now(), now() + interval '1 hour', '', now(), now(), 'cut_short'), ('acme', 'elsewhere', 'd4', 'dmz', now(), now(), now() + interval '1 hour', '', now(), NULL, NULL),
-		('acme', 'lost', 'd5', 'home', now(), now(), now() - interval '1 hour', '', now(), NULL, NULL)`); err != nil {
+		('acme', 'lost', 'd5', 'home', now() - interval '2 hours', now() - interval '1 hour', now() - interval '1 hour', '', now(), NULL, NULL),
+		('acme', 'long gone', 'd6', 'home', now() - interval '25 hours', now() - interval '24 hours', now() - interval '24 hours', '', now(), NULL, NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	got, err := checkWorker(t, c, k, enroll.WorkerCheckProof, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l := got.GetAddressSpaces(); len(l) != 1 || !slices.Equal(l[0].GetCancelledJobIds(), []string{"running"}) {
-		t.Errorf("it hears %v, want the one that's running", l)
+	if l := got.GetAddressSpaces(); len(l) != 1 || !slices.Equal(l[0].GetCancelledJobIds(), []string{"lost", "running"}) {
+		t.Errorf("it hears %v, want the one that's running, and the one that can still be on the bus", l)
 	}
 }
 
@@ -553,5 +575,46 @@ func TestIntegrationWholeBlocksOffDoesNoWriteAndFailuresDoNotFailCheck(t *testin
 	}
 	if !resp.GetAddressSpaces()[0].GetBlocksOff() {
 		t.Errorf("when worker_block_stops fails, BlocksOff = false, want true")
+	}
+}
+
+// From the moment that a worker counts as being there, it's known whether it goes by its sites. In between, it would be taken for one that's for
+// everything.
+func TestIntegrationAFirstWordSaysAllOfIt(t *testing.T) {
+	t.Parallel()
+	i := enrolltest.Start(t, enrolltest.Options{})
+	c := dial(t, i)
+	workerID, token := i.Worker(t, "One", "home")
+	k := newKeys(t)
+	if _, err := enrollWorker(t, c, k, token); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := pgx.Connect(t.Context(), i.DB.OwnerURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = owner.Close(context.WithoutCancel(t.Context())) }()
+	for _, sql := range []string{
+		`CREATE TABLE there_too_soon (worker_id text)`,
+		`CREATE FUNCTION look_at_worker() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+			IF (NEW.checked_at IS NOT NULL OR NEW.joined_at IS NOT NULL) AND NOT NEW.knows_sites THEN INSERT INTO public.there_too_soon VALUES (NEW.worker_id); END IF; RETURN NEW; END $$`,
+		`CREATE TRIGGER look_at_worker AFTER UPDATE ON workers FOR EACH ROW EXECUTE FUNCTION look_at_worker()`,
+	} {
+		if _, err := owner.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := proto.CloneOf(asks)
+	r.Sites = true
+	if _, err := checkWorkerWith(t, c, k, enroll.WorkerCheckProof, r); err != nil {
+		t.Fatal(err)
+	}
+	var there bool
+	var soon int
+	if err := owner.QueryRow(t.Context(), `SELECT checked_at IS NOT NULL AND knows_sites, (SELECT count(*) FROM there_too_soon) FROM workers WHERE worker_id = $1`, workerID).Scan(&there, &soon); err != nil {
+		t.Fatal(err)
+	}
+	if !there || soon != 0 {
+		t.Errorf("it's there: %v, and it was there %d times before it was known that it goes by its sites", there, soon)
 	}
 }

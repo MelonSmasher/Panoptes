@@ -434,7 +434,7 @@ func scanFacts(s *apiv1.ScanSettings) facts {
 }
 
 func workerFacts(w *apiv1.Worker) facts {
-	return facts{"name": w.GetName(), "address_spaces": namesIn(w.GetAddressSpaces())}
+	return facts{"name": w.GetName(), "address_spaces": namesIn(w.GetAddressSpaces()), "sites": namesIn(w.GetSites())}
 }
 
 func suppressionFacts(x *apiv1.Suppression) facts {

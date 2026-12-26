@@ -34,6 +34,10 @@ var (
 	ErrNoAddressSpace = errors.New("no such address space")
 	// ErrTooManyAddressSpaces means that a worker would have more than permissions.MaxSpaces.
 	ErrTooManyAddressSpaces = fmt.Errorf("a worker can have %d address spaces at most; add another worker for the others", permissions.MaxSpaces)
+	// ErrTooManySites means that a worker would have more than permissions.MaxSites.
+	ErrTooManySites = fmt.Errorf("a worker can be for %d sites at most; without any, it's for all that have no worker of their own", permissions.MaxSites)
+	// ErrTooManyLanes means that a worker's sites times its address spaces would be more than permissions.MaxLanes.
+	ErrTooManyLanes = fmt.Errorf("too much for one worker: its sites times its address spaces can be %d at most; add a second worker for some of them", permissions.MaxLanes)
 	// ErrWorkerNotEnrolled means that a worker has no key at the moment.
 	ErrWorkerNotEnrolled = errors.New("the worker isn't enrolled")
 )
@@ -92,6 +96,43 @@ func SetWorkerAddressSpaces(ctx context.Context, tx pgx.Tx, orgID, workerID stri
 	return nil
 }
 
+// SetWorkerSites says at which sites a worker scans, instead of those from before. Without any, it's for everything in its address spaces that
+// isn't a site's own. The worker finds out like with its address spaces. Call it after SetWorkerAddressSpaces, which locks its row.
+func SetWorkerSites(ctx context.Context, tx pgx.Tx, orgID, workerID string, siteIDs []string) error {
+	ids := append([]string{}, slices.Compact(slices.Sorted(slices.Values(siteIDs)))...) // never NULL
+	if len(ids) > permissions.MaxSites {
+		return ErrTooManySites
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM worker_sites WHERE org_id = $1 AND worker_id = $2 AND site_id <> ALL ($3::text[])`, orgID, workerID, ids); err != nil {
+		return fmt.Errorf("enroll: taking sites from worker %s: %w", workerID, err)
+	}
+	var known int
+	if err := tx.QueryRow(ctx, `
+		WITH wanted AS (SELECT site_id FROM sites WHERE org_id = $1 AND site_id = ANY ($3::text[]) FOR KEY SHARE),
+		added AS (INSERT INTO worker_sites (org_id, worker_id, site_id) SELECT $1, $2, site_id FROM wanted ON CONFLICT DO NOTHING)
+		SELECT count(*) FROM wanted`, orgID, workerID, ids).Scan(&known); err != nil {
+		return fmt.Errorf("enroll: giving sites to worker %s: %w", workerID, err)
+	}
+	if known != len(ids) {
+		return ErrNoSite
+	}
+	return CheckWorkerLanes(ctx, tx, orgID, workerID)
+}
+
+// CheckWorkerLanes returns ErrTooManyLanes if a worker has more sites and address spaces than it can listen for. Call it once both are what they're
+// going to be.
+func CheckWorkerLanes(ctx context.Context, tx pgx.Tx, orgID, workerID string) error {
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM worker_sites WHERE org_id = $1 AND worker_id = $2) * (SELECT count(*) FROM worker_address_spaces WHERE org_id = $1 AND worker_id = $2)`,
+		orgID, workerID).Scan(&n); err != nil {
+		return fmt.Errorf("enroll: counting the sites of worker %s: %w", workerID, err)
+	}
+	if n > permissions.MaxLanes {
+		return ErrTooManyLanes
+	}
+	return nil
+}
+
 // CreateWorkerToken makes a one-time token for a worker. If the worker has keys already, they
 // stop working once it has enrolled with the token. A ttl of zero means DefaultTokenTTL.
 func CreateWorkerToken(ctx context.Context, tx pgx.Tx, ca *x509.Certificate, orgID, workerID string, ttl time.Duration) (NewToken, error) {
@@ -136,7 +177,7 @@ func RevokeWorker(ctx context.Context, tx pgx.Tx, orgID, workerID string) error 
 // workerIdentity is a worker with an active key.
 type workerIdentity struct {
 	orgID, workerID, nkey string
-	spaces                []string
+	spaces, sites         []string
 }
 
 // workerAccess issues a JWT for a worker.
@@ -146,7 +187,11 @@ func (s *Server) workerAccess(id workerIdentity) (*enrollv1.Access, error) {
 		return nil, refusal(connect.CodeFailedPrecondition, "worker %s is for %d address spaces, and can only have %d; take some away from it under Settings, Workers, and add another worker for those",
 			id.workerID, n, permissions.MaxSpaces)
 	}
-	grant, err := permissions.Worker(id.orgID, id.workerID, id.nkey, id.spaces)
+	if n := len(id.spaces) * len(id.sites); len(id.sites) > permissions.MaxSites || n > permissions.MaxLanes {
+		return nil, refusal(connect.CodeFailedPrecondition, "worker %s is for %d sites in %d address spaces, which is too much for one; add a second worker for some of them under Settings, Workers",
+			id.workerID, len(id.sites), len(id.spaces))
+	}
+	grant, err := permissions.Worker(id.orgID, id.workerID, id.nkey, id.spaces, id.sites...)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +227,7 @@ func (s *Server) EnrollWorker(ctx context.Context, req *connect.Request[enrollv1
 		return nil, s.fail(ctx, "enrolling a worker", err)
 	}
 	s.cfg.Log.InfoContext(ctx, "a worker enrolled", "worker", id.workerID, "nkey", id.nkey, "from", req.Peer().Addr)
-	return connect.NewResponse(&enrollv1.EnrollWorkerResponse{OrgId: id.orgID, WorkerId: id.workerID, AddressSpaceIds: id.spaces, Access: access}), nil
+	return connect.NewResponse(&enrollv1.EnrollWorkerResponse{OrgId: id.orgID, WorkerId: id.workerID, AddressSpaceIds: id.spaces, SiteIds: id.sites, Access: access}), nil
 }
 
 func enrollWorker(ctx context.Context, tx pgx.Tx, r *enrollv1.EnrollWorkerRequest) (workerIdentity, error) {
@@ -200,11 +245,11 @@ func enrollWorker(ctx context.Context, tx pgx.Tx, r *enrollv1.EnrollWorkerReques
 	return activeWorker(ctx, tx, r.GetNkey())
 }
 
-// activeWorker finds the worker with this nkey, and its address spaces. If the key was revoked,
+// activeWorker finds the worker with this nkey, its address spaces and its sites. If the key was revoked,
 // there's none.
 func activeWorker(ctx context.Context, q db.Querier, nkey string) (workerIdentity, error) {
 	id := workerIdentity{nkey: nkey}
-	err := q.QueryRow(ctx, `SELECT org_id, worker_id, address_space_ids FROM enrolled_worker($1)`, nkey).Scan(&id.orgID, &id.workerID, &id.spaces)
+	err := q.QueryRow(ctx, `SELECT org_id, worker_id, address_space_ids, sites_of_worker($1) FROM enrolled_worker($1)`, nkey).Scan(&id.orgID, &id.workerID, &id.spaces, &id.sites)
 	return id, err
 }
 
@@ -236,5 +281,5 @@ func (s *Server) RenewWorker(ctx context.Context, req *connect.Request[enrollv1.
 	if err != nil {
 		return nil, s.fail(ctx, "renewing a worker's JWT", err)
 	}
-	return connect.NewResponse(&enrollv1.RenewWorkerResponse{AddressSpaceIds: id.spaces, Access: access}), nil
+	return connect.NewResponse(&enrollv1.RenewWorkerResponse{AddressSpaceIds: id.spaces, SiteIds: id.sites, Access: access}), nil
 }

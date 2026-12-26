@@ -84,12 +84,16 @@ func (s *Server) CheckWorker(ctx context.Context, req *connect.Request[enrollv1.
 	if err := enroll.CheckProof(r.GetNkey(), enroll.WorkerCheckProof(r.GetNonce()), r.GetSignature()); err != nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, err)
 	}
-	_, err := activeWorker(ctx, s.cfg.Pool, r.GetNkey())
+	id, err := activeWorker(ctx, s.cfg.Pool, r.GetNkey())
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, refusal(connect.CodePermissionDenied, "this key isn't enrolled, or has been revoked")
 	}
 	if err != nil {
 		return nil, s.fail(ctx, "checking a worker", err)
+	}
+	// First of all: from the moment that it counts as being there, whoever sends the jobs has to know whether it goes by its sites.
+	if _, err := s.cfg.Pool.Exec(ctx, `SELECT note_worker_sites($1, $2, $3)`, r.GetNkey(), r.GetSites(), printable(r.GetWaitsForGuard(), maxGuardProblem)); err != nil {
+		return nil, s.fail(ctx, "noting whether a worker goes by its sites", err)
 	}
 	// Before it counts as being there.
 	if _, err := s.cfg.Pool.Exec(ctx, `SELECT note_worker_joined($1)`, r.GetNkey()); err != nil {
@@ -99,7 +103,7 @@ func (s *Server) CheckWorker(ctx context.Context, req *connect.Request[enrollv1.
 	if !validName(version) {
 		version = ""
 	}
-	resp := &enrollv1.CheckWorkerResponse{}
+	resp := &enrollv1.CheckWorkerResponse{SiteIds: id.sites}
 	if resp.AddressSpaces, err = s.check(ctx, r.GetNkey(), version, min(r.GetJobs(), 10_000)); err != nil {
 		return nil, s.fail(ctx, "reading what a worker must leave alone", err)
 	}

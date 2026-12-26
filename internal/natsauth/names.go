@@ -37,6 +37,12 @@ func EyeConfigConsumer(orgID, eyeID string) string { return orgID + "=" + eyeID 
 // share. It's on the stream of enrichment jobs.
 func EnrichConsumer(orgID, addressSpaceID string) string { return orgID + "=" + addressSpaceID }
 
+// SiteLane stands in for an address space in the subjects and the consumers of jobs that only the workers of one site get. No ID has
+// a "=", so it's never an address space's own.
+func SiteLane(addressSpaceID, siteID string) string {
+	return wire.SiteLane(addressSpaceID, siteID)
+}
+
 // EyeSubject is what eyes call a subject of the central services, in the account that eyes have to
 // themselves. They publish and subscribe to these, and to nothing else but their inbox.
 //

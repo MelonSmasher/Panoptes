@@ -125,7 +125,7 @@ func (id Identity) check() error {
 	}
 	ids := []string{id.OrgID, id.SiteID, id.EyeID}
 	if id.WorkerID != "" {
-		ids = append([]string{id.OrgID, id.WorkerID}, id.AddressSpaceIDs...)
+		ids = slices.Concat([]string{id.OrgID, id.WorkerID}, id.AddressSpaceIDs, id.SiteIDs)
 	}
 	for _, s := range ids {
 		if !natsauth.ValidID(s) {
@@ -163,7 +163,7 @@ func (e *Eye) Identity() Identity {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	id := e.id
-	id.NATSURLs, id.AddressSpaceIDs = slices.Clone(id.NATSURLs), slices.Clone(id.AddressSpaceIDs)
+	id.NATSURLs, id.AddressSpaceIDs, id.SiteIDs = slices.Clone(id.NATSURLs), slices.Clone(id.AddressSpaceIDs), slices.Clone(id.SiteIDs)
 	return id
 }
 
@@ -275,7 +275,7 @@ func (e *Eye) renew(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		access, id.AddressSpaceIDs = resp.Msg.GetAccess(), resp.Msg.GetAddressSpaceIds()
+		access, id.AddressSpaceIDs, id.SiteIDs = resp.Msg.GetAccess(), resp.Msg.GetAddressSpaceIds(), resp.Msg.GetSiteIds()
 	} else {
 		resp, err := client.Renew(ctx, connect.NewRequest(&enrollv1.RenewRequest{
 			Nkey: e.nkey, Nonce: start.Msg.GetNonce(), Signature: signature,
@@ -303,7 +303,7 @@ func (e *Eye) renew(ctx context.Context) error {
 	if id.WorkerID == "" {
 		e.log.InfoContext(ctx, "renewed the JWT", "site", id.SiteID)
 	} else {
-		e.log.DebugContext(ctx, "renewed the JWT", "address_spaces", id.AddressSpaceIDs)
+		e.log.DebugContext(ctx, "renewed the JWT", "address_spaces", id.AddressSpaceIDs, "sites", id.SiteIDs)
 	}
 	if changed {
 		// The connection goes on with the old permissions until it's made again.

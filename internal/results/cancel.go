@@ -60,10 +60,12 @@ func (r *Results) finishedCancelled(ctx context.Context, tx pgx.Tx, org string, 
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE enrichment_schedule s SET finished_at = greatest($5::timestamptz, s.issued_at), outcome = $6, refusals = '[]', silent = false, cancelled = true,
+		UPDATE enrichment_schedule s SET finished_at = greatest($5::timestamptz, s.issued_at), refusals = '[]', silent = false, cancelled = NOT recalled.is,
+			outcome = CASE WHEN recalled.is THEN 'cut_short' ELSE $6 END, -- nobody has cancelled that one: see recall
 			reason = CASE WHEN s.asked_at > s.issued_at THEN s.reason ELSE 'scheduled' END,
 			due_at = CASE WHEN s.asked_at > s.issued_at THEN $5::timestamptz
 				ELSE $5::timestamptz + coalesce((SELECT e.every FROM enrichment_choices e WHERE e.org_id = $1 AND e.device_id = $2), $7::interval) END
+		FROM (SELECT coalesce((SELECT recalled FROM enrichment_jobs WHERE org_id = $1 AND job_id = $4), false) AS is) recalled
 		WHERE s.org_id = $1 AND s.device_id = $2 AND s.address_space_id = $3 AND s.job_id = $4`,
 		org, j.GetDeviceId(), j.GetAddressSpaceId(), j.GetJobId(), end.at, outcomeCancelled, r.cfg.Every); err != nil {
 		return fail(err)

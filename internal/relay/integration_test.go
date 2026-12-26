@@ -660,6 +660,34 @@ func TestIntegrationMissingStreamsAreCreatedAgain(t *testing.T) {
 	}
 }
 
+// Installations have a stream for jobs from before there was a largest age. It gets one, and loses nothing.
+func TestIntegrationAnOldStreamGetsAnAge(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	pass(t, e.relay(t, "relay", quick), 0)
+	s, err := e.js.Stream(t.Context(), StreamEnrich)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := s.CachedInfo().Config
+	old.MaxAge = 0
+	if _, err := e.js.UpdateStream(t.Context(), old); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if _, err := e.js.Publish(t.Context(), fmt.Sprintf("enrich.acme.lan.d%d", i), []byte("a job")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass(t, e.relay(t, "the new version", quick), 0)
+	if s, err = e.js.Stream(t.Context(), StreamEnrich); err != nil {
+		t.Fatal(err)
+	}
+	if info := s.CachedInfo(); info.Config.MaxAge != jobsMaxAge || info.State.Msgs != 3 {
+		t.Errorf("the stream has the age %s and %d jobs, want %s and 3", info.Config.MaxAge, info.State.Msgs, jobsMaxAge)
+	}
+}
+
 // Nothing tells the relay when a stream or a consumer that it doesn't use itself is gone, and
 // the roles that do can't make them.
 func TestIntegrationWhatOthersNeedIsCreatedAgain(t *testing.T) {
@@ -711,6 +739,17 @@ func TestIntegrationAddressSpacesGetTheirJobConsumers(t *testing.T) {
 	eventually(t, "the first address space has its consumer", has("lan"))
 	add("lab")
 	eventually(t, "the new address space has its consumer", has("lab"))
+	// A site with a worker of its own gets one for each address space of that worker.
+	for _, sql := range []string{`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'harbor', 'Harbor', 'lab')`, `INSERT INTO workers (org_id, worker_id, name) VALUES ('acme', 'w', 'W')`,
+		`INSERT INTO worker_address_spaces (org_id, worker_id, address_space_id) VALUES ('acme', 'w', 'lab')`, `INSERT INTO worker_sites VALUES ('acme', 'w', 'harbor')`} {
+		if _, err := e.db.App.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eventually(t, "the site has its consumer", has("lab=harbor"))
+	if has("lan=harbor")() {
+		t.Error("the site has one in an address space where it has no worker")
+	}
 	if err := e.js.DeleteConsumer(t.Context(), StreamEnrich, natsauth.EnrichConsumer("acme", "lan")); err != nil {
 		t.Fatal(err)
 	}

@@ -25,6 +25,8 @@ service WorkerService {
   // RevokeWorker shuts a worker out within seconds, and its tokens stop working. To let it back in,
   // give it a new token.
   rpc RevokeWorker(RevokeWorkerRequest) returns (RevokeWorkerResponse);
+  // ListScansBySite says how far the scans have got at each site, and which workers did them.
+  rpc ListScansBySite(ListScansBySiteRequest) returns (ListScansBySiteResponse);
 }
 
 enum WorkerState {
@@ -69,6 +71,14 @@ message Worker {
   string guard_problem = 14;
   // It's shut out because it logged in to the message bus under another name than its own.
   bool suspended_for_other_name = 15;
+  // The sites that it's only for, by name. Without any, it's for everything in its address spaces that no other worker has as its
+  // site's own.
+  repeated Named sites = 17;
+  // It has sites, and its version doesn't know that yet. Until it's been upgraded, it's as if it had none.
+  bool ignores_sites = 18;
+  // It scans nothing until the host's firewall guard limits which networks it reaches, because whoever runs it wants that. This is why the
+  // guard doesn't, in the worker's words. Empty if it doesn't wait for that. Only while it's online.
+  string waits_for_guard = 19;
 }
 
 // WorkerToken lets a worker in, once.
@@ -97,6 +107,8 @@ message CreateWorkerRequest {
   repeated string address_space_ids = 2;
   // How long the token can be used. 0 means an hour. Up to a week.
   uint32 minutes = 3;
+  // See Worker.sites. It can have 50 at most.
+  repeated string site_ids = 4;
 }
 
 message CreateWorkerResponse {
@@ -119,6 +131,13 @@ message UpdateWorkerRequest {
   string worker_id = 1;
   string name = 2;
   repeated string address_space_ids = 3;
+  // Unset leaves them as they are: without its sites, a worker would be for everything.
+  WorkerSites sites = 5;
+}
+
+// WorkerSites are all of a worker's sites. Without any in here, it has none. Times its address spaces, it can be 64 at most.
+message WorkerSites {
+  repeated string site_ids = 1;
 }
 
 message UpdateWorkerResponse {
@@ -130,3 +149,45 @@ message RevokeWorkerRequest {
 }
 
 message RevokeWorkerResponse {}
+
+message ListScansBySiteRequest {}
+
+message ListScansBySiteResponse {
+  // By name. The last one can have no site: that's for devices of which nobody knows where they are.
+  repeated SiteScans sites = 1;
+}
+
+// SiteScans is how it stands with the scans of the devices at one site. A device that has an address in several address spaces is scanned
+// in each, and still counts once.
+message SiteScans {
+  message ByWorker {
+    Named worker = 1;
+    // How many of the site's devices it has scanned in the last 24 hours.
+    uint32 devices = 2;
+  }
+  // Unset for devices at no site.
+  Named site = 1;
+  // Those that are scanned at all: not the ones that are hidden, excluded or switched off, or that have no address.
+  uint32 devices = 2;
+  // In the last 24 hours, whoever did it, and also if a scan didn't get to its end.
+  uint32 scanned = 3;
+  // It's their turn, and no worker has begun yet.
+  uint32 waiting = 4;
+  // A worker is at them right now, or about to be.
+  uint32 underway = 5;
+  // Since when the one that waits the longest does.
+  google.protobuf.Timestamp waiting_since = 6;
+  // Whoever has done some in the last 24 hours, the most first.
+  repeated ByWorker by_worker = 7;
+  // Who's in charge there now, by name: the site's own workers, or those without sites. Nobody means that its devices aren't scanned.
+  repeated Named in_charge = 8;
+  // Those are the site's own. If own_silent_since is set, that's about where they're missing.
+  bool own_workers = 9;
+  // It has workers of its own, and none of them is there. Since when nothing has been heard of them. After an hour, workers without sites
+  // take over, if there are any.
+  google.protobuf.Timestamp own_silent_since = 10;
+  // Those are missing, and a worker without sites is there that could take over.
+  bool stand_in = 11;
+  // Address spaces where the site has devices, and that nobody in in_charge is for. Those devices aren't scanned.
+  repeated Named nobody_in = 12;
+}

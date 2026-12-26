@@ -1,0 +1,114 @@
+# A second site for the lab, for e2e/lifecycle/sites.sh, which puts it on top of e2e/compose.yaml.
+#
+# The lab's one site is the VLAN 30, with 192.0.2.0/24. The mill is the VLAN 40 on a cable of its own, with 203.0.113.0/24.
+# Nothing carries packets between the two. Each has an eye and a worker, and one device has an address in both. Two containers
+# play that one, with the same MAC address.
+#
+# Each also has a decoy, which has the addresses of the other site: a worker's packets to the site that it isn't for
+# end up there, are answered, and are counted.
+
+x-host: &host
+  image: ${PANOPTES_REGISTRY}/e2e:${PANOPTES_VERSION}
+  user: "0:0"
+  read_only: true
+  cap_drop: [ALL]
+  cap_add: [NET_ADMIN, NET_RAW, NET_BIND_SERVICE]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  networks:
+    cable: {interface_name: cable0}
+    control: {interface_name: control0}
+  sysctls:
+    net.ipv4.conf.default.arp_ignore: "1"
+    net.ipv4.conf.default.arp_announce: "2"
+    net.ipv6.conf.default.disable_ipv6: "0"
+  init: true
+  stop_grace_period: 1s
+  healthcheck:
+    test: [CMD, lab, healthcheck]
+    interval: 5s
+    start_period: 30s
+    start_interval: 200ms
+
+x-at-the-mill: &at-the-mill
+  mill: {interface_name: cable0}
+  control: {interface_name: control0}
+
+services:
+  # ------------------------------------------------------------ in the lab
+  # The worker's host, now with a route to the mill. Its guard lets it go anywhere: whatever keeps this worker
+  # out of the mill has to be Panoptes itself.
+  scanner:
+    command: !override [lab, host, --mac, "00:11:d8:00:00:18", --ip, 192.0.2.18/24, --guard-status, /var/lib/panoptes-hostguard, --route, "203.0.113.0/24,192.0.2.30"]
+  decoy:
+    <<: *host
+    command: [lab, host, --mac, "00:00:5e:00:53:30", --ip, 192.0.2.30/24, --web, Decoy]
+  both:
+    <<: *host
+    command: [lab, host, --mac, "00:11:32:00:00:24", --ip, 192.0.2.24/24, --web, Lab storage]
+
+  # ------------------------------------------------------------ at the mill
+  mill-both: # the same device
+    <<: *host
+    networks: *at-the-mill
+    command: [lab, host, --vlan, "40", --mac, "00:11:32:00:00:24", --ip, 203.0.113.24/24, --web, Lab storage]
+  mill-nas:
+    <<: *host
+    networks: *at-the-mill
+    command: [lab, host, --vlan, "40", --mac, "00:11:32:00:00:25", --ip, 203.0.113.20/24, --web, Mill storage]
+  mill-decoy:
+    <<: *host
+    networks: *at-the-mill
+    command: [lab, host, --vlan, "40", --mac, "00:00:5e:00:53:31", --ip, 203.0.113.30/24, --web, Decoy]
+
+  mill-eye-host:
+    <<: *host
+    command: [lab, host, --vlan, "40", --mac, "00:00:5e:00:53:03", --ip, 203.0.113.2/24, --guard-status, /var/lib/panoptes-hostguard]
+    volumes: ["mill-eye-guard:/var/lib/panoptes-hostguard"]
+    networks:
+      mill: {interface_name: cable0}
+      doors: {interface_name: mgmt0}
+  mill-eye:
+    extends: {file: eye.yaml, service: eye} # from deploy/compose, where the project is
+    profiles: !override [late]
+    network_mode: service:mill-eye-host
+    environment:
+      PANOPTES_ALLOW_CONTAINER_INTERFACES: "1"
+    volumes: !override
+      - mill-eye:/var/lib/panoptes
+      - mill-eye-guard:/var/lib/panoptes-hostguard:ro
+
+  mill-scanner:
+    <<: *host
+    command: [lab, host, --vlan, "40", --mac, "00:11:d8:00:00:19", --ip, 203.0.113.18/24, --guard-status, /var/lib/panoptes-hostguard, --route, "192.0.2.0/24,203.0.113.30"]
+    volumes: ["mill-scanner-guard:/var/lib/panoptes-hostguard"]
+    networks:
+      mill: {interface_name: cable0}
+      doors: {interface_name: mgmt0}
+  mill-worker:
+    extends: {file: enrichment.yaml, service: worker}
+    profiles: !override [late]
+    network_mode: service:mill-scanner
+    networks: !reset null
+    volumes: !override
+      - mill-worker:/var/lib/panoptes
+      - mill-scanner-guard:/var/lib/panoptes-hostguard:ro
+
+  test:
+    volumes:
+      - mill-eye:/var/lib/panoptes-mill
+      - mill-worker:/var/lib/panoptes-mill-worker
+
+networks:
+  mill:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+      com.docker.network.bridge.gateway_mode_ipv6: isolated
+    ipam: {config: [{subnet: "${E2E_MILL:?sites.sh sets it}"}]}
+
+volumes:
+  mill-eye:
+  mill-eye-guard:
+  mill-worker:
+  mill-scanner-guard:

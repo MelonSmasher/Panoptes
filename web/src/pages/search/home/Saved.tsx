@@ -34,19 +34,21 @@ export function Saved({ searches }: { searches: SavedSearch[] }) {
           return (
             <li key={id}>
               <span className="loud num">{problem ? "–" : (devices?.toLocaleString("en") ?? "\u00a0")}</span>
-              <div>
-                <Link to={problem ? "/searches" : searchPath(normalized)}>
-                  <strong>
-                    <Untrusted text={settings.name} />
-                  </strong>
-                </Link>
-                {problem ? <span className="saved-list__problem">Needs fixing</span> : <Highlighted query={settings.query} filters={filters} />}
+              <div className="saved-list__what">
+                <div>
+                  <Link to={problem ? "/searches" : searchPath(normalized)}>
+                    <strong>
+                      <Untrusted text={settings.name} />
+                    </strong>
+                  </Link>
+                  {problem ? <span className="saved-list__problem">Needs fixing</span> : <Highlighted query={settings.query} filters={filters} />}
+                </div>
+                {devices !== undefined && before !== undefined && (
+                  <Link className={devices === before ? "lines__aside" : undefined} to={`/trends?${new URLSearchParams({ of: id })}`}>
+                    {change(devices - before)}
+                  </Link>
+                )}
               </div>
-              {devices !== undefined && before !== undefined && (
-                <Link className={devices === before ? "lines__aside" : undefined} to={`/trends?${new URLSearchParams({ of: id })}`}>
-                  {change(devices - before)}
-                </Link>
-              )}
             </li>
           );
         })}

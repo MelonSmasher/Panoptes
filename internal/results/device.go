@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -169,6 +170,8 @@ const (
 	Excluded
 	// NoWorker: it's nobody's job there.
 	NoWorker
+	// NoWorkerAtSite: there are workers, and each is only for other sites.
+	NoWorkerAtSite
 	// Unsettled: its addresses there keep changing hands, so it isn't known whose services a look
 	// would find. That can last for a day.
 	Unsettled
@@ -213,8 +216,46 @@ type Scan struct {
 	WithheldIP *netip.Addr
 	// WorkerID and WorkerName say who did the last look, unless that's too long ago.
 	WorkerID, WorkerName string
+	// AwaySince is when the worker was last heard that will do the next look, or the last one of those. Zero: one is there, or State isn't
+	// Planned.
+	AwaySince        time.Time
+	AwayID, AwayName string
+	// WaitsForGuard: that worker is there, and waits until its host's firewall guard limits where it may go.
+	WaitsForGuard bool
+	// NobodyAt is the device's site, if State is NoWorkerAtSite and somebody knows it.
+	NobodyAtID, NobodyAtName string
+	// Elsewhere are the addresses that aren't scanned, since they're at other sites than the one whose workers scan the device.
+	Elsewhere []Elsewhere
 	// Block summarizes whole-block port coverage and eligibility for this device in this address space.
 	Block BlockStatus
+}
+
+// Elsewhere is an address of a device at another site. SiteID is empty if nobody knows at which.
+type Elsewhere struct {
+	IP               netip.Addr
+	SiteID, SiteName string
+}
+
+// elsewhere returns those of a device in each address space.
+func elsewhere(ctx context.Context, q db.Querier, org identity.OrgID, device identity.DeviceID, now time.Time) (map[string][]Elsewhere, error) {
+	workers, err := loadCrew(ctx, q, string(org), now)
+	if err != nil || !workers.bySite() {
+		return nil, err
+	}
+	rows, _ := q.Query(ctx, `SELECT b.address_space_id, b.ip, coalesce(e.site, ''), coalesce(l.name, ''), coalesce(`+atSite("$1", "$2", "b.address_space_id")+`, '')
+		FROM bindings b JOIN devices v USING (org_id, device_id) CROSS JOIN LATERAL (SELECT `+addressSite+` AS site) e LEFT JOIN sites l ON l.org_id = b.org_id AND l.site_id = e.site
+		WHERE b.org_id = $1 AND b.device_id = $2 AND b.closed_at IS NULL ORDER BY b.ip`, org, device)
+	out := map[string][]Elsewhere{}
+	var space, at string
+	var one Elsewhere
+	_, err = pgx.ForEachRow(rows, []any{&space, &one.IP, &one.SiteID, &one.SiteName, &at}, func() error {
+		mine, _ := workers.laneOf(space, at, now)
+		if its, _ := workers.laneOf(space, one.SiteID, now); its != mine {
+			out[space] = append(out[space], one)
+		}
+		return nil
+	})
+	return out, err
 }
 
 // Refusal is an address that a worker left alone, though a job was about it.
@@ -268,13 +309,18 @@ func Scans(ctx context.Context, q db.Querier, org identity.OrgID, device identit
 				FROM bindings b WHERE b.org_id = $2 AND b.device_id = $3 AND b.closed_at IS NULL) b
 			GROUP BY b.address_space_id)
 		SELECT a.address_space_id, a.name, o.whole_blocks, coalesce(p.usable, 0), coalesce(p.ours, 0), coalesce(p.certain, 0) = 0 AND s.too_far_at IS NOT NULL, coalesce(p.allowed, 0), coalesce(p.wanted, 0), coalesce(p.invited, 0), coalesce(p.settled, 0),
-			EXISTS (SELECT 1 FROM worker_address_spaces w JOIN worker_keys k USING (org_id, worker_id)
-				WHERE w.org_id = a.org_id AND w.address_space_id = a.address_space_id AND k.revoked_at IS NULL),
+			EXISTS `+scanners("$2", "a.address_space_id", "$3", "$1")+`,
+			-- Nobody of those is there, or can do anything, and the one that was heard last.
+			CASE WHEN here.last <= $1::timestamptz - interval '`+strconv.Itoa(int(live/time.Second))+` seconds' THEN here.last END, coalesce(here.name, ''), coalesce(here.worker_id, ''), coalesce(here.guard, false),
+			coalesce(site.site_id, ''), coalesce(site.name, ''), EXISTS (SELECT 1 FROM worker_address_spaces w JOIN worker_keys k USING (org_id, worker_id) WHERE w.org_id = $2 AND w.address_space_id = a.address_space_id AND k.revoked_at IS NULL),
 			coalesce(`+underway+`, false), nullif(s.due_at, 'infinity'), coalesce(s.asked_at > s.issued_at, false),
-			EXISTS (SELECT 1 FROM enrichment_jobs c WHERE c.org_id = a.org_id AND c.job_id = s.job_id AND c.cancelled_at IS NOT NULL AND c.finished_at IS NULL),
+			EXISTS (SELECT 1 FROM enrichment_jobs c WHERE c.org_id = a.org_id AND c.job_id = s.job_id AND c.cancelled_at IS NOT NULL AND NOT c.recalled AND c.finished_at IS NULL),
 			s.finished_at, coalesce(s.outcome, ''), coalesce(s.refusals, '[]'), coalesce(s.silent, false), coalesce(s.cancelled, false), CASE WHEN s.stopped_at = s.finished_at THEN s.stopped_looks ELSE 0 END, coalesce(w.worker_id, ''), coalesce(w.name, ''), coalesce(s.withheld, ''), s.withheld_ip
 		FROM address_spaces a
 		JOIN organizations o ON o.org_id = a.org_id
+		LEFT JOIN LATERAL (SELECT w.worker_id, w.name, greatest(w.checked_at, k.enrolled_at) AS last, bool_and(w.waits_for_guard <> '' OR w.checked_at IS NULL OR w.checked_at <= $1::timestamptz - interval '`+strconv.Itoa(int(live/time.Second))+` seconds') OVER () AND w.waits_for_guard <> '' AS guard FROM workers w JOIN worker_keys k ON k.org_id = w.org_id AND k.worker_id = w.worker_id AND k.revoked_at IS NULL
+			WHERE w.org_id = $2 AND w.worker_id IN `+scanners("$2", "a.address_space_id", "$3", "$1")+` ORDER BY coalesce(w.waits_for_guard = '' AND w.checked_at > $1::timestamptz - interval '2 minutes', false) DESC, w.waits_for_guard <> '' DESC, 3 DESC, 1 LIMIT 1) here ON true
+		LEFT JOIN sites site ON site.org_id = $2 AND site.site_id = `+atSite("$2", "$3", "a.address_space_id")+`
 		LEFT JOIN places p ON p.address_space_id = a.address_space_id
 		LEFT JOIN enrichment_schedule s ON s.org_id = a.org_id AND s.device_id = $3 AND s.address_space_id = a.address_space_id
 		LEFT JOIN LATERAL (SELECT j.worker_id FROM enrichment_jobs j
@@ -290,8 +336,10 @@ func Scans(ctx context.Context, q db.Querier, org identity.OrgID, device identit
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (s Scan, err error) {
 		var usable, ours, allowed, open, invited, steady int
 		var staffed, out, far bool
-		var due, finished *time.Time
-		if err := row.Scan(&s.SpaceID, &s.SpaceName, &wholeBlocks, &usable, &ours, &far, &allowed, &open, &invited, &steady, &staffed, &out, &due, &s.Again, &s.Cancelled, &finished, &s.Outcome, &s.Refused, &s.Silent, &s.LastCancelled, &s.Stopped, &s.WorkerID, &s.WorkerName, &s.Withheld, &s.WithheldIP); err != nil {
+		var due, finished, away *time.Time
+		var awayName, awayID, siteID, siteName string
+		var guard, others bool // others: there are workers, whoever they're for
+		if err := row.Scan(&s.SpaceID, &s.SpaceName, &wholeBlocks, &usable, &ours, &far, &allowed, &open, &invited, &steady, &staffed, &away, &awayName, &awayID, &guard, &siteID, &siteName, &others, &out, &due, &s.Again, &s.Cancelled, &finished, &s.Outcome, &s.Refused, &s.Silent, &s.LastCancelled, &s.Stopped, &s.WorkerID, &s.WorkerName, &s.Withheld, &s.WithheldIP); err != nil {
 			return s, err
 		}
 		if finished != nil {
@@ -325,11 +373,28 @@ func Scans(ctx context.Context, q db.Querier, org identity.OrgID, device identit
 				s.Due = *due
 			}
 		}
+		if s.State == NoWorker && others {
+			s.State, s.NobodyAtID, s.NobodyAtName = NoWorkerAtSite, siteID, siteName
+		}
+		switch {
+		case s.State != Planned:
+		case guard:
+			s.AwayID, s.AwayName, s.WaitsForGuard = awayID, awayName, true
+		case away != nil:
+			s.AwaySince, s.AwayID, s.AwayName = *away, awayID, awayName
+		}
 		s.Again, s.Cancelled = s.Again && s.State == Underway, s.Cancelled && s.State == Underway
 		return s, nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("results: reading the looks at device %s: %w", device, err)
+	}
+	there, err := elsewhere(ctx, q, org, device, now)
+	if err != nil {
+		return nil, fmt.Errorf("results: reading which addresses of device %s are at another site: %w", device, err)
+	}
+	for i := range list {
+		list[i].Elsewhere = there[list[i].SpaceID]
 	}
 	if wholeBlocks && blocksInThisVersion(ctx) {
 		for i := range list {

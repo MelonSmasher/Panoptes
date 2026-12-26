@@ -126,7 +126,7 @@ func TestNetnsPacketsAfterABlockWasStopped(t *testing.T) {
 				j.Block.StartPort, j.Block.EndPort = 46000, 46009
 				watched = 10 * time.Second // longer than a service gets for one
 			}
-			ctx, over := r.begin(worker, "1")
+			ctx, over := r.begin(worker, lane{space: "home"}, "1")
 			defer over()
 			var last *enrichv1.Result
 			done := make(chan error, 1)

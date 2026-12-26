@@ -13,3 +13,8 @@
 .q-paren {
   font-weight: 700;
 }
+
+/* Nothing in a query is broken off after its minus: that's part of what follows. */
+.q-minus::after {
+  content: "\2060";
+}

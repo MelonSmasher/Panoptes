@@ -159,10 +159,13 @@ type Job struct {
 	// Names the job, and its results refer to it. Never empty.
 	JobId string `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
 	// These three are also in the subject, and agree with it.
-	OrgId          string    `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	AddressSpaceId string    `protobuf:"bytes,3,opt,name=address_space_id,json=addressSpaceId,proto3" json:"address_space_id,omitempty"`
-	DeviceId       string    `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	Reason         JobReason `protobuf:"varint,5,opt,name=reason,proto3,enum=panoptes.enrich.v1.JobReason" json:"reason,omitempty"`
+	OrgId          string `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	AddressSpaceId string `protobuf:"bytes,3,opt,name=address_space_id,json=addressSpaceId,proto3" json:"address_space_id,omitempty"`
+	DeviceId       string `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// Set if only the workers of this site may do it. Then it's in the subject, too. A worker that gets a job for others than
+	// itself, since its sites have just changed, gives it back.
+	ForSiteId string    `protobuf:"bytes,20,opt,name=for_site_id,json=forSiteId,proto3" json:"for_site_id,omitempty"`
+	Reason    JobReason `protobuf:"varint,5,opt,name=reason,proto3,enum=panoptes.enrich.v1.JobReason" json:"reason,omitempty"`
 	// When it was made. Always set.
 	IssuedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
 	// A worker doesn't start it after this. What it says about addresses and exclusions would be
@@ -269,6 +272,13 @@ func (x *Job) GetAddressSpaceId() string {
 func (x *Job) GetDeviceId() string {
 	if x != nil {
 		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *Job) GetForSiteId() string {
+	if x != nil {
+		return x.ForSiteId
 	}
 	return ""
 }
@@ -1279,12 +1289,13 @@ var File_panoptes_enrich_v1_job_proto protoreflect.FileDescriptor
 
 const file_panoptes_enrich_v1_job_proto_rawDesc = "" +
 	"\n" +
-	"\x1cpanoptes/enrich/v1/job.proto\x12\x12panoptes.enrich.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a panoptes/enrich/v1/service.proto\"\x9f\a\n" +
+	"\x1cpanoptes/enrich/v1/job.proto\x12\x12panoptes.enrich.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a panoptes/enrich/v1/service.proto\"\xbf\a\n" +
 	"\x03Job\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12(\n" +
 	"\x10address_space_id\x18\x03 \x01(\tR\x0eaddressSpaceId\x12\x1b\n" +
-	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x125\n" +
+	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12\x1e\n" +
+	"\vfor_site_id\x18\x14 \x01(\tR\tforSiteId\x125\n" +
 	"\x06reason\x18\x05 \x01(\x0e2\x1d.panoptes.enrich.v1.JobReasonR\x06reason\x127\n" +
 	"\tissued_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\x12=\n" +
 	"\fstart_before\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\vstartBefore\x124\n" +

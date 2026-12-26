@@ -332,3 +332,72 @@ func TestIntegrationAnExclusionReachesAWorker(t *testing.T) {
 	call(t, b.settings().DeleteExclusion, &apiv1.DeleteExclusionRequest{ExclusionId: made.GetExclusionId()})
 	excluded()
 }
+
+// A worker's sites, who may set them, and how far the scans are at each.
+func TestIntegrationAWorkersSites(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, withCA(enrolltest.NewCA(t).Cert))
+	f.networks()
+	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'harbor', 'Harbor', 'lan')`)
+	f.exec(`INSERT INTO workers (org_id, worker_id, name, checked_at, places) VALUES ('acme', 'w1', 'Scanner', $1, 4)`, f.clock.now())
+	f.exec(`INSERT INTO worker_keys (org_id, worker_id, nkey, enrolled_at) VALUES ('acme', 'w1', 'U' || repeat('A', 55), $1)`, f.clock.now().Add(-time.Hour))
+	b := f.as("acme-admin")
+	set := func(sites ...string) *apiv1.Worker {
+		t.Helper()
+		return call(t, b.workers().UpdateWorker, &apiv1.UpdateWorkerRequest{WorkerId: "w1", Name: "Scanner", AddressSpaceIds: []string{"lan"}, Sites: &apiv1.WorkerSites{SiteIds: sites}}).GetWorker()
+	}
+	w := set("harbor", "hq")
+	if len(w.GetSites()) != 2 || w.GetSites()[1].GetName() != "Harbor" || !w.GetIgnoresSites() {
+		t.Errorf("with sites that its version doesn't know: %v", w)
+	}
+	f.exec(`SELECT note_worker_sites('U' || repeat('A', 55), true, '')`) // what the enrollment endpoint does when it says so
+	if w := set("harbor"); len(w.GetSites()) != 1 || w.GetIgnoresSites() {
+		t.Errorf("with one site: %v", w)
+	}
+	// Somebody only gives it another name, with a page or a program from before there were sites.
+	if w := call(t, b.workers().UpdateWorker, &apiv1.UpdateWorkerRequest{WorkerId: "w1", Name: "Scanner 1", AddressSpaceIds: []string{"lan"}}).GetWorker(); len(w.GetSites()) != 1 {
+		t.Errorf("without a word about its sites, it has %v", w.GetSites())
+	}
+	refused(t, "a site of nobody", b.workers().UpdateWorker, &apiv1.UpdateWorkerRequest{WorkerId: "w1", Name: "Scanner", Sites: &apiv1.WorkerSites{SiteIds: []string{"x"}}}, connect.CodeNotFound, "no such site")
+	var many []string
+	for i := range 51 {
+		many = append(many, fmt.Sprint("x", i))
+	}
+	refused(t, "too many", b.workers().UpdateWorker, &apiv1.UpdateWorkerRequest{WorkerId: "w1", Name: "Scanner", Sites: &apiv1.WorkerSites{SiteIds: many}}, connect.CodeInvalidArgument, "50 sites at most")
+	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) SELECT 'acme', 'many' || i, 'Many ' || i, 'lan' FROM generate_series(1, 33) i`)
+	f.exec(`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'second', 'Second')`)
+	many = nil
+	for i := range 33 {
+		many = append(many, fmt.Sprint("many", i+1))
+	}
+	refused(t, "33 sites in two address spaces", b.workers().UpdateWorker, &apiv1.UpdateWorkerRequest{WorkerId: "w1", Name: "Scanner 1", AddressSpaceIds: []string{"lan", "second"}, Sites: &apiv1.WorkerSites{SiteIds: many}},
+		connect.CodeInvalidArgument, "add a second worker")
+	refused(t, "a new one with those", b.workers().CreateWorker, &apiv1.CreateWorkerRequest{Name: "Large", AddressSpaceIds: []string{"lan", "second"}, SiteIds: many}, connect.CodeInvalidArgument, "add a second worker")
+	call(t, b.workers().UpdateWorker, &apiv1.UpdateWorkerRequest{WorkerId: "w1", Name: "Scanner 1", AddressSpaceIds: []string{"lan"}, Sites: &apiv1.WorkerSites{SiteIds: many}})
+	refused(t, "another address space on top", b.workers().UpdateWorker, &apiv1.UpdateWorkerRequest{WorkerId: "w1", Name: "Scanner 1", AddressSpaceIds: []string{"lan", "second"}}, connect.CodeInvalidArgument, "add a second worker")
+	call(t, b.workers().UpdateWorker, &apiv1.UpdateWorkerRequest{WorkerId: "w1", Name: "Scanner 1", AddressSpaceIds: []string{"lan"}, Sites: &apiv1.WorkerSites{SiteIds: []string{"harbor"}}})
+	refused(t, "deleting its site", b.settings().DeleteSite, &apiv1.DeleteSiteRequest{SiteId: "harbor"}, connect.CodeFailedPrecondition, "a worker still uses this site")
+	made := call(t, b.workers().CreateWorker, &apiv1.CreateWorkerRequest{Name: "New", AddressSpaceIds: []string{"lan"}, SiteIds: []string{"hq"}}).GetWorker()
+	if len(made.GetSites()) != 1 || made.GetSites()[0].GetId() != "hq" || made.GetIgnoresSites() {
+		t.Errorf("a new one: %v", made)
+	}
+
+	f.device("acme", "d1", "active")
+	f.exec(`UPDATE devices SET site_id = 'harbor' WHERE device_id = 'd1'`)
+	f.exec(`INSERT INTO enrichment_schedule (org_id, device_id, address_space_id, due_at, reason) VALUES ('acme', 'd1', 'lan', $1, 'scheduled')`, f.clock.now().Add(-time.Minute))
+	var harbor *apiv1.SiteScans
+	for _, s := range call(t, b.workers().ListScansBySite, &apiv1.ListScansBySiteRequest{}).GetSites() {
+		if s.GetSite().GetId() == "harbor" {
+			harbor = s
+		}
+	}
+	if harbor.GetDevices() != 1 || harbor.GetWaiting() != 1 || harbor.GetWaitingSince() == nil || !harbor.GetOwnWorkers() || len(harbor.GetInCharge()) != 1 || harbor.GetInCharge()[0].GetName() != "Scanner 1" {
+		t.Errorf("harbor: %v", harbor)
+	}
+	refused(t, "a member", f.as("acme-member").workers().ListScansBySite, &apiv1.ListScansBySiteRequest{}, connect.CodePermissionDenied, "")
+	for _, s := range call(t, f.as("other-admin").workers().ListScansBySite, &apiv1.ListScansBySiteRequest{}).GetSites() {
+		if s.GetDevices() > 0 || s.GetSite().GetId() == "harbor" || len(s.GetInCharge()) > 0 {
+			t.Errorf("another organization sees %v", s)
+		}
+	}
+}

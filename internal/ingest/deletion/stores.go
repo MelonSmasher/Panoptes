@@ -352,7 +352,7 @@ var Stores = append([]Store{
 	apart("the organization, its people and its settings", "organizations", "picture_settings", "sites", "address_spaces", "users", "exclusions", "exclusions_ended", "owned_networks", "mac_conventions", "visitor_networks", "common_ports", "site_common_ports",
 		"saved_searches", "alert_rules", "tag_rules", "notification_subscriptions", "notification_subscription_sites", "trend_searches", "trend_search_queries", "wifi_names", "lookup_key_spaces", "sign_on_links", "sign_on_waiting"),
 	apart("eyes and workers, and how they are", "eyes", "eye_keys", "engine_lists", "eye_allowances", "eye_charges", "eye_collector_status", "eye_outages", "eye_pauses", "eye_reception", "eye_usage", "eye_watches", "dhcp_segments",
-		"worker_address_spaces", "worker_keys", "watch_posts"),
+		"worker_address_spaces", "worker_sites", "worker_keys", "watch_posts"),
 	apart("which networks were looked at, and when", "arp_coverage", "arp_sweeps", "collection_coverage", "collection_run_counts"),
 	apart("whom the last sweep of a management network has missed, by the ID of a binding. Without that, it's gone within a minute", "missed_bindings"),
 	apart("published vulnerabilities", "vuln_bundle", "vuln_cve_products", "vuln_epss", "vuln_kev", "vuln_nvd_load", "vuln_rules", "vuln_sources"),

@@ -143,6 +143,18 @@ export function Scans({ id, services = [] }: { id: string; services?: Service[] 
                 <Standing scan={scan} admin={admin} />
                 {scan.last && scan.last.outcome !== "refused" && scan.notAsked && <NotAsked {...scan.notAsked} />}
               </p>
+              {scan.elsewhere && (
+                <p className="scans__aside">
+                  {scan.elsewhere.map(({ ip, site }, i) => (
+                    <Fragment key={ip}>
+                      {i > 0 && (i === scan.elsewhere!.length - 1 ? " and " : ", ")}
+                      <Pivot filter="ip" value={ip} />
+                      {site && <> at <Pivot filter="site" value={site.name} /></>}
+                    </Fragment>
+                  ))}{" "}
+                  {scan.elsewhere.length === 1 ? "isn't" : "aren't"} scanned, because the scans are only for {scan.elsewhere.every((e) => e.site) ? "what's at the other site" : "what's at one site"}. What's known of the ports there can be old.
+                </p>
+              )}
               {scan.blocks?.enabled && <AllPorts blocks={scan.blocks} admin={admin} />}
             </Fragment>
           ))
@@ -325,7 +337,14 @@ function Standing({ scan, admin }: { scan: Scan; admin: boolean }): ReactNode {
       const left = due ? (due.getTime() - Date.now()) / 1000 : 0;
       return (
         <>
-          {before} {left > 0 ? `The next scan is in ${duration(left)}.` : "It's in the queue."}
+          {before} {left > 0 ? `The next scan is in ${duration(left)}.` : scan.waitsFor ? null : "It's in the queue."}
+          {scan.waitsFor && (
+            <>
+              {left > 0 ? " It's up to " : "It waits for "}
+              <Untrusted text={scan.waitsFor.worker ? called(scan.waitsFor.worker, "worker") : "its worker"} />
+              {scan.waitsFor.guard ? ", which waits for the firewall guard on its host." : scan.waitsFor.heard && <>, which was last heard <Ago date={scan.waitsFor.heard} />.</>}
+            </>
+          )}
         </>
       );
     }
@@ -367,6 +386,19 @@ function Standing({ scan, admin }: { scan: Scan; admin: boolean }): ReactNode {
       );
     case "unsettled":
       return <>{before} It isn't scanned right now, because its address keeps changing hands between hosts. That can take a day to settle.</>;
+    case "no_worker_at_site":
+      return (
+        <>
+          {before} It isn't scanned, because{" "}
+          {scan.nobodyAt ? (
+            <>
+              no worker is for its site <Pivot filter="site" value={scan.nobodyAt.name} />: {admin ? <Link to="/settings/workers">every one</Link> : "every one"} is only for others.
+            </>
+          ) : (
+            <>{admin ? <Link to="/settings/workers">every worker</Link> : "every worker"} is only for some sites, and it isn't known at which this device is.</>
+          )}
+        </>
+      );
     case "no_worker":
       return (
         <>

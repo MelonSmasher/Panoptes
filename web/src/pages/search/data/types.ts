@@ -820,7 +820,7 @@ export interface ScanSettings {
   allPorts: boolean;
 }
 
-export type ScanState = "planned" | "underway" | "off" | "no_address" | "excluded" | "no_worker" | "unsettled" | "not_ours" | "too_far" | "range_off" | "visiting";
+export type ScanState = "planned" | "underway" | "off" | "no_address" | "excluded" | "no_worker" | "no_worker_at_site" | "unsettled" | "not_ours" | "too_far" | "range_off" | "visiting";
 
 /** How it stands with scanning a device in one address space. */
 export interface Scan {
@@ -835,6 +835,12 @@ export interface Scan {
   /** Why the worker asked it nothing on top of the usual, such as its model. Not set if it could have. */
   notAsked?: { why: "machine" | "unclassified" | "address" | "ports" | "other"; ip: string };
   last?: LastScan;
+  /** It's planned, and who will do it isn't there. */
+  waitsFor?: { worker?: Named; heard?: Date; guard?: boolean };
+  /** Addresses at other sites, which aren't scanned. */
+  elsewhere?: { ip: string; site?: Named }[];
+  /** Where the device is, if every worker is only for other sites. Not set if nobody knows. */
+  nobodyAt?: Named;
   /** Whole-block TCP port coverage and eligibility in this address space. */
   blocks?: BlockCoverage;
 }

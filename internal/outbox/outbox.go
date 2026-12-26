@@ -105,15 +105,21 @@ func needsNoDevice(ev *eventsv1.Event) bool {
 // Newer means inserted later. So that two transactions can't insert jobs for one device in
 // the wrong order, update the device's row first: its lock makes them take turns.
 func (b *Batch) EnrichJob(orgID, addressSpaceID, deviceID string, job proto.Message) {
+	b.EnrichJobAt(orgID, addressSpaceID, "", deviceID, job)
+}
+
+// EnrichJobAt is EnrichJob for a job that only the workers of one site get. It's then published on enrich.<org>.<aspace>=<site>.<device>, and
+// one that waits elsewhere for the same device isn't replaced.
+func (b *Batch) EnrichJobAt(orgID, addressSpaceID, siteID, deviceID string, job proto.Message) {
 	switch {
 	case job == nil:
 		b.fail("an enrichment job for device %q is nil", deviceID)
 		return
-	case !validToken(addressSpaceID) || !validToken(deviceID):
+	case !validToken(addressSpaceID) || !validToken(deviceID) || siteID != "" && !validToken(siteID):
 		b.fail("an enrichment job has a bad address space or device ID: %q, %q", addressSpaceID, deviceID)
 		return
 	}
-	b.add(db.NewID(), orgID, wire.EnrichSubject(orgID, addressSpaceID, deviceID), true, job)
+	b.add(db.NewID(), orgID, wire.EnrichSubject(orgID, wire.SiteLane(addressSpaceID, siteID), deviceID), true, job)
 }
 
 // IndexDevice adds an index trigger, published on idx.<org>.<device>. Add one whenever

@@ -121,6 +121,7 @@ var readsToTry = map[string]string{
 	"EyeService/GetEye":                                   `{"eyeId": "east"}`,
 	"EyeService/ListEnrollmentTokens":                     `{}`,
 	"WorkerService/ListWorkers":                           `{}`,
+	"WorkerService/ListScansBySite":                       `{}`,
 	"InfrastructureService/ListInfrastructureDevices":     `{}`,
 	"InfrastructureService/ListInfrastructureSuggestions": `{}`,
 	"SettingsService/PreviewExclusion":                    `{"cidr": "0.0.0.0/0"}`,

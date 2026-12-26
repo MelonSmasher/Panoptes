@@ -186,7 +186,8 @@ services:
   test:
     image: ${PANOPTES_REGISTRY}/e2e:${PANOPTES_VERSION}
     profiles: [test]
-    command: [e2e.test, -test.v, -test.failfast, -test.timeout, 6m]
+    # Only some of them, if a script in e2e/lifecycle brings the rest.
+    command: [e2e.test, -test.v, -test.failfast, -test.timeout, 6m, "-test.run=${PANOPTES_E2E_RUN:-.}"]
     # The user of our images, because it enrolls the eye in the eye's own volume.
     user: "65532:65532"
     read_only: true

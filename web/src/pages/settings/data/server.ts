@@ -295,12 +295,18 @@ export function serverApi(transport: Transport): t.SettingsApi {
     cameraPictures: async (signal) => cameraPictures((await scans.getPictureSettings({}, { signal })).settings),
     allowCameraPictures: async (camerasAllowed) => cameraPictures((await scans.updatePictureSettings({ camerasAllowed })).settings),
     workers: async (signal) => (await workers.listWorkers({}, { signal })).workers.map(worker),
-    async createWorker({ name, spaceIds }) {
-      return createdWorker(await workers.createWorker({ name, addressSpaceIds: spaceIds }));
+    scansBySite: async (signal) =>
+      (await workers.listScansBySite({}, { signal })).sites.map((s) => ({
+        site: s.site && named(s.site), devices: s.devices, scanned: s.scanned, waiting: s.waiting, waitingSince: maybeDate(s.waitingSince), underway: s.underway,
+        byWorker: s.byWorker.map((b) => ({ worker: named(b.worker), devices: b.devices })), inCharge: s.inCharge.map(named), own: s.ownWorkers, ownSilentSince: maybeDate(s.ownSilentSince),
+        standIn: s.standIn, nobodyIn: s.nobodyIn.map(named),
+      })),
+    async createWorker({ name, spaceIds, siteIds }) {
+      return createdWorker(await workers.createWorker({ name, addressSpaceIds: spaceIds, siteIds }));
     },
     createWorkerToken: async (workerId) => createdWorker(await workers.createWorkerToken({ workerId })),
-    updateWorker: async (workerId, { name, spaceIds }) =>
-      worker(needed((await workers.updateWorker({ workerId, name, addressSpaceIds: spaceIds })).worker)),
+    updateWorker: async (workerId, { name, spaceIds, siteIds }) =>
+      worker(needed((await workers.updateWorker({ workerId, name, addressSpaceIds: spaceIds, sites: { siteIds } })).worker)),
     async revokeWorker(workerId) {
       await workers.revokeWorker({ workerId });
     },
@@ -491,6 +497,8 @@ const scanStates: Partial<Record<PortScan_State, t.PortScan["state"]>> = {
   [PortScan_State.SCANNED]: "scanned",
   [PortScan_State.OFF]: "off",
   [PortScan_State.NO_WORKER]: "no_worker",
+  [PortScan_State.NO_WORKER_AT_SITE]: "no_worker_at_site",
+  [PortScan_State.WAITS_FOR_GUARD]: "waits_for_guard",
   [PortScan_State.WORKER_OFFLINE]: "worker_offline",
   [PortScan_State.GUARDED]: "guarded",
   [PortScan_State.PARTLY]: "partly",
@@ -633,6 +641,9 @@ const worker = (from: ApiWorker): t.Worker => ({
   id: from.workerId,
   name: from.name,
   spaces: from.addressSpaces.map(named),
+  sites: from.sites.map(named),
+  ignoresSites: from.ignoresSites || undefined,
+  waitsForGuard: from.waitsForGuard || undefined,
   state: workerStates[from.state] ?? "offline",
   lastHeard: maybeDate(from.lastHeardAt),
   enrolled: maybeDate(from.enrolledAt),

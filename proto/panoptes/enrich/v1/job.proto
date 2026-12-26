@@ -21,6 +21,9 @@ message Job {
   string org_id = 2;
   string address_space_id = 3;
   string device_id = 4;
+  // Set if only the workers of this site may do it. Then it's in the subject, too. A worker that gets a job for others than
+  // itself, since its sites have just changed, gives it back.
+  string for_site_id = 20;
 
   JobReason reason = 5;
   // When it was made. Always set.

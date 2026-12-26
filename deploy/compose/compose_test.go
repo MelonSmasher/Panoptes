@@ -761,6 +761,17 @@ func TestWorkersLeavePanoptesAlone(t *testing.T) {
 	}
 }
 
+// Whoever sets one of these for a worker would never hear that it isn't passed on. The worker just goes on without it.
+func TestWorkersHearOfTheirSettings(t *testing.T) {
+	t.Parallel()
+	got := services(t)["worker"].Environment
+	for _, name := range []string{"PANOPTES_WORKER_NEEDS_GUARD", "PANOPTES_WORKER_NEVER"} {
+		if want := "${" + name + ":-}"; got[name] != want {
+			t.Errorf("%s is %q, want %q", name, got[name], want)
+		}
+	}
+}
+
 // Alerts can't go to a service of Panoptes. The notifier knows those whose address it has, so
 // the others have to be in its list.
 func TestAlertsDontGoToOurselves(t *testing.T) {

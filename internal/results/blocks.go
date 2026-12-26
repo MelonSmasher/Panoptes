@@ -411,17 +411,21 @@ func SetWholeBlocks(ctx context.Context, tx pgx.Tx, org identity.OrgID, on bool,
 	return cancelBlocks(ctx, tx, string(org), now)
 }
 
-// allWorkersSupportBlocks reports whether there is at least one live worker in space and EVERY live worker
-// in space supports whole blocks. An old worker (supports_blocks = false) must never receive a block job.
-func allWorkersSupportBlocks(ctx context.Context, q db.Querier, org, space string, now time.Time) (bool, error) {
+// scanners is an SQL expression: the workers that scan a device in an address space, which can be those of its site only.
+func scanners(org, space, device, now string) string {
+	return `(SELECT worker_id FROM scan_workers(` + org + `, ` + space + `, ` + atSite(org, device, space) + `, ` + now + `))`
+}
+
+// allWorkersSupportBlocks reports whether there is at least one live worker for a device in space and EVERY live worker
+// for it supports whole blocks. An old worker (supports_blocks = false) must never receive a block job.
+func allWorkersSupportBlocks(ctx context.Context, q db.Querier, org, space, device string, now time.Time) (bool, error) {
 	var liveCount, unsupported int
 	err := q.QueryRow(ctx, `
 		SELECT count(*), count(*) FILTER (WHERE NOT w.supports_blocks)
 		FROM worker_address_spaces a
 		JOIN workers w USING (org_id, worker_id)
-		WHERE a.org_id = $1 AND a.address_space_id = $2 AND w.checked_at > $3
-			AND EXISTS (SELECT 1 FROM worker_keys k WHERE k.org_id = w.org_id AND k.worker_id = w.worker_id AND k.revoked_at IS NULL)`,
-		org, space, now.Add(-live)).Scan(&liveCount, &unsupported)
+		WHERE a.org_id = $1 AND a.address_space_id = $2 AND w.checked_at > $3 AND w.worker_id IN `+scanners("$1", "$2", "$4", "$5"),
+		org, space, now.Add(-live), device, now).Scan(&liveCount, &unsupported)
 	if err != nil {
 		return false, err
 	}
@@ -521,7 +525,7 @@ func checkBlockEligibility(ctx context.Context, q db.Querier, org, space, device
 	} else if !in {
 		return blockElig{why: BlockWhyNotInTrial}, nil
 	}
-	supported, err := allWorkersSupportBlocks(ctx, q, org, space, now)
+	supported, err := allWorkersSupportBlocks(ctx, q, org, space, device, now)
 	if err != nil {
 		return blockElig{}, err
 	}
@@ -581,8 +585,8 @@ func checkBlockEligibility(ctx context.Context, q db.Querier, org, space, device
 		return blockElig{why: BlockWhyRefusing}, nil
 	}
 	var shutOut bool // the worker, by everybody
-	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM worker_address_spaces a JOIN workers w USING (org_id, worker_id) WHERE a.org_id = $1 AND a.address_space_id = $2 AND w.checked_at > $3 AND w.shut_out_told)`,
-		org, space, now.Add(-live)).Scan(&shutOut); err != nil {
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM worker_address_spaces a JOIN workers w USING (org_id, worker_id) WHERE a.org_id = $1 AND a.address_space_id = $2 AND w.checked_at > $3 AND w.shut_out_told
+			AND w.worker_id IN `+scanners("$1", "$2", "$4", "$5")+`)`, org, space, now.Add(-live), device, now).Scan(&shutOut); err != nil {
 		return blockElig{}, err
 	}
 	if shutOut {
@@ -876,19 +880,24 @@ func freeForBlock(ctx context.Context, tx pgx.Tx, org, space, device string, now
 
 // roundsDue returns the devices whose manual round is due for its next block. What's due as an ordinary scan, or what
 // somebody has asked for, comes first. It locks their lines.
-func (r *Results) roundsDue(ctx context.Context, tx pgx.Tx, org string, spaces []string, most int, now time.Time) ([]due, error) {
+func (r *Results) roundsDue(ctx context.Context, tx pgx.Tx, org string, lanes []lane, at *desk, most int, now time.Time) ([]due, error) {
 	if most <= 0 {
 		return nil, nil
 	}
+	spaces, _ := split(lanes)
+	inLine, args := at.inLine(lanes, 5)
 	rows, _ := tx.Query(ctx, `
-		SELECT s.device_id, s.address_space_id, s.reason, coalesce(e.profile, 'default'), coalesce(e.off, false)
+		SELECT s.device_id, s.address_space_id, s.at_site, s.reason, coalesce(e.profile, 'default'), coalesce(e.off, false)
 		FROM device_block_state b JOIN enrichment_schedule s USING (org_id, device_id, address_space_id) LEFT JOIN enrichment_choices e USING (org_id, device_id)
 		WHERE b.org_id = $1 AND b.address_space_id = ANY ($2) AND b.manual_next_block IS NOT NULL AND b.round_at <= $3
-			AND s.due_at > $3 AND NOT `+issued+` AND (s.asked_at IS NULL OR s.asked_at <= s.issued_at)
-		ORDER BY b.round_at, b.device_id, b.address_space_id LIMIT $4 FOR UPDATE OF b, s SKIP LOCKED`, org, spaces, now, most)
+			AND s.due_at > $3 AND NOT `+issued+` AND (s.asked_at IS NULL OR s.asked_at <= s.issued_at) AND `+inLine+`
+		ORDER BY b.round_at, b.device_id, b.address_space_id LIMIT $4 FOR UPDATE OF b, s SKIP LOCKED`, append([]any{org, spaces, now, most}, args...)...)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (due, error) {
 		d := due{round: true}
-		return d, row.Scan(&d.device, &d.space, &d.reason, &d.profile, &d.off)
+		var site *string
+		err := row.Scan(&d.device, &d.space, &site, &d.reason, &d.profile, &d.off)
+		d.lane = at.laneOf(d.space, site)
+		return d, err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("results: looking for blocks that are due: %w", err)
@@ -902,12 +911,12 @@ func (c *circle) chooseRounds(o *out, rounds []due, otherDue bool) (picked []due
 		if o.all >= c.places || o.ordinary >= max(1, c.places-1) || o.blocks >= c.blockPlaces(otherDue) {
 			return picked
 		}
-		if o.at[d.space] >= c.at[d.space] {
+		if o.at[d.lane] >= c.at[d.lane] {
 			continue
 		}
 		picked = append(picked, d)
 		o.all, o.ordinary, o.blocks, o.since = o.all+1, o.ordinary+1, o.blocks+1, o.since+1
-		o.at[d.space]++
+		o.at[d.lane]++
 	}
 	return picked
 }

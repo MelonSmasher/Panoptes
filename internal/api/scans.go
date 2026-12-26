@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,7 +22,7 @@ type scanService struct{ *Server }
 
 var scanStates = map[scanning.State]apiv1.ScanState{
 	scanning.Planned: apiv1.ScanState_SCAN_STATE_PLANNED, scanning.Underway: apiv1.ScanState_SCAN_STATE_UNDERWAY, scanning.Off: apiv1.ScanState_SCAN_STATE_OFF,
-	scanning.NoAddress: apiv1.ScanState_SCAN_STATE_NO_ADDRESS, scanning.Excluded: apiv1.ScanState_SCAN_STATE_EXCLUDED, scanning.NoWorker: apiv1.ScanState_SCAN_STATE_NO_WORKER,
+	scanning.NoAddress: apiv1.ScanState_SCAN_STATE_NO_ADDRESS, scanning.Excluded: apiv1.ScanState_SCAN_STATE_EXCLUDED, scanning.NoWorker: apiv1.ScanState_SCAN_STATE_NO_WORKER, scanning.NoWorkerAtSite: apiv1.ScanState_SCAN_STATE_NO_WORKER_AT_SITE,
 	scanning.Unsettled: apiv1.ScanState_SCAN_STATE_UNSETTLED, scanning.NotOurs: apiv1.ScanState_SCAN_STATE_NOT_OURS,
 	scanning.TooFar: apiv1.ScanState_SCAN_STATE_TOO_FAR, scanning.RangeOff: apiv1.ScanState_SCAN_STATE_RANGE_OFF, scanning.Visiting: apiv1.ScanState_SCAN_STATE_VISITING,
 }
@@ -65,6 +66,22 @@ func (s scanService) scans(ctx context.Context, q db.Querier, orgID, device stri
 		}
 		if l.WorkerID != "" {
 			d.LastWorker = &apiv1.Named{Id: l.WorkerID, Name: l.WorkerName}
+		}
+		if !l.AwaySince.IsZero() {
+			d.WaitsFor, d.WaitsSince = &apiv1.Named{Id: l.AwayID, Name: l.AwayName}, timestamp(&l.AwaySince)
+		}
+		if l.WaitsForGuard {
+			d.WaitsFor, d.WaitsForGuard = &apiv1.Named{Id: l.AwayID, Name: l.AwayName}, true
+		}
+		for _, e := range l.Elsewhere {
+			a := &apiv1.AddressElsewhere{Ip: e.IP.Unmap().String()}
+			if e.SiteID != "" {
+				a.Site = &apiv1.Named{Id: e.SiteID, Name: e.SiteName}
+			}
+			d.Elsewhere = append(d.Elsewhere, a)
+		}
+		if l.NobodyAtID != "" {
+			d.NobodyAt = &apiv1.Named{Id: l.NobodyAtID, Name: l.NobodyAtName}
 		}
 		whyNoRound := string(l.Block.WhyNot)
 		if l.Block.WhyNot == scanning.BlockWhyRangeStopped {
@@ -251,7 +268,8 @@ func (s scanService) SetOwnPort(ctx context.Context, req *connect.Request[apiv1.
 // whyNot returns what keeps a device from being scanned anywhere, or nil if nothing does.
 func whyNot(scans []*apiv1.DeviceScan) error {
 	var unstaffed []string
-	excluded, unsettled, strange, off := false, false, false, false
+	excluded, unsettled, strange, off, others := false, false, false, false, false
+	site := ""
 	for _, d := range scans {
 		switch d.GetState() {
 		case apiv1.ScanState_SCAN_STATE_OFF:
@@ -260,6 +278,9 @@ func whyNot(scans []*apiv1.DeviceScan) error {
 			return nil
 		case apiv1.ScanState_SCAN_STATE_NO_WORKER:
 			unstaffed = append(unstaffed, d.GetAddressSpace().GetName())
+		case apiv1.ScanState_SCAN_STATE_NO_WORKER_AT_SITE:
+			others = true
+			site = cmp.Or(site, d.GetNobodyAt().GetName())
 		case apiv1.ScanState_SCAN_STATE_EXCLUDED:
 			excluded = true
 		case apiv1.ScanState_SCAN_STATE_UNSETTLED:
@@ -276,6 +297,10 @@ func whyNot(scans []*apiv1.DeviceScan) error {
 			"this device's address keeps changing hands between hosts, so nobody could tell whose services a scan would find; it's scanned by itself once that has settled, which can take a day")
 	case len(unstaffed) > 0:
 		return refuse(connect.CodeFailedPrecondition, "there's no worker for %s, so there's nobody who could scan it", strings.Join(unstaffed, " or "))
+	case site != "":
+		return refuse(connect.CodeFailedPrecondition, "no worker is for the site %s, where this device is; every one is only for others", site)
+	case others:
+		return refuse(connect.CodeFailedPrecondition, "every worker is only for some sites, and it isn't known at which this device is; a worker without sites could scan it")
 	case excluded:
 		return refuse(connect.CodeFailedPrecondition, "this device's addresses are excluded")
 	case off:

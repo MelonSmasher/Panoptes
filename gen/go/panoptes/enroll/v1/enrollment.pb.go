@@ -49,7 +49,12 @@ type CheckWorkerRequest struct {
 	RoutedPerMinute map[string]uint32 `protobuf:"bytes,11,rep,name=routed_per_minute,json=routedPerMinute,proto3" json:"routed_per_minute,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	// True if this worker supports whole-block port scanning (Job.block). Older workers say false, so the server never
 	// sends them blocks.
-	WholeBlocks   bool `protobuf:"varint,12,opt,name=whole_blocks,json=wholeBlocks,proto3" json:"whole_blocks,omitempty"`
+	WholeBlocks bool `protobuf:"varint,12,opt,name=whole_blocks,json=wholeBlocks,proto3" json:"whole_blocks,omitempty"`
+	// True if it goes by CheckWorkerResponse.site_ids. An older one takes every job of its address spaces, so its sites don't count.
+	Sites bool `protobuf:"varint,13,opt,name=sites,proto3" json:"sites,omitempty"`
+	// Why it scans nothing: whoever runs it wants the host's firewall guard to limit it first, and that doesn't. Empty if it doesn't wait for
+	// that. guard_problem is empty then, since it reaches nothing.
+	WaitsForGuard string `protobuf:"bytes,14,opt,name=waits_for_guard,json=waitsForGuard,proto3" json:"waits_for_guard,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -166,6 +171,20 @@ func (x *CheckWorkerRequest) GetWholeBlocks() bool {
 		return x.WholeBlocks
 	}
 	return false
+}
+
+func (x *CheckWorkerRequest) GetSites() bool {
+	if x != nil {
+		return x.Sites
+	}
+	return false
+}
+
+func (x *CheckWorkerRequest) GetWaitsForGuard() string {
+	if x != nil {
+		return x.WaitsForGuard
+	}
+	return ""
 }
 
 // GuardReach is what the firewall guard on a worker's host lets through. It's for people to see. Only the
@@ -300,7 +319,9 @@ type CheckWorkerResponse struct {
 	Unchanged bool `protobuf:"varint,1,opt,name=unchanged,proto3" json:"unchanged,omitempty"`
 	// The address spaces that the worker is assigned to. It connects to nothing in any other.
 	AddressSpaces []*AddressSpaceLimits `protobuf:"bytes,2,rep,name=address_spaces,json=addressSpaces,proto3" json:"address_spaces,omitempty"`
-	Digest        []byte                `protobuf:"bytes,3,opt,name=digest,proto3" json:"digest,omitempty"`
+	// The sites that it's only for. It gets no jobs for any others then. Without any, it gets those that aren't a site's own.
+	SiteIds       []string `protobuf:"bytes,4,rep,name=site_ids,json=siteIds,proto3" json:"site_ids,omitempty"`
+	Digest        []byte   `protobuf:"bytes,3,opt,name=digest,proto3" json:"digest,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -345,6 +366,13 @@ func (x *CheckWorkerResponse) GetUnchanged() bool {
 func (x *CheckWorkerResponse) GetAddressSpaces() []*AddressSpaceLimits {
 	if x != nil {
 		return x.AddressSpaces
+	}
+	return nil
+}
+
+func (x *CheckWorkerResponse) GetSiteIds() []string {
+	if x != nil {
+		return x.SiteIds
 	}
 	return nil
 }
@@ -520,8 +548,10 @@ type EnrollWorkerResponse struct {
 	// The address spaces that it's assigned to, and gets jobs for.
 	AddressSpaceIds []string `protobuf:"bytes,3,rep,name=address_space_ids,json=addressSpaceIds,proto3" json:"address_space_ids,omitempty"`
 	Access          *Access  `protobuf:"bytes,4,opt,name=access,proto3" json:"access,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// As in CheckWorkerResponse.
+	SiteIds       []string `protobuf:"bytes,5,rep,name=site_ids,json=siteIds,proto3" json:"site_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EnrollWorkerResponse) Reset() {
@@ -578,6 +608,13 @@ func (x *EnrollWorkerResponse) GetAddressSpaceIds() []string {
 func (x *EnrollWorkerResponse) GetAccess() *Access {
 	if x != nil {
 		return x.Access
+	}
+	return nil
+}
+
+func (x *EnrollWorkerResponse) GetSiteIds() []string {
+	if x != nil {
+		return x.SiteIds
 	}
 	return nil
 }
@@ -648,8 +685,10 @@ type RenewWorkerResponse struct {
 	// They may have changed, and with them what the JWT allows.
 	AddressSpaceIds []string `protobuf:"bytes,1,rep,name=address_space_ids,json=addressSpaceIds,proto3" json:"address_space_ids,omitempty"`
 	Access          *Access  `protobuf:"bytes,2,opt,name=access,proto3" json:"access,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// As in CheckWorkerResponse.
+	SiteIds       []string `protobuf:"bytes,3,rep,name=site_ids,json=siteIds,proto3" json:"site_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RenewWorkerResponse) Reset() {
@@ -692,6 +731,13 @@ func (x *RenewWorkerResponse) GetAddressSpaceIds() []string {
 func (x *RenewWorkerResponse) GetAccess() *Access {
 	if x != nil {
 		return x.Access
+	}
+	return nil
+}
+
+func (x *RenewWorkerResponse) GetSiteIds() []string {
+	if x != nil {
+		return x.SiteIds
 	}
 	return nil
 }
@@ -1128,7 +1174,7 @@ var File_panoptes_enroll_v1_enrollment_proto protoreflect.FileDescriptor
 
 const file_panoptes_enroll_v1_enrollment_proto_rawDesc = "" +
 	"\n" +
-	"#panoptes/enroll/v1/enrollment.proto\x12\x12panoptes.enroll.v1\x1a\"panoptes/envelope/v1/network.proto\"\x98\x04\n" +
+	"#panoptes/enroll/v1/enrollment.proto\x12\x12panoptes.enroll.v1\x1a\"panoptes/envelope/v1/network.proto\"\xd6\x04\n" +
 	"\x12CheckWorkerRequest\x12\x12\n" +
 	"\x04nkey\x18\x01 \x01(\tR\x04nkey\x12\x14\n" +
 	"\x05nonce\x18\x02 \x01(\fR\x05nonce\x12\x1c\n" +
@@ -1143,7 +1189,9 @@ const file_panoptes_enroll_v1_enrollment_proto_rawDesc = "" +
 	"\x06places\x18\n" +
 	" \x01(\rR\x06places\x12g\n" +
 	"\x11routed_per_minute\x18\v \x03(\v2;.panoptes.enroll.v1.CheckWorkerRequest.RoutedPerMinuteEntryR\x0froutedPerMinute\x12!\n" +
-	"\fwhole_blocks\x18\f \x01(\bR\vwholeBlocks\x1aB\n" +
+	"\fwhole_blocks\x18\f \x01(\bR\vwholeBlocks\x12\x14\n" +
+	"\x05sites\x18\r \x01(\bR\x05sites\x12&\n" +
+	"\x0fwaits_for_guard\x18\x0e \x01(\tR\rwaitsForGuard\x1aB\n" +
 	"\x14RoutedPerMinuteEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\xa4\x01\n" +
@@ -1155,10 +1203,11 @@ const file_panoptes_enroll_v1_enrollment_proto_rawDesc = "" +
 	"\x06closed\x18\x04 \x03(\v2 .panoptes.enroll.v1.GuardNetworkR\x06closed\"f\n" +
 	"\fGuardNetwork\x128\n" +
 	"\anetwork\x18\x01 \x01(\v2\x1e.panoptes.envelope.v1.IpPrefixR\anetwork\x12\x1c\n" +
-	"\tinterface\x18\x02 \x01(\tR\tinterface\"\x9a\x01\n" +
+	"\tinterface\x18\x02 \x01(\tR\tinterface\"\xb5\x01\n" +
 	"\x13CheckWorkerResponse\x12\x1c\n" +
 	"\tunchanged\x18\x01 \x01(\bR\tunchanged\x12M\n" +
-	"\x0eaddress_spaces\x18\x02 \x03(\v2&.panoptes.enroll.v1.AddressSpaceLimitsR\raddressSpaces\x12\x16\n" +
+	"\x0eaddress_spaces\x18\x02 \x03(\v2&.panoptes.enroll.v1.AddressSpaceLimitsR\raddressSpaces\x12\x19\n" +
+	"\bsite_ids\x18\x04 \x03(\tR\asiteIds\x12\x16\n" +
 	"\x06digest\x18\x03 \x01(\fR\x06digest\"\xc0\x02\n" +
 	"\x12AddressSpaceLimits\x12(\n" +
 	"\x10address_space_id\x18\x01 \x01(\tR\x0eaddressSpaceId\x12>\n" +
@@ -1173,19 +1222,21 @@ const file_panoptes_enroll_v1_enrollment_proto_rawDesc = "" +
 	"\x13EnrollWorkerRequest\x12!\n" +
 	"\ftoken_secret\x18\x01 \x01(\fR\vtokenSecret\x12\x12\n" +
 	"\x04nkey\x18\x02 \x01(\tR\x04nkey\x12\x1c\n" +
-	"\tsignature\x18\x03 \x01(\fR\tsignature\"\xaa\x01\n" +
+	"\tsignature\x18\x03 \x01(\fR\tsignature\"\xc5\x01\n" +
 	"\x14EnrollWorkerResponse\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1b\n" +
 	"\tworker_id\x18\x02 \x01(\tR\bworkerId\x12*\n" +
 	"\x11address_space_ids\x18\x03 \x03(\tR\x0faddressSpaceIds\x122\n" +
-	"\x06access\x18\x04 \x01(\v2\x1a.panoptes.enroll.v1.AccessR\x06access\"\\\n" +
+	"\x06access\x18\x04 \x01(\v2\x1a.panoptes.enroll.v1.AccessR\x06access\x12\x19\n" +
+	"\bsite_ids\x18\x05 \x03(\tR\asiteIds\"\\\n" +
 	"\x12RenewWorkerRequest\x12\x12\n" +
 	"\x04nkey\x18\x01 \x01(\tR\x04nkey\x12\x14\n" +
 	"\x05nonce\x18\x02 \x01(\fR\x05nonce\x12\x1c\n" +
-	"\tsignature\x18\x03 \x01(\fR\tsignature\"u\n" +
+	"\tsignature\x18\x03 \x01(\fR\tsignature\"\x90\x01\n" +
 	"\x13RenewWorkerResponse\x12*\n" +
 	"\x11address_space_ids\x18\x01 \x03(\tR\x0faddressSpaceIds\x122\n" +
-	"\x06access\x18\x02 \x01(\v2\x1a.panoptes.enroll.v1.AccessR\x06access\"\xd4\x01\n" +
+	"\x06access\x18\x02 \x01(\v2\x1a.panoptes.enroll.v1.AccessR\x06access\x12\x19\n" +
+	"\bsite_ids\x18\x03 \x03(\tR\asiteIds\"\xd4\x01\n" +
 	"\rEnrollRequest\x12!\n" +
 	"\ftoken_secret\x18\x01 \x01(\fR\vtokenSecret\x12\x12\n" +
 	"\x04nkey\x18\x02 \x01(\tR\x04nkey\x12\x1b\n" +

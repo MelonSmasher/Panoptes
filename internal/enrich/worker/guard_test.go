@@ -181,3 +181,75 @@ func TestHostguardConnectedNetworks(t *testing.T) {
 		}
 	}
 }
+
+// A worker that was told to wait for hostguard scans nothing without it, and any other goes on.
+func TestWhoWaitsForHostguard(t *testing.T) {
+	t.Parallel()
+	only := &status.Reach{Only: true, Open: []status.Network{{Network: netip.MustParsePrefix("192.0.2.0/24"), Interface: "vlan10"}}}
+	for _, tt := range []struct {
+		what string
+		s    *status.Status
+		want string
+	}{
+		{"no hostguard", nil, "isn't installed"},
+		{"no section for the worker", &status.Status{State: status.OK, Reach: &status.Reach{}}, "no section [worker]"},
+		{"its rules are gone", &status.Status{State: status.Failed, Problem: "the table is gone", Reach: only}, "the table is gone"},
+		{"all is well", &status.Status{State: status.OK, Reach: only}, ""},
+	} {
+		dir := t.TempDir()
+		if tt.s != nil {
+			guardSays(t, dir, *tt.s, 0)
+		}
+		for _, needs := range []bool{true, false} {
+			r := &runner{log: slog.New(slog.DiscardHandler), opts: Options{NeedsGuard: needs}, slots: make(chan struct{}, 1), limits: &dial.Limits{}}
+			r.lookAtGuard(t.Context(), dir)
+			got := r.report()
+			switch {
+			case needs && tt.want != "" && (!strings.Contains(got.WaitsForGuard, tt.want) || got.GuardProblem != ""):
+				t.Errorf("%s: it says %q and %q", tt.what, got.WaitsForGuard, got.GuardProblem)
+			case (!needs || tt.want == "") && got.WaitsForGuard != "":
+				t.Errorf("%s, and it needs it: %v, but waits: %q", tt.what, needs, got.WaitsForGuard)
+			}
+		}
+	}
+}
+
+// hostguard's rules go away in the middle, and this worker needs them. It doesn't take the time that its last answer would still be good for:
+// it stops right away.
+func TestHostguardGoesAwayInTheMiddle(t *testing.T) {
+	t.Parallel()
+	p := newPlant(t, "home")
+	r, _ := p.worker(t, "w1", "home")
+	r.opts.NeedsGuard, r.scan, r.fetch = true, done, 100*time.Millisecond
+	dir, in := t.TempDir(), netip.MustParseAddr("192.0.2.10")
+	good := status.Status{State: status.OK, Reach: &status.Reach{Only: true, Open: []status.Network{{Network: netip.MustParsePrefix("192.0.2.0/24"), Interface: "vlan10"}}}}
+	guardSays(t, dir, good, 0)
+	r.lookAtGuard(t.Context(), dir)
+	next := p.results(t)
+	start(t, r)
+	p.issue(t, job("1", "home", "192.0.2.10"))
+	next()
+
+	before := dial.Moment()
+	guardSays(t, dir, status.Status{State: status.Failed, Problem: "the table is gone"}, 0)
+	r.lookAtGuard(t.Context(), dir)
+	p.issue(t, job("2", "home", "192.0.2.10"))
+	time.Sleep(500 * time.Millisecond)
+	if n := p.waiting(t); n != 1 {
+		t.Errorf("%d jobs are on the bus, want the one that it leaves there", n)
+	}
+	if r.limits.Fresh() || r.limits.Check("home", in) == nil || r.lets(in) {
+		t.Error("it still connects to devices")
+	}
+	r.limits.Set(before, map[string][]netip.Prefix{"home": nil}) // the answer to a question from before that comes late
+	if r.limits.Fresh() {
+		t.Error("it goes by an answer from before")
+	}
+
+	guardSays(t, dir, good, 0)
+	r.lookAtGuard(t.Context(), dir)
+	r.limits.Set(dial.Moment(), map[string][]netip.Prefix{"home": nil})
+	if res := next(); res.GetJobId() != "2" {
+		t.Errorf("once they're back, it did %v", res)
+	}
+}

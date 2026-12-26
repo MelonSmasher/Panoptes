@@ -26,7 +26,7 @@ import (
 func init() {
 	wire.Register(wire.Type{Pattern: wire.EnrichJobs, Message: (*enrichv1.Job)(nil), Subject: func(m proto.Message) (string, error) {
 		j := m.(*enrichv1.Job)
-		return wire.EnrichSubject(j.GetOrgId(), j.GetAddressSpaceId(), j.GetDeviceId()), nil
+		return wire.EnrichSubject(j.GetOrgId(), wire.SiteLane(j.GetAddressSpaceId(), j.GetForSiteId()), j.GetDeviceId()), nil
 	}})
 }
 

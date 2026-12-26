@@ -27,6 +27,18 @@ export function PortScans({ scans: { state, worker, change } }: { scans: PortSca
           Nobody port-scans the devices there, because no worker is for this address space. <Link to="/settings/workers">Go to the workers</Link>
         </p>
       );
+    case "no_worker_at_site":
+      return (
+        <p className="entry__alarm">
+          Nobody port-scans the devices there, because every worker is only for other sites. <Link to="/settings/workers">Go to the workers</Link>
+        </p>
+      );
+    case "waits_for_guard":
+      return (
+        <p className="entry__alarm">
+          Nobody port-scans the devices there now, because {name ?? "the worker"} waits for the firewall guard on its host. <Link to="/settings/workers">Go to the workers</Link>
+        </p>
+      );
     case "worker_offline":
       return (
         <p className="entry__alarm">

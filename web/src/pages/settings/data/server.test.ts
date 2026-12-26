@@ -498,13 +498,13 @@ test("workers, and the tokens that let them in", async () => {
     }),
   );
   const [online, fresh, revoked, later] = await api.workers();
-  expect(online).toEqual({ id: "w1", name: "worker", spaces: [main], state: "online", lastHeard: at, enrolled: at, version: "1", scanning: 2, tooOld: true, unguarded: "a test" });
+  expect(online).toEqual({ id: "w1", name: "worker", spaces: [main], sites: [], state: "online", lastHeard: at, enrolled: at, version: "1", scanning: 2, tooOld: true, unguarded: "a test" });
   expect([fresh!.state, fresh!.tokenExpires]).toEqual(["not_enrolled", at]);
   expect([revoked!.state, revoked!.revoked]).toEqual(["revoked", at]);
   expect(later!.state).toBe("offline");
-  expect(await api.createWorker({ name: "worker", spaceIds: ["a1"] })).toMatchObject({ worker: { id: "w1" }, secret: "panoptes1_x", serverUrl: "https://panoptes.example:8444", expires: at });
+  expect(await api.createWorker({ name: "worker", spaceIds: ["a1"], siteIds: ["harbor"] })).toMatchObject({ worker: { id: "w1" }, secret: "panoptes1_x", serverUrl: "https://panoptes.example:8444", expires: at });
   expect((await api.createWorkerToken("w1")).secret).toBe("panoptes1_x");
-  expect((await api.updateWorker("w1", { name: "n", spaceIds: [] })).name).toBe("n");
+  expect((await api.updateWorker("w1", { name: "n", spaceIds: [], siteIds: [] })).name).toBe("n");
   await api.revokeWorker("w1");
   expect(seen).toEqual([["worker", ["a1"]], "w1", ["w1", "n", []], "w1"]);
 });

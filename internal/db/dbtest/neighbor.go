@@ -104,14 +104,10 @@ func (s *server) withNeighbor() string {
 	return s.template + "_" + hex.EncodeToString(h[:4])
 }
 
-// makeBeside makes that template if it's missing. Only some tests need it.
-var makeBeside = sync.OnceValue(func() error {
+// prepareBeside makes that day's template with a neighbor if it's missing.
+func (s *server) prepareBeside() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	s, err := shared()
-	if err != nil {
-		return err
-	}
 	return s.exclusive(ctx, func(conn lockedConn) error {
 		return s.ensureTemplate(ctx, conn, s.withNeighbor(), s.template, func(name string) error {
 			// Only the superuser can make triggers that write as a replica does.
@@ -127,7 +123,7 @@ var makeBeside = sync.OnceValue(func() error {
 			return nil
 		})
 	})
-})
+}
 
 var apps sync.Map
 

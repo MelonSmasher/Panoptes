@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/api/v1/worker.proto.
  */
 export const file_panoptes_api_v1_worker: GenFile = /*@__PURE__*/
-  fileDesc("ChxwYW5vcHRlcy9hcGkvdjEvd29ya2VyLnByb3RvEg9wYW5vcHRlcy5hcGkudjEiqwQKBldvcmtlchIRCgl3b3JrZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIuCg5hZGRyZXNzX3NwYWNlcxgDIAMoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgVzdGF0ZRgFIAEoDjIcLnBhbm9wdGVzLmFwaS52MS5Xb3JrZXJTdGF0ZRIxCg1sYXN0X2hlYXJkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtlbnJvbGxlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcmV2b2tlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGAoQc29mdHdhcmVfdmVyc2lvbhgJIAEoCRIQCghzY2FubmluZxgKIAEoDRI0ChB0b2tlbl9leHBpcmVzX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCg9zdXNwZW5kZWRfdW50aWwYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3Rvb19vbGQYDSABKAgSFQoNZ3VhcmRfcHJvYmxlbRgOIAEoCRIgChhzdXNwZW5kZWRfZm9yX290aGVyX25hbWUYDyABKAgiZgoLV29ya2VyVG9rZW4SEwoGc2VjcmV0GAEgASgJQgOAAQESEgoKc2VydmVyX3VybBgCIAEoCRIuCgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIUChJMaXN0V29ya2Vyc1JlcXVlc3QiPwoTTGlzdFdvcmtlcnNSZXNwb25zZRIoCgd3b3JrZXJzGAEgAygLMhcucGFub3B0ZXMuYXBpLnYxLldvcmtlciJPChNDcmVhdGVXb3JrZXJSZXF1ZXN0EgwKBG5hbWUYASABKAkSGQoRYWRkcmVzc19zcGFjZV9pZHMYAiADKAkSDwoHbWludXRlcxgDIAEoDSJsChRDcmVhdGVXb3JrZXJSZXNwb25zZRInCgZ3b3JrZXIYASABKAsyFy5wYW5vcHRlcy5hcGkudjEuV29ya2VyEisKBXRva2VuGAIgASgLMhwucGFub3B0ZXMuYXBpLnYxLldvcmtlclRva2VuIj4KGENyZWF0ZVdvcmtlclRva2VuUmVxdWVzdBIRCgl3b3JrZXJfaWQYASABKAkSDwoHbWludXRlcxgCIAEoDSJxChlDcmVhdGVXb3JrZXJUb2tlblJlc3BvbnNlEicKBndvcmtlchgBIAEoCzIXLnBhbm9wdGVzLmFwaS52MS5Xb3JrZXISKwoFdG9rZW4YAiABKAsyHC5wYW5vcHRlcy5hcGkudjEuV29ya2VyVG9rZW4iUQoTVXBkYXRlV29ya2VyUmVxdWVzdBIRCgl3b3JrZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIZChFhZGRyZXNzX3NwYWNlX2lkcxgDIAMoCSI/ChRVcGRhdGVXb3JrZXJSZXNwb25zZRInCgZ3b3JrZXIYASABKAsyFy5wYW5vcHRlcy5hcGkudjEuV29ya2VyIigKE1Jldm9rZVdvcmtlclJlcXVlc3QSEQoJd29ya2VyX2lkGAEgASgJIhYKFFJldm9rZVdvcmtlclJlc3BvbnNlKrEBCgtXb3JrZXJTdGF0ZRIcChhXT1JLRVJfU1RBVEVfVU5TUEVDSUZJRUQQABIdChlXT1JLRVJfU1RBVEVfTk9UX0VOUk9MTEVEEAESGAoUV09SS0VSX1NUQVRFX1dBSVRJTkcQAhIXChNXT1JLRVJfU1RBVEVfT05MSU5FEAMSGAoUV09SS0VSX1NUQVRFX09GRkxJTkUQBBIYChRXT1JLRVJfU1RBVEVfUkVWT0tFRBAFMuwDCg1Xb3JrZXJTZXJ2aWNlElgKC0xpc3RXb3JrZXJzEiMucGFub3B0ZXMuYXBpLnYxLkxpc3RXb3JrZXJzUmVxdWVzdBokLnBhbm9wdGVzLmFwaS52MS5MaXN0V29ya2Vyc1Jlc3BvbnNlElsKDENyZWF0ZVdvcmtlchIkLnBhbm9wdGVzLmFwaS52MS5DcmVhdGVXb3JrZXJSZXF1ZXN0GiUucGFub3B0ZXMuYXBpLnYxLkNyZWF0ZVdvcmtlclJlc3BvbnNlEmoKEUNyZWF0ZVdvcmtlclRva2VuEikucGFub3B0ZXMuYXBpLnYxLkNyZWF0ZVdvcmtlclRva2VuUmVxdWVzdBoqLnBhbm9wdGVzLmFwaS52MS5DcmVhdGVXb3JrZXJUb2tlblJlc3BvbnNlElsKDFVwZGF0ZVdvcmtlchIkLnBhbm9wdGVzLmFwaS52MS5VcGRhdGVXb3JrZXJSZXF1ZXN0GiUucGFub3B0ZXMuYXBpLnYxLlVwZGF0ZVdvcmtlclJlc3BvbnNlElsKDFJldm9rZVdvcmtlchIkLnBhbm9wdGVzLmFwaS52MS5SZXZva2VXb3JrZXJSZXF1ZXN0GiUucGFub3B0ZXMuYXBpLnYxLlJldm9rZVdvcmtlclJlc3BvbnNlQr8BChNjb20ucGFub3B0ZXMuYXBpLnYxQgtXb3JrZXJQcm90b1ABWj1naXRodWIuY29tL21lbG9uc21hc2hlci9wYW5vcHRlcy9nZW4vZ28vcGFub3B0ZXMvYXBpL3YxO2FwaXYxogIDUEFYqgIPUGFub3B0ZXMuQXBpLlYxygIPUGFub3B0ZXNcQXBpXFYx4gIbUGFub3B0ZXNcQXBpXFYxXEdQQk1ldGFkYXRh6gIRUGFub3B0ZXM6OkFwaTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
+  fileDesc("ChxwYW5vcHRlcy9hcGkvdjEvd29ya2VyLnByb3RvEg9wYW5vcHRlcy5hcGkudjEiggUKBldvcmtlchIRCgl3b3JrZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIuCg5hZGRyZXNzX3NwYWNlcxgDIAMoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgVzdGF0ZRgFIAEoDjIcLnBhbm9wdGVzLmFwaS52MS5Xb3JrZXJTdGF0ZRIxCg1sYXN0X2hlYXJkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtlbnJvbGxlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcmV2b2tlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGAoQc29mdHdhcmVfdmVyc2lvbhgJIAEoCRIQCghzY2FubmluZxgKIAEoDRI0ChB0b2tlbl9leHBpcmVzX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCg9zdXNwZW5kZWRfdW50aWwYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3Rvb19vbGQYDSABKAgSFQoNZ3VhcmRfcHJvYmxlbRgOIAEoCRIgChhzdXNwZW5kZWRfZm9yX290aGVyX25hbWUYDyABKAgSJQoFc2l0ZXMYESADKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSFQoNaWdub3Jlc19zaXRlcxgSIAEoCBIXCg93YWl0c19mb3JfZ3VhcmQYEyABKAkiZgoLV29ya2VyVG9rZW4SEwoGc2VjcmV0GAEgASgJQgOAAQESEgoKc2VydmVyX3VybBgCIAEoCRIuCgpleHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIUChJMaXN0V29ya2Vyc1JlcXVlc3QiPwoTTGlzdFdvcmtlcnNSZXNwb25zZRIoCgd3b3JrZXJzGAEgAygLMhcucGFub3B0ZXMuYXBpLnYxLldvcmtlciJhChNDcmVhdGVXb3JrZXJSZXF1ZXN0EgwKBG5hbWUYASABKAkSGQoRYWRkcmVzc19zcGFjZV9pZHMYAiADKAkSDwoHbWludXRlcxgDIAEoDRIQCghzaXRlX2lkcxgEIAMoCSJsChRDcmVhdGVXb3JrZXJSZXNwb25zZRInCgZ3b3JrZXIYASABKAsyFy5wYW5vcHRlcy5hcGkudjEuV29ya2VyEisKBXRva2VuGAIgASgLMhwucGFub3B0ZXMuYXBpLnYxLldvcmtlclRva2VuIj4KGENyZWF0ZVdvcmtlclRva2VuUmVxdWVzdBIRCgl3b3JrZXJfaWQYASABKAkSDwoHbWludXRlcxgCIAEoDSJxChlDcmVhdGVXb3JrZXJUb2tlblJlc3BvbnNlEicKBndvcmtlchgBIAEoCzIXLnBhbm9wdGVzLmFwaS52MS5Xb3JrZXISKwoFdG9rZW4YAiABKAsyHC5wYW5vcHRlcy5hcGkudjEuV29ya2VyVG9rZW4ifgoTVXBkYXRlV29ya2VyUmVxdWVzdBIRCgl3b3JrZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIZChFhZGRyZXNzX3NwYWNlX2lkcxgDIAMoCRIrCgVzaXRlcxgFIAEoCzIcLnBhbm9wdGVzLmFwaS52MS5Xb3JrZXJTaXRlcyIfCgtXb3JrZXJTaXRlcxIQCghzaXRlX2lkcxgBIAMoCSI/ChRVcGRhdGVXb3JrZXJSZXNwb25zZRInCgZ3b3JrZXIYASABKAsyFy5wYW5vcHRlcy5hcGkudjEuV29ya2VyIigKE1Jldm9rZVdvcmtlclJlcXVlc3QSEQoJd29ya2VyX2lkGAEgASgJIhYKFFJldm9rZVdvcmtlclJlc3BvbnNlIhgKFkxpc3RTY2Fuc0J5U2l0ZVJlcXVlc3QiRAoXTGlzdFNjYW5zQnlTaXRlUmVzcG9uc2USKQoFc2l0ZXMYASADKAsyGi5wYW5vcHRlcy5hcGkudjEuU2l0ZVNjYW5zItkDCglTaXRlU2NhbnMSJAoEc2l0ZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIPCgdkZXZpY2VzGAIgASgNEg8KB3NjYW5uZWQYAyABKA0SDwoHd2FpdGluZxgEIAEoDRIQCgh1bmRlcndheRgFIAEoDRIxCg13YWl0aW5nX3NpbmNlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI2CglieV93b3JrZXIYByADKAsyIy5wYW5vcHRlcy5hcGkudjEuU2l0ZVNjYW5zLkJ5V29ya2VyEikKCWluX2NoYXJnZRgIIAMoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBITCgtvd25fd29ya2VycxgJIAEoCBI0ChBvd25fc2lsZW50X3NpbmNlGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghzdGFuZF9pbhgLIAEoCBIpCglub2JvZHlfaW4YDCADKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQaQwoIQnlXb3JrZXISJgoGd29ya2VyGAEgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEg8KB2RldmljZXMYAiABKA0qsQEKC1dvcmtlclN0YXRlEhwKGFdPUktFUl9TVEFURV9VTlNQRUNJRklFRBAAEh0KGVdPUktFUl9TVEFURV9OT1RfRU5ST0xMRUQQARIYChRXT1JLRVJfU1RBVEVfV0FJVElORxACEhcKE1dPUktFUl9TVEFURV9PTkxJTkUQAxIYChRXT1JLRVJfU1RBVEVfT0ZGTElORRAEEhgKFFdPUktFUl9TVEFURV9SRVZPS0VEEAUy0gQKDVdvcmtlclNlcnZpY2USWAoLTGlzdFdvcmtlcnMSIy5wYW5vcHRlcy5hcGkudjEuTGlzdFdvcmtlcnNSZXF1ZXN0GiQucGFub3B0ZXMuYXBpLnYxLkxpc3RXb3JrZXJzUmVzcG9uc2USWwoMQ3JlYXRlV29ya2VyEiQucGFub3B0ZXMuYXBpLnYxLkNyZWF0ZVdvcmtlclJlcXVlc3QaJS5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlV29ya2VyUmVzcG9uc2USagoRQ3JlYXRlV29ya2VyVG9rZW4SKS5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlV29ya2VyVG9rZW5SZXF1ZXN0GioucGFub3B0ZXMuYXBpLnYxLkNyZWF0ZVdvcmtlclRva2VuUmVzcG9uc2USWwoMVXBkYXRlV29ya2VyEiQucGFub3B0ZXMuYXBpLnYxLlVwZGF0ZVdvcmtlclJlcXVlc3QaJS5wYW5vcHRlcy5hcGkudjEuVXBkYXRlV29ya2VyUmVzcG9uc2USWwoMUmV2b2tlV29ya2VyEiQucGFub3B0ZXMuYXBpLnYxLlJldm9rZVdvcmtlclJlcXVlc3QaJS5wYW5vcHRlcy5hcGkudjEuUmV2b2tlV29ya2VyUmVzcG9uc2USZAoPTGlzdFNjYW5zQnlTaXRlEicucGFub3B0ZXMuYXBpLnYxLkxpc3RTY2Fuc0J5U2l0ZVJlcXVlc3QaKC5wYW5vcHRlcy5hcGkudjEuTGlzdFNjYW5zQnlTaXRlUmVzcG9uc2VCvwEKE2NvbS5wYW5vcHRlcy5hcGkudjFCC1dvcmtlclByb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9hcGkvdjE7YXBpdjGiAgNQQViqAg9QYW5vcHRlcy5BcGkuVjHKAg9QYW5vcHRlc1xBcGlcVjHiAhtQYW5vcHRlc1xBcGlcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6QXBpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
 
 /**
  * @generated from message panoptes.api.v1.Worker
@@ -116,6 +116,29 @@ export type Worker = Message<"panoptes.api.v1.Worker"> & {
    * @generated from field: bool suspended_for_other_name = 15;
    */
   suspendedForOtherName: boolean;
+
+  /**
+   * The sites that it's only for, by name. Without any, it's for everything in its address spaces that no other worker has as its
+   * site's own.
+   *
+   * @generated from field: repeated panoptes.api.v1.Named sites = 17;
+   */
+  sites: Named[];
+
+  /**
+   * It has sites, and its version doesn't know that yet. Until it's been upgraded, it's as if it had none.
+   *
+   * @generated from field: bool ignores_sites = 18;
+   */
+  ignoresSites: boolean;
+
+  /**
+   * It scans nothing until the host's firewall guard limits which networks it reaches, because whoever runs it wants that. This is why the
+   * guard doesn't, in the worker's words. Empty if it doesn't wait for that. Only while it's online.
+   *
+   * @generated from field: string waits_for_guard = 19;
+   */
+  waitsForGuard: string;
 };
 
 /**
@@ -215,6 +238,13 @@ export type CreateWorkerRequest = Message<"panoptes.api.v1.CreateWorkerRequest">
    * @generated from field: uint32 minutes = 3;
    */
   minutes: number;
+
+  /**
+   * See Worker.sites. It can have 50 at most.
+   *
+   * @generated from field: repeated string site_ids = 4;
+   */
+  siteIds: string[];
 };
 
 /**
@@ -310,6 +340,13 @@ export type UpdateWorkerRequest = Message<"panoptes.api.v1.UpdateWorkerRequest">
    * @generated from field: repeated string address_space_ids = 3;
    */
   addressSpaceIds: string[];
+
+  /**
+   * Unset leaves them as they are: without its sites, a worker would be for everything.
+   *
+   * @generated from field: panoptes.api.v1.WorkerSites sites = 5;
+   */
+  sites?: WorkerSites | undefined;
 };
 
 /**
@@ -318,6 +355,25 @@ export type UpdateWorkerRequest = Message<"panoptes.api.v1.UpdateWorkerRequest">
  */
 export const UpdateWorkerRequestSchema: GenMessage<UpdateWorkerRequest> = /*@__PURE__*/
   messageDesc(file_panoptes_api_v1_worker, 8);
+
+/**
+ * WorkerSites are all of a worker's sites. Without any in here, it has none. Times its address spaces, it can be 64 at most.
+ *
+ * @generated from message panoptes.api.v1.WorkerSites
+ */
+export type WorkerSites = Message<"panoptes.api.v1.WorkerSites"> & {
+  /**
+   * @generated from field: repeated string site_ids = 1;
+   */
+  siteIds: string[];
+};
+
+/**
+ * Describes the message panoptes.api.v1.WorkerSites.
+ * Use `create(WorkerSitesSchema)` to create a new message.
+ */
+export const WorkerSitesSchema: GenMessage<WorkerSites> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_worker, 9);
 
 /**
  * @generated from message panoptes.api.v1.UpdateWorkerResponse
@@ -334,7 +390,7 @@ export type UpdateWorkerResponse = Message<"panoptes.api.v1.UpdateWorkerResponse
  * Use `create(UpdateWorkerResponseSchema)` to create a new message.
  */
 export const UpdateWorkerResponseSchema: GenMessage<UpdateWorkerResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_worker, 9);
+  messageDesc(file_panoptes_api_v1_worker, 10);
 
 /**
  * @generated from message panoptes.api.v1.RevokeWorkerRequest
@@ -351,7 +407,7 @@ export type RevokeWorkerRequest = Message<"panoptes.api.v1.RevokeWorkerRequest">
  * Use `create(RevokeWorkerRequestSchema)` to create a new message.
  */
 export const RevokeWorkerRequestSchema: GenMessage<RevokeWorkerRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_worker, 10);
+  messageDesc(file_panoptes_api_v1_worker, 11);
 
 /**
  * @generated from message panoptes.api.v1.RevokeWorkerResponse
@@ -364,7 +420,163 @@ export type RevokeWorkerResponse = Message<"panoptes.api.v1.RevokeWorkerResponse
  * Use `create(RevokeWorkerResponseSchema)` to create a new message.
  */
 export const RevokeWorkerResponseSchema: GenMessage<RevokeWorkerResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_worker, 11);
+  messageDesc(file_panoptes_api_v1_worker, 12);
+
+/**
+ * @generated from message panoptes.api.v1.ListScansBySiteRequest
+ */
+export type ListScansBySiteRequest = Message<"panoptes.api.v1.ListScansBySiteRequest"> & {
+};
+
+/**
+ * Describes the message panoptes.api.v1.ListScansBySiteRequest.
+ * Use `create(ListScansBySiteRequestSchema)` to create a new message.
+ */
+export const ListScansBySiteRequestSchema: GenMessage<ListScansBySiteRequest> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_worker, 13);
+
+/**
+ * @generated from message panoptes.api.v1.ListScansBySiteResponse
+ */
+export type ListScansBySiteResponse = Message<"panoptes.api.v1.ListScansBySiteResponse"> & {
+  /**
+   * By name. The last one can have no site: that's for devices of which nobody knows where they are.
+   *
+   * @generated from field: repeated panoptes.api.v1.SiteScans sites = 1;
+   */
+  sites: SiteScans[];
+};
+
+/**
+ * Describes the message panoptes.api.v1.ListScansBySiteResponse.
+ * Use `create(ListScansBySiteResponseSchema)` to create a new message.
+ */
+export const ListScansBySiteResponseSchema: GenMessage<ListScansBySiteResponse> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_worker, 14);
+
+/**
+ * SiteScans is how it stands with the scans of the devices at one site. A device that has an address in several address spaces is scanned
+ * in each, and still counts once.
+ *
+ * @generated from message panoptes.api.v1.SiteScans
+ */
+export type SiteScans = Message<"panoptes.api.v1.SiteScans"> & {
+  /**
+   * Unset for devices at no site.
+   *
+   * @generated from field: panoptes.api.v1.Named site = 1;
+   */
+  site?: Named | undefined;
+
+  /**
+   * Those that are scanned at all: not the ones that are hidden, excluded or switched off, or that have no address.
+   *
+   * @generated from field: uint32 devices = 2;
+   */
+  devices: number;
+
+  /**
+   * In the last 24 hours, whoever did it, and also if a scan didn't get to its end.
+   *
+   * @generated from field: uint32 scanned = 3;
+   */
+  scanned: number;
+
+  /**
+   * It's their turn, and no worker has begun yet.
+   *
+   * @generated from field: uint32 waiting = 4;
+   */
+  waiting: number;
+
+  /**
+   * A worker is at them right now, or about to be.
+   *
+   * @generated from field: uint32 underway = 5;
+   */
+  underway: number;
+
+  /**
+   * Since when the one that waits the longest does.
+   *
+   * @generated from field: google.protobuf.Timestamp waiting_since = 6;
+   */
+  waitingSince?: Timestamp | undefined;
+
+  /**
+   * Whoever has done some in the last 24 hours, the most first.
+   *
+   * @generated from field: repeated panoptes.api.v1.SiteScans.ByWorker by_worker = 7;
+   */
+  byWorker: SiteScans_ByWorker[];
+
+  /**
+   * Who's in charge there now, by name: the site's own workers, or those without sites. Nobody means that its devices aren't scanned.
+   *
+   * @generated from field: repeated panoptes.api.v1.Named in_charge = 8;
+   */
+  inCharge: Named[];
+
+  /**
+   * Those are the site's own. If own_silent_since is set, that's about where they're missing.
+   *
+   * @generated from field: bool own_workers = 9;
+   */
+  ownWorkers: boolean;
+
+  /**
+   * It has workers of its own, and none of them is there. Since when nothing has been heard of them. After an hour, workers without sites
+   * take over, if there are any.
+   *
+   * @generated from field: google.protobuf.Timestamp own_silent_since = 10;
+   */
+  ownSilentSince?: Timestamp | undefined;
+
+  /**
+   * Those are missing, and a worker without sites is there that could take over.
+   *
+   * @generated from field: bool stand_in = 11;
+   */
+  standIn: boolean;
+
+  /**
+   * Address spaces where the site has devices, and that nobody in in_charge is for. Those devices aren't scanned.
+   *
+   * @generated from field: repeated panoptes.api.v1.Named nobody_in = 12;
+   */
+  nobodyIn: Named[];
+};
+
+/**
+ * Describes the message panoptes.api.v1.SiteScans.
+ * Use `create(SiteScansSchema)` to create a new message.
+ */
+export const SiteScansSchema: GenMessage<SiteScans> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_worker, 15);
+
+/**
+ * @generated from message panoptes.api.v1.SiteScans.ByWorker
+ */
+export type SiteScans_ByWorker = Message<"panoptes.api.v1.SiteScans.ByWorker"> & {
+  /**
+   * @generated from field: panoptes.api.v1.Named worker = 1;
+   */
+  worker?: Named | undefined;
+
+  /**
+   * How many of the site's devices it has scanned in the last 24 hours.
+   *
+   * @generated from field: uint32 devices = 2;
+   */
+  devices: number;
+};
+
+/**
+ * Describes the message panoptes.api.v1.SiteScans.ByWorker.
+ * Use `create(SiteScans_ByWorkerSchema)` to create a new message.
+ */
+export const SiteScans_ByWorkerSchema: GenMessage<SiteScans_ByWorker> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_worker, 15, 0);
 
 /**
  * @generated from enum panoptes.api.v1.WorkerState
@@ -478,6 +690,16 @@ export const WorkerService: GenService<{
     methodKind: "unary";
     input: typeof RevokeWorkerRequestSchema;
     output: typeof RevokeWorkerResponseSchema;
+  },
+  /**
+   * ListScansBySite says how far the scans have got at each site, and which workers did them.
+   *
+   * @generated from rpc panoptes.api.v1.WorkerService.ListScansBySite
+   */
+  listScansBySite: {
+    methodKind: "unary";
+    input: typeof ListScansBySiteRequestSchema;
+    output: typeof ListScansBySiteResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_panoptes_api_v1_worker, 0);

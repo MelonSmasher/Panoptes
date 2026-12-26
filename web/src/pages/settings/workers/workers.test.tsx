@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import { createSampleSettings } from "../data/sample";
-import type { Worker } from "../data/types";
+import type { SiteScans, Worker } from "../data/types";
 import { renderSettings } from "../testing";
 
 const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
@@ -33,7 +33,7 @@ describe("the list", () => {
   });
 
   test("a worker that never enrolled only has something to revoke as long as its token works", async () => {
-    const worker: Worker = { id: "w", name: "w", spaces: [], state: "not_enrolled", version: "", scanning: 0 };
+    const worker: Worker = { id: "w", name: "w", spaces: [], sites: [], state: "not_enrolled", version: "", scanning: 0 };
     const waiting: Worker = { ...worker, id: "v", name: "v", tokenExpires: new Date(Date.now() + 60_000) };
     renderSettings("/settings/workers", { api: { workers: async () => [worker, waiting] } });
     expect(actions(await row("w"))).toEqual(["Edit", "Make a token"]);
@@ -103,7 +103,7 @@ describe("adding one", () => {
     expect(enroll).toContain("--server https://panoptes.example:8444");
     expect(enroll).toMatch(/--token panoptes1_\S+$/);
     expect(screen.queryByRole("group", { name: "The command that stops the worker" })).toBeNull();
-    expect(createWorker).toHaveBeenCalledWith({ name: "worker-guest", spaceIds: ["aspace_guest"] });
+    expect(createWorker).toHaveBeenCalledWith({ name: "worker-guest", spaceIds: ["aspace_guest"], siteIds: [] });
     expect(screen.getByText("Waiting for the worker to enroll…")).toBeTruthy();
 
     arrived = { state: "waiting", enrolled: new Date(), tokenExpires: undefined };
@@ -177,4 +177,146 @@ test("revoking one shuts it out", async () => {
   await user.click(screen.getByRole("button", { name: "Revoke the worker" }));
   await screen.findByText("worker-lab is shut out.");
   await screen.findByText("Revoked workers (2)");
+});
+
+describe("the sites", () => {
+  const site = (id: string, of: Partial<SiteScans>): SiteScans => ({ site: { id, name: id }, devices: 10, scanned: 0, waiting: 0, underway: 0, byWorker: [], inCharge: [{ id: "a", name: "worker-a" }], own: true, standIn: true, nobodyIn: [], ...of });
+  const place = async (name: string) => within(await screen.findByRole("region", { name: "Scans by site" })).getByRole("heading", { name }).closest("li")!;
+
+  test("say how far the scans are, and by which worker", async () => {
+    renderSettings("/settings/workers");
+    expect((await place("Office")).textContent).toMatch(/By worker-office\. 2 being scanned\. 3 waiting, the longest for 12 minutes166 of 171/);
+    expect((await place("Lab")).textContent).toMatch(/The site's own worker was last heard 3 hours ago, so worker-office scans here until it's back/);
+    expect((await row("worker-warehouse")).textContent).toContain("For the devices in main, only at Warehouse");
+    expect((await row("worker-office")).textContent).toContain("Scanned 166 devices at Office in the last 24 hours. 9 devices at Lab and 3 at Office wait for it");
+  });
+
+  test("aren't there with one site and nothing chosen", async () => {
+    const worker = (await still().workers())[0]!;
+    renderSettings("/settings/workers", { api: { workers: async () => [{ ...worker, sites: [] }], scansBySite: async () => [site("Harbor", { own: false, byWorker: [{ worker, devices: 7 }] }), { ...site("", { own: false, byWorker: [{ worker, devices: 2 }] }), site: undefined }] } });
+    expect((await row("worker-lab")).textContent).toContain("Scanned 9 devices in the last 24 hours");
+    expect(screen.queryByRole("region", { name: "Scans by site" })).toBeNull();
+  });
+
+  test("say who takes over, and where nobody does", async () => {
+    const lab = (await still().workers()).find((w) => w.name === "worker-lab")!.spaces;
+    const heard = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    renderSettings("/settings/workers", {
+      api: {
+        scansBySite: async () => [
+          site("Harbor", { scanned: 9, byWorker: [{ worker: { id: "a", name: "worker-a" }, devices: 7 }, { worker: { id: "b", name: "worker-b" }, devices: 2 }], ownSilentSince: heard(20) }),
+          site("Mill", { own: false, inCharge: [{ id: "b", name: "worker-b" }], ownSilentSince: heard(120) }),
+          site("Depot", { own: false, inCharge: [] }),
+          site("Empty", { devices: 0 }),
+          site("Quay", { own: false, ownSilentSince: undefined, scanned: 3, byWorker: [{ worker: { id: "b", name: "worker-b" }, devices: 3 }] }),
+          site("Annex", { nobodyIn: lab }),
+          site("Wharf", { ownSilentSince: heard(120) }),
+          site("Island", { inCharge: [], own: false, nobodyIn: [{ id: "far", name: "Far" }] }),
+          site("Pier", { ownSilentSince: heard(20), standIn: false }),
+          { ...site("", { scanned: 1, own: false, inCharge: [] }), site: undefined },
+        ],
+      },
+    });
+    expect((await place("Harbor")).textContent).toMatch(/7 by worker-a and 2 by worker-b.*worker-a was last heard 20 minutes ago\. The devices here wait for it for up to an hour/);
+    expect((await place("Mill")).textContent).toMatch(/None scanned in the last 24 hours.*The site's own worker was last heard 2 hours ago, so worker-b scans here until it's back/);
+    expect((await place("Depot")).textContent).toContain("Nobody scans this site, because every worker is only for others");
+    expect((await place("Empty")).textContent).toContain("No device to scan here yet. worker-a scans here now");
+    expect((await place("Quay")).textContent).toContain("By worker-b. worker-a scans here now");
+    expect((await place("Annex")).textContent).toContain("Nobody scans its devices in lab, because no worker for that address space is for this site");
+    // To choose the site for a worker would take that away from the others, and wouldn't help here.
+    expect((await place("Island")).textContent).toContain("Nobody scans this site, because no worker is for the address space Far. Choose it for one under “Edit”");
+    expect((await place("Wharf")).textContent).toContain("worker-a was last heard 2 hours ago. Workers without sites take over as soon as one has been there for an hour");
+    expect((await place("Pier")).textContent).toContain("worker-a was last heard 20 minutes ago, and there's no worker without sites to take over");
+    expect((await place("At no site")).textContent).toContain("It takes one without sites");
+  });
+
+  test("a worker that waits for the firewall guard says so, and so does its site", async () => {
+    const [worker] = await still().workers();
+    renderSettings("/settings/workers", {
+      api: { workers: async () => [{ ...worker!, id: "a", name: "worker-a", state: "online", waitsForGuard: "hostguard isn't installed on its host" }], scansBySite: async () => [site("Harbor", { waiting: 10, waitingSince: new Date() })] },
+    });
+    expect(within(await row("worker-a")).getByText(/^It waits until/).textContent).toBe("It waits until the firewall guard on its host limits where it may go: hostguard isn't installed on its host");
+    expect((await row("worker-a")).textContent).toContain("Online, but it scans nothing");
+    expect((await place("Harbor")).textContent).toContain("Nobody scans here now: worker-a waits for the firewall guard on its host");
+  });
+
+  test("say so if whoever scans there is offline", async () => {
+    const worker = (await still().workers())[0]!;
+    renderSettings("/settings/workers", { api: { workers: async () => [{ ...worker, id: "a", name: "worker-a", state: "offline", sites: [] }], scansBySite: async () => [site("Harbor", { own: false }), site("Mill", { own: false })] } });
+    expect((await place("Harbor")).textContent).toContain("Nobody scans here now: worker-a is offline");
+  });
+
+  test("don't say that somebody scans who has never been heard", async () => {
+    const worker = (await still().workers())[0]!;
+    renderSettings("/settings/workers", { api: { workers: async () => [{ ...worker, id: "a", name: "worker-a", state: "waiting", lastHeard: undefined }], scansBySite: async () => [site("Harbor", {}), site("Mill", {})] } });
+    expect((await place("Harbor")).textContent).toContain("Nobody scans here now: worker-a has enrolled and hasn't been heard from yet");
+    expect((await place("Harbor")).textContent).not.toContain("scans here now.");
+  });
+
+  test("name only those who take over, and not whoever is missing", async () => {
+    const worker = (await still().workers())[0]!;
+    const [a, b] = [{ id: "a", name: "worker-a" }, { id: "b", name: "worker-b" }];
+    renderSettings("/settings/workers", {
+      api: {
+        workers: async () => [{ ...worker, ...a, state: "offline" }, { ...worker, ...b, state: "online", sites: [] }],
+        scansBySite: async () => [site("Harbor", { own: false, inCharge: [a, b], ownSilentSince: new Date(Date.now() - 7_200_000) }), site("Mill", { inCharge: [a, b], standIn: false, ownSilentSince: new Date(Date.now() - 1_200_000) })],
+      },
+    });
+    expect((await place("Harbor")).textContent).toContain("The site's own worker was last heard 2 hours ago, so worker-b scans here until it's back");
+    expect((await place("Mill")).textContent).toContain("worker-a was last heard 20 minutes ago, and there's no worker without sites to take over");
+  });
+
+  test("don't count a worker that nobody has let in yet", async () => {
+    const worker = (await still().workers())[0]!;
+    const far = [{ id: "far", name: "Far" }];
+    renderSettings("/settings/workers", {
+      api: {
+        workers: async () => [{ ...worker, id: "a", name: "worker-a", state: "online" }, { ...worker, id: "n", name: "worker-new", spaces: far, state: "not_enrolled", sites: [] }],
+        scansBySite: async () => [site("Harbor", {}), site("Island", { inCharge: [], own: false, nobodyIn: far })],
+      },
+    });
+    expect((await place("Island")).textContent).toContain("no worker is for the address space Far");
+  });
+
+  test("name only the workers that are missing or that really scan", async () => {
+    const worker = (await still().workers())[0]!;
+    const [a, b, c] = ["a", "b", "c"].map((id) => ({ id, name: `worker-${id}` })) as [{ id: string; name: string }, { id: string; name: string }, { id: string; name: string }];
+    const mine = { ...worker, sites: [{ id: "Harbor", name: "Harbor" }] };
+    renderSettings("/settings/workers", {
+      api: {
+        workers: async () => [{ ...mine, ...a, state: "online" }, { ...mine, ...b, state: "offline" }, { ...mine, ...c, state: "online", waitsForGuard: "gone" }],
+        scansBySite: async () => [site("Harbor", { inCharge: [a, b], ownSilentSince: new Date(Date.now() - 1_200_000) }), site("Mill", { inCharge: [a, c] })],
+      },
+    });
+    expect((await place("Harbor")).textContent).toMatch(/hours(?!.*worker-a).*worker-b was last heard/);
+    expect((await place("Mill")).textContent).toContain("worker-a scans here now");
+  });
+
+  test("have a section for the firewall guard, with the networks of a worker's sites", async () => {
+    const user = userEvent.setup();
+    renderSettings("/settings/workers", { api: still() });
+    expect(within(await row("worker-office")).queryByRole("button", { name: /^Firewall guard/ })).toBeNull(); // it's for everything
+    await user.click(within(await row("worker-warehouse")).getByRole("button", { name: /^Firewall guard/ }));
+    const text = await command("The sections for its networks");
+    expect(text).toMatch(/^# Warehouse\n\[\[worker\.routed\]\]\ncidr = "[\d.]+\/\d+"\ninterface = "\?"/);
+    expect(text).not.toContain("Office");
+  });
+
+  test("can be chosen for a worker, and left out again", async () => {
+    const api = still();
+    const user = userEvent.setup();
+    renderSettings("/settings/workers", { api });
+    await user.click(within(await row("worker-office")).getByRole("button", { name: /^Edit/ }));
+    const sites = await screen.findByRole("group", { name: "Only at these sites" });
+    await user.click(within(sites).getByRole("checkbox", { name: "Office" }));
+    await user.click(screen.getByRole("button", { name: "Save the worker" }));
+    await waitFor(async () => expect((await api.workers()).find((w) => w.name === "worker-office")!.sites.map((s) => s.name)).toEqual(["Office"]));
+    await waitFor(async () => expect((await row("worker-office")).textContent).toContain("only at Office"));
+  });
+
+  test("don't count for a worker that's too old for them", async () => {
+    const [worker] = await still().workers();
+    renderSettings("/settings/workers", { api: { workers: async () => [{ ...worker!, name: "w", ignoresSites: true, sites: [{ id: "s", name: "Office" }] }] } });
+    expect(within(await row("w")).getByText(/^Its version doesn't know about sites yet/).className).toBe("entry__alarm");
+  });
 });

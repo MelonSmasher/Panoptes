@@ -416,6 +416,35 @@ func (t *tender) v2cGear(ctx context.Context) ([]v2cGear, error) {
 	return all, nil
 }
 
+// soonWords says of what's sent the community string by itself, and hasn't been yet, that it takes nobody for that. It goes by what sendV2C goes
+// by, so it says so only of what has its turn.
+func (s infrastructureService) soonWords(ctx context.Context, tx pgx.Tx, orgID string, n *gearNetwork, list []*find) error {
+	if !n.sendsV2C || !s.cfg.ReadsGear {
+		return nil
+	}
+	var soon []*find
+	for _, f := range list {
+		if n.wantsV2C(f) {
+			soon = append(soon, f)
+		}
+	}
+	t := &tender{infrastructureService: s, tx: tx, org: orgID, at: s.now()}
+	slower, err := t.wrongString(ctx, n, soon)
+	if err != nil {
+		return err
+	}
+	if soon, err = t.notForUs(ctx, n, soon); err != nil {
+		return err
+	}
+	for _, f := range soon {
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_WAITS, "it's read by itself over SNMPv2c, and its turn is soon", "wait a few minutes. Only some are asked at a time"
+		if slower {
+			f.Why, f.Help = "nothing in this network has answered the community string yet, so the others are only asked after an hour", "check the community string of the network's login"
+		}
+	}
+	return nil
+}
+
 // silentWords says of what's offered over SNMPv2c that it hasn't answered the community string yet, and when it's asked again.
 func (n *gearNetwork) silentWords(f *find) {
 	if f.Record != nil || f.GetV2C() == nil || len(f.GetV2C().GetLogins()) == 0 || f.GetState() == apiv1.GearState_GEAR_STATE_NOT_WANTED {

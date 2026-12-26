@@ -14,12 +14,16 @@ import (
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/identity"
+	scanning "github.com/melonsmasher/panoptes/internal/results"
 )
 
 // rangeScans is what decides whether the devices of a range are scanned: the workers, and what their hosts let them
 // do.
 type rangeScans struct {
 	workers []scanWorker
+	// inCharge returns the IDs of those that scan in an address space at a site.
+	inCharge func(space, site string) []string
 	// guards are what the eyes say about the firewall guards on their hosts, by the eye's ID.
 	guards     map[string]*eyev1.GuardStatus
 	exclusions []leftAlone
@@ -31,7 +35,9 @@ type scanWorker struct {
 	named  *apiv1.Named
 	spaces []string
 	online bool
-	reach  *guardReach
+	// waits: it scans nothing until its host's firewall guard limits where it may go.
+	waits bool
+	reach *guardReach
 }
 
 // guardReach is what a worker says about the firewall guard on its host. See note_guard_reach in the database.
@@ -88,7 +94,8 @@ func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time
 	}
 	rows, _ := q.Query(ctx, `
 		SELECT w.worker_id, w.name, w.checked_at, k.enrolled_at, w.guard_reach,
-			ARRAY(SELECT a.address_space_id FROM worker_address_spaces a WHERE a.org_id = w.org_id AND a.worker_id = w.worker_id)
+			ARRAY(SELECT a.address_space_id FROM worker_address_spaces a WHERE a.org_id = w.org_id AND a.worker_id = w.worker_id),
+			w.waits_for_guard <> ''
 		FROM workers w JOIN worker_keys k ON k.org_id = w.org_id AND k.worker_id = w.worker_id AND k.revoked_at IS NULL
 		WHERE w.org_id = $1 ORDER BY lower(w.name), w.worker_id`, orgID)
 	var err error
@@ -96,7 +103,7 @@ func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time
 		w := scanWorker{named: &apiv1.Named{}}
 		var heard, enrolled *time.Time
 		var reach []byte
-		if err := row.Scan(&w.named.Id, &w.named.Name, &heard, &enrolled, &reach, &w.spaces); err != nil {
+		if err := row.Scan(&w.named.Id, &w.named.Name, &heard, &enrolled, &reach, &w.spaces, &w.waits); err != nil {
 			return w, err
 		}
 		w.online = workerState(now, heard, enrolled, nil) == apiv1.WorkerState_WORKER_STATE_ONLINE
@@ -106,6 +113,9 @@ func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time
 		}
 		return w, nil
 	}); err != nil {
+		return fail(err)
+	}
+	if s.inCharge, err = scanning.InCharge(ctx, q, identity.OrgID(orgID), now); err != nil {
 		return fail(err)
 	}
 	rows, _ = q.Query(ctx, `SELECT eye_id, heartbeat FROM eye_heartbeats WHERE org_id = $1 AND heartbeat IS NOT NULL`, orgID)
@@ -139,8 +149,8 @@ func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time
 	return s, nil
 }
 
-// of says whether the devices of a range are scanned, and if they aren't, why.
-func (s *rangeScans) of(space string, n netip.Prefix, off bool) *apiv1.PortScan {
+// of says whether the devices of a range at a site are scanned, and if they aren't, why.
+func (s *rangeScans) of(space, site string, n netip.Prefix, off bool) *apiv1.PortScan {
 	covers := func(list []leftAlone) bool {
 		return slices.ContainsFunc(list, func(x leftAlone) bool {
 			return (x.space == nil || *x.space == space) && x.cidr.Bits() <= n.Bits() && x.cidr.Overlaps(n)
@@ -153,10 +163,16 @@ func (s *rangeScans) of(space string, n netip.Prefix, off bool) *apiv1.PortScan 
 		return &apiv1.PortScan{State: apiv1.PortScan_STATE_EXCLUDED}
 	}
 	out := &apiv1.PortScan{State: apiv1.PortScan_STATE_NO_WORKER}
+	if slices.ContainsFunc(s.workers, func(w scanWorker) bool { return slices.Contains(w.spaces, space) }) {
+		out.State = apiv1.PortScan_STATE_NO_WORKER_AT_SITE
+	}
 	// The best that any of the workers can do.
-	rank := map[apiv1.PortScan_State]int{apiv1.PortScan_STATE_NO_WORKER: 0, apiv1.PortScan_STATE_WORKER_OFFLINE: 1, apiv1.PortScan_STATE_GUARDED: 2, apiv1.PortScan_STATE_PARTLY: 3, apiv1.PortScan_STATE_SCANNED: 4}
+	rank := map[apiv1.PortScan_State]int{
+		apiv1.PortScan_STATE_WORKER_OFFLINE: 1, apiv1.PortScan_STATE_WAITS_FOR_GUARD: 2, apiv1.PortScan_STATE_GUARDED: 3, apiv1.PortScan_STATE_PARTLY: 4, apiv1.PortScan_STATE_SCANNED: 5,
+	}
+	mine := s.inCharge(space, site)
 	for _, w := range s.workers {
-		if !slices.Contains(w.spaces, space) {
+		if !slices.Contains(mine, w.named.GetId()) {
 			continue
 		}
 		p := &apiv1.PortScan{Worker: w.named}
@@ -164,6 +180,8 @@ func (s *rangeScans) of(space string, n netip.Prefix, off bool) *apiv1.PortScan 
 		switch {
 		case !w.online:
 			p.State = apiv1.PortScan_STATE_WORKER_OFFLINE
+		case w.waits:
+			p.State = apiv1.PortScan_STATE_WAITS_FOR_GUARD
 		case all:
 			p.State = apiv1.PortScan_STATE_SCANNED
 		case some:

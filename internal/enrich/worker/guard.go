@@ -54,7 +54,11 @@ func (r *runner) lookAtGuard(ctx context.Context, dir string) {
 	r.mu.Lock()
 	before := r.unguarded
 	r.unguarded, r.reach, r.host, r.hasGuard, r.connected, r.ownNets = problem, s.Reach, s.Host, hasGuard, connected, own
+	awaits := r.awaitsLocked()
 	r.mu.Unlock()
+	if awaits != "" {
+		r.limits.Forget() // nothing new begins, and what's open ends
+	}
 	switch {
 	case problem == before:
 	case problem != "":
@@ -76,20 +80,47 @@ func (r *runner) watchGuard(ctx context.Context, dir string) {
 	}
 }
 
+var errNeedsGuard = errors.New("the firewall guard on this host doesn't say where the worker may go, and it's set to wait for that")
+
+// awaits says why the worker scans nothing until hostguard limits it, or nothing if it needn't wait for that.
+func (r *runner) awaits() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.awaitsLocked()
+}
+
+func (r *runner) awaitsLocked() string {
+	switch {
+	case !r.opts.NeedsGuard:
+		return ""
+	case r.unguarded != "":
+		return r.unguarded
+	case !r.hasGuard:
+		return "hostguard isn't installed there"
+	case r.reach == nil || !r.reach.Only:
+		return "hostguard's settings have no section [worker]"
+	}
+	return ""
+}
+
 // report is what the worker says about itself whenever it asks what's excluded.
 func (r *runner) report() client.Report {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return client.Report{Version: r.opts.Version, Jobs: r.working, Places: cap(r.slots), GuardProblem: r.unguarded, Host: r.host, Reach: r.reach, WholeBlocks: true}
+	problem, awaits := r.unguarded, r.awaitsLocked()
+	if awaits != "" {
+		problem = "" // it reaches nothing
+	}
+	return client.Report{Version: r.opts.Version, Jobs: r.working, Places: cap(r.slots), GuardProblem: problem, WaitsForGuard: awaits, Host: r.host, Reach: r.reach, WholeBlocks: true}
 }
 
 // lets reports whether hostguard lets the worker through to an address, as far as the worker knows. It's no fence:
 // the rules on the host are. But without it, a device that's never reached looks like one that's asleep.
 func (r *runner) lets(ip netip.Addr) bool {
 	r.mu.Lock()
-	reach := r.reach
+	reach, awaits := r.reach, r.awaitsLocked()
 	r.mu.Unlock()
-	return reach.Lets(ip.Unmap())
+	return awaits == "" && reach.Lets(ip.Unmap())
 }
 
 // nets returns the networks that the worker's host is directly attached to. When hostguard is present,

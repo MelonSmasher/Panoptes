@@ -366,6 +366,41 @@ func TestIntegrationLeftAloneAsAWholeElsewhere(t *testing.T) {
 	p.is("somebody wants the other one read since", "10.0.0.152")
 }
 
+// The list says of gear that has its turn soon that it takes nobody for that, and only of that.
+func TestIntegrationWhatIsSaidOfItsTurn(t *testing.T) {
+	t.Parallel()
+	p := newItself(t)
+	p.srv.cfg.FirstLooks = 1
+	p.there("31", extreme+"31", "", true)
+	p.there("32", extreme+"32", "", true)
+	p.there("33", cisco+"33", "", false)  // its maker makes much else
+	p.there("34", extreme+"34", "", true) // a visitor's
+	p.exec(`INSERT INTO visitor_networks (org_id, visitor_network_id, address_space_id, cidr, vlans, scan, ask_names, marked_at) VALUES ('acme', 'v', 'lan', '10.0.0.34/32', '{}', false, false, now())`)
+	const soon, press = "its turn is soon", "somebody has to say that it may be read"
+	says := func(what string, want map[string]string) {
+		t.Helper()
+		list := call(t, p.b.infrastructure().ListGear, &apiv1.ListGearRequest{ManagementNetworkId: p.network})
+		got := map[string]string{}
+		for _, g := range list.GetGear() {
+			got[strings.TrimPrefix(g.GetIpAddresses()[0], "10.0.0.")] = g.GetWhy()
+		}
+		for x, words := range want {
+			if !strings.Contains(got[x], words) {
+				t.Errorf("%s: of %s, the list says %q, want %q", what, x, got[x], words)
+			}
+		}
+		if by := strings.Contains(list.GetCannotRead(), "is read by itself"); by != p.set.GetReadV2CByItself() {
+			t.Errorf("%s: of the network, it says %q", what, list.GetCannotRead())
+		}
+	}
+	p.save(false)
+	says("it takes a press", map[string]string{"31": press, "32": press, "33": press, "34": press})
+	p.save(true)
+	says("it goes by itself", map[string]string{"31": soon, "32": soon, "33": press, "34": press})
+	p.is("one at a time", "10.0.0.31")
+	says("the first one has its turn", map[string]string{"32": soon, "33": press, "34": press})
+}
+
 // If nothing in a network answers its community string, it's probably the wrong one, and it isn't sent to everybody else there right away.
 // Once somebody enters another one, all of them are asked again.
 func TestIntegrationAWrongCommunityString(t *testing.T) {

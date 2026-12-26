@@ -530,6 +530,10 @@ message PortScan {
     STATE_PARTLY = 6;
     // All of it is excluded.
     STATE_EXCLUDED = 7;
+    // The one that is waits until the firewall guard on its host limits where it may go.
+    STATE_WAITS_FOR_GUARD = 8;
+    // There are workers for the address space, and each is only for other sites.
+    STATE_NO_WORKER_AT_SITE = 9;
   }
   State state = 1;
   // The worker that this is about, if it's about one.

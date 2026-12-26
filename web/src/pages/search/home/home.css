@@ -134,17 +134,34 @@
   margin-top: var(--space-4);
 }
 
+/* The numbers share a column that's as wide as the longest of them, so the names line up. */
+.saved-list ul {
+  display: grid;
+  grid-template-columns: minmax(3.25rem, max-content) minmax(0, 1fr);
+  column-gap: 0.875rem;
+}
+
 .saved-list li {
-  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
-  gap: 0 0.875rem;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: inherit;
 }
 
 .saved-list .num {
   font-size: var(--size-heading);
 }
 
-.saved-list li > div {
+/* What changed is next to the search, or below it where that's too narrow. */
+.saved-list__what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.875rem;
+}
+
+.saved-list__what > div {
   display: grid;
+  flex: 1 1 11rem;
   justify-items: start;
 }
 
@@ -159,7 +176,7 @@
   font-weight: 700;
 }
 
-.saved-list li > a {
+.saved-list__what > a {
   font-size: 0.875rem;
 }
 

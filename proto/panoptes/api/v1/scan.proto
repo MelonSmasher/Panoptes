@@ -91,6 +91,9 @@ enum ScanState {
   // Its addresses there are in networks for visitors, where nobody is scanned but switches, routers, access points
   // and what somebody has marked as known.
   SCAN_STATE_VISITING = 11;
+  // There are workers for the address space, and each is only for other sites than DeviceScan.nobody_at, where the device is. If that's unset,
+  // nobody knows at which site it is, and that takes a worker without sites.
+  SCAN_STATE_NO_WORKER_AT_SITE = 12;
 }
 
 enum ScanOutcome {
@@ -158,6 +161,23 @@ message DeviceScan {
   Withheld withheld = 20;
   // Whole-block TCP port coverage and eligibility for this device in this address space.
   BlockCoverage blocks = 21;
+  // It's planned, and the worker that will do it isn't there: at a site with workers of its own, only those scan until they've been away for
+  // an hour. If there are several, it's the one that was heard last.
+  Named waits_for = 22;
+  // When that one was last heard.
+  google.protobuf.Timestamp waits_since = 23;
+  Named nobody_at = 24;
+  // The worker in waits_for is there, and waits until the firewall guard on its host limits where it may go.
+  bool waits_for_guard = 25;
+  // Addresses of the device that aren't scanned, because they're at other sites than the one whose workers scan it. What's known of their
+  // ports can be old.
+  repeated AddressElsewhere elsewhere = 26;
+}
+
+message AddressElsewhere {
+  string ip = 1;
+  // Unset if nobody knows at which it is.
+  Named site = 2;
 }
 
 // BlockCoverage reports how far whole-block TCP port scanning has progressed for a device, or why it cannot run.

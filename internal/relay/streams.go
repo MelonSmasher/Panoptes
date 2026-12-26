@@ -66,6 +66,9 @@ const (
 	// jobAckWait is how long a worker may go without a sign of life before another one gets its
 	// job. Workers send one several times a minute.
 	jobAckWait = 2 * time.Minute
+	// jobsMaxAge is how long a job stays that nobody takes. It may begin within an hour, so nobody misses it by then. Without that, those of a
+	// site that has no worker of its own any more would be there forever.
+	jobsMaxAge = 24 * time.Hour
 	// jobsInProgress is how many jobs all workers of one address space together may have.
 	jobsInProgress = 256
 )
@@ -125,6 +128,7 @@ func streams(cfg Config) []jetstream.StreamConfig {
 			Subjects:          []string{"enrich.>"},
 			Retention:         jetstream.WorkQueuePolicy,
 			MaxMsgsPerSubject: 1,
+			MaxAge:            jobsMaxAge,
 			MaxBytes:          cfg.jobBytes,
 			Discard:           jetstream.DiscardNew,
 			Storage:           jetstream.FileStorage,
@@ -248,28 +252,32 @@ func Consumers() map[string]jetstream.ConsumerConfig {
 // JobConsumer returns the consumer that the workers of an address space get their jobs
 // through. A worker can only read through the ones of the address spaces that it's assigned to,
 // and can't even look up whether they're there.
-func JobConsumer(orgID, addressSpaceID string) jetstream.ConsumerConfig {
+//
+// The lane is an address space, or that at one site: see natsauth.SiteLane. Then only that site's own workers read it, and those without sites
+// read the other one. The filters don't overlap.
+func JobConsumer(orgID, lane string) jetstream.ConsumerConfig {
 	return jetstream.ConsumerConfig{
-		Durable:       natsauth.EnrichConsumer(orgID, addressSpaceID),
-		Description:   "The workers of one address space",
-		FilterSubject: wire.EnrichSubject(orgID, addressSpaceID, "*"),
+		Durable:       natsauth.EnrichConsumer(orgID, lane),
+		Description:   "The workers of one address space, or of one site there",
+		FilterSubject: wire.EnrichSubject(orgID, lane, "*"),
 		AckPolicy:     jetstream.AckExplicitPolicy, AckWait: jobAckWait, MaxDeliver: -1, MaxAckPending: jobsInProgress,
 	}
 }
 
-// EnsureJobConsumers creates the consumers for the jobs of every address space, or brings them
-// up to date. It leaves the ones in `known` alone, and adds the others to it. It carries on
+// EnsureJobConsumers creates the consumers for the jobs of every address space, and of every site that has workers of its own there, or brings
+// them up to date. It leaves the ones in `known` alone, and adds the others to it. It carries on
 // after one that fails.
 func EnsureJobConsumers(ctx context.Context, js jetstream.StreamConsumerManager, pool *pgxpool.Pool, known map[string]bool) error {
-	type space struct{ OrgID, ID string }
-	rows, _ := pool.Query(ctx, `SELECT org_id, address_space_id FROM address_spaces ORDER BY 1, 2`)
+	type space struct{ OrgID, ID, Site string }
+	rows, _ := pool.Query(ctx, `SELECT org_id, address_space_id, '' FROM address_spaces
+		UNION SELECT a.org_id, a.address_space_id, s.site_id FROM worker_sites s JOIN worker_address_spaces a USING (org_id, worker_id) ORDER BY 1, 2, 3`)
 	spaces, err := pgx.CollectRows(rows, pgx.RowToStructByPos[space])
 	if err != nil {
 		return fmt.Errorf("relay: listing the address spaces: %w", err)
 	}
 	var errs []error
 	for _, s := range spaces {
-		consumer := JobConsumer(s.OrgID, s.ID)
+		consumer := JobConsumer(s.OrgID, natsauth.SiteLane(s.ID, s.Site))
 		if known[consumer.Durable] {
 			continue
 		}

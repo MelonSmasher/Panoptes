@@ -74,6 +74,29 @@ func TestHangingUp(t *testing.T) {
 	left(t, d, 0)
 }
 
+// Nobody knows any more what the worker may do. What's open ends right away, and nothing new is made until somebody says so again.
+func TestForgettingEverythingHangsUp(t *testing.T) {
+	t.Parallel()
+	limits := nothingExcluded()
+	d := dialer(t, Config{Limits: limits}, job("192.0.2.10"))
+	c, far, err := opened(t, d, "192.0.2.10", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := far.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	limits.Forget()
+	if _, err := far.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Errorf("the device sees %v, want the end of the connection", err)
+	}
+	_ = c.Close()
+	if c, _, err := opened(t, d, "192.0.2.10", false); err == nil {
+		t.Errorf("there's a new connection: %v", c)
+	}
+	left(t, d, 0)
+}
+
 // The connection can be gone before whoever asked for it gets it. Then nobody else will close it.
 func TestHangingUpTooSoon(t *testing.T) {
 	t.Parallel()

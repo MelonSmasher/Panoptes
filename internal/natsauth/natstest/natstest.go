@@ -241,8 +241,14 @@ func (s *Server) Eye(t testing.TB, orgID, siteID, eyeID string, opts ...nats.Opt
 // spaces.
 func (s *Server) Worker(t testing.TB, orgID, workerID string, addressSpaceIDs []string, opts ...nats.Option) *nats.Conn {
 	t.Helper()
+	return s.WorkerAt(t, orgID, workerID, addressSpaceIDs, nil, opts...)
+}
+
+// WorkerAt is Worker for one that's only for some sites.
+func (s *Server) WorkerAt(t testing.TB, orgID, workerID string, addressSpaceIDs, siteIDs []string, opts ...nats.Option) *nats.Conn {
+	t.Helper()
 	return s.connect(t, natsauth.Workers, workerID, func(nkey string) (permissions.Grant, error) {
-		return permissions.Worker(orgID, workerID, nkey, addressSpaceIDs)
+		return permissions.Worker(orgID, workerID, nkey, addressSpaceIDs, siteIDs...)
 	}, opts...)
 }
 

@@ -82,9 +82,18 @@ test.each<[Partial<Scan>, string]>([
     "worker-office was to scan it 3 hours ago, and connected to nothing. It left 192.0.2.7 alone, because the firewall guard on its host doesn't let it there. What's known about its ports is from before that. The next scan is in 6 minutes.",
   ],
   [{ state: "no_worker" }, "Not scanned yet. It isn't scanned, because no worker is for the address space main."],
+  [{ state: "no_worker_at_site", nobodyAt: { id: "s", name: "Harbor" } }, "Not scanned yet. It isn't scanned, because no worker is for its site Harbor: every one is only for others."],
+  [{ state: "no_worker_at_site" }, "Not scanned yet. It isn't scanned, because every worker is only for some sites, and it isn't known at which this device is."],
+  [{ last, due: hours(-0.5), waitsFor: { worker: { id: "w", name: "worker-harbor" }, guard: true } }, "Scanned 3 hours ago by worker-office. It waits for worker-harbor, which waits for the firewall guard on its host."],
+  [{ last, due: hours(-0.5), waitsFor: { worker: { id: "w", name: "worker-harbor" }, heard: hours(-2) } }, "Scanned 3 hours ago by worker-office. It waits for worker-harbor, which was last heard 2 hours ago."],
 ])("says how it stands: %j", async (scan, text) => {
   renderSearch(at, showing(answer(scan)));
   expect(await words()).toBe(text);
+});
+
+test("says which addresses aren't scanned, because they're at another site", async () => {
+  renderSearch(at, showing(answer({ last, due: hours(20), elsewhere: [{ ip: "198.51.100.10", site: { id: "s", name: "Mill" } }] })));
+  expect(await words()).toContain("198.51.100.10 at Mill isn't scanned, because the scans are only for what's at the other site. What's known of the ports there can be old.");
 });
 
 test("with several address spaces, each has its own scans", async () => {

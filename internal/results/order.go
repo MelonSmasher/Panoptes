@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"net/netip"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -57,53 +55,10 @@ const (
 	tellAgain = 24 * time.Hour
 )
 
-// circle is some address spaces and the live workers that they share, if only by way of others.
-type circle struct {
-	spaces []string
-	places int            // of all of its workers
-	at     map[string]int // the places of the workers that each address space has
-}
-
-// circles returns those of one organization. Where workers share only some of their address spaces, one of those
-// can keep the others waiting.
-func (r *Results) circles(ctx context.Context, tx pgx.Tx, org string) ([]*circle, error) {
-	rows, _ := tx.Query(ctx, `
-		SELECT CASE WHEN w.places > 0 THEN w.places ELSE $3 END, array_agg(a.address_space_id ORDER BY a.address_space_id) FROM workers w JOIN worker_address_spaces a USING (org_id, worker_id)
-		WHERE w.org_id = $1 AND w.checked_at > $2 AND EXISTS (SELECT 1 FROM worker_keys k WHERE k.org_id = w.org_id AND k.worker_id = w.worker_id AND k.revoked_at IS NULL)
-		GROUP BY w.worker_id, w.places ORDER BY w.worker_id`, org, r.cfg.Now().Add(-live), usualPlaces)
-	var list []*circle
-	var places int
-	var spaces []string
-	if _, err := pgx.ForEachRow(rows, []any{&places, &spaces}, func() error {
-		joined := &circle{places: places, at: map[string]int{}}
-		for _, s := range spaces {
-			joined.at[s] = places
-		}
-		list = slices.DeleteFunc(list, func(c *circle) bool {
-			if !slices.ContainsFunc(spaces, func(s string) bool { return c.at[s] > 0 }) {
-				return false
-			}
-			joined.places += c.places
-			for s, n := range c.at {
-				joined.at[s] += n
-			}
-			return true
-		})
-		list = append(list, joined)
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("counting the places of the workers: %w", err)
-	}
-	for _, c := range list {
-		c.spaces = slices.Sorted(maps.Keys(c.at))
-	}
-	return list, nil
-}
-
 // out is what a circle's workers have to do already.
 type out struct {
 	all, ordinary, blocks int
-	at                    map[string]int
+	at                    map[lane]int
 	// since is how many jobs have been issued since the last one that went by age.
 	since int
 }
@@ -121,23 +76,24 @@ func (c *circle) blockPlaces(otherDue bool) int {
 }
 
 func (r *Results) out(ctx context.Context, tx pgx.Tx, org string, c *circle) (out, error) {
-	o := out{at: map[string]int{}}
+	o := out{at: map[lane]int{}}
+	spaces, sites := split(c.lanes)
 	// A job counts until it has ended, or is lost. Until then, a worker can be at it. That goes for one that a stopped
 	// worker gave back, too: see settle.
-	rows, _ := tx.Query(ctx, `SELECT address_space_id, count(*), count(*) FILTER (WHERE NOT goes_first), count(*) FILTER (WHERE has_block) FROM enrichment_jobs
-		WHERE org_id = $1 AND address_space_id = ANY($2) AND finished_at IS NULL AND coalesce(lost_at, start_before) > $3 GROUP BY 1`, org, c.spaces, r.cfg.Now())
-	var space string
+	rows, _ := tx.Query(ctx, `SELECT address_space_id, coalesce(for_site_id, ''), count(*), count(*) FILTER (WHERE NOT goes_first), count(*) FILTER (WHERE has_block) FROM enrichment_jobs
+		WHERE org_id = $1 AND (address_space_id, coalesce(for_site_id, '')) IN (SELECT * FROM unnest($2::text[], $4::text[])) AND finished_at IS NULL AND coalesce(lost_at, start_before) > $3 GROUP BY 1, 2`, org, spaces, r.cfg.Now(), sites)
+	var l lane
 	var all, ordinary, blocks int
-	if _, err := pgx.ForEachRow(rows, []any{&space, &all, &ordinary, &blocks}, func() error {
-		o.at[space], o.all, o.ordinary, o.blocks = all, o.all+all, o.ordinary+ordinary, o.blocks+blocks
+	if _, err := pgx.ForEachRow(rows, []any{&l.space, &l.site, &all, &ordinary, &blocks}, func() error {
+		o.at[l], o.all, o.ordinary, o.blocks = all, o.all+all, o.ordinary+ordinary, o.blocks+blocks
 		return nil
 	}); err != nil {
 		return o, fmt.Errorf("counting the jobs that are out: %w", err)
 	}
 	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE aged = 0) FROM (
 			SELECT count(*) FILTER (WHERE by_age) OVER (ORDER BY issued_at DESC, job_id DESC) AS aged FROM (
-				SELECT by_age, issued_at, job_id FROM enrichment_jobs WHERE org_id = $1 AND address_space_id = ANY($2) ORDER BY issued_at DESC, job_id DESC LIMIT $3) j) j`,
-		org, c.spaces, everyNth-1).Scan(&o.since); err != nil {
+				SELECT by_age, issued_at, job_id FROM enrichment_jobs WHERE org_id = $1 AND (address_space_id, coalesce(for_site_id, '')) IN (SELECT * FROM unnest($2::text[], $4::text[])) ORDER BY issued_at DESC, job_id DESC LIMIT $3) j) j`,
+		org, spaces, everyNth-1, sites).Scan(&o.since); err != nil {
 		return o, fmt.Errorf("looking at the last jobs: %w", err)
 	}
 	return o, nil
@@ -150,7 +106,7 @@ func (c *circle) choose(o *out, first, ordinary, oldest []due) (picked []due) {
 	taken := map[schedKey]bool{}
 	next := func(list []due) *due {
 		for i := range list {
-			if d := &list[i]; !taken[d.key()] && o.at[d.space] < c.at[d.space] {
+			if d := &list[i]; !taken[d.key()] && o.at[d.lane] < c.at[d.lane] {
 				return d
 			}
 		}
@@ -183,7 +139,7 @@ func (c *circle) choose(o *out, first, ordinary, oldest []due) (picked []due) {
 		picked = append(picked, p)
 		taken[d.key()] = true
 		o.all++
-		o.at[d.space]++
+		o.at[d.lane]++
 		if !d.first {
 			o.ordinary++
 		}

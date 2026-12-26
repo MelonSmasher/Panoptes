@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -12,7 +14,9 @@ import (
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/enroll/server"
+	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/natsauth"
+	scanning "github.com/melonsmasher/panoptes/internal/results"
 )
 
 // workerSilent is how long a worker can go unheard before it counts as offline. It says something
@@ -35,6 +39,8 @@ func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string
 				WHERE t.org_id = w.org_id AND t.worker_id = w.worker_id AND t.used_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > now()),
 			ARRAY(SELECT ARRAY[a.address_space_id, a.name] FROM worker_address_spaces x JOIN address_spaces a USING (org_id, address_space_id)
 				WHERE x.org_id = w.org_id AND x.worker_id = w.worker_id ORDER BY lower(a.name), a.address_space_id),
+			ARRAY(SELECT ARRAY[l.site_id, l.name] FROM worker_sites x JOIN sites l USING (org_id, site_id)
+				WHERE x.org_id = w.org_id AND x.worker_id = w.worker_id ORDER BY lower(l.name), l.site_id), w.knows_sites, w.waits_for_guard,
 			u.until, coalesce(u.other_name, false), coalesce(w.bus_names < $4, false)
 		FROM workers w
 		LEFT JOIN LATERAL (SELECT nkey, enrolled_at, revoked_at FROM worker_keys k WHERE k.org_id = w.org_id AND k.worker_id = w.worker_id
@@ -50,18 +56,23 @@ func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string
 		w := &apiv1.Worker{}
 		var created time.Time
 		var heard, enrolled, revoked, token, suspended *time.Time
-		var spaces [][]string
-		if err := row.Scan(&w.WorkerId, &w.Name, &created, &heard, &w.SoftwareVersion, &w.Scanning, &w.GuardProblem, &enrolled, &revoked, &token, &spaces, &suspended, &w.SuspendedForOtherName, &w.TooOld); err != nil {
+		var spaces, sites [][]string
+		var knows bool
+		if err := row.Scan(&w.WorkerId, &w.Name, &created, &heard, &w.SoftwareVersion, &w.Scanning, &w.GuardProblem, &enrolled, &revoked, &token, &spaces, &sites, &knows, &w.WaitsForGuard, &suspended, &w.SuspendedForOtherName, &w.TooOld); err != nil {
 			return nil, err
 		}
 		for _, a := range spaces {
 			w.AddressSpaces = append(w.AddressSpaces, &apiv1.Named{Id: a[0], Name: a[1]})
 		}
+		for _, l := range sites {
+			w.Sites = append(w.Sites, &apiv1.Named{Id: l[0], Name: l[1]})
+		}
+		w.IgnoresSites = len(sites) > 0 && !knows && heard != nil
 		w.CreatedAt, w.LastHeardAt, w.EnrolledAt, w.RevokedAt, w.TokenExpiresAt = timestamp(&created), timestamp(heard), timestamp(enrolled), timestamp(revoked), timestamp(token)
 		w.SuspendedUntil = timestamp(suspended)
 		w.State = workerState(now, heard, enrolled, revoked)
 		if w.GetState() != apiv1.WorkerState_WORKER_STATE_ONLINE {
-			w.Scanning, w.GuardProblem = 0, ""
+			w.Scanning, w.GuardProblem, w.WaitsForGuard = 0, "", ""
 		}
 		return w, nil
 	})
@@ -147,6 +158,9 @@ func (s workerService) CreateWorker(ctx context.Context, req *connect.Request[ap
 		if resp.Token, err = s.token(ctx, tx, who.orgID, id, r.GetMinutes()); err != nil {
 			return err
 		}
+		if err := workerSites(ctx, tx, who.orgID, id, r.GetSiteIds()); err != nil {
+			return err
+		}
 		if resp.Worker, err = s.getWorker(ctx, tx, who.orgID, id); err != nil {
 			return err
 		}
@@ -210,6 +224,14 @@ func (s workerService) UpdateWorker(ctx context.Context, req *connect.Request[ap
 		case err != nil:
 			return err
 		}
+		if r.GetSites() != nil {
+			err = workerSites(ctx, tx, who.orgID, r.GetWorkerId(), r.GetSites().GetSiteIds())
+		} else {
+			err = tooManyLanes(server.CheckWorkerLanes(ctx, tx, who.orgID, r.GetWorkerId()))
+		}
+		if err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `UPDATE workers SET name = $3 WHERE org_id = $1 AND worker_id = $2`, who.orgID, r.GetWorkerId(), name)
 		if isDuplicate(err) {
 			return nameTaken("a worker", name)
@@ -225,7 +247,7 @@ func (s workerService) UpdateWorker(ctx context.Context, req *connect.Request[ap
 	if err != nil {
 		return nil, err
 	}
-	s.log.InfoContext(ctx, "changed a worker", "worker", r.GetWorkerId(), "address_spaces", r.GetAddressSpaceIds(), "by", who.id)
+	s.log.InfoContext(ctx, "changed a worker", "worker", r.GetWorkerId(), "address_spaces", r.GetAddressSpaceIds(), "sites", len(resp.GetWorker().GetSites()), "by", who.id)
 	return connect.NewResponse(resp), nil
 }
 
@@ -256,4 +278,70 @@ func (s workerService) RevokeWorker(ctx context.Context, req *connect.Request[ap
 	}
 	s.log.InfoContext(ctx, "revoked a worker", "worker", id, "by", who.id)
 	return connect.NewResponse(&apiv1.RevokeWorkerResponse{}), nil
+}
+
+// workerSites says at which sites a worker scans, instead of those from before.
+func workerSites(ctx context.Context, tx pgx.Tx, orgID, workerID string, ids []string) error {
+	err := server.SetWorkerSites(ctx, tx, orgID, workerID, ids)
+	switch {
+	case errors.Is(err, server.ErrNoSite):
+		return errNoSite
+	case errors.Is(err, server.ErrTooManySites):
+		return refuse(connect.CodeInvalidArgument, "%s", server.ErrTooManySites)
+	}
+	return tooManyLanes(err)
+}
+
+func tooManyLanes(err error) error {
+	if errors.Is(err, server.ErrTooManyLanes) {
+		return refuse(connect.CodeInvalidArgument, "%s", server.ErrTooManyLanes)
+	}
+	return err
+}
+
+// ListScansBySite implements the service.
+func (s workerService) ListScansBySite(ctx context.Context, _ *connect.Request[apiv1.ListScansBySiteRequest]) (*connect.Response[apiv1.ListScansBySiteResponse], error) {
+	org := caller(ctx).orgID
+	list, err := scanning.ScansBySite(ctx, s.pool, identity.OrgID(org), s.now())
+	if err != nil {
+		return nil, err
+	}
+	names, err := namesOf(ctx, s.pool, `SELECT worker_id, name FROM workers WHERE org_id = $1`, org)
+	if err != nil {
+		return nil, err
+	}
+	spaces, err := namesOf(ctx, s.pool, `SELECT address_space_id, name FROM address_spaces WHERE org_id = $1`, org)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListScansBySiteResponse{}
+	for _, l := range list {
+		one := &apiv1.SiteScans{
+			Devices: uint32(l.Devices), Scanned: uint32(l.Scanned), Waiting: uint32(l.Waiting), Underway: uint32(l.Underway), //nolint:gosec // devices
+			OwnWorkers: l.Own, StandIn: l.StandIn,
+		}
+		if l.SiteID != "" {
+			one.Site = &apiv1.Named{Id: l.SiteID, Name: l.SiteName}
+		}
+		if !l.WaitingSince.IsZero() {
+			one.WaitingSince = timestamp(&l.WaitingSince)
+		}
+		if !l.OwnSilentSince.IsZero() {
+			one.OwnSilentSince = timestamp(&l.OwnSilentSince)
+		}
+		for _, id := range l.NobodyIn {
+			one.NobodyIn = append(one.NobodyIn, &apiv1.Named{Id: id, Name: spaces[id]})
+		}
+		for _, b := range l.ByWorker {
+			one.ByWorker = append(one.ByWorker, &apiv1.SiteScans_ByWorker{Worker: &apiv1.Named{Id: b.WorkerID, Name: names[b.WorkerID]}, Devices: uint32(b.Devices)}) //nolint:gosec // devices
+		}
+		for _, id := range l.InCharge {
+			one.InCharge = append(one.InCharge, &apiv1.Named{Id: id, Name: names[id]})
+		}
+		slices.SortFunc(one.InCharge, func(a, b *apiv1.Named) int {
+			return strings.Compare(strings.ToLower(a.GetName()), strings.ToLower(b.GetName()))
+		})
+		resp.Sites = append(resp.Sites, one)
+	}
+	return connect.NewResponse(resp), nil
 }

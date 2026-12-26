@@ -190,6 +190,7 @@ const scanStates: Partial<Record<number, t.ScanState>> = {
   [ApiScanState.NO_ADDRESS]: "no_address",
   [ApiScanState.EXCLUDED]: "excluded",
   [ApiScanState.NO_WORKER]: "no_worker",
+  [ApiScanState.NO_WORKER_AT_SITE]: "no_worker_at_site",
   [ApiScanState.UNSETTLED]: "unsettled",
   [ApiScanState.NOT_OURS]: "not_ours",
   [ApiScanState.TOO_FAR]: "too_far",
@@ -238,7 +239,10 @@ const withholding: Partial<Record<Withheld_Reason, NonNullable<t.Scan["notAsked"
   [Withheld_Reason.PORTS]: "ports",
 };
 
-const scan = ({ addressSpace, state, dueAt, again, cancelled, lastFinishedAt, lastOutcome, lastWorker, lastRefused, lastSilent, lastCancelled, stoppedAnswering, withheld, blocks }: DeviceScan): t.Scan => ({
+const scan = ({ addressSpace, state, dueAt, again, cancelled, lastFinishedAt, lastOutcome, lastWorker, lastRefused, lastSilent, lastCancelled, stoppedAnswering, withheld, blocks, waitsFor, waitsSince, waitsForGuard, elsewhere, nobodyAt }: DeviceScan): t.Scan => ({
+  nobodyAt: maybeNamed(nobodyAt),
+  waitsFor: waitsFor && { worker: maybeNamed(waitsFor), heard: waitsSince && date(waitsSince), guard: waitsForGuard || undefined },
+  elsewhere: elsewhere.length > 0 ? elsewhere.map(({ ip, site }) => ({ ip, site: maybeNamed(site) })) : undefined,
   notAsked: withheld && { why: withholding[withheld.reason] ?? "other", ip: withheld.ip },
   space: named(addressSpace),
   state: scanStates[state] ?? "planned",

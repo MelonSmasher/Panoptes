@@ -44,6 +44,7 @@ func TestCommandLine(t *testing.T) {
 		"healthcheck":           {[]string{"healthcheck"}, env, 1, "isn't running"},
 		"a bad level":           {[]string{"run"}, map[string]string{"PANOPTES_LOG_LEVEL": "loud"}, 2, "PANOPTES_LOG_LEVEL"},
 		"a bad rate":            {[]string{"run"}, map[string]string{"PANOPTES_WORKER_RATE": "0"}, 2, "PANOPTES_WORKER_RATE"},
+		"half a guard":          {[]string{"run"}, map[string]string{"PANOPTES_WORKER_NEEDS_GUARD": "yes"}, 2, "PANOPTES_WORKER_NEEDS_GUARD"},
 		"a bad exclusion":       {[]string{"run"}, map[string]string{"PANOPTES_WORKER_NEVER": "192.0.2.1, printer"}, 2, "PANOPTES_WORKER_NEVER"},
 	} {
 		if code, output := command(t, c.env, "", c.args...); code != c.code || !strings.Contains(output, c.says) {
@@ -86,7 +87,7 @@ func TestEnrollingWhileTheWorkerRuns(t *testing.T) {
 
 func TestSettings(t *testing.T) {
 	t.Parallel()
-	env := map[string]string{"PANOPTES_WORKER_JOBS": "2", "PANOPTES_WORKER_CONNECTIONS": "50", "PANOPTES_WORKER_NEVER": "192.0.2.7, 198.51.100.77/24,2001:db8::1"}
+	env := map[string]string{"PANOPTES_WORKER_JOBS": "2", "PANOPTES_WORKER_CONNECTIONS": "50", "PANOPTES_WORKER_NEEDS_GUARD": "true", "PANOPTES_WORKER_NEVER": "192.0.2.7, 198.51.100.77/24,2001:db8::1"}
 	o, err := options(func(name string) (string, bool) { v, ok := env[name]; return v, ok }, &strings.Builder{})
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +96,7 @@ func TestSettings(t *testing.T) {
 	if o.Version == "" {
 		t.Error("it doesn't know its version")
 	}
-	if o.Jobs != 2 || o.Concurrency != 50 || o.Rate != 0 || o.StateDir != defaultStateDir || o.GuardDir != status.DefaultDir || !slices.Equal(o.Never, never) {
+	if !o.NeedsGuard || o.Jobs != 2 || o.Concurrency != 50 || o.Rate != 0 || o.StateDir != defaultStateDir || o.GuardDir != status.DefaultDir || !slices.Equal(o.Never, never) {
 		t.Errorf("got %+v", o)
 	}
 }

@@ -140,6 +140,10 @@ const (
 	PortScan_STATE_PARTLY PortScan_State = 6
 	// All of it is excluded.
 	PortScan_STATE_EXCLUDED PortScan_State = 7
+	// The one that is waits until the firewall guard on its host limits where it may go.
+	PortScan_STATE_WAITS_FOR_GUARD PortScan_State = 8
+	// There are workers for the address space, and each is only for other sites.
+	PortScan_STATE_NO_WORKER_AT_SITE PortScan_State = 9
 )
 
 // Enum value maps for PortScan_State.
@@ -153,16 +157,20 @@ var (
 		5: "STATE_GUARDED",
 		6: "STATE_PARTLY",
 		7: "STATE_EXCLUDED",
+		8: "STATE_WAITS_FOR_GUARD",
+		9: "STATE_NO_WORKER_AT_SITE",
 	}
 	PortScan_State_value = map[string]int32{
-		"STATE_UNSPECIFIED":    0,
-		"STATE_SCANNED":        1,
-		"STATE_OFF":            2,
-		"STATE_NO_WORKER":      3,
-		"STATE_WORKER_OFFLINE": 4,
-		"STATE_GUARDED":        5,
-		"STATE_PARTLY":         6,
-		"STATE_EXCLUDED":       7,
+		"STATE_UNSPECIFIED":       0,
+		"STATE_SCANNED":           1,
+		"STATE_OFF":               2,
+		"STATE_NO_WORKER":         3,
+		"STATE_WORKER_OFFLINE":    4,
+		"STATE_GUARDED":           5,
+		"STATE_PARTLY":            6,
+		"STATE_EXCLUDED":          7,
+		"STATE_WAITS_FOR_GUARD":   8,
+		"STATE_NO_WORKER_AT_SITE": 9,
 	}
 )
 
@@ -6622,11 +6630,11 @@ const file_panoptes_api_v1_settings_proto_rawDesc = "" +
 	"\x06anchor\x18\x01 \x01(\tR\x06anchor\x12#\n" +
 	"\rsweep_minutes\x18\x02 \x01(\rR\fsweepMinutes\x12\x1b\n" +
 	"\ttcp_ports\x18\x03 \x03(\rR\btcpPortsB\a\n" +
-	"\x05reach\"\xd2\x02\n" +
+	"\x05reach\"\x8a\x03\n" +
 	"\bPortScan\x125\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1f.panoptes.api.v1.PortScan.StateR\x05state\x12.\n" +
 	"\x06worker\x18\x02 \x01(\v2\x16.panoptes.api.v1.NamedR\x06worker\x124\n" +
-	"\x06change\x18\x03 \x01(\v2\x1c.panoptes.api.v1.GuardChangeR\x06change\"\xa8\x01\n" +
+	"\x06change\x18\x03 \x01(\v2\x1c.panoptes.api.v1.GuardChangeR\x06change\"\xe0\x01\n" +
 	"\x05State\x12\x15\n" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rSTATE_SCANNED\x10\x01\x12\r\n" +
@@ -6635,7 +6643,9 @@ const file_panoptes_api_v1_settings_proto_rawDesc = "" +
 	"\x14STATE_WORKER_OFFLINE\x10\x04\x12\x11\n" +
 	"\rSTATE_GUARDED\x10\x05\x12\x10\n" +
 	"\fSTATE_PARTLY\x10\x06\x12\x12\n" +
-	"\x0eSTATE_EXCLUDED\x10\a\"\x9b\x02\n" +
+	"\x0eSTATE_EXCLUDED\x10\a\x12\x19\n" +
+	"\x15STATE_WAITS_FOR_GUARD\x10\b\x12\x1b\n" +
+	"\x17STATE_NO_WORKER_AT_SITE\x10\t\"\x9b\x02\n" +
 	"\vGuardChange\x125\n" +
 	"\x04kind\x18\x01 \x01(\x0e2!.panoptes.api.v1.GuardChange.KindR\x04kind\x12\x12\n" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x1c\n" +

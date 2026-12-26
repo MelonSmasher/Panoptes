@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/api/v1/scan.proto.
  */
 export const file_panoptes_api_v1_scan: GenFile = /*@__PURE__*/
-  fileDesc("ChpwYW5vcHRlcy9hcGkvdjEvc2Nhbi5wcm90bxIPcGFub3B0ZXMuYXBpLnYxIkMKDFNjYW5TZXR0aW5ncxILCgNvZmYYASABKAgSEwoLZXZlcnlfaG91cnMYAiABKA0SEQoJYWxsX3BvcnRzGAMgASgIIkoKDlJlZnVzZWRBZGRyZXNzEgoKAmlwGAEgASgJEiwKBnJlYXNvbhgCIAEoDjIcLnBhbm9wdGVzLmFwaS52MS5TY2FuUmVmdXNhbCKnBAoKRGV2aWNlU2NhbhItCg1hZGRyZXNzX3NwYWNlGAEgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEikKBXN0YXRlGAIgASgOMhoucGFub3B0ZXMuYXBpLnYxLlNjYW5TdGF0ZRIqCgZkdWVfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWFnYWluGAQgASgIEjQKEGxhc3RfZmluaXNoZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjIKDGxhc3Rfb3V0Y29tZRgGIAEoDjIcLnBhbm9wdGVzLmFwaS52MS5TY2FuT3V0Y29tZRIrCgtsYXN0X3dvcmtlchgHIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBI1CgxsYXN0X3JlZnVzZWQYCCADKAsyHy5wYW5vcHRlcy5hcGkudjEuUmVmdXNlZEFkZHJlc3MSEwoLbGFzdF9zaWxlbnQYCSABKAgSEQoJY2FuY2VsbGVkGAogASgIEhYKDmxhc3RfY2FuY2VsbGVkGAsgASgIEhkKEXN0b3BwZWRfYW5zd2VyaW5nGAwgASgNEisKCHdpdGhoZWxkGBQgASgLMhkucGFub3B0ZXMuYXBpLnYxLldpdGhoZWxkEi4KBmJsb2NrcxgVIAEoCzIeLnBhbm9wdGVzLmFwaS52MS5CbG9ja0NvdmVyYWdlIuoCCg1CbG9ja0NvdmVyYWdlEg8KB2VuYWJsZWQYASABKAgSEwoLdHJpZWRfcG9ydHMYAiABKA0SEwoLdG90YWxfcG9ydHMYAyABKA0SEAoIY29tcGxldGUYBCABKAgSEQoJdW5jaGVja2VkGAUgASgIEjcKE2xhc3Rfcm91bmRfZW5kZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjUKEWVzdGltYXRlZF9kb25lX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgl0YXJnZXRfaXAYCCABKAkSDwoHd2h5X25vdBgJIAEoCRInCgdibG9ja2VyGAogASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEhYKDm1hbnVhbF9ydW5uaW5nGAsgASgIEhEKCXVkcF9hc2tlZBgMIAEoDRIRCgltYXlfYWxsb3cYDSABKAgivQEKCFdpdGhoZWxkEjAKBnJlYXNvbhgBIAEoDjIgLnBhbm9wdGVzLmFwaS52MS5XaXRoaGVsZC5SZWFzb24SCgoCaXAYAiABKAkicwoGUmVhc29uEhYKElJFQVNPTl9VTlNQRUNJRklFRBAAEhIKDlJFQVNPTl9NQUNISU5FEAESFwoTUkVBU09OX1VOQ0xBU1NJRklFRBACEhIKDlJFQVNPTl9BRERSRVNTEAMSEAoMUkVBU09OX1BPUlRTEAQiKgoVR2V0RGV2aWNlU2NhbnNSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCSKoAwoWR2V0RGV2aWNlU2NhbnNSZXNwb25zZRIvCghzZXR0aW5ncxgBIAEoCzIdLnBhbm9wdGVzLmFwaS52MS5TY2FuU2V0dGluZ3MSKgoFc2NhbnMYAiADKAsyGy5wYW5vcHRlcy5hcGkudjEuRGV2aWNlU2NhbhI7ChFhbnN3ZXJlZF9pbl9wbGFjZRgDIAMoCzIgLnBhbm9wdGVzLmFwaS52MS5BbnN3ZXJlZEluUGxhY2USOwoObWF5X2Fuc3dlcl9mb3IYBCADKAsyIy5wYW5vcHRlcy5hcGkudjEuQW5zd2VyZWRGb3JOZXR3b3JrEisKCW93bl9wb3J0cxgFIAMoCzIYLnBhbm9wdGVzLmFwaS52MS5Pd25Qb3J0EikKA3ZuYxgGIAEoCzIcLnBhbm9wdGVzLmFwaS52MS5WbmNQaWN0dXJlcxIwCgdjYW1lcmFzGAcgASgLMh8ucGFub3B0ZXMuYXBpLnYxLkNhbWVyYVBpY3R1cmVzEi0KCmJ1c3lfcG9ydHMYCCADKAsyGS5wYW5vcHRlcy5hcGkudjEuQnVzeVBvcnQiqwEKCEJ1c3lQb3J0Ei0KDWFkZHJlc3Nfc3BhY2UYASABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSCgoCaXAYAiABKAkSDAoEcG9ydBgDIAEoDRIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHbGFzdF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiwwEKDkNhbWVyYVBpY3R1cmVzEhMKC3VuYXZhaWxhYmxlGAEgASgIEg8KB2FsbG93ZWQYAiABKAgSIgoCYnkYAyABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSJgoCYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBXBvcnRzGAUgAygNEjAKBWxvb2tzGAYgAygLMiEucGFub3B0ZXMuYXBpLnYxLkNhbWVyYUxvb2tSZXN1bHQivgEKEENhbWVyYUxvb2tSZXN1bHQSLQoNYWRkcmVzc19zcGFjZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIMCgRwb3J0GAIgASgNEjYKB291dGNvbWUYAyABKA4yJS5wYW5vcHRlcy5hcGkudjEuQ2FtZXJhUGljdHVyZU91dGNvbWUSDQoFY29kZWMYBCABKAkSJgoCYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlQKGkFsbG93Q2FtZXJhUGljdHVyZXNSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCRIPCgdhbGxvd2VkGAIgASgIEhIKCnJldHJ5X29ubHkYAyABKAgiTwobQWxsb3dDYW1lcmFQaWN0dXJlc1Jlc3BvbnNlEjAKB2NhbWVyYXMYASABKAsyHy5wYW5vcHRlcy5hcGkudjEuQ2FtZXJhUGljdHVyZXMikwEKD1BpY3R1cmVTZXR0aW5ncxIXCg9jYW1lcmFzX2FsbG93ZWQYASABKAgSIgoCYnkYAiABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKE2NhbWVyYXNfdW5hdmFpbGFibGUYBCABKAgiGwoZR2V0UGljdHVyZVNldHRpbmdzUmVxdWVzdCJQChpHZXRQaWN0dXJlU2V0dGluZ3NSZXNwb25zZRIyCghzZXR0aW5ncxgBIAEoCzIgLnBhbm9wdGVzLmFwaS52MS5QaWN0dXJlU2V0dGluZ3MiNwocVXBkYXRlUGljdHVyZVNldHRpbmdzUmVxdWVzdBIXCg9jYW1lcmFzX2FsbG93ZWQYASABKAgiUwodVXBkYXRlUGljdHVyZVNldHRpbmdzUmVzcG9uc2USMgoIc2V0dGluZ3MYASABKAsyIC5wYW5vcHRlcy5hcGkudjEuUGljdHVyZVNldHRpbmdzIrcBCgtWbmNQaWN0dXJlcxITCgt1bmF2YWlsYWJsZRgBIAEoCBIPCgdhbGxvd2VkGAIgASgIEiIKAmJ5GAMgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEiYKAmF0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVwb3J0cxgFIAMoDRInCgVsb29rcxgGIAMoCzIYLnBhbm9wdGVzLmFwaS52MS5WbmNMb29rItkBCgdWbmNMb29rEi0KDWFkZHJlc3Nfc3BhY2UYASABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSDAoEcG9ydBgCIAEoDRIsCgdvdXRjb21lGAMgASgOMhsucGFub3B0ZXMuYXBpLnYxLlZuY091dGNvbWUSDgoGcmVhc29uGAQgASgJEg0KBXdpZHRoGAUgASgNEg4KBmhlaWdodBgGIAEoDRImCgJhdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZ29uZRgIIAEoCCI9ChdBbGxvd1ZuY1BpY3R1cmVzUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkSDwoHYWxsb3dlZBgCIAEoCCJFChhBbGxvd1ZuY1BpY3R1cmVzUmVzcG9uc2USKQoDdm5jGAEgASgLMhwucGFub3B0ZXMuYXBpLnYxLlZuY1BpY3R1cmVzIucBCg9BbnN3ZXJlZEluUGxhY2USLQoNYWRkcmVzc19zcGFjZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIKCgJpcBgCIAEoCRIRCgl0cmFuc3BvcnQYAyABKAkSDAoEcG9ydBgEIAEoDRIQCghwcm90b2NvbBgFIAEoCRIpCgVzaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHbGFzdF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGbGlzdGVkGAggASgIIsMBChJBbnN3ZXJlZEZvck5ldHdvcmsSDwoHbmV0d29yaxgBIAEoCRIRCgl0cmFuc3BvcnQYAiABKAkSDAoEcG9ydBgDIAEoDRIQCghwcm90b2NvbBgEIAEoCRIRCglhZGRyZXNzZXMYBSABKA0SKQoFc2luY2UYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKB2xhc3RfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wInYKB093blBvcnQSEQoJdHJhbnNwb3J0GAEgASgJEgwKBHBvcnQYAiABKA0SIgoCYnkYAyABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSJgoCYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlQKEVNldE93blBvcnRSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCRIRCgl0cmFuc3BvcnQYAiABKAkSDAoEcG9ydBgDIAEoDRILCgNvd24YBCABKAgiQQoSU2V0T3duUG9ydFJlc3BvbnNlEisKCW93bl9wb3J0cxgBIAMoCzIYLnBhbm9wdGVzLmFwaS52MS5Pd25Qb3J0IiMKDlNjYW5Ob3dSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCSI9Cg9TY2FuTm93UmVzcG9uc2USKgoFc2NhbnMYASADKAsyGy5wYW5vcHRlcy5hcGkudjEuRGV2aWNlU2NhbiIpChRBbGxvd0FsbFBvcnRzUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkiFwoVQWxsb3dBbGxQb3J0c1Jlc3BvbnNlIigKE1NjYW5BbGxQb3J0c1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJIkIKFFNjYW5BbGxQb3J0c1Jlc3BvbnNlEioKBXNjYW5zGAEgAygLMhsucGFub3B0ZXMuYXBpLnYxLkRldmljZVNjYW4iJgoRQ2FuY2VsU2NhblJlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJIkAKEkNhbmNlbFNjYW5SZXNwb25zZRIqCgVzY2FucxgBIAMoCzIbLnBhbm9wdGVzLmFwaS52MS5EZXZpY2VTY2FuIl8KGVVwZGF0ZVNjYW5TZXR0aW5nc1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEi8KCHNldHRpbmdzGAIgASgLMh0ucGFub3B0ZXMuYXBpLnYxLlNjYW5TZXR0aW5ncyJ5ChpVcGRhdGVTY2FuU2V0dGluZ3NSZXNwb25zZRIvCghzZXR0aW5ncxgBIAEoCzIdLnBhbm9wdGVzLmFwaS52MS5TY2FuU2V0dGluZ3MSKgoFc2NhbnMYAiADKAsyGy5wYW5vcHRlcy5hcGkudjEuRGV2aWNlU2Nhbiq4AgoJU2NhblN0YXRlEhoKFlNDQU5fU1RBVEVfVU5TUEVDSUZJRUQQABIWChJTQ0FOX1NUQVRFX1BMQU5ORUQQARIXChNTQ0FOX1NUQVRFX1VOREVSV0FZEAISEgoOU0NBTl9TVEFURV9PRkYQAxIZChVTQ0FOX1NUQVRFX05PX0FERFJFU1MQBBIXChNTQ0FOX1NUQVRFX0VYQ0xVREVEEAUSGAoUU0NBTl9TVEFURV9OT19XT1JLRVIQBhIYChRTQ0FOX1NUQVRFX1VOU0VUVExFRBAHEhcKE1NDQU5fU1RBVEVfTk9UX09VUlMQCBIWChJTQ0FOX1NUQVRFX1RPT19GQVIQCRIYChRTQ0FOX1NUQVRFX1JBTkdFX09GRhAKEhcKE1NDQU5fU1RBVEVfVklTSVRJTkcQCyqYAQoLU2Nhbk91dGNvbWUSHAoYU0NBTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASGQoVU0NBTl9PVVRDT01FX0NPTVBMRVRFEAESGgoWU0NBTl9PVVRDT01FX0NVVF9TSE9SVBACEhgKFFNDQU5fT1VUQ09NRV9SRUZVU0VEEAMSGgoWU0NBTl9PVVRDT01FX0NBTkNFTExFRBAEKrQBCgtTY2FuUmVmdXNhbBIcChhTQ0FOX1JFRlVTQUxfVU5TUEVDSUZJRUQQABIZChVTQ0FOX1JFRlVTQUxfRVhDTFVERUQQARIaChZTQ0FOX1JFRlVTQUxfRk9SQklEREVOEAISHAoYU0NBTl9SRUZVU0FMX1VOUkVBQ0hBQkxFEAMSGAoUU0NBTl9SRUZVU0FMX1RPT19GQVIQBBIYChRTQ0FOX1JFRlVTQUxfR1VBUkRFRBAFKpwCChRDYW1lcmFQaWN0dXJlT3V0Y29tZRImCiJDQU1FUkFfUElDVFVSRV9PVVRDT01FX1VOU1BFQ0lGSUVEEAASHwobQ0FNRVJBX1BJQ1RVUkVfT1VUQ09NRV9TRUVOEAESIAocQ0FNRVJBX1BJQ1RVUkVfT1VUQ09NRV9MT0dJThACEiQKIENBTUVSQV9QSUNUVVJFX09VVENPTUVfTk9fU1RSRUFNEAMSJQohQ0FNRVJBX1BJQ1RVUkVfT1VUQ09NRV9OT19ERUNPREVSEAQSKQolQ0FNRVJBX1BJQ1RVUkVfT1VUQ09NRV9VTktOT1dOX0ZPUk1BVBAFEiEKHUNBTUVSQV9QSUNUVVJFX09VVENPTUVfRkFJTEVEEAYqjgEKClZuY091dGNvbWUSGwoXVk5DX09VVENPTUVfVU5TUEVDSUZJRUQQABIUChBWTkNfT1VUQ09NRV9TRUVOEAESGAoUVk5DX09VVENPTUVfUEFTU1dPUkQQAhIbChdWTkNfT1VUQ09NRV9UVVJORURfQVdBWRADEhYKElZOQ19PVVRDT01FX0ZBSUxFRBAEMtoICgtTY2FuU2VydmljZRJhCg5HZXREZXZpY2VTY2FucxImLnBhbm9wdGVzLmFwaS52MS5HZXREZXZpY2VTY2Fuc1JlcXVlc3QaJy5wYW5vcHRlcy5hcGkudjEuR2V0RGV2aWNlU2NhbnNSZXNwb25zZRJMCgdTY2FuTm93Eh8ucGFub3B0ZXMuYXBpLnYxLlNjYW5Ob3dSZXF1ZXN0GiAucGFub3B0ZXMuYXBpLnYxLlNjYW5Ob3dSZXNwb25zZRJbCgxTY2FuQWxsUG9ydHMSJC5wYW5vcHRlcy5hcGkudjEuU2NhbkFsbFBvcnRzUmVxdWVzdBolLnBhbm9wdGVzLmFwaS52MS5TY2FuQWxsUG9ydHNSZXNwb25zZRJeCg1BbGxvd0FsbFBvcnRzEiUucGFub3B0ZXMuYXBpLnYxLkFsbG93QWxsUG9ydHNSZXF1ZXN0GiYucGFub3B0ZXMuYXBpLnYxLkFsbG93QWxsUG9ydHNSZXNwb25zZRJVCgpDYW5jZWxTY2FuEiIucGFub3B0ZXMuYXBpLnYxLkNhbmNlbFNjYW5SZXF1ZXN0GiMucGFub3B0ZXMuYXBpLnYxLkNhbmNlbFNjYW5SZXNwb25zZRJtChJVcGRhdGVTY2FuU2V0dGluZ3MSKi5wYW5vcHRlcy5hcGkudjEuVXBkYXRlU2NhblNldHRpbmdzUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5VcGRhdGVTY2FuU2V0dGluZ3NSZXNwb25zZRJVCgpTZXRPd25Qb3J0EiIucGFub3B0ZXMuYXBpLnYxLlNldE93blBvcnRSZXF1ZXN0GiMucGFub3B0ZXMuYXBpLnYxLlNldE93blBvcnRSZXNwb25zZRJnChBBbGxvd1ZuY1BpY3R1cmVzEigucGFub3B0ZXMuYXBpLnYxLkFsbG93Vm5jUGljdHVyZXNSZXF1ZXN0GikucGFub3B0ZXMuYXBpLnYxLkFsbG93Vm5jUGljdHVyZXNSZXNwb25zZRJwChNBbGxvd0NhbWVyYVBpY3R1cmVzEisucGFub3B0ZXMuYXBpLnYxLkFsbG93Q2FtZXJhUGljdHVyZXNSZXF1ZXN0GiwucGFub3B0ZXMuYXBpLnYxLkFsbG93Q2FtZXJhUGljdHVyZXNSZXNwb25zZRJtChJHZXRQaWN0dXJlU2V0dGluZ3MSKi5wYW5vcHRlcy5hcGkudjEuR2V0UGljdHVyZVNldHRpbmdzUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5HZXRQaWN0dXJlU2V0dGluZ3NSZXNwb25zZRJ2ChVVcGRhdGVQaWN0dXJlU2V0dGluZ3MSLS5wYW5vcHRlcy5hcGkudjEuVXBkYXRlUGljdHVyZVNldHRpbmdzUmVxdWVzdBouLnBhbm9wdGVzLmFwaS52MS5VcGRhdGVQaWN0dXJlU2V0dGluZ3NSZXNwb25zZUK9AQoTY29tLnBhbm9wdGVzLmFwaS52MUIJU2NhblByb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9hcGkvdjE7YXBpdjGiAgNQQViqAg9QYW5vcHRlcy5BcGkuVjHKAg9QYW5vcHRlc1xBcGlcVjHiAhtQYW5vcHRlc1xBcGlcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6QXBpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
+  fileDesc("ChpwYW5vcHRlcy9hcGkvdjEvc2Nhbi5wcm90bxIPcGFub3B0ZXMuYXBpLnYxIkMKDFNjYW5TZXR0aW5ncxILCgNvZmYYASABKAgSEwoLZXZlcnlfaG91cnMYAiABKA0SEQoJYWxsX3BvcnRzGAMgASgIIkoKDlJlZnVzZWRBZGRyZXNzEgoKAmlwGAEgASgJEiwKBnJlYXNvbhgCIAEoDjIcLnBhbm9wdGVzLmFwaS52MS5TY2FuUmVmdXNhbCL9BQoKRGV2aWNlU2NhbhItCg1hZGRyZXNzX3NwYWNlGAEgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEikKBXN0YXRlGAIgASgOMhoucGFub3B0ZXMuYXBpLnYxLlNjYW5TdGF0ZRIqCgZkdWVfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWFnYWluGAQgASgIEjQKEGxhc3RfZmluaXNoZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjIKDGxhc3Rfb3V0Y29tZRgGIAEoDjIcLnBhbm9wdGVzLmFwaS52MS5TY2FuT3V0Y29tZRIrCgtsYXN0X3dvcmtlchgHIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBI1CgxsYXN0X3JlZnVzZWQYCCADKAsyHy5wYW5vcHRlcy5hcGkudjEuUmVmdXNlZEFkZHJlc3MSEwoLbGFzdF9zaWxlbnQYCSABKAgSEQoJY2FuY2VsbGVkGAogASgIEhYKDmxhc3RfY2FuY2VsbGVkGAsgASgIEhkKEXN0b3BwZWRfYW5zd2VyaW5nGAwgASgNEisKCHdpdGhoZWxkGBQgASgLMhkucGFub3B0ZXMuYXBpLnYxLldpdGhoZWxkEi4KBmJsb2NrcxgVIAEoCzIeLnBhbm9wdGVzLmFwaS52MS5CbG9ja0NvdmVyYWdlEikKCXdhaXRzX2ZvchgWIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIvCgt3YWl0c19zaW5jZRgXIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKQoJbm9ib2R5X2F0GBggASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEhcKD3dhaXRzX2Zvcl9ndWFyZBgZIAEoCBI0CgllbHNld2hlcmUYGiADKAsyIS5wYW5vcHRlcy5hcGkudjEuQWRkcmVzc0Vsc2V3aGVyZSJEChBBZGRyZXNzRWxzZXdoZXJlEgoKAmlwGAEgASgJEiQKBHNpdGUYAiABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQi6gIKDUJsb2NrQ292ZXJhZ2USDwoHZW5hYmxlZBgBIAEoCBITCgt0cmllZF9wb3J0cxgCIAEoDRITCgt0b3RhbF9wb3J0cxgDIAEoDRIQCghjb21wbGV0ZRgEIAEoCBIRCgl1bmNoZWNrZWQYBSABKAgSNwoTbGFzdF9yb3VuZF9lbmRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoRZXN0aW1hdGVkX2RvbmVfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXRhcmdldF9pcBgIIAEoCRIPCgd3aHlfbm90GAkgASgJEicKB2Jsb2NrZXIYCiABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSFgoObWFudWFsX3J1bm5pbmcYCyABKAgSEQoJdWRwX2Fza2VkGAwgASgNEhEKCW1heV9hbGxvdxgNIAEoCCK9AQoIV2l0aGhlbGQSMAoGcmVhc29uGAEgASgOMiAucGFub3B0ZXMuYXBpLnYxLldpdGhoZWxkLlJlYXNvbhIKCgJpcBgCIAEoCSJzCgZSZWFzb24SFgoSUkVBU09OX1VOU1BFQ0lGSUVEEAASEgoOUkVBU09OX01BQ0hJTkUQARIXChNSRUFTT05fVU5DTEFTU0lGSUVEEAISEgoOUkVBU09OX0FERFJFU1MQAxIQCgxSRUFTT05fUE9SVFMQBCIqChVHZXREZXZpY2VTY2Fuc1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJIqgDChZHZXREZXZpY2VTY2Fuc1Jlc3BvbnNlEi8KCHNldHRpbmdzGAEgASgLMh0ucGFub3B0ZXMuYXBpLnYxLlNjYW5TZXR0aW5ncxIqCgVzY2FucxgCIAMoCzIbLnBhbm9wdGVzLmFwaS52MS5EZXZpY2VTY2FuEjsKEWFuc3dlcmVkX2luX3BsYWNlGAMgAygLMiAucGFub3B0ZXMuYXBpLnYxLkFuc3dlcmVkSW5QbGFjZRI7Cg5tYXlfYW5zd2VyX2ZvchgEIAMoCzIjLnBhbm9wdGVzLmFwaS52MS5BbnN3ZXJlZEZvck5ldHdvcmsSKwoJb3duX3BvcnRzGAUgAygLMhgucGFub3B0ZXMuYXBpLnYxLk93blBvcnQSKQoDdm5jGAYgASgLMhwucGFub3B0ZXMuYXBpLnYxLlZuY1BpY3R1cmVzEjAKB2NhbWVyYXMYByABKAsyHy5wYW5vcHRlcy5hcGkudjEuQ2FtZXJhUGljdHVyZXMSLQoKYnVzeV9wb3J0cxgIIAMoCzIZLnBhbm9wdGVzLmFwaS52MS5CdXN5UG9ydCKrAQoIQnVzeVBvcnQSLQoNYWRkcmVzc19zcGFjZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIKCgJpcBgCIAEoCRIMCgRwb3J0GAMgASgNEikKBXNpbmNlGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgdsYXN0X2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLDAQoOQ2FtZXJhUGljdHVyZXMSEwoLdW5hdmFpbGFibGUYASABKAgSDwoHYWxsb3dlZBgCIAEoCBIiCgJieRgDIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBImCgJhdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFcG9ydHMYBSADKA0SMAoFbG9va3MYBiADKAsyIS5wYW5vcHRlcy5hcGkudjEuQ2FtZXJhTG9va1Jlc3VsdCK+AQoQQ2FtZXJhTG9va1Jlc3VsdBItCg1hZGRyZXNzX3NwYWNlGAEgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEgwKBHBvcnQYAiABKA0SNgoHb3V0Y29tZRgDIAEoDjIlLnBhbm9wdGVzLmFwaS52MS5DYW1lcmFQaWN0dXJlT3V0Y29tZRINCgVjb2RlYxgEIAEoCRImCgJhdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiVAoaQWxsb3dDYW1lcmFQaWN0dXJlc1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEg8KB2FsbG93ZWQYAiABKAgSEgoKcmV0cnlfb25seRgDIAEoCCJPChtBbGxvd0NhbWVyYVBpY3R1cmVzUmVzcG9uc2USMAoHY2FtZXJhcxgBIAEoCzIfLnBhbm9wdGVzLmFwaS52MS5DYW1lcmFQaWN0dXJlcyKTAQoPUGljdHVyZVNldHRpbmdzEhcKD2NhbWVyYXNfYWxsb3dlZBgBIAEoCBIiCgJieRgCIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBImCgJhdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGwoTY2FtZXJhc191bmF2YWlsYWJsZRgEIAEoCCIbChlHZXRQaWN0dXJlU2V0dGluZ3NSZXF1ZXN0IlAKGkdldFBpY3R1cmVTZXR0aW5nc1Jlc3BvbnNlEjIKCHNldHRpbmdzGAEgASgLMiAucGFub3B0ZXMuYXBpLnYxLlBpY3R1cmVTZXR0aW5ncyI3ChxVcGRhdGVQaWN0dXJlU2V0dGluZ3NSZXF1ZXN0EhcKD2NhbWVyYXNfYWxsb3dlZBgBIAEoCCJTCh1VcGRhdGVQaWN0dXJlU2V0dGluZ3NSZXNwb25zZRIyCghzZXR0aW5ncxgBIAEoCzIgLnBhbm9wdGVzLmFwaS52MS5QaWN0dXJlU2V0dGluZ3MitwEKC1ZuY1BpY3R1cmVzEhMKC3VuYXZhaWxhYmxlGAEgASgIEg8KB2FsbG93ZWQYAiABKAgSIgoCYnkYAyABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSJgoCYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBXBvcnRzGAUgAygNEicKBWxvb2tzGAYgAygLMhgucGFub3B0ZXMuYXBpLnYxLlZuY0xvb2si2QEKB1ZuY0xvb2sSLQoNYWRkcmVzc19zcGFjZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIMCgRwb3J0GAIgASgNEiwKB291dGNvbWUYAyABKA4yGy5wYW5vcHRlcy5hcGkudjEuVm5jT3V0Y29tZRIOCgZyZWFzb24YBCABKAkSDQoFd2lkdGgYBSABKA0SDgoGaGVpZ2h0GAYgASgNEiYKAmF0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRnb25lGAggASgIIj0KF0FsbG93Vm5jUGljdHVyZXNSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCRIPCgdhbGxvd2VkGAIgASgIIkUKGEFsbG93Vm5jUGljdHVyZXNSZXNwb25zZRIpCgN2bmMYASABKAsyHC5wYW5vcHRlcy5hcGkudjEuVm5jUGljdHVyZXMi5wEKD0Fuc3dlcmVkSW5QbGFjZRItCg1hZGRyZXNzX3NwYWNlGAEgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEgoKAmlwGAIgASgJEhEKCXRyYW5zcG9ydBgDIAEoCRIMCgRwb3J0GAQgASgNEhAKCHByb3RvY29sGAUgASgJEikKBXNpbmNlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIrCgdsYXN0X2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZsaXN0ZWQYCCABKAgiwwEKEkFuc3dlcmVkRm9yTmV0d29yaxIPCgduZXR3b3JrGAEgASgJEhEKCXRyYW5zcG9ydBgCIAEoCRIMCgRwb3J0GAMgASgNEhAKCHByb3RvY29sGAQgASgJEhEKCWFkZHJlc3NlcxgFIAEoDRIpCgVzaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHbGFzdF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAidgoHT3duUG9ydBIRCgl0cmFuc3BvcnQYASABKAkSDAoEcG9ydBgCIAEoDRIiCgJieRgDIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBImCgJhdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiVAoRU2V0T3duUG9ydFJlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEhEKCXRyYW5zcG9ydBgCIAEoCRIMCgRwb3J0GAMgASgNEgsKA293bhgEIAEoCCJBChJTZXRPd25Qb3J0UmVzcG9uc2USKwoJb3duX3BvcnRzGAEgAygLMhgucGFub3B0ZXMuYXBpLnYxLk93blBvcnQiIwoOU2Nhbk5vd1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJIj0KD1NjYW5Ob3dSZXNwb25zZRIqCgVzY2FucxgBIAMoCzIbLnBhbm9wdGVzLmFwaS52MS5EZXZpY2VTY2FuIikKFEFsbG93QWxsUG9ydHNSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCSIXChVBbGxvd0FsbFBvcnRzUmVzcG9uc2UiKAoTU2NhbkFsbFBvcnRzUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkiQgoUU2NhbkFsbFBvcnRzUmVzcG9uc2USKgoFc2NhbnMYASADKAsyGy5wYW5vcHRlcy5hcGkudjEuRGV2aWNlU2NhbiImChFDYW5jZWxTY2FuUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkiQAoSQ2FuY2VsU2NhblJlc3BvbnNlEioKBXNjYW5zGAEgAygLMhsucGFub3B0ZXMuYXBpLnYxLkRldmljZVNjYW4iXwoZVXBkYXRlU2NhblNldHRpbmdzUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkSLwoIc2V0dGluZ3MYAiABKAsyHS5wYW5vcHRlcy5hcGkudjEuU2NhblNldHRpbmdzInkKGlVwZGF0ZVNjYW5TZXR0aW5nc1Jlc3BvbnNlEi8KCHNldHRpbmdzGAEgASgLMh0ucGFub3B0ZXMuYXBpLnYxLlNjYW5TZXR0aW5ncxIqCgVzY2FucxgCIAMoCzIbLnBhbm9wdGVzLmFwaS52MS5EZXZpY2VTY2FuKtoCCglTY2FuU3RhdGUSGgoWU0NBTl9TVEFURV9VTlNQRUNJRklFRBAAEhYKElNDQU5fU1RBVEVfUExBTk5FRBABEhcKE1NDQU5fU1RBVEVfVU5ERVJXQVkQAhISCg5TQ0FOX1NUQVRFX09GRhADEhkKFVNDQU5fU1RBVEVfTk9fQUREUkVTUxAEEhcKE1NDQU5fU1RBVEVfRVhDTFVERUQQBRIYChRTQ0FOX1NUQVRFX05PX1dPUktFUhAGEhgKFFNDQU5fU1RBVEVfVU5TRVRUTEVEEAcSFwoTU0NBTl9TVEFURV9OT1RfT1VSUxAIEhYKElNDQU5fU1RBVEVfVE9PX0ZBUhAJEhgKFFNDQU5fU1RBVEVfUkFOR0VfT0ZGEAoSFwoTU0NBTl9TVEFURV9WSVNJVElORxALEiAKHFNDQU5fU1RBVEVfTk9fV09SS0VSX0FUX1NJVEUQDCqYAQoLU2Nhbk91dGNvbWUSHAoYU0NBTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASGQoVU0NBTl9PVVRDT01FX0NPTVBMRVRFEAESGgoWU0NBTl9PVVRDT01FX0NVVF9TSE9SVBACEhgKFFNDQU5fT1VUQ09NRV9SRUZVU0VEEAMSGgoWU0NBTl9PVVRDT01FX0NBTkNFTExFRBAEKrQBCgtTY2FuUmVmdXNhbBIcChhTQ0FOX1JFRlVTQUxfVU5TUEVDSUZJRUQQABIZChVTQ0FOX1JFRlVTQUxfRVhDTFVERUQQARIaChZTQ0FOX1JFRlVTQUxfRk9SQklEREVOEAISHAoYU0NBTl9SRUZVU0FMX1VOUkVBQ0hBQkxFEAMSGAoUU0NBTl9SRUZVU0FMX1RPT19GQVIQBBIYChRTQ0FOX1JFRlVTQUxfR1VBUkRFRBAFKpwCChRDYW1lcmFQaWN0dXJlT3V0Y29tZRImCiJDQU1FUkFfUElDVFVSRV9PVVRDT01FX1VOU1BFQ0lGSUVEEAASHwobQ0FNRVJBX1BJQ1RVUkVfT1VUQ09NRV9TRUVOEAESIAocQ0FNRVJBX1BJQ1RVUkVfT1VUQ09NRV9MT0dJThACEiQKIENBTUVSQV9QSUNUVVJFX09VVENPTUVfTk9fU1RSRUFNEAMSJQohQ0FNRVJBX1BJQ1RVUkVfT1VUQ09NRV9OT19ERUNPREVSEAQSKQolQ0FNRVJBX1BJQ1RVUkVfT1VUQ09NRV9VTktOT1dOX0ZPUk1BVBAFEiEKHUNBTUVSQV9QSUNUVVJFX09VVENPTUVfRkFJTEVEEAYqjgEKClZuY091dGNvbWUSGwoXVk5DX09VVENPTUVfVU5TUEVDSUZJRUQQABIUChBWTkNfT1VUQ09NRV9TRUVOEAESGAoUVk5DX09VVENPTUVfUEFTU1dPUkQQAhIbChdWTkNfT1VUQ09NRV9UVVJORURfQVdBWRADEhYKElZOQ19PVVRDT01FX0ZBSUxFRBAEMtoICgtTY2FuU2VydmljZRJhCg5HZXREZXZpY2VTY2FucxImLnBhbm9wdGVzLmFwaS52MS5HZXREZXZpY2VTY2Fuc1JlcXVlc3QaJy5wYW5vcHRlcy5hcGkudjEuR2V0RGV2aWNlU2NhbnNSZXNwb25zZRJMCgdTY2FuTm93Eh8ucGFub3B0ZXMuYXBpLnYxLlNjYW5Ob3dSZXF1ZXN0GiAucGFub3B0ZXMuYXBpLnYxLlNjYW5Ob3dSZXNwb25zZRJbCgxTY2FuQWxsUG9ydHMSJC5wYW5vcHRlcy5hcGkudjEuU2NhbkFsbFBvcnRzUmVxdWVzdBolLnBhbm9wdGVzLmFwaS52MS5TY2FuQWxsUG9ydHNSZXNwb25zZRJeCg1BbGxvd0FsbFBvcnRzEiUucGFub3B0ZXMuYXBpLnYxLkFsbG93QWxsUG9ydHNSZXF1ZXN0GiYucGFub3B0ZXMuYXBpLnYxLkFsbG93QWxsUG9ydHNSZXNwb25zZRJVCgpDYW5jZWxTY2FuEiIucGFub3B0ZXMuYXBpLnYxLkNhbmNlbFNjYW5SZXF1ZXN0GiMucGFub3B0ZXMuYXBpLnYxLkNhbmNlbFNjYW5SZXNwb25zZRJtChJVcGRhdGVTY2FuU2V0dGluZ3MSKi5wYW5vcHRlcy5hcGkudjEuVXBkYXRlU2NhblNldHRpbmdzUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5VcGRhdGVTY2FuU2V0dGluZ3NSZXNwb25zZRJVCgpTZXRPd25Qb3J0EiIucGFub3B0ZXMuYXBpLnYxLlNldE93blBvcnRSZXF1ZXN0GiMucGFub3B0ZXMuYXBpLnYxLlNldE93blBvcnRSZXNwb25zZRJnChBBbGxvd1ZuY1BpY3R1cmVzEigucGFub3B0ZXMuYXBpLnYxLkFsbG93Vm5jUGljdHVyZXNSZXF1ZXN0GikucGFub3B0ZXMuYXBpLnYxLkFsbG93Vm5jUGljdHVyZXNSZXNwb25zZRJwChNBbGxvd0NhbWVyYVBpY3R1cmVzEisucGFub3B0ZXMuYXBpLnYxLkFsbG93Q2FtZXJhUGljdHVyZXNSZXF1ZXN0GiwucGFub3B0ZXMuYXBpLnYxLkFsbG93Q2FtZXJhUGljdHVyZXNSZXNwb25zZRJtChJHZXRQaWN0dXJlU2V0dGluZ3MSKi5wYW5vcHRlcy5hcGkudjEuR2V0UGljdHVyZVNldHRpbmdzUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5HZXRQaWN0dXJlU2V0dGluZ3NSZXNwb25zZRJ2ChVVcGRhdGVQaWN0dXJlU2V0dGluZ3MSLS5wYW5vcHRlcy5hcGkudjEuVXBkYXRlUGljdHVyZVNldHRpbmdzUmVxdWVzdBouLnBhbm9wdGVzLmFwaS52MS5VcGRhdGVQaWN0dXJlU2V0dGluZ3NSZXNwb25zZUK9AQoTY29tLnBhbm9wdGVzLmFwaS52MUIJU2NhblByb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9hcGkvdjE7YXBpdjGiAgNQQViqAg9QYW5vcHRlcy5BcGkuVjHKAg9QYW5vcHRlc1xBcGlcVjHiAhtQYW5vcHRlc1xBcGlcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6QXBpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
 
 /**
  * ScanSettings are what someone has chosen for one device. Empty is what's usual.
@@ -176,6 +176,41 @@ export type DeviceScan = Message<"panoptes.api.v1.DeviceScan"> & {
    * @generated from field: panoptes.api.v1.BlockCoverage blocks = 21;
    */
   blocks?: BlockCoverage | undefined;
+
+  /**
+   * It's planned, and the worker that will do it isn't there: at a site with workers of its own, only those scan until they've been away for
+   * an hour. If there are several, it's the one that was heard last.
+   *
+   * @generated from field: panoptes.api.v1.Named waits_for = 22;
+   */
+  waitsFor?: Named | undefined;
+
+  /**
+   * When that one was last heard.
+   *
+   * @generated from field: google.protobuf.Timestamp waits_since = 23;
+   */
+  waitsSince?: Timestamp | undefined;
+
+  /**
+   * @generated from field: panoptes.api.v1.Named nobody_at = 24;
+   */
+  nobodyAt?: Named | undefined;
+
+  /**
+   * The worker in waits_for is there, and waits until the firewall guard on its host limits where it may go.
+   *
+   * @generated from field: bool waits_for_guard = 25;
+   */
+  waitsForGuard: boolean;
+
+  /**
+   * Addresses of the device that aren't scanned, because they're at other sites than the one whose workers scan it. What's known of their
+   * ports can be old.
+   *
+   * @generated from field: repeated panoptes.api.v1.AddressElsewhere elsewhere = 26;
+   */
+  elsewhere: AddressElsewhere[];
 };
 
 /**
@@ -184,6 +219,30 @@ export type DeviceScan = Message<"panoptes.api.v1.DeviceScan"> & {
  */
 export const DeviceScanSchema: GenMessage<DeviceScan> = /*@__PURE__*/
   messageDesc(file_panoptes_api_v1_scan, 2);
+
+/**
+ * @generated from message panoptes.api.v1.AddressElsewhere
+ */
+export type AddressElsewhere = Message<"panoptes.api.v1.AddressElsewhere"> & {
+  /**
+   * @generated from field: string ip = 1;
+   */
+  ip: string;
+
+  /**
+   * Unset if nobody knows at which it is.
+   *
+   * @generated from field: panoptes.api.v1.Named site = 2;
+   */
+  site?: Named | undefined;
+};
+
+/**
+ * Describes the message panoptes.api.v1.AddressElsewhere.
+ * Use `create(AddressElsewhereSchema)` to create a new message.
+ */
+export const AddressElsewhereSchema: GenMessage<AddressElsewhere> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_scan, 3);
 
 /**
  * BlockCoverage reports how far whole-block TCP port scanning has progressed for a device, or why it cannot run.
@@ -287,7 +346,7 @@ export type BlockCoverage = Message<"panoptes.api.v1.BlockCoverage"> & {
  * Use `create(BlockCoverageSchema)` to create a new message.
  */
 export const BlockCoverageSchema: GenMessage<BlockCoverage> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 3);
+  messageDesc(file_panoptes_api_v1_scan, 4);
 
 /**
  * Withheld is why a device isn't asked what it is. Machines and medical devices can come to harm when something arrives that
@@ -314,7 +373,7 @@ export type Withheld = Message<"panoptes.api.v1.Withheld"> & {
  * Use `create(WithheldSchema)` to create a new message.
  */
 export const WithheldSchema: GenMessage<Withheld> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 4);
+  messageDesc(file_panoptes_api_v1_scan, 5);
 
 /**
  * Newer servers may have more reasons.
@@ -360,7 +419,7 @@ export enum Withheld_Reason {
  * Describes the enum panoptes.api.v1.Withheld.Reason.
  */
 export const Withheld_ReasonSchema: GenEnum<Withheld_Reason> = /*@__PURE__*/
-  enumDesc(file_panoptes_api_v1_scan, 4, 0);
+  enumDesc(file_panoptes_api_v1_scan, 5, 0);
 
 /**
  * @generated from message panoptes.api.v1.GetDeviceScansRequest
@@ -377,7 +436,7 @@ export type GetDeviceScansRequest = Message<"panoptes.api.v1.GetDeviceScansReque
  * Use `create(GetDeviceScansRequestSchema)` to create a new message.
  */
 export const GetDeviceScansRequestSchema: GenMessage<GetDeviceScansRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 5);
+  messageDesc(file_panoptes_api_v1_scan, 6);
 
 /**
  * @generated from message panoptes.api.v1.GetDeviceScansResponse
@@ -443,7 +502,7 @@ export type GetDeviceScansResponse = Message<"panoptes.api.v1.GetDeviceScansResp
  * Use `create(GetDeviceScansResponseSchema)` to create a new message.
  */
 export const GetDeviceScansResponseSchema: GenMessage<GetDeviceScansResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 6);
+  messageDesc(file_panoptes_api_v1_scan, 7);
 
 /**
  * BusyPort is a TCP port that only machines, medical devices and adapters have. Many of them take one connection at a time, and refuse
@@ -485,7 +544,7 @@ export type BusyPort = Message<"panoptes.api.v1.BusyPort"> & {
  * Use `create(BusyPortSchema)` to create a new message.
  */
 export const BusyPortSchema: GenMessage<BusyPort> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 7);
+  messageDesc(file_panoptes_api_v1_scan, 8);
 
 /**
  * CameraPictures is how it stands with pictures of a device's cameras. The pictures themselves are with its services.
@@ -539,7 +598,7 @@ export type CameraPictures = Message<"panoptes.api.v1.CameraPictures"> & {
  * Use `create(CameraPicturesSchema)` to create a new message.
  */
 export const CameraPicturesSchema: GenMessage<CameraPictures> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 8);
+  messageDesc(file_panoptes_api_v1_scan, 9);
 
 /**
  * @generated from message panoptes.api.v1.CameraLookResult
@@ -578,7 +637,7 @@ export type CameraLookResult = Message<"panoptes.api.v1.CameraLookResult"> & {
  * Use `create(CameraLookResultSchema)` to create a new message.
  */
 export const CameraLookResultSchema: GenMessage<CameraLookResult> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 9);
+  messageDesc(file_panoptes_api_v1_scan, 10);
 
 /**
  * @generated from message panoptes.api.v1.AllowCameraPicturesRequest
@@ -607,7 +666,7 @@ export type AllowCameraPicturesRequest = Message<"panoptes.api.v1.AllowCameraPic
  * Use `create(AllowCameraPicturesRequestSchema)` to create a new message.
  */
 export const AllowCameraPicturesRequestSchema: GenMessage<AllowCameraPicturesRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 10);
+  messageDesc(file_panoptes_api_v1_scan, 11);
 
 /**
  * @generated from message panoptes.api.v1.AllowCameraPicturesResponse
@@ -624,7 +683,7 @@ export type AllowCameraPicturesResponse = Message<"panoptes.api.v1.AllowCameraPi
  * Use `create(AllowCameraPicturesResponseSchema)` to create a new message.
  */
 export const AllowCameraPicturesResponseSchema: GenMessage<AllowCameraPicturesResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 11);
+  messageDesc(file_panoptes_api_v1_scan, 12);
 
 /**
  * PictureSettings are for every device that nobody has decided about.
@@ -662,7 +721,7 @@ export type PictureSettings = Message<"panoptes.api.v1.PictureSettings"> & {
  * Use `create(PictureSettingsSchema)` to create a new message.
  */
 export const PictureSettingsSchema: GenMessage<PictureSettings> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 12);
+  messageDesc(file_panoptes_api_v1_scan, 13);
 
 /**
  * @generated from message panoptes.api.v1.GetPictureSettingsRequest
@@ -675,7 +734,7 @@ export type GetPictureSettingsRequest = Message<"panoptes.api.v1.GetPictureSetti
  * Use `create(GetPictureSettingsRequestSchema)` to create a new message.
  */
 export const GetPictureSettingsRequestSchema: GenMessage<GetPictureSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 13);
+  messageDesc(file_panoptes_api_v1_scan, 14);
 
 /**
  * @generated from message panoptes.api.v1.GetPictureSettingsResponse
@@ -692,7 +751,7 @@ export type GetPictureSettingsResponse = Message<"panoptes.api.v1.GetPictureSett
  * Use `create(GetPictureSettingsResponseSchema)` to create a new message.
  */
 export const GetPictureSettingsResponseSchema: GenMessage<GetPictureSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 14);
+  messageDesc(file_panoptes_api_v1_scan, 15);
 
 /**
  * @generated from message panoptes.api.v1.UpdatePictureSettingsRequest
@@ -709,7 +768,7 @@ export type UpdatePictureSettingsRequest = Message<"panoptes.api.v1.UpdatePictur
  * Use `create(UpdatePictureSettingsRequestSchema)` to create a new message.
  */
 export const UpdatePictureSettingsRequestSchema: GenMessage<UpdatePictureSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 15);
+  messageDesc(file_panoptes_api_v1_scan, 16);
 
 /**
  * @generated from message panoptes.api.v1.UpdatePictureSettingsResponse
@@ -726,7 +785,7 @@ export type UpdatePictureSettingsResponse = Message<"panoptes.api.v1.UpdatePictu
  * Use `create(UpdatePictureSettingsResponseSchema)` to create a new message.
  */
 export const UpdatePictureSettingsResponseSchema: GenMessage<UpdatePictureSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 16);
+  messageDesc(file_panoptes_api_v1_scan, 17);
 
 /**
  * VncPictures is how it stands with pictures of a device's VNC screens. The pictures themselves are with its services.
@@ -778,7 +837,7 @@ export type VncPictures = Message<"panoptes.api.v1.VncPictures"> & {
  * Use `create(VncPicturesSchema)` to create a new message.
  */
 export const VncPicturesSchema: GenMessage<VncPictures> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 17);
+  messageDesc(file_panoptes_api_v1_scan, 18);
 
 /**
  * VncLook is what came of a look at a VNC screen.
@@ -839,7 +898,7 @@ export type VncLook = Message<"panoptes.api.v1.VncLook"> & {
  * Use `create(VncLookSchema)` to create a new message.
  */
 export const VncLookSchema: GenMessage<VncLook> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 18);
+  messageDesc(file_panoptes_api_v1_scan, 19);
 
 /**
  * @generated from message panoptes.api.v1.AllowVncPicturesRequest
@@ -861,7 +920,7 @@ export type AllowVncPicturesRequest = Message<"panoptes.api.v1.AllowVncPicturesR
  * Use `create(AllowVncPicturesRequestSchema)` to create a new message.
  */
 export const AllowVncPicturesRequestSchema: GenMessage<AllowVncPicturesRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 19);
+  messageDesc(file_panoptes_api_v1_scan, 20);
 
 /**
  * @generated from message panoptes.api.v1.AllowVncPicturesResponse
@@ -878,7 +937,7 @@ export type AllowVncPicturesResponse = Message<"panoptes.api.v1.AllowVncPictures
  * Use `create(AllowVncPicturesResponseSchema)` to create a new message.
  */
 export const AllowVncPicturesResponseSchema: GenMessage<AllowVncPicturesResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 20);
+  messageDesc(file_panoptes_api_v1_scan, 21);
 
 /**
  * AnsweredInPlace is a port where an address in the same network that nobody has gave the same answer. So it isn't
@@ -945,7 +1004,7 @@ export type AnsweredInPlace = Message<"panoptes.api.v1.AnsweredInPlace"> & {
  * Use `create(AnsweredInPlaceSchema)` to create a new message.
  */
 export const AnsweredInPlaceSchema: GenMessage<AnsweredInPlace> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 21);
+  messageDesc(file_panoptes_api_v1_scan, 22);
 
 /**
  * AnsweredForNetwork is the same for a network.
@@ -998,7 +1057,7 @@ export type AnsweredForNetwork = Message<"panoptes.api.v1.AnsweredForNetwork"> &
  * Use `create(AnsweredForNetworkSchema)` to create a new message.
  */
 export const AnsweredForNetworkSchema: GenMessage<AnsweredForNetwork> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 22);
+  messageDesc(file_panoptes_api_v1_scan, 23);
 
 /**
  * OwnPort is a port that somebody has said is really the device's.
@@ -1034,7 +1093,7 @@ export type OwnPort = Message<"panoptes.api.v1.OwnPort"> & {
  * Use `create(OwnPortSchema)` to create a new message.
  */
 export const OwnPortSchema: GenMessage<OwnPort> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 23);
+  messageDesc(file_panoptes_api_v1_scan, 24);
 
 /**
  * @generated from message panoptes.api.v1.SetOwnPortRequest
@@ -1070,7 +1129,7 @@ export type SetOwnPortRequest = Message<"panoptes.api.v1.SetOwnPortRequest"> & {
  * Use `create(SetOwnPortRequestSchema)` to create a new message.
  */
 export const SetOwnPortRequestSchema: GenMessage<SetOwnPortRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 24);
+  messageDesc(file_panoptes_api_v1_scan, 25);
 
 /**
  * @generated from message panoptes.api.v1.SetOwnPortResponse
@@ -1087,7 +1146,7 @@ export type SetOwnPortResponse = Message<"panoptes.api.v1.SetOwnPortResponse"> &
  * Use `create(SetOwnPortResponseSchema)` to create a new message.
  */
 export const SetOwnPortResponseSchema: GenMessage<SetOwnPortResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 25);
+  messageDesc(file_panoptes_api_v1_scan, 26);
 
 /**
  * @generated from message panoptes.api.v1.ScanNowRequest
@@ -1104,7 +1163,7 @@ export type ScanNowRequest = Message<"panoptes.api.v1.ScanNowRequest"> & {
  * Use `create(ScanNowRequestSchema)` to create a new message.
  */
 export const ScanNowRequestSchema: GenMessage<ScanNowRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 26);
+  messageDesc(file_panoptes_api_v1_scan, 27);
 
 /**
  * @generated from message panoptes.api.v1.ScanNowResponse
@@ -1123,7 +1182,7 @@ export type ScanNowResponse = Message<"panoptes.api.v1.ScanNowResponse"> & {
  * Use `create(ScanNowResponseSchema)` to create a new message.
  */
 export const ScanNowResponseSchema: GenMessage<ScanNowResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 27);
+  messageDesc(file_panoptes_api_v1_scan, 28);
 
 /**
  * @generated from message panoptes.api.v1.AllowAllPortsRequest
@@ -1140,7 +1199,7 @@ export type AllowAllPortsRequest = Message<"panoptes.api.v1.AllowAllPortsRequest
  * Use `create(AllowAllPortsRequestSchema)` to create a new message.
  */
 export const AllowAllPortsRequestSchema: GenMessage<AllowAllPortsRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 28);
+  messageDesc(file_panoptes_api_v1_scan, 29);
 
 /**
  * @generated from message panoptes.api.v1.AllowAllPortsResponse
@@ -1153,7 +1212,7 @@ export type AllowAllPortsResponse = Message<"panoptes.api.v1.AllowAllPortsRespon
  * Use `create(AllowAllPortsResponseSchema)` to create a new message.
  */
 export const AllowAllPortsResponseSchema: GenMessage<AllowAllPortsResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 29);
+  messageDesc(file_panoptes_api_v1_scan, 30);
 
 /**
  * @generated from message panoptes.api.v1.ScanAllPortsRequest
@@ -1170,7 +1229,7 @@ export type ScanAllPortsRequest = Message<"panoptes.api.v1.ScanAllPortsRequest">
  * Use `create(ScanAllPortsRequestSchema)` to create a new message.
  */
 export const ScanAllPortsRequestSchema: GenMessage<ScanAllPortsRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 30);
+  messageDesc(file_panoptes_api_v1_scan, 31);
 
 /**
  * @generated from message panoptes.api.v1.ScanAllPortsResponse
@@ -1189,7 +1248,7 @@ export type ScanAllPortsResponse = Message<"panoptes.api.v1.ScanAllPortsResponse
  * Use `create(ScanAllPortsResponseSchema)` to create a new message.
  */
 export const ScanAllPortsResponseSchema: GenMessage<ScanAllPortsResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 31);
+  messageDesc(file_panoptes_api_v1_scan, 32);
 
 /**
  * @generated from message panoptes.api.v1.CancelScanRequest
@@ -1206,7 +1265,7 @@ export type CancelScanRequest = Message<"panoptes.api.v1.CancelScanRequest"> & {
  * Use `create(CancelScanRequestSchema)` to create a new message.
  */
 export const CancelScanRequestSchema: GenMessage<CancelScanRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 32);
+  messageDesc(file_panoptes_api_v1_scan, 33);
 
 /**
  * @generated from message panoptes.api.v1.CancelScanResponse
@@ -1225,7 +1284,7 @@ export type CancelScanResponse = Message<"panoptes.api.v1.CancelScanResponse"> &
  * Use `create(CancelScanResponseSchema)` to create a new message.
  */
 export const CancelScanResponseSchema: GenMessage<CancelScanResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 33);
+  messageDesc(file_panoptes_api_v1_scan, 34);
 
 /**
  * @generated from message panoptes.api.v1.UpdateScanSettingsRequest
@@ -1247,7 +1306,7 @@ export type UpdateScanSettingsRequest = Message<"panoptes.api.v1.UpdateScanSetti
  * Use `create(UpdateScanSettingsRequestSchema)` to create a new message.
  */
 export const UpdateScanSettingsRequestSchema: GenMessage<UpdateScanSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 34);
+  messageDesc(file_panoptes_api_v1_scan, 35);
 
 /**
  * @generated from message panoptes.api.v1.UpdateScanSettingsResponse
@@ -1269,7 +1328,7 @@ export type UpdateScanSettingsResponse = Message<"panoptes.api.v1.UpdateScanSett
  * Use `create(UpdateScanSettingsResponseSchema)` to create a new message.
  */
 export const UpdateScanSettingsResponseSchema: GenMessage<UpdateScanSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_scan, 35);
+  messageDesc(file_panoptes_api_v1_scan, 36);
 
 /**
  * @generated from enum panoptes.api.v1.ScanState
@@ -1360,6 +1419,14 @@ export enum ScanState {
    * @generated from enum value: SCAN_STATE_VISITING = 11;
    */
   VISITING = 11,
+
+  /**
+   * There are workers for the address space, and each is only for other sites than DeviceScan.nobody_at, where the device is. If that's unset,
+   * nobody knows at which site it is, and that takes a worker without sites.
+   *
+   * @generated from enum value: SCAN_STATE_NO_WORKER_AT_SITE = 12;
+   */
+  NO_WORKER_AT_SITE = 12,
 }
 
 /**

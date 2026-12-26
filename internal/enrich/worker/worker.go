@@ -49,6 +49,9 @@ type Options struct {
 	Rate, Concurrency int
 	// NearHops is how far away the networks of its host are. See dial.Config.
 	NearHops int
+	// NeedsGuard is set if it mustn't scan anything unless hostguard's rules on its host say where it may go. Without it, a worker goes on
+	// without them.
+	NeedsGuard bool
 	// Never are addresses that it leaves alone whatever a job says, on top of its own and those
 	// of the services it uses.
 	Never []netip.Prefix
@@ -73,6 +76,8 @@ const (
 	// worker gives back: the bus may not have noticed that the worker has stopped asking, and would
 	// give it the same job again. Nobody else would get it until the bus has given up on that.
 	fetchWait = 5 * time.Second
+	// fewLanes is up to how many lanes each keeps both of its subscriptions.
+	fewLanes = 40
 	// askAgain is how long an address space waits that has asked for a job without waiting for one, because the
 	// others need the free slots too.
 	askAgain = 500 * time.Millisecond
@@ -204,11 +209,16 @@ func Run(ctx context.Context, o Options) error {
 			if err == nil {
 				r.gate.SetRouted(w.Routed())
 				r.cancel(w.Cancelled())
+				r.setSites(w.Sites())
 				stops := map[string]dial.BlockStops{}
 				for space, bs := range w.BlockStops() {
 					stops[space] = dial.BlockStops{Off: bs.Off, Exclusions: bs.Exclusions}
 				}
 				r.limits.SetBlocks(at, stops)
+			}
+			if err == nil && r.awaits() != "" {
+				// It has said so to the server. And it has forgotten the limits as soon as it saw that, so nothing gets connected to.
+				return nil, errNeedsGuard
 			}
 			return limits, err
 		})
@@ -231,16 +241,19 @@ type runner struct {
 	studio   *screenshot.Studio // nil: no screenshots
 	upload   func(ctx context.Context, secret string, file []byte) error
 
-	// pulling is how many address spaces there are to ask for jobs in, and waiting how many of those keep a slot
+	// pulling is how many lanes there are to ask for jobs in, and waiting how many of those keep a slot
 	// while they do.
 	pulling, waiting atomic.Int32
 
 	mu      sync.Mutex
 	working int
-	// ends has a function for each job in progress that ends it, and cancelled the ones that somebody doesn't want.
+	// ends has a function for each job in progress that ends it, lanes where each came from, and cancelled the ones that somebody doesn't want.
 	ends      map[string]context.CancelCauseFunc
 	cancelled map[string]bool
-	problem   map[string]string // by address space, why it gets no jobs
+	from      map[string]lane
+	problem   map[string]string // by lane, why it gets no jobs
+	// sites are the ones that the worker is only for, as it was told last. The JWT can still be for others.
+	sites []string
 	// unguarded is why hostguard's rules don't hold, or empty.
 	unguarded string
 	// reach is which networks hostguard lets the worker into, connected are the directly attached networks
@@ -416,26 +429,26 @@ func (r *runner) watch(ctx context.Context, ask func(context.Context) (map[strin
 // run gets jobs for the address spaces that the worker is assigned to, which can change at any
 // time.
 func (r *runner) run(ctx context.Context) {
-	pulling := map[string]context.CancelFunc{}
+	pulling := map[lane]context.CancelFunc{}
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for {
 		// The JWT can still allow one that has been taken away.
-		assigned := slices.DeleteFunc(slices.Clone(r.identity().AddressSpaceIDs), func(space string) bool { return !r.limits.Assigned(space) })
+		assigned := r.lanes()
 		r.pulling.Store(int32(len(assigned))) //nolint:gosec // a handful, and it's before any of them asks
-		for _, space := range assigned {
-			if pulling[space] == nil {
+		for _, l := range assigned {
+			if pulling[l] == nil {
 				ctx, cancel := context.WithCancel(ctx)
-				pulling[space] = cancel
-				wg.Go(func() { r.pull(ctx, space) })
+				pulling[l] = cancel
+				wg.Go(func() { r.pull(ctx, l) })
 			}
 		}
-		for space, cancel := range pulling {
-			if !slices.Contains(assigned, space) {
-				r.log.InfoContext(ctx, "not assigned to an address space any more", "address_space", space)
+		for l, cancel := range pulling {
+			if !slices.Contains(assigned, l) {
+				r.log.InfoContext(ctx, "not assigned to an address space any more, or not at a site", "address_space", l.space, "site", l.site)
 				cancel()
-				delete(pulling, space)
-				r.setProblem(space, nil)
+				delete(pulling, l)
+				r.setProblem(l.String(), nil)
 			}
 		}
 		select {
@@ -449,8 +462,52 @@ func (r *runner) run(ctx context.Context) {
 	}
 }
 
-// pull does the jobs of one address space, until ctx is cancelled.
-func (r *runner) pull(ctx context.Context, space string) {
+// lane is an address space that the worker does the jobs of, or only what's its site's own there.
+type lane struct{ space, site string }
+
+func (l lane) String() string { return natsauth.SiteLane(l.space, l.site) }
+
+// lanes returns where the worker gets its jobs. One with sites only has theirs, also while its JWT isn't for them yet.
+func (r *runner) lanes() (out []lane) {
+	id := r.identity()
+	r.mu.Lock()
+	sites := r.sites
+	r.mu.Unlock()
+	for _, space := range id.AddressSpaceIDs {
+		if !r.limits.Assigned(space) { // the JWT can still allow one that has been taken away
+			continue
+		}
+		if len(sites) == 0 {
+			out = append(out, lane{space: space})
+		}
+		for _, site := range sites {
+			if slices.Contains(id.SiteIDs, site) {
+				out = append(out, lane{space, site})
+			}
+		}
+	}
+	return out
+}
+
+// errOtherSites ends a job that isn't for this worker any more, since it has other sites. Whoever has them now does all of it.
+var errOtherSites = errors.New("this worker has other sites now")
+
+// setSites takes over the sites that the worker is only for, and ends the jobs that aren't. The bus gives them to somebody else, and there mustn't
+// be two at one device.
+func (r *runner) setSites(sites []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sites = sites
+	for job, l := range r.from {
+		if end := r.ends[job]; end != nil && (l.site == "" && len(sites) > 0 || l.site != "" && !slices.Contains(sites, l.site)) {
+			end(errOtherSites)
+		}
+	}
+}
+
+// pull does the jobs of one lane, until ctx is cancelled.
+func (r *runner) pull(ctx context.Context, l lane) {
+	space := l.String()
 	var jobs sync.WaitGroup
 	defer jobs.Wait()
 	var sub, inbox *nats.Subscription
@@ -483,6 +540,7 @@ func (r *runner) pull(ctx context.Context, space string) {
 		wait := r.pulling.Load() == 1 || int(r.pulling.Load()-r.waiting.Load()) <= cap(r.slots)-len(r.slots)
 		var msg *nats.Msg
 		var err error
+		r.onlyOne(wait, &sub, &inbox)
 		if wait {
 			r.waiting.Add(1)
 			msg, err = r.next(ctx, &sub, space)
@@ -514,8 +572,21 @@ func (r *runner) pull(ctx context.Context, space string) {
 		held := hold(msg)
 		jobs.Go(func() {
 			defer func() { release(); held() }()
-			r.do(ctx, space, msg)
+			r.do(ctx, l, msg)
 		})
+	}
+}
+
+// onlyOne has a lane let go of the subscription that it doesn't need now, if there are many lanes. The bus lets a worker have 100, and there can
+// be 64 lanes.
+func (r *runner) onlyOne(wait bool, sub, inbox **nats.Subscription) {
+	other := sub
+	if wait {
+		other = inbox
+	}
+	if *other != nil && r.pulling.Load() > fewLanes {
+		_ = (*other).Unsubscribe()
+		*other = nil
 	}
 }
 
@@ -610,7 +681,7 @@ func hold(msg *nats.Msg) (release func()) {
 }
 
 // do does one job, and deals with its message.
-func (r *runner) do(ctx context.Context, space string, msg *nats.Msg) {
+func (r *runner) do(ctx context.Context, l lane, msg *nats.Msg) {
 	r.count(1)
 	defer r.count(-1)
 	log := r.log.With("subject", msg.Subject)
@@ -625,6 +696,17 @@ func (r *runner) do(ctx context.Context, space string, msg *nats.Msg) {
 		_ = msg.NakWithDelay(r.fetch) // it came just as the worker was told to stop
 		return
 	}
+	if why := r.awaits(); why != "" {
+		log.InfoContext(ctx, "gave a job back, and waits for the firewall guard", "because", why)
+		_ = msg.NakWithDelay(r.fetch)
+		return
+	}
+	if !slices.Contains(r.lanes(), l) {
+		// It was on its way when the worker got other sites. Whoever has those now does it, and this wasn't a look.
+		log.InfoContext(ctx, "gave a job back that isn't for this worker any more", "site", l.site)
+		_ = msg.NakWithDelay(r.fetch)
+		return
+	}
 	refuse, delivery := "", uint32(0)
 	if meta, err := msg.Metadata(); err == nil {
 		delivery = uint32(min(meta.NumDelivered, contract.MaxDelivery)) //nolint:gosec // it fits
@@ -634,7 +716,7 @@ func (r *runner) do(ctx context.Context, space string, msg *nats.Msg) {
 	}
 	send := func(result *enrichv1.Result) error {
 		result.Delivery = delivery
-		return r.send(ctx, space, result)
+		return r.send(ctx, l.space, result)
 	}
 	// A block may have been too much for a device, and this worker or another one couldn't say so any more. So only the
 	// first delivery has it. If that isn't known, nobody knows whether this is the first one either.
@@ -645,7 +727,7 @@ func (r *runner) do(ctx context.Context, space string, msg *nats.Msg) {
 	if late := time.Since(job.GetStartBefore().AsTime()); late > 0 {
 		refuse = "it's too old"
 	}
-	ctx, over := r.begin(ctx, job.GetJobId())
+	ctx, over := r.begin(ctx, l, job.GetJobId())
 	defer over()
 	if errors.Is(context.Cause(ctx), scan.ErrCancelled) {
 		refuse = "somebody has cancelled it"
@@ -704,20 +786,21 @@ func withoutQuestions(job *enrichv1.Job) {
 
 // begin returns the context of a job, which ends with scan.ErrCancelled if somebody cancels it. That may have
 // happened already. over is to be called at the end.
-func (r *runner) begin(ctx context.Context, job string) (_ context.Context, over func()) {
+func (r *runner) begin(ctx context.Context, l lane, job string) (_ context.Context, over func()) {
 	ctx, end := context.WithCancelCause(ctx)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.ends == nil {
-		r.ends = map[string]context.CancelCauseFunc{}
+		r.ends, r.from = map[string]context.CancelCauseFunc{}, map[string]lane{}
 	}
-	r.ends[job] = end
+	r.ends[job], r.from[job] = end, l
 	if r.cancelled[job] {
 		end(scan.ErrCancelled)
 	}
 	return ctx, func() {
 		r.mu.Lock()
 		delete(r.ends, job)
+		delete(r.from, job)
 		r.mu.Unlock()
 		end(nil)
 	}
@@ -833,39 +916,45 @@ func (r *runner) count(n int) {
 	r.working += n
 }
 
-// setProblem remembers why an address space gets no jobs, and logs it once.
-func (r *runner) setProblem(space string, err error) {
+// setProblem remembers why there are no jobs from a lane, and logs it once.
+func (r *runner) setProblem(lane string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err == nil {
-		if r.problem[space] != "" {
-			r.log.Info("getting jobs again", "address_space", space)
-			delete(r.problem, space)
+		if r.problem[lane] != "" {
+			r.log.Info("getting jobs again", "address_space", lane)
+			delete(r.problem, lane)
 		}
 		return
 	}
-	if r.problem[space] != err.Error() {
-		r.log.Warn("can't get jobs; still trying", "address_space", space, "error", err)
-		r.problem[space] = err.Error()
+	if r.problem[lane] != err.Error() {
+		r.log.Warn("can't get jobs; still trying", "address_space", lane, "error", err)
+		r.problem[lane] = err.Error()
 	}
 }
 
 // status says what the worker is doing, and whether that's its work.
 func (r *runner) status() (ok bool, message string) {
+	lanes := len(r.lanes())
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	spaces := len(r.identity().AddressSpaceIDs)
 	switch {
 	case !r.nc.IsConnected():
 		return false, "not connected to the message bus"
+	case r.awaitsLocked() != "":
+		return false, "scans nothing until the firewall guard limits it: " + r.awaitsLocked()
 	case !r.limits.Fresh():
 		return false, "it isn't known what's excluded, so nothing gets connected to"
 	case spaces == 0:
 		return true, "waiting for an admin to assign address spaces"
-	case len(r.problem) == spaces:
+	case lanes > 0 && len(r.problem) == lanes:
 		return false, "can't get jobs"
 	}
 	message = fmt.Sprintf("doing %d jobs, in %d address spaces", r.working, spaces)
+	if len(r.sites) > 0 {
+		message += fmt.Sprintf(" at %d sites", len(r.sites))
+	}
 	if r.studio != nil {
 		// It's still a worker without them.
 		if p := r.studio.Problem(); p != "" {

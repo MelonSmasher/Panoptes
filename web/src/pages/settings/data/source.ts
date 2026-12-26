@@ -6,7 +6,7 @@ import { sampled, sampleIsByHand, sampleIsFull, sampleIsNew, sampleTriesEveryPor
 import type { VisitorCheck, VisitorNetwork } from "./types";
 import { createSampleSettings } from "./sample";
 import { serverApi } from "./server";
-import type { ChangeFilter, EnrollmentToken, EveryPort, OldDevices, Eye, Logins, LookupKey, ScriptKey, Network, RangeCheck, RangeOffers, RangeSettings, SettingsApi, Switch, SwitchSuggestion, User, Worker, WaitingPerson } from "./types";
+import type { ChangeFilter, EnrollmentToken, EveryPort, OldDevices, Eye, Logins, LookupKey, ScriptKey, Network, RangeCheck, RangeOffers, RangeSettings, SettingsApi, SiteScans, Switch, SwitchSuggestion, User, Worker, WaitingPerson } from "./types";
 import type { SignInSettings } from "./signIn";
 import type { TagRule, TagRuleSettings } from "./tagRules";
 
@@ -32,6 +32,7 @@ interface Parts {
   eyes: Eye[];
   tokens: EnrollmentToken[];
   workers: Worker[];
+  scansBySite: SiteScans[];
   managementNetworks: ManagementNetwork[];
   readsGear: boolean;
   switches: Switch[];
@@ -77,6 +78,9 @@ export const gearQuery = (api: SettingsApi, id: string) =>
   });
 
 export const workersQuery = (api: SettingsApi) => ({ ...partQuery(api, "workers"), refetchInterval: eyesRefresh });
+
+/** Every worker's work, site by site. */
+export const scansBySiteQuery = (api: SettingsApi) => ({ ...partQuery(api, "scansBySite"), refetchInterval: 30_000 });
 
 export const camerasQuery = (api: SettingsApi) => queryOptions({ queryKey: ["settings", "cameras"], queryFn: ({ signal }) => api.cameraPictures(signal) });
 

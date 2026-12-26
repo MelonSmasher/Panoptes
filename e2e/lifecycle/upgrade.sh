@@ -60,6 +60,20 @@ upgrade() {
 	"$deploy/upgrade.sh" "${1:-$E2E_NEW}" --from "$old" --to "$E2E_OUT/backups" --dir "$E2E_STACK"
 }
 
+# Git can replace a file while the container still has its old copy mounted.
+check_files() {
+	local mounts service from to
+	mounts=$(compose config --format json | jq -r --arg tree "$E2E_TREE/" '
+		.services | to_entries[] | .key as $service | .value.volumes[]? |
+		select(.type == "bind" and (.source | startswith($tree))) |
+		[$service, .source, .target] | @tsv')
+	while IFS=$'\t' read -r service from to; do
+		[[ -f $from ]] || continue
+		compose exec --no-TTY "$service" cat "$to" </dev/null | cmp -s "$from" - ||
+			{ echo "$service doesn't see the checked-out version of $to" >&2 && return 1; }
+	done <<<"$mounts"
+}
+
 lifecycle before
 before=$(image panoptes) eye=$(image eye) worker=$(image worker)
 
@@ -82,7 +96,22 @@ upgrade
 [[ $(image panoptes) != "$before" ]] || { echo "that's still the old version" >&2 && exit 1; }
 is "$(image eye) $(image worker)" "$eye $worker" "the eye or the worker isn't the old one any more"
 ! $together || compose --profile late up --detach --no-deps --wait eye worker
+check_files
+step "giving the old worker a site"
+in_database() { compose exec --no-TTY postgres psql -U panoptes_owner -d panoptes -Atqc "$1"; }
+give_site() {
+	in_database "INSERT INTO worker_sites (org_id, worker_id, site_id) SELECT DISTINCT a.org_id, a.worker_id, r.site_id FROM worker_address_spaces a JOIN ranges r USING (org_id, address_space_id) WHERE r.cidr >>= '192.0.2.20' ON CONFLICT DO NOTHING"
+	in_database "SELECT 'the worker has ' || count(*) || ' site' FROM worker_sites" | tee -a "$E2E_OUT/sites.log"
+}
+# lanes WHEN: how many jobs since the last call were for a site's own worker, how many for anybody, and what the worker knows.
+since=$(in_database "SELECT now()")
+lanes() {
+	in_database "SELECT '$1: ' || count(*) FILTER (WHERE for_site_id IS NOT NULL AND finished_at IS NOT NULL) || ' done for the site, ' || count(*) FILTER (WHERE for_site_id IS NULL AND finished_at IS NOT NULL) || ' done for anybody; the worker knows sites: ' || (SELECT string_agg(knows_sites::text, ' ') FROM workers) FROM enrichment_jobs WHERE issued_at > '$since'" | tee -a "$E2E_OUT/sites.log"
+	since=$(in_database "SELECT now()")
+}
+give_site
 lifecycle after
+lanes "new center, old worker"
 healthy after-the-upgrade
 
 step "returning to the old version"
@@ -97,6 +126,7 @@ fi
 is "$(image panoptes) $("${git[@]}" rev-parse HEAD)" "$before $old" "that isn't the old version"
 ! $together || compose --profile late up --detach --no-deps --wait eye worker
 is "$(image eye) $(image worker)" "$eye $worker" "the eye or the worker isn't the old one again"
+check_files
 lifecycle after
 healthy after-the-return
 
@@ -104,5 +134,14 @@ step "upgrading everything"
 upgrade
 compose --profile late up --detach --no-deps --wait eye worker
 [[ $(image eye) != "$eye" && $(image worker) != "$worker" ]] || { echo "that's still the old eye, or the old worker" >&2 && exit 1; }
+check_files
 lifecycle after
+lanes "all new, and the worker has a site"
 healthy at-the-end
+
+step "returning only the central services, with the new worker and its site"
+"$deploy/upgrade.sh" --back --dir "$E2E_STACK"
+[[ $(image worker) != "$worker" ]] || { echo "that's the old worker" >&2 && exit 1; }
+lifecycle after
+lanes "old center, new worker with a site"
+healthy at-the-very-end

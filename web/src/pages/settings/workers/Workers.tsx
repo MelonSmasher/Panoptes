@@ -13,18 +13,21 @@ import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { Ago } from "../../search/parts/Ago";
 import { partQuery, useChange, useSettingsApi, workersQuery } from "../data/source";
-import type { CreatedWorker, Named, Worker, WorkerSettings, WorkerState } from "../data/types";
+import type { CreatedWorker, Named, SiteScans, Worker, WorkerSettings, WorkerState } from "../data/types";
 import { Arrival } from "../eyes/Arrival";
 import { usualServer } from "../eyes/commands";
 import { Until } from "../eyes/Until";
 import { Loaded } from "../parts";
+import { BySite, Done, useScansBySite } from "./BySite";
 import { Cameras } from "./Cameras";
+import { GuardSection } from "./GuardSection";
 import { enrollCommand, startCommand, stopCommand } from "./commands";
 import "../eyes/eyes.css";
 
 /** The programs that connect to devices, and what they're for. */
 export function Workers() {
   const adding = useParams()["*"] === "add";
+  const bySite = useScansBySite();
   return (
     <Section
       title="Workers"
@@ -42,9 +45,10 @@ export function Workers() {
                   <Gaps workers={working} />
                   <Entries>
                     {working.map((worker) => (
-                      <WorkerEntry key={worker.id} worker={worker} />
+                      <WorkerEntry key={worker.id} worker={worker} bySite={bySite} />
                     ))}
                   </Entries>
+                  <BySite sites={bySite} workers={working} />
                 </>
               ) : (
                 <Notice title="Nobody looks at what runs on your devices">
@@ -84,8 +88,8 @@ function Gaps({ workers }: { workers: Worker[] }) {
 
 const looks: Record<WorkerState, EyeState> = { online: "open", waiting: "half", not_enrolled: "half", offline: "closed", revoked: "closed" };
 
-function WorkerEntry({ worker }: { worker: Worker }) {
-  const { name, state, spaces, tokenExpires, lastHeard, version, revoked, suspended, tooOld, unguarded } = worker;
+function WorkerEntry({ worker, bySite = [] }: { worker: Worker; bySite?: SiteScans[] }) {
+  const { name, state, spaces, sites, ignoresSites, waitsForGuard, tokenExpires, lastHeard, version, revoked, suspended, tooOld, unguarded } = worker;
   const isNew = state === "not_enrolled";
   const actions: Action[] = [
     { name: "Edit", panel: (close) => <EditWorker worker={worker} close={close} /> },
@@ -93,6 +97,7 @@ function WorkerEntry({ worker }: { worker: Worker }) {
       name: state === "revoked" ? "Let it back in" : isNew ? "Make a token" : "Give it new keys",
       panel: (close) => <NewKeys worker={worker} close={close} />,
     },
+    ...(sites.length > 0 ? [{ name: "Firewall guard", panel: (close: () => void) => <GuardSection worker={worker} close={close} /> }] : []),
     { name: "Revoke", panel: (close) => <RevokeWorker worker={worker} close={close} /> },
   ];
   return (
@@ -114,9 +119,17 @@ function WorkerEntry({ worker }: { worker: Worker }) {
       {spaces.length > 0 ? (
         <p>
           For the devices in <Pivots filter="aspace" of={spaces} />
+          {sites.length > 0 && <>, only at <Pivots filter="site" of={sites} /></>}
         </p>
       ) : (
         state !== "revoked" && <p className="entry__alarm">It isn't for any address space, so it does nothing</p>
+      )}
+      {ignoresSites && state !== "revoked" && <p className="entry__alarm">Its version doesn't know about sites yet, so it scans at all of them. Upgrade it</p>}
+      <Done worker={worker} sites={bySite} />
+      {waitsForGuard && (
+        <p className="entry__alarm">
+          It waits until the firewall guard on its host limits where it may go: <Untrusted text={waitsForGuard} />
+        </p>
       )}
       {unguarded && (
         <p className="entry__alarm">
@@ -152,7 +165,7 @@ function WorkerEntry({ worker }: { worker: Worker }) {
   );
 }
 
-function standing({ state, scanning, tokenExpires, suspended, otherName }: Worker): ReactNode {
+function standing({ waitsForGuard, state, scanning, tokenExpires, suspended, otherName }: Worker): ReactNode {
   if (suspended && state !== "revoked") {
     return (
       <>
@@ -165,6 +178,7 @@ function standing({ state, scanning, tokenExpires, suspended, otherName }: Worke
   }
   switch (state) {
     case "online":
+      if (waitsForGuard) return "Online, but it scans nothing";
       return scanning > 0 ? `Online, and scanning ${counted(scanning, "device")}` : "Online, with nothing to scan right now";
     case "waiting":
       return "Enrolled, not heard from yet";
@@ -183,8 +197,8 @@ function standing({ state, scanning, tokenExpires, suspended, otherName }: Worke
   }
 }
 
-/** The name, and the address spaces, which are only asked about if there's a choice. */
-function WorkerFields({ worker, spaces, chosen, onChoose }: { worker?: Worker; spaces: Named[]; chosen: string[]; onChoose(ids: string[]): void }) {
+/** The name, the address spaces, and the sites if there's a choice. */
+function WorkerFields({ worker, spaces, chosen, onChoose, sites, at, onSites }: { worker?: Worker; spaces: Named[]; chosen: string[]; onChoose(ids: string[]): void; sites: Named[]; at: string[]; onSites(ids: string[]): void }) {
   return (
     <>
       <TextField label="Name" name="name" defaultValue={worker?.name} placeholder="worker-office" maxLength={100} spellCheck={false} autoCapitalize="off" required autoFocus />
@@ -196,6 +210,9 @@ function WorkerFields({ worker, spaces, chosen, onChoose }: { worker?: Worker; s
         options={spaces.map(({ id, name }) => ({ value: id, label: <Untrusted text={name} /> }))}
         hint="The address spaces that its host can reach. It never connects to anything else."
       />
+      {(sites.length > 1 || at.length > 0) && (
+        <Checks label="Only at these sites" name="sites" value={at} onChange={onSites} options={sites.map(({ id, name }) => ({ value: id, label: <Untrusted text={name} /> }))} hint="Without any, it scans at every site that no other worker is for." />
+      )}
     </>
   );
 }
@@ -204,10 +221,11 @@ function AddWorker({ close }: { close: () => void }) {
   const create = useChange((api, settings: WorkerSettings) => api.createWorker(settings));
   const [created, setCreated] = useState<CreatedWorker>();
   const [picked, setPicked] = useState<string[]>();
+  const [at, setAt] = useState<string[]>([]);
   if (created) return <Setup first={created} close={close} Heading="h2" />;
   return (
     <Loaded query={partQuery(useSettingsApi(), "network")} what="the address spaces">
-      {({ spaces }) => {
+      {({ spaces, sites }) => {
         if (spaces.length === 0) {
           return (
             <p>
@@ -221,9 +239,9 @@ function AddWorker({ close }: { close: () => void }) {
             action="Add the worker"
             busyAction="Adding it…"
             onCancel={close}
-            submit={async (field) => setCreated(await create({ name: field("name").trim(), spaceIds: chosen }))}
+            submit={async (field) => setCreated(await create({ name: field("name").trim(), spaceIds: chosen, siteIds: at }))}
           >
-            <WorkerFields spaces={spaces} chosen={chosen} onChoose={setPicked} />
+            <WorkerFields spaces={spaces} chosen={chosen} onChoose={setPicked} sites={sites} at={at} onSites={setAt} />
           </Form>
         );
       }}
@@ -235,20 +253,21 @@ function EditWorker({ worker, close }: { worker: Worker; close: () => void }) {
   const update = useChange((api, id: string, settings: WorkerSettings) => api.updateWorker(id, settings));
   const done = useDone();
   const [chosen, setChosen] = useState(worker.spaces.map((s) => s.id));
+  const [at, setAt] = useState(worker.sites.map((s) => s.id));
   return (
     <Loaded query={partQuery(useSettingsApi(), "network")} what="the address spaces">
-      {({ spaces }) => (
+      {({ spaces, sites }) => (
         <Form
           action="Save the worker"
           busyAction="Saving it…"
           onCancel={close}
           submit={async (field) => {
-            const { name } = await update(worker.id, { name: field("name").trim(), spaceIds: chosen });
+            const { name } = await update(worker.id, { name: field("name").trim(), spaceIds: chosen, siteIds: at });
             done(`Saved ${name}. It knows within a minute.`);
             close();
           }}
         >
-          <WorkerFields worker={worker} spaces={spaces} chosen={chosen} onChoose={setChosen} />
+          <WorkerFields worker={worker} spaces={spaces} chosen={chosen} onChoose={setChosen} sites={sites} at={at} onSites={setAt} />
         </Form>
       )}
     </Loaded>

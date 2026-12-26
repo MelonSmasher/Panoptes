@@ -18,6 +18,7 @@ func TestChoose(t *testing.T) {
 			if _, space, ok := strings.Cut(n, "@"); ok {
 				d.space = space
 			}
+			d.lane = lane{space: d.space}
 			list = append(list, d)
 		}
 		return list
@@ -40,12 +41,12 @@ func TestChoose(t *testing.T) {
 		{"across transactions", 2, out{since: 4}, line("new1"), line("changed", "old"), line("old", "changed"), "old! new1"},
 		{"and is made up for later if there was no place", 4, out{all: 3, ordinary: 3, since: 9}, line("new1"), line("a"), line("a"), "new1"},
 		{"nothing if all is full", 4, out{all: 4, ordinary: 2}, line("new1"), line("a"), line("a"), ""},
-		{"nothing more where no worker has a place", 8, out{all: 4, ordinary: 4, at: map[string]int{"lab": 4}}, line("new1@lab"), line("a@lab", "b"), line("a@lab", "b"), "b"},
+		{"nothing more where no worker has a place", 8, out{all: 4, ordinary: 4, at: map[lane]int{{space: "lab"}: 4}}, line("new1@lab"), line("a@lab", "b"), line("a@lab", "b"), "b"},
 	} {
 		if c.out.at == nil {
-			c.out.at = map[string]int{}
+			c.out.at = map[lane]int{}
 		}
-		circle := &circle{places: c.places, at: map[string]int{"lan": c.places, "lab": 4}}
+		circle := &circle{places: c.places, at: map[lane]int{{space: "lan"}: c.places, {space: "lab"}: 4}}
 		var got []string
 		for _, d := range circle.choose(&c.out, c.first, c.ordinary, c.oldest) {
 			name := d.device

@@ -433,7 +433,7 @@ func (s settingsService) ListRangeOffers(ctx context.Context, _ *connect.Request
 			out := &apiv1.RangeOffer{
 				Settings: o.settings(), Router: &apiv1.Named{Id: o.device, Name: o.name}, Interface: o.iface, Alias: o.alias, Vlan: uint32(o.vlan), VlanName: o.vlanName, //nolint:gosec // below 4095
 				Addresses: uint32(math.Exp2(float64(32 - o.net.Bits()))), Eye: &apiv1.Named{Id: o.eye.ID, Name: o.eye.Name}, AddressSpace: &apiv1.Named{Id: o.space, Name: spaces[o.space]},
-				Doubts: o.doubts, PortScan: scans.of(o.space, o.net, false), EyeGuard: scans.eyeChange(o.eye.ID, o.leg),
+				Doubts: o.doubts, PortScan: scans.of(o.space, o.site, o.net, false), EyeGuard: scans.eyeChange(o.eye.ID, o.leg),
 			}
 			if at, ok := in.unwanted[spaceNet{o.space, o.net}]; ok {
 				out.DismissedAt = timestamp(&at)

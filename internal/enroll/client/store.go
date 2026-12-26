@@ -41,6 +41,8 @@ type Identity struct {
 	// it's assigned to.
 	WorkerID        string   `json:"worker_id,omitempty"`
 	AddressSpaceIDs []string `json:"address_space_ids,omitempty"`
+	// SiteIDs are the sites that a worker is only for. Without any, it's for all that isn't a site's own.
+	SiteIDs []string `json:"site_ids,omitempty"`
 	// Server is the URL of the enrollment endpoint, and CA the certificate of the only
 	// authority that it, and the NATS servers, are trusted by, in PEM.
 	Server string `json:"server"`

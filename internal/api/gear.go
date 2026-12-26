@@ -173,6 +173,9 @@ func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID st
 	if list, err = s.offerV2C(ctx, tx, orgID, n, list); err != nil {
 		return nil, err
 	}
+	if err := s.soonWords(ctx, tx, orgID, n, list); err != nil {
+		return nil, err
+	}
 	resp := &apiv1.ListGearResponse{NetworkRevision: n.revision(), CanRead: true, GoesOn: &apiv1.ListGearResponse_GoesOn{Since: m.GetReadsByItselfSince(), Eyes: m.GetEyes()}}
 	for _, l := range n.logins {
 		if l.v3 {
@@ -188,6 +191,8 @@ func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID st
 	switch {
 	case !s.cfg.ReadsGear:
 		resp.CanRead, resp.CannotRead = false, gearIsOnlyListed
+	case len(resp.GetGoesOn().GetLogins()) == 0 && n.sendsV2C:
+		resp.CanRead, resp.CannotRead = false, "the network has no login for SNMPv3. Network gear with SNMPv2c is read by itself"
 	case len(resp.GetGoesOn().GetLogins()) == 0:
 		resp.CanRead, resp.CannotRead = false, "the network has no login for SNMPv3, so nothing is read there by itself. Gear with SNMPv2c is read once somebody has chosen it"
 	}

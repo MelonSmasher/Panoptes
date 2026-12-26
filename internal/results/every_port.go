@@ -291,17 +291,22 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 			blocked = append(blocked, r.ID)
 		}
 	}
+	workers, err := loadCrew(ctx, tx, string(org), now)
+	if err != nil {
+		return fail(err)
+	}
 	since := now.Add(-measuredFor)
 	// A device isn't behind a router if all workers there are in its network, and if it has an open port: that's how a worker finds out. That
 	// a host has an interface in a network, its firewall guard says, and an eye that's on the same one has the range.
 	rows, _ := tx.Query(ctx, `
 		WITH there AS (
-			SELECT a.address_space_id, w.guard_reach FROM workers w JOIN worker_address_spaces a USING (org_id, worker_id)
+			SELECT a.address_space_id, w.guard_reach, w.worker_id FROM workers w JOIN worker_address_spaces a USING (org_id, worker_id)
 			WHERE w.org_id = $1 AND w.checked_at > $7 AND EXISTS (SELECT 1 FROM worker_keys k WHERE k.org_id = w.org_id AND k.worker_id = w.worker_id AND k.revoked_at IS NULL)),
 		beside AS (
 			SELECT r.address_space_id, r.cidr FROM ranges r WHERE r.org_id = $1 AND r.kind = 'attached'
-				AND EXISTS (SELECT 1 FROM there t WHERE t.address_space_id = r.address_space_id)
-				AND NOT EXISTS (SELECT 1 FROM there t WHERE t.address_space_id = r.address_space_id
+				-- Only those that scan at the range's site.
+				AND EXISTS (SELECT 1 FROM there t WHERE t.address_space_id = r.address_space_id AND t.worker_id IN (SELECT worker_id FROM scan_workers($1, r.address_space_id, r.site_id, $8)))
+				AND NOT EXISTS (SELECT 1 FROM there t WHERE t.address_space_id = r.address_space_id AND t.worker_id IN (SELECT worker_id FROM scan_workers($1, r.address_space_id, r.site_id, $8))
 					AND NOT coalesce(t.guard_reach -> 'open' @> jsonb_build_array(jsonb_build_object('network', r.cidr::text, 'interface', r.interface)), false))),
 		took AS (
 			SELECT j.device_id, j.address_space_id, least(extract(epoch FROM r.ended_at - j.issued_at), 3600)::float8 AS seconds
@@ -318,14 +323,14 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 					WHERE b.org_id = $1 AND b.device_id = s.device_id AND b.address_space_id = s.address_space_id AND b.closed_at IS NULL) THEN 'neighbor'
 				WHEN o.reason IN ('machine', 'printer') THEN o.reason
 				WHEN s.stopped_looks >= $6 OR o.reason IS NOT NULL THEN 'troubled'
-				ELSE '' END
+				ELSE '' END, CASE WHEN $9 THEN coalesce(`+atSite("$1", "s.device_id", "s.address_space_id")+`, '') ELSE '' END
 		FROM enrichment_schedule s LEFT JOIN each e USING (device_id, address_space_id)
 		LEFT JOIN LATERAL (SELECT CASE WHEN t.blocked_off THEN t.blocked_reason ELSE 'takes_everything' END AS reason FROM device_block_state t WHERE t.org_id = $1 AND (t.blocked_off OR t.takes_everything_at IS NOT NULL)
 			AND (t.device_id = s.device_id OR t.device_id IN (SELECT a.old_device_id FROM device_aliases a WHERE a.org_id = $1 AND a.new_device_id = s.device_id))
 			ORDER BY t.blocked_reason IN ('machine', 'printer') DESC, t.blocked_reason LIMIT 1) o ON true
 		WHERE s.org_id = $1 AND s.due_at <> 'infinity'
 			AND EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.device_id = s.device_id AND b.address_space_id = s.address_space_id AND b.closed_at IS NULL)
-		ORDER BY s.device_id, s.address_space_id`, org, since, machines, printers, blocked, stoppedLooksLimit, now.Add(-live))
+		ORDER BY s.device_id, s.address_space_id`, org, since, machines, printers, blocked, stoppedLooksLimit, now.Add(-live), now, workers.bySite())
 	type inSpace struct {
 		devices, measured int
 		silent            int
@@ -333,12 +338,14 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 		need, busy        float64
 	}
 	spaces := map[string]*inSpace{}
+	// at is the work of each lane: one site can be through long before the other.
+	at := map[lane]*team{}
 	reasons := map[string][]string{} // the devices, by why they're left out
-	var device, space, why string
+	var device, space, why, site string
 	var seconds *float64
 	var busy float64
 	var near, silent bool
-	if _, err := pgx.ForEachRow(rows, []any{&device, &space, &seconds, &busy, &silent, &near, &why}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&device, &space, &seconds, &busy, &silent, &near, &why, &site}, func() error {
 		s := spaces[space]
 		if s == nil {
 			s = &inSpace{}
@@ -348,6 +355,11 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 			s.scanned++
 		}
 		s.busy += busy
+		l, _ := workers.laneOf(space, site, now)
+		if at[l] == nil {
+			at[l] = &team{}
+		}
+		at[l].busy += busy
 		if trial != nil && !trial[device] {
 			return nil // its usual scans count all the same
 		}
@@ -373,6 +385,7 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 			usual = *seconds
 		}
 		s.need += partSeconds(usual)
+		at[l].need += partSeconds(usual)
 		return nil
 	}); err != nil {
 		return fail(err)
@@ -405,34 +418,41 @@ func EveryPortNow(ctx context.Context, tx pgx.Tx, org identity.OrgID, now time.T
 	if err != nil {
 		return fail(err)
 	}
-	circles, err := (&Results{cfg: Config{Now: func() time.Time { return now }}}).circles(ctx, tx, string(org))
-	if err != nil {
-		return fail(err)
-	}
 	for _, w := range list {
 		s := spaces[w.id]
 		if s == nil || s.devices+s.silent == 0 {
 			continue // nothing to do there
 		}
 		e := Estimate{SpaceID: w.id, SpaceName: w.name, Devices: s.devices, Routed: s.routed, Silent: s.silent, Workers: w.workers, OldWorker: w.old, Measured: s.measured > 0, MostPerHour: w.perMinute * 60}
-		i := slices.IndexFunc(circles, func(c *circle) bool { return c.at[w.id] > 0 })
-		if i < 0 || e.OldWorker {
+		if e.OldWorker {
 			out.Estimates = append(out.Estimates, e)
 			continue
 		}
-		c := circles[i]
-		t := team{places: c.places, forRounds: c.blockPlaces(false)}
-		if t.workers, err = workersIn(ctx, tx, org, c.spaces, now); err != nil {
-			return fail(err)
-		}
-		for _, id := range c.spaces {
-			if o := spaces[id]; o != nil {
-				t.busy, t.need = t.busy+o.busy/observed, t.need+o.need
+		byWorkers, enough := 1, 0
+		var c *circle
+		for _, one := range workers.circles() {
+			if !slices.ContainsFunc(one.lanes, func(l lane) bool { return l.space == w.id && at[l] != nil }) {
+				continue
 			}
+			c = one
+			t := team{places: one.places, forRounds: one.blockPlaces(false), workers: one.workers}
+			for _, l := range one.lanes {
+				if o := at[l]; o != nil {
+					t.busy, t.need = t.busy+o.busy/observed, t.need+o.need
+				}
+			}
+			days, more := t.days()
+			if days == 0 || byWorkers != 0 && days > byWorkers { // 0 is never
+				byWorkers = days
+			}
+			enough = max(enough, more)
+			e.Workers = max(e.Workers, t.workers)
 		}
-		byWorkers, enough := t.days()
+		if c == nil {
+			out.Estimates = append(out.Estimates, e)
+			continue
+		}
 		byRouters := throughRouters(w.perMinute, s.scanned, s.routed)
-		e.Workers = t.workers
 		switch {
 		case byWorkers == 0:
 			e.Limit, e.WorkersNeeded = LimitedByWorkers, enough
@@ -572,14 +592,6 @@ func workingIn(ctx context.Context, q db.Querier, org identity.OrgID, now time.T
 		}
 		return w, nil
 	})
-}
-
-// workersIn counts the workers that are there for any of these address spaces.
-func workersIn(ctx context.Context, q db.Querier, org identity.OrgID, spaces []string, now time.Time) (n int, err error) {
-	err = q.QueryRow(ctx, `SELECT count(DISTINCT w.worker_id) FROM workers w JOIN worker_address_spaces a USING (org_id, worker_id)
-		WHERE w.org_id = $1 AND a.address_space_id = ANY ($2) AND w.checked_at > $3 AND EXISTS (SELECT 1 FROM worker_keys k WHERE k.org_id = w.org_id AND k.worker_id = w.worker_id AND k.revoked_at IS NULL)`,
-		org, spaces, now.Add(-live)).Scan(&n)
-	return n, err
 }
 
 // rangeStopReason is what the database gives as the reason for a range that somebody has left out.
