@@ -92,17 +92,18 @@ async function take({ width, theme, scale = 2, name, path, act, from, to }) {
   }
   await context.close();
 }
-/** The picture that others show for a link to the page. */
+/** The picture that others show for a link to the page: how the page begins, with all eyes open. */
 async function share() {
-  const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+  const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: "reduce" });
   const here = import.meta.dirname;
   await page.route("**/*", (route) => {
     const { pathname } = new URL(route.request().url());
-    const file = [join(here, pathname), join(here, "page", pathname), join(fonts, pathname.split("/").at(-1))].find((f) => existsSync(f) && statSync(f).isFile());
+    const file = [join(here, "page", pathname), join(fonts, pathname.split("/").at(-1)), join(fonts, "../../martian-mono/files", pathname.split("/").at(-1))].find((f) => existsSync(f) && statSync(f).isFile());
     return file ? route.fulfill({ body: readFileSync(file), contentType: types[extname(file)] }) : route.abort();
   });
-  await page.goto("http://localhost/share.html");
-  await page.evaluate(() => document.fonts.ready);
+  await page.goto("http://localhost/index.html");
+  await page.waitForSelector(".moves");
+  await page.waitForTimeout(900);
   await page.screenshot({ path: join(out, "share.png") });
   await page.close();
 }

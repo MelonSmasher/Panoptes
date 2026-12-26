@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
     <title>Panoptes</title>
     <meta name="description" content="Panoptes finds every device on your network, what runs on it and where it's plugged in.">
@@ -14,13 +14,14 @@
     <meta property="og:image" content="https://melonsmasher.github.io/Panoptes/share.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="What's on my network? In black on red, above the addresses of a network as bars">
+    <meta property="og:image:alt" content="What's on my network? In black on red, among dozens of eyes that look at a button: Try the demo">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="color-scheme" content="light dark">
     <link rel="canonical" href="https://melonsmasher.github.io/Panoptes/">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="site.css">
+    <script type="module" src="eyes.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the page</a>
@@ -28,125 +29,143 @@
       <p class="top__name"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="13" fill="#e4000f"/><circle cx="13" cy="13" r="5.5"/></svg>Panoptes</p>
       <nav class="top__links" aria-label="Panoptes">
         <a href="demo/">Demo</a>
+        <a href="#install">Install</a>
         <a href="#guides">Guides</a>
         <a href="https://github.com/MelonSmasher/Panoptes">GitHub</a>
       </nav>
     </header>
 
     <main id="main">
-      <section class="hero">
-        <h1>What’s on <br>my network?</h1>
-        <p class="hero__what">Panoptes finds every device, what runs on it and where it's plugged in.</p>
-        <p class="hero__do"><a class="button" href="demo/">Try the demo</a> <a class="hero__install" href="#install">Install it</a></p>
-      </section>
-      <picture class="strips">
-        <source media="(max-width: 640px)" srcset="pictures/strips-390-light.webp" width="780" height="1286">
-        <source media="(max-width: 1100px)" srcset="pictures/strips-900-light.webp" width="1800" height="814">
-        <img src="pictures/strips-1440-light.webp" width="2880" height="814" alt="Four address ranges, each drawn as a line with a bar for every device. New devices and those with a problem are red and have their names above them.">
-      </picture>
-
-      <section class="ask">
-        <div class="ask__field">
-          <div class="ask__words">
+      <div class="story">
+        <div class="stage">
+          <canvas aria-hidden="true"></canvas>
+          <section class="scene scene--red">
+            <h1>What’s on <br>my network?</h1>
+            <p class="scene__what">Panoptes finds every device, what runs on it and where it's plugged in.</p>
+            <p class="scene__do"><a class="button" href="demo/">Try the demo</a> <a class="scene__second" href="#install">Install it</a></p>
+          </section>
+          <section class="scene scene--white">
             <h2>What has port 3389 open?</h2>
-            <p class="ask__more">Search by port, maker, model, system, certificate, VLAN or known vulnerability.</p>
-          </div>
-          <a class="ask__go" href="demo/?q=port%3A3389"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>Search the demo</a>
-        </div>
-        <picture>
-          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/results-390-dark.webp" width="780" height="1952">
-          <source media="(max-width: 640px)" srcset="pictures/results-390-light.webp" width="780" height="1952">
-          <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/results-900-dark.webp" width="1800" height="1390">
-          <source media="(max-width: 1100px)" srcset="pictures/results-900-light.webp" width="1800" height="1390">
-          <source media="(prefers-color-scheme: dark)" srcset="pictures/results-1440-dark.webp" width="2880" height="1728">
-          <img src="pictures/results-1440-light.webp" width="2880" height="1728" loading="lazy" alt="9 devices with port 3389 open. For each: its name, addresses, the switch and port it's plugged into, and what it answered.">
-        </picture>
-      </section>
-
-      <section class="ask">
-        <div class="ask__field">
-          <div class="ask__words">
+            <a class="ask" href="demo/?q=port%3A3389" aria-label="Search the demo for port:3389"><span class="ask__field"><span class="ask__typed">port:3389</span></span><span class="ask__go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg></span></a>
+            <noscript>
+              <picture>
+                <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/results-390-dark.webp" width="780" height="1952">
+                <source media="(max-width: 640px)" srcset="pictures/results-390-light.webp" width="780" height="1952">
+                <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/results-900-dark.webp" width="1800" height="1390">
+                <source media="(max-width: 1100px)" srcset="pictures/results-900-light.webp" width="1800" height="1390">
+                <source media="(prefers-color-scheme: dark)" srcset="pictures/results-1440-dark.webp" width="2880" height="1728">
+                <img src="pictures/results-1440-light.webp" width="2880" height="1728" loading="lazy" alt="9 devices with port 3389 open. For each: its name, addresses, the switch and port it's plugged into, and what it answered.">
+              </picture>
+            </noscript>
+          </section>
+          <section class="scene scene--black scene--wired">
             <h2>Where is it plugged in?</h2>
-          </div>
-          <a class="ask__go" href="demo/map/site_office"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>Open the map</a>
-        </div>
-        <picture>
-          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/map-390-dark.webp" width="780" height="1896">
-          <source media="(max-width: 640px)" srcset="pictures/map-390-light.webp" width="780" height="1896">
-          <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/map-900-dark.webp" width="1800" height="1122">
-          <source media="(max-width: 1100px)" srcset="pictures/map-900-light.webp" width="1800" height="1122">
-          <source media="(prefers-color-scheme: dark)" srcset="pictures/map-1440-dark.webp" width="2880" height="1124">
-          <img src="pictures/map-1440-light.webp" width="2880" height="1124" loading="lazy" alt="The switch sw-office with its 48 numbered ports. Lines go from them to access points, a router and other switches. Three ports are red, with the names of the devices in them.">
-        </picture>
-      </section>
-
-      <section class="ask">
-        <div class="ask__field">
-          <div class="ask__words">
-            <h2>What is this thing?</h2>
-          </div>
-          <a class="ask__go" href="demo/device/dev_02"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>Open this device</a>
-        </div>
-        <picture>
-          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/device-390-dark.webp" width="780" height="1398">
-          <source media="(max-width: 640px)" srcset="pictures/device-390-light.webp" width="780" height="1398">
-          <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/device-900-dark.webp" width="1800" height="1198">
-          <source media="(max-width: 1100px)" srcset="pictures/device-900-light.webp" width="1800" height="1198">
-          <source media="(prefers-color-scheme: dark)" srcset="pictures/device-1440-dark.webp" width="2880" height="2778">
-          <img src="pictures/device-1440-light.webp" width="2880" height="2778" loading="lazy" alt="The page of a device called tank: likely affected by a vulnerability on ports 80 and 443, probably storage, plugged into port 2 of sw-office, with what its open ports answer.">
-        </picture>
-      </section>
-
-      <section class="ask">
-        <div class="ask__field">
-          <div class="ask__words">
+            <p class="scene__do"><a class="button" href="demo/map/site_office">Open the map</a></p>
+            <noscript>
+              <picture>
+                <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/map-390-dark.webp" width="780" height="1896">
+                <source media="(max-width: 640px)" srcset="pictures/map-390-light.webp" width="780" height="1896">
+                <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/map-900-dark.webp" width="1800" height="1122">
+                <source media="(max-width: 1100px)" srcset="pictures/map-900-light.webp" width="1800" height="1122">
+                <source media="(prefers-color-scheme: dark)" srcset="pictures/map-1440-dark.webp" width="2880" height="1124">
+                <img src="pictures/map-1440-light.webp" width="2880" height="1124" loading="lazy" alt="The switch sw-office with its 48 numbered ports. Lines go from them to access points, a router and other switches. Three ports are red, with the names of the devices in them.">
+              </picture>
+            </noscript>
+          </section>
+          <section class="scene scene--black scene--wired">
             <h2>What if I pull this cable?</h2>
-          </div>
-          <a class="ask__go" href="demo/map/site_office"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>Try it on the map</a>
-        </div>
-        <picture>
-          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/pull-390-dark.webp" width="780" height="1938">
-          <source media="(max-width: 640px)" srcset="pictures/pull-390-light.webp" width="780" height="1938">
-          <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/pull-900-dark.webp" width="1800" height="1082">
-          <source media="(max-width: 1100px)" srcset="pictures/pull-900-light.webp" width="1800" height="1082">
-          <source media="(prefers-color-scheme: dark)" srcset="pictures/pull-1440-dark.webp" width="2880" height="862">
-          <img src="pictures/pull-1440-light.webp" width="2880" height="862" loading="lazy" alt="If you pull the cable to sw-warehouse, at least 6 devices would be cut off from gw-office. Their names and ports are listed.">
-        </picture>
-      </section>
-
-      <section class="ask">
-        <div class="ask__field">
-          <div class="ask__words">
+            <p class="scene__what">At least 6 devices would be cut off: <b>cam-dock-1</b>, <b>cam-dock-2</b>, <b>phone-207</b>, <b>phone-208</b>, <b>phone-209</b> and <b>prn-labels</b>.</p>
+            <noscript>
+              <picture>
+                <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/pull-390-dark.webp" width="780" height="1938">
+                <source media="(max-width: 640px)" srcset="pictures/pull-390-light.webp" width="780" height="1938">
+                <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/pull-900-dark.webp" width="1800" height="1082">
+                <source media="(max-width: 1100px)" srcset="pictures/pull-900-light.webp" width="1800" height="1082">
+                <source media="(prefers-color-scheme: dark)" srcset="pictures/pull-1440-dark.webp" width="2880" height="862">
+                <img src="pictures/pull-1440-light.webp" width="2880" height="862" loading="lazy" alt="If you pull the cable to sw-warehouse, at least 6 devices would be cut off from gw-office. Their names and ports are listed.">
+              </picture>
+            </noscript>
+          </section>
+          <section class="scene scene--black scene--thing">
+            <h2>What is this thing?</h2>
+            <dl class="thing">
+              <div><dt>Name</dt><dd>tank</dd></div>
+              <div><dt>Type</dt><dd>Storage</dd></div>
+              <div><dt>Plugged in at</dt><dd>sw-office, port 2</dd></div>
+              <div><dt>Runs</dt><dd>nginx 1.24.0, OpenSSH 9.2p1, PostgreSQL, Samba</dd></div>
+              <div><dt>Vulnerable to</dt><dd>CVE-2999-10001, critical</dd></div>
+            </dl>
+            <p class="scene__do"><a class="button" href="demo/device/dev_02">Open this device</a></p>
+            <noscript>
+              <picture>
+                <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/device-390-dark.webp" width="780" height="1398">
+                <source media="(max-width: 640px)" srcset="pictures/device-390-light.webp" width="780" height="1398">
+                <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/device-900-dark.webp" width="1800" height="1198">
+                <source media="(max-width: 1100px)" srcset="pictures/device-900-light.webp" width="1800" height="1198">
+                <source media="(prefers-color-scheme: dark)" srcset="pictures/device-1440-dark.webp" width="2880" height="2778">
+                <img src="pictures/device-1440-light.webp" width="2880" height="2778" loading="lazy" alt="The page of a device called tank: likely affected by a vulnerability on ports 80 and 443, probably storage, plugged into port 2 of sw-office, with what its open ports answer.">
+              </picture>
+            </noscript>
+          </section>
+          <section class="scene scene--red scene--day">
             <h2>What happened today?</h2>
-            <p class="ask__more">Panoptes can tell you by email, Slack, Teams, Matrix or webhook.</p>
-          </div>
-          <a class="ask__go" href="demo/monitor/events"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM15 15l7 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>See all events</a>
+            <ul class="scene__what news">
+              <li><b>3:16 PM</b> An unknown DHCP server answers at 192.0.2.66</li>
+              <li><b>2:55 PM</b> bench-pi has a Redis without a password</li>
+              <li><b>8:42 AM</b> Attackers use a vulnerability that tank has</li>
+            </ul>
+            <p class="scene__do"><a class="button" href="demo/monitor/events">See all events</a></p>
+            <noscript>
+              <picture>
+                <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/events-390-dark.webp" width="780" height="1982">
+                <source media="(max-width: 640px)" srcset="pictures/events-390-light.webp" width="780" height="1982">
+                <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/events-900-dark.webp" width="1800" height="1472">
+                <source media="(max-width: 1100px)" srcset="pictures/events-900-light.webp" width="1800" height="1472">
+                <source media="(prefers-color-scheme: dark)" srcset="pictures/events-1440-dark.webp" width="2880" height="1136">
+                <img src="pictures/events-1440-light.webp" width="2880" height="1136" loading="lazy" alt="33 events since midnight, by the hour. Four urgent ones are red, such as a DHCP server that nobody knows and a Redis that answers without a password.">
+              </picture>
+            </noscript>
+          </section>
+          <div class="names" aria-hidden="true"></div>
+          <p class="tag" aria-hidden="true" hidden><b></b><span></span></p>
         </div>
-        <picture>
-          <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/events-390-dark.webp" width="780" height="1982">
-          <source media="(max-width: 640px)" srcset="pictures/events-390-light.webp" width="780" height="1982">
-          <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/events-900-dark.webp" width="1800" height="1472">
-          <source media="(max-width: 1100px)" srcset="pictures/events-900-light.webp" width="1800" height="1472">
-          <source media="(prefers-color-scheme: dark)" srcset="pictures/events-1440-dark.webp" width="2880" height="1136">
-          <img src="pictures/events-1440-light.webp" width="2880" height="1136" loading="lazy" alt="33 events since midnight, by the hour. Four urgent ones are red, such as a DHCP server that nobody knows and a Redis that answers without a password.">
-        </picture>
+      </div>
+
+      <section class="live">
+        <div class="live__words">
+          <h2>It looks like this</h2>
+          <p><button class="button" type="button">Use it right here</button> <a href="demo/">Open the demo</a></p>
+        </div>
+        <div class="live__screen">
+          <picture>
+            <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="pictures/results-390-dark.webp" width="780" height="1952">
+            <source media="(max-width: 640px)" srcset="pictures/results-390-light.webp" width="780" height="1952">
+            <source media="(max-width: 1100px) and (prefers-color-scheme: dark)" srcset="pictures/results-900-dark.webp" width="1800" height="1390">
+            <source media="(max-width: 1100px)" srcset="pictures/results-900-light.webp" width="1800" height="1390">
+            <source media="(prefers-color-scheme: dark)" srcset="pictures/results-1440-dark.webp" width="2880" height="1728">
+            <img src="pictures/results-1440-light.webp" width="2880" height="1728" loading="lazy" alt="9 devices with port 3389 open. For each: its name, addresses, the switch and port it's plugged into, and what it answered.">
+          </picture>
+        </div>
       </section>
 
       <section class="how">
         <h2>It changes nothing on your network</h2>
         <dl class="parts">
-          <div><dt>Eyes</dt><dd>listen, sweep your address ranges and read switches</dd></div>
-          <div><dt>Workers</dt><dd>connect to open ports and look at what answers</dd></div>
-          <div><dt>Central services</dt><dd>put it all together and serve the web UI</dd></div>
+          <div><dt>Eyes</dt><dd>listen, sweep your address ranges and read switches.</dd></div>
+          <div><dt>Workers</dt><dd>connect to open ports and look at what answers.</dd></div>
+          <div><dt>Central services</dt><dd>put it all together and serve the web UI.</dd></div>
         </dl>
       </section>
 
       <section class="install" id="install">
         <h2>Run it yourself</h2>
-        <pre tabindex="0" role="region" aria-label="Commands"><code>git clone https://github.com/MelonSmasher/Panoptes.git panoptes &amp;&amp; cd panoptes
+        <div class="install__commands">
+          <pre tabindex="0" role="region" aria-label="Commands"><code>git clone https://github.com/MelonSmasher/Panoptes.git panoptes &amp;&amp; cd panoptes
 deploy/compose/setup.sh --address 192.0.2.10    <i># this host's own address</i>
 docker compose -f deploy/compose/compose.yaml up -d --wait
 docker compose -f deploy/compose/compose.yaml logs panoptes | grep -o '"setup_code":"[^"]*"'</code></pre>
+          <button class="copy" type="button">Copy</button>
+        </div>
         <p class="install__then">Open <b>https://192.0.2.10:8443</b> and enter the code.</p>
         <p class="install__next"><a class="button" href="https://github.com/MelonSmasher/Panoptes/blob/main/docs/install.md">Read the installation guide</a></p>
       </section>

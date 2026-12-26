@@ -49,7 +49,7 @@ for (const command of commands) if (!readme.includes(command)) problems.push(`th
 const visits = [
   ["/Panoptes/", /What’s on\s+my network\?/],
   ["/Panoptes/demo", /Needs a look/],
-  ...[...page.matchAll(/class="ask__go" href="([^"]+)"/g)].map(([, link]) => [`/Panoptes/${link}`, /Sample data/]),
+  ...[...new Set([...page.matchAll(/href="(demo\/[^"]+)"/g)].map(([, link]) => link))].map((link) => [`/Panoptes/${link}`, /Sample data/]),
   ["/Panoptes/demo/device/dev_02/timeline", /tank/],
   ["/Panoptes/demo/?q=port%3A22", /devices? with port 22/],
   ["/Panoptes/demo/settings/switches", /sw-office/],
