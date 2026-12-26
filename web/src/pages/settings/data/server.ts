@@ -523,6 +523,7 @@ const guardChanges: Partial<Record<GuardChange_Kind, t.GuardChange["kind"]>> = {
   [GuardChange_Kind.WORKER_VLAN]: "worker_vlan",
   [GuardChange_Kind.WORKER_ROUTED]: "worker_routed",
   [GuardChange_Kind.EYE_VLAN]: "eye_vlan",
+  [GuardChange_Kind.EYE_MANAGEMENT]: "eye_management",
 };
 
 function guardChange({ kind: from, host, interface: name, network, noWorkerSection }: ApiGuardChange): t.GuardChange | undefined {

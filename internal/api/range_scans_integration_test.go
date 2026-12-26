@@ -151,13 +151,26 @@ func TestIntegrationAnInterfaceThatIsntGuarded(t *testing.T) {
 		f.clock.advance(time.Second)
 		f.mustHear("acme", "east", beat(eye.applied(), func(h *eyev1.Heartbeat) {
 			h.Guard.State, h.Guard.VlanInterfaces, h.Guard.ManagementInterfaces = state, []string{"vlan10"}, []string{"eno1"}
+			at := func(iface string, last byte, vlan *bool) {
+				h.HostAddresses = append(h.HostAddresses, &eyev1.HostAddress{Interface: iface, Ip: []byte{198, 51, 100, last}, PrefixLength: 24, Up: true, Vlan: vlan})
+			}
+			at("cameras", 1, new(true))
+			at("eth0.31", 2, new(false))
+			at("uplink", 3, new(true))
+			at("old", 4, nil)
+			h.DefaultGateways = []*eyev1.DefaultGateway{{Interface: "uplink", Ip: []byte{198, 51, 100, 254}}}
 			for _, c := range h.GetCollectors() {
 				c.State, c.Message = eyev1.CollectorState_COLLECTOR_STATE_ERROR, why
 			}
 		}))
 	}
 	hear(eyev1.GuardState_GUARD_STATE_OK)
-	for iface, want := range map[string]string{"vlan10": "", "eno1": "", "vlan30": `, eye_vlan on "": "vlan30" ""`} {
+	// Only a VLAN goes into the list whose devices can't reach the host. The eye knows which are, and an older one leaves the name.
+	for iface, want := range map[string]string{
+		"vlan10": "", "eno1": "", "vlan30": `, eye_vlan on "": "vlan30" ""`, "eth0.30": `, eye_vlan on "": "eth0.30" ""`,
+		"eno2": `, eye_management on "": "eno2" ""`, "old": `, eye_management on "": "old" ""`,
+		"cameras": `, eye_vlan on "": "cameras" ""`, "eth0.31": `, eye_management on "": "eth0.31" ""`, "uplink": `, eye_management on "": "uplink" ""`,
+	} {
 		if got := text(iface); got != want {
 			t.Errorf("on %s: got %q, want %q", iface, got, want)
 		}

@@ -400,7 +400,7 @@ export interface PortScan {
 
 /** Something that's missing in the configuration of the firewall guard on a host. */
 export interface GuardChange {
-  kind: "worker_vlan" | "worker_routed" | "eye_vlan";
+  kind: "worker_vlan" | "worker_routed" | "eye_vlan" | "eye_management";
   /** Empty if it isn't known. It's what the host says about itself. */
   host: string;
   interface: string;

@@ -41,9 +41,13 @@ func hostAddresses() ([]*eyev1.HostAddress, error) {
 // ownAddresses leaves out those that are only good on the host or on one link: the server can't tell from them
 // where a network is, and nothing else answers there.
 func ownAddresses(links []netlink.Link, addrs []netlink.Addr) []*eyev1.HostAddress {
-	on := map[int]netlink.Link{}
+	on, vlans := map[int]netlink.Link{}, map[int]bool{}
 	for _, l := range links {
 		on[l.Attrs().Index] = l
+		if l.Type() == "vlan" {
+			vlans[l.Attrs().Index] = true
+			vlans[l.Attrs().MasterIndex] = true // the bridge has the address then
+		}
 	}
 	var out []*eyev1.HostAddress
 	for _, a := range addrs {
@@ -57,6 +61,7 @@ func ownAddresses(links []netlink.Link, addrs []netlink.Addr) []*eyev1.HostAddre
 		out = append(out, &eyev1.HostAddress{
 			Interface: l.Attrs().Name, Ip: ip.AsSlice(), PrefixLength: uint32(length), //nolint:gosec // 0 to 128
 			Up: flags&unix.IFF_UP != 0 && flags&unix.IFF_RUNNING != 0, Containers: collect.LeadsToContainers(l.Attrs().Name, l.Type()),
+			Vlan: new(vlans[a.LinkIndex]),
 		})
 	}
 	// The ones in networks come first, so that a host with a thousand containers doesn't crowd them out.

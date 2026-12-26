@@ -211,6 +211,9 @@ const (
 	GuardChange_KIND_WORKER_ROUTED GuardChange_Kind = 2
 	// The interface belongs into vlan_interfaces at the top.
 	GuardChange_KIND_EYE_VLAN GuardChange_Kind = 3
+	// The interface isn't on a VLAN, and belongs into management_interfaces. In vlan_interfaces, nobody there could reach the
+	// host any more.
+	GuardChange_KIND_EYE_MANAGEMENT GuardChange_Kind = 4
 )
 
 // Enum value maps for GuardChange_Kind.
@@ -220,12 +223,14 @@ var (
 		1: "KIND_WORKER_VLAN",
 		2: "KIND_WORKER_ROUTED",
 		3: "KIND_EYE_VLAN",
+		4: "KIND_EYE_MANAGEMENT",
 	}
 	GuardChange_Kind_value = map[string]int32{
-		"KIND_UNSPECIFIED":   0,
-		"KIND_WORKER_VLAN":   1,
-		"KIND_WORKER_ROUTED": 2,
-		"KIND_EYE_VLAN":      3,
+		"KIND_UNSPECIFIED":    0,
+		"KIND_WORKER_VLAN":    1,
+		"KIND_WORKER_ROUTED":  2,
+		"KIND_EYE_VLAN":       3,
+		"KIND_EYE_MANAGEMENT": 4,
 	}
 )
 
@@ -6768,18 +6773,19 @@ const file_panoptes_api_v1_settings_proto_rawDesc = "" +
 	"\fSTATE_PARTLY\x10\x06\x12\x12\n" +
 	"\x0eSTATE_EXCLUDED\x10\a\x12\x19\n" +
 	"\x15STATE_WAITS_FOR_GUARD\x10\b\x12\x1b\n" +
-	"\x17STATE_NO_WORKER_AT_SITE\x10\t\"\x9b\x02\n" +
+	"\x17STATE_NO_WORKER_AT_SITE\x10\t\"\xb4\x02\n" +
 	"\vGuardChange\x125\n" +
 	"\x04kind\x18\x01 \x01(\x0e2!.panoptes.api.v1.GuardChange.KindR\x04kind\x12\x12\n" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x1c\n" +
 	"\tinterface\x18\x03 \x01(\tR\tinterface\x12\x18\n" +
 	"\anetwork\x18\x04 \x01(\tR\anetwork\x12*\n" +
-	"\x11no_worker_section\x18\x05 \x01(\bR\x0fnoWorkerSection\"]\n" +
+	"\x11no_worker_section\x18\x05 \x01(\bR\x0fnoWorkerSection\"v\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10KIND_WORKER_VLAN\x10\x01\x12\x16\n" +
 	"\x12KIND_WORKER_ROUTED\x10\x02\x12\x11\n" +
-	"\rKIND_EYE_VLAN\x10\x03\"P\n" +
+	"\rKIND_EYE_VLAN\x10\x03\x12\x17\n" +
+	"\x13KIND_EYE_MANAGEMENT\x10\x04\"P\n" +
 	"\x12CreateRangeRequest\x12:\n" +
 	"\bsettings\x18\x01 \x01(\v2\x1e.panoptes.api.v1.RangeSettingsR\bsettings\"C\n" +
 	"\x13CreateRangeResponse\x12,\n" +

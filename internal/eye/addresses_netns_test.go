@@ -30,7 +30,11 @@ func TestNetnsHostAddresses(t *testing.T) {
 			}
 			for _, a := range all {
 				ip, _ := netip.AddrFromSlice(a.GetIp())
-				said = append(said, fmt.Sprintf("%s %v/%d up:%v containers:%v", a.GetInterface(), ip, a.GetPrefixLength(), a.GetUp(), a.GetContainers()))
+				line := fmt.Sprintf("%s %v/%d up:%v containers:%v", a.GetInterface(), ip, a.GetPrefixLength(), a.GetUp(), a.GetContainers())
+				if a.GetVlan() || a.Vlan == nil {
+					line += fmt.Sprintf(" vlan:%v", a.Vlan != nil)
+				}
+				said = append(said, line)
 			}
 		})
 		if got := strings.Join(said, ", "); got != want {
@@ -48,4 +52,16 @@ func TestNetnsHostAddresses(t *testing.T) {
 	ip("addr add 203.0.113.7/32 dev lo") // the host's own, wherever it's reached
 	ip("link set br0 down")
 	is("br0 192.0.2.129/25 up:false containers:false, br0 198.51.100.5/24 up:false containers:false, lo 203.0.113.7/32 up:true containers:false, br0 2001:db8::5/64 up:false containers:false, docker0 10.0.0.1/8 up:false containers:true")
+
+	// On a VLAN, also if it's the bridge that has the address.
+	ip("addr flush dev br0")
+	ip("addr flush dev docker0")
+	ip("addr flush dev lo")
+	ip("link add link lan0 name cameras type vlan id 30")
+	ip("link add link lan0 name lan0.40 type vlan id 40")
+	ip("link set lan0.40 master br0")
+	host.AddAddr(t, "cameras", "192.0.2.5/25")
+	host.AddAddr(t, "br0", "192.0.2.135/25")
+	host.AddAddr(t, "lan0", "198.51.100.5/24")
+	is("cameras 192.0.2.5/25 up:false containers:false vlan:true, br0 192.0.2.135/25 up:false containers:false vlan:true, lan0 198.51.100.5/24 up:true containers:true") // lan0 is one end of a pair, as containers have
 }

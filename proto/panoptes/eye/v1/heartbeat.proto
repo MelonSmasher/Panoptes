@@ -78,6 +78,8 @@ message HostAddress {
   bool up = 4;
   // Whether it leads to containers on that machine, and to no network.
   bool containers = 5;
+  // Whether the interface is on a VLAN of its own, itself or through a port of its bridge. Unset if the eye is too old to say.
+  optional bool vlan = 6;
 }
 
 // DefaultGateway is where the host sends what isn't for its own networks.

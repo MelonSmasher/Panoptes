@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"regexp"
 	"slices"
 	"time"
 
@@ -24,8 +25,8 @@ type rangeScans struct {
 	workers []scanWorker
 	// inCharge returns the IDs of those that scan in an address space at a site.
 	inCharge func(space, site string) []string
-	// guards are what the eyes say about the firewall guards on their hosts, by the eye's ID.
-	guards     map[string]*eyev1.GuardStatus
+	// eyes are what the eyes say about themselves, and about the firewall guards on their hosts, by the eye's ID.
+	eyes       map[string]*eyev1.Heartbeat
 	exclusions []leftAlone
 	// off are the ranges whose devices aren't to be scanned.
 	off []leftAlone
@@ -91,7 +92,7 @@ func (g *guardReach) change(n netip.Prefix) *apiv1.GuardChange {
 }
 
 func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time) (*rangeScans, error) {
-	s := &rangeScans{guards: map[string]*eyev1.GuardStatus{}}
+	s := &rangeScans{eyes: map[string]*eyev1.Heartbeat{}}
 	fail := func(err error) (*rangeScans, error) {
 		return nil, fmt.Errorf("finding out which ranges are scanned: %w", err)
 	}
@@ -130,7 +131,7 @@ func loadScanning(ctx context.Context, q db.Querier, orgID string, now time.Time
 		if err := proto.Unmarshal(raw, h); err != nil {
 			return fmt.Errorf("the heartbeat of eye %s: %w", eye, err)
 		}
-		s.guards[eye] = h.GetGuard()
+		s.eyes[eye] = h
 		return nil
 	}); err != nil {
 		return fail(err)
@@ -221,9 +222,31 @@ func (s *rangeScans) of(space, site string, n netip.Prefix, off bool) *apiv1.Por
 // eyeChange is what's missing in the firewall guard's configuration on an eye's host before the eye can collect on an
 // interface, or nil if nothing is, or if nobody knows.
 func (s *rangeScans) eyeChange(eye, iface string) *apiv1.GuardChange {
-	g := s.guards[eye]
+	h := s.eyes[eye]
+	g := h.GetGuard()
 	if iface == "" || g.GetState() != eyev1.GuardState_GUARD_STATE_OK || slices.Contains(g.GetVlanInterfaces(), iface) || slices.Contains(g.GetManagementInterfaces(), iface) {
 		return nil
 	}
-	return &apiv1.GuardChange{Kind: apiv1.GuardChange_KIND_EYE_VLAN, Interface: iface}
+	kind := apiv1.GuardChange_KIND_EYE_MANAGEMENT
+	if isVLAN(h, iface) {
+		kind = apiv1.GuardChange_KIND_EYE_VLAN
+	}
+	return &apiv1.GuardChange{Kind: kind, Interface: iface}
+}
+
+// vlanName is what interfaces on VLANs are usually called, such as eth0.30 and vlan30.
+var vlanName = regexp.MustCompile(`(?i)vlan|\.\d{1,4}$`)
+
+// isVLAN says whether an interface of an eye's host is on a VLAN that the guard should keep apart. One that the host's default
+// route goes through never is, or nobody could reach the host any more. An eye that doesn't say leaves only the name.
+func isVLAN(h *eyev1.Heartbeat, iface string) bool {
+	if slices.ContainsFunc(h.GetDefaultGateways(), func(g *eyev1.DefaultGateway) bool { return g.GetInterface() == iface }) {
+		return false
+	}
+	for _, a := range h.GetHostAddresses() {
+		if a.GetInterface() == iface && a.Vlan != nil {
+			return a.GetVlan()
+		}
+	}
+	return vlanName.MatchString(iface)
 }

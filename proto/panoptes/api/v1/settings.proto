@@ -553,6 +553,9 @@ message GuardChange {
     KIND_WORKER_ROUTED = 2;
     // The interface belongs into vlan_interfaces at the top.
     KIND_EYE_VLAN = 3;
+    // The interface isn't on a VLAN, and belongs into management_interfaces. In vlan_interfaces, nobody there could reach the
+    // host any more.
+    KIND_EYE_MANAGEMENT = 4;
   }
   Kind kind = 1;
   // The host's name, as it says itself. Empty if that isn't known.

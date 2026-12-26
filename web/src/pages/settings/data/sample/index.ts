@@ -155,7 +155,7 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
   /** What the guard on the eye's host would need before the eye can collect on an interface. */
   function lacking({ status }: Eye, { reach }: RangeSettings): GuardChange | undefined {
     if (!status || reach.kind !== "attached" || [...status.guard.vlanInterfaces, ...status.guard.managementInterfaces].includes(reach.interface)) return undefined;
-    return { kind: "eye_vlan", host: "", interface: reach.interface, network: "", noWorkerSection: false };
+    return { kind: /vlan|\.\d+$/.test(reach.interface) ? "eye_vlan" : "eye_management", host: "", interface: reach.interface, network: "", noWorkerSection: false };
   }
 
   function rangeFrom(id: string, given: RangeSettings): Range {

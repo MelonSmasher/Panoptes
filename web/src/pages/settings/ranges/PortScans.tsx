@@ -104,7 +104,7 @@ function GuardSteps({ change: { kind, interface: name, network, noWorkerSection 
         </>
       ) : (
         <p>
-          In <code>{guardFile}</code> on that host, add <code>"{visible(name)}"</code> to the list <code>vlan_interfaces</code> {kind === "eye_vlan" ? "at the top" : "in the section [worker]"}.
+          In <code>{guardFile}</code> on that host, add <code>"{visible(name)}"</code> to the list <code>{kind === "eye_management" ? "management_interfaces" : "vlan_interfaces"}</code> {kind === "worker_vlan" ? "in the section [worker]" : "at the top"}.
         </p>
       )}
       <p>Then apply it:</p>

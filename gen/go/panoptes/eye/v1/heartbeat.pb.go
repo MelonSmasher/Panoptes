@@ -393,7 +393,9 @@ type HostAddress struct {
 	// Whether the interface is switched on and has a carrier.
 	Up bool `protobuf:"varint,4,opt,name=up,proto3" json:"up,omitempty"`
 	// Whether it leads to containers on that machine, and to no network.
-	Containers    bool `protobuf:"varint,5,opt,name=containers,proto3" json:"containers,omitempty"`
+	Containers bool `protobuf:"varint,5,opt,name=containers,proto3" json:"containers,omitempty"`
+	// Whether the interface is on a VLAN of its own, itself or through a port of its bridge. Unset if the eye is too old to say.
+	Vlan          *bool `protobuf:"varint,6,opt,name=vlan,proto3,oneof" json:"vlan,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -459,6 +461,13 @@ func (x *HostAddress) GetUp() bool {
 func (x *HostAddress) GetContainers() bool {
 	if x != nil {
 		return x.Containers
+	}
+	return false
+}
+
+func (x *HostAddress) GetVlan() bool {
+	if x != nil && x.Vlan != nil {
+		return *x.Vlan
 	}
 	return false
 }
@@ -1038,7 +1047,7 @@ const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	" \x01(\rR\bbusNames\x12J\n" +
 	"\x10default_gateways\x18\v \x03(\v2\x1f.panoptes.eye.v1.DefaultGatewayR\x0fdefaultGateways\x12\x19\n" +
 	"\bown_macs\x18\f \x03(\fR\aownMacs\x12C\n" +
-	"\x0ehost_addresses\x18\r \x03(\v2\x1c.panoptes.eye.v1.HostAddressR\rhostAddresses\"\x90\x01\n" +
+	"\x0ehost_addresses\x18\r \x03(\v2\x1c.panoptes.eye.v1.HostAddressR\rhostAddresses\"\xb2\x01\n" +
 	"\vHostAddress\x12\x1c\n" +
 	"\tinterface\x18\x01 \x01(\tR\tinterface\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\fR\x02ip\x12#\n" +
@@ -1046,7 +1055,9 @@ const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	"\x02up\x18\x04 \x01(\bR\x02up\x12\x1e\n" +
 	"\n" +
 	"containers\x18\x05 \x01(\bR\n" +
-	"containers\"]\n" +
+	"containers\x12\x17\n" +
+	"\x04vlan\x18\x06 \x01(\bH\x00R\x04vlan\x88\x01\x01B\a\n" +
+	"\x05_vlan\"]\n" +
 	"\x0eDefaultGateway\x12\x1c\n" +
 	"\tinterface\x18\x01 \x01(\tR\tinterface\x12\x0e\n" +
 	"\x02ip\x18\x02 \x01(\fR\x02ip\x12\x15\n" +
@@ -1182,6 +1193,7 @@ func file_panoptes_eye_v1_heartbeat_proto_init() {
 	if File_panoptes_eye_v1_heartbeat_proto != nil {
 		return
 	}
+	file_panoptes_eye_v1_heartbeat_proto_msgTypes[1].OneofWrappers = []any{}
 	file_panoptes_eye_v1_heartbeat_proto_msgTypes[2].OneofWrappers = []any{}
 	file_panoptes_eye_v1_heartbeat_proto_msgTypes[3].OneofWrappers = []any{}
 	file_panoptes_eye_v1_heartbeat_proto_msgTypes[5].OneofWrappers = []any{

@@ -211,6 +211,11 @@ describe("adding a range", () => {
     await user.type(screen.getByLabelText("The host's interface on it"), "eth0.31");
     await waitFor(() => expect(form.textContent).toContain("eye-warehouse collects nothing there: the firewall guard on its host doesn't know eth0.31."));
     expect(form.textContent).toContain('add "eth0.31" to the list vlan_interfaces at the top.');
+    // On a card without a VLAN, that list would cut off everybody there from the host.
+    await user.clear(screen.getByLabelText("The host's interface on it"));
+    await user.type(screen.getByLabelText("The host's interface on it"), "eno2");
+    await waitFor(() => expect(form.textContent).toContain('add "eno2" to the list management_interfaces at the top.'));
+    expect(form.textContent).not.toContain("vlan_interfaces");
     expect(form.textContent).toContain("worker-office port-scans the devices there.");
     await user.click(screen.getByLabelText("Port-scan the devices here"));
     await waitFor(() => expect(form.textContent).toContain("because somebody switched it off"));
