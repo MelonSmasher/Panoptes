@@ -16,7 +16,44 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/api/v1/admin.proto.
  */
 export const file_panoptes_api_v1_admin: GenFile = /*@__PURE__*/
-  fileDesc("ChtwYW5vcHRlcy9hcGkvdjEvYWRtaW4ucHJvdG8SD3Bhbm9wdGVzLmFwaS52MSLeAgoEVXNlchIPCgd1c2VyX2lkGAEgASgJEhAKCHVzZXJuYW1lGAIgASgJEiMKBHJvbGUYAyABKA4yFS5wYW5vcHRlcy5hcGkudjEuUm9sZRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI1ChFsYXN0X3NpZ25lZF9pbl9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIZGlzYWJsZWQYBiABKAgSDQoFb3duZXIYByABKAgSIwoEbGluaxgIIAEoCzIVLnBhbm9wdGVzLmFwaS52MS5MaW5rEhAKCHNodXRfb3V0GAkgASgIEg4KBnBhdXNlZBgKIAEoDRIVCg1yb2xlX2J5X2dyb3VwGAsgASgIEhQKDGdyb3Vwc190aGVyZRgMIAEoCBISCgp0YWtlX2FkbWluGA0gASgNIhIKEExpc3RVc2Vyc1JlcXVlc3QiagoRTGlzdFVzZXJzUmVzcG9uc2USJAoFdXNlcnMYASADKAsyFS5wYW5vcHRlcy5hcGkudjEuVXNlchIvCgd3YWl0aW5nGAIgAygLMh4ucGFub3B0ZXMuYXBpLnYxLldhaXRpbmdQZXJzb24i9wEKDVdhaXRpbmdQZXJzb24SEgoKd2FpdGluZ19pZBgBIAEoCRIrCghpZGVudGl0eRgCIAEoCzIZLnBhbm9wdGVzLmFwaS52MS5JZGVudGl0eRIQCgh1c2VybmFtZRgDIAEoCRIxCg1maXJzdF9zZWVuX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxsYXN0X3NlZW5fYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkcKDExldEluUmVxdWVzdBISCgp3YWl0aW5nX2lkGAEgASgJEiMKBHJvbGUYAiABKA4yFS5wYW5vcHRlcy5hcGkudjEuUm9sZSI0Cg1MZXRJblJlc3BvbnNlEiMKBHVzZXIYASABKAsyFS5wYW5vcHRlcy5hcGkudjEuVXNlciIlCg9UdXJuQXdheVJlcXVlc3QSEgoKd2FpdGluZ19pZBgBIAEoCSISChBUdXJuQXdheVJlc3BvbnNlImEKEUNyZWF0ZVVzZXJSZXF1ZXN0EhAKCHVzZXJuYW1lGAEgASgJEhUKCHBhc3N3b3JkGAIgASgJQgOAAQESIwoEcm9sZRgDIAEoDjIVLnBhbm9wdGVzLmFwaS52MS5Sb2xlIjkKEkNyZWF0ZVVzZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUucGFub3B0ZXMuYXBpLnYxLlVzZXIiKAoVTGlzdFVzZXJBY2Nlc3NSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkiVgoWTGlzdFVzZXJBY2Nlc3NSZXNwb25zZRIrCgZhY2Nlc3MYASADKAsyGy5wYW5vcHRlcy5hcGkudjEuVXNlckFjY2VzcxIPCgdzZXJ2ZXJzGAIgAygJIoADCgpVc2VyQWNjZXNzEi4KBGtpbmQYASABKA4yIC5wYW5vcHRlcy5hcGkudjEuVXNlckFjY2Vzcy5LaW5kEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF91c2VkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwYXVzZWQYByABKAgSEwoLdGFrZXNfYWRtaW4YCCABKAgicQoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASEwoPS0lORF9MT09LVVBfS0VZEAESEgoOS0lORF9FWUVfVE9LRU4QAhIVChFLSU5EX1dPUktFUl9UT0tFThADEhMKD0tJTkRfU0NSSVBUX0tFWRAEInAKElNldFVzZXJSb2xlUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEiMKBHJvbGUYAiABKA4yFS5wYW5vcHRlcy5hcGkudjEuUm9sZRISCgpyZXZva2VfaWRzGAMgAygJEhAKCGJ5X2dyb3VwGAQgASgIIigKFUdldFJvbGVCeUdyb3VwUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJImAKFkdldFJvbGVCeUdyb3VwUmVzcG9uc2USIwoEcm9sZRgBIAEoDjIVLnBhbm9wdGVzLmFwaS52MS5Sb2xlEg0KBWdyb3VwGAIgASgJEhIKCmF0X3NpZ25faW4YAyABKAgiZQoTU2V0VXNlclJvbGVSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUucGFub3B0ZXMuYXBpLnYxLlVzZXISKQoEbGVmdBgCIAMoCzIbLnBhbm9wdGVzLmFwaS52MS5Vc2VyQWNjZXNzIkIKFFJlc2V0UGFzc3dvcmRSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSGQoMbmV3X3Bhc3N3b3JkGAIgASgJQgOAAQEiFwoVUmVzZXRQYXNzd29yZFJlc3BvbnNlImQKEVJlbW92ZUxpbmtSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSGQoMbmV3X3Bhc3N3b3JkGAIgASgJQgOAAQESIwoEcm9sZRgDIAEoDjIVLnBhbm9wdGVzLmFwaS52MS5Sb2xlIjkKElJlbW92ZUxpbmtSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUucGFub3B0ZXMuYXBpLnYxLlVzZXIiOQoSRGlzYWJsZVVzZXJSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSEgoKcmV2b2tlX2lkcxgCIAMoCSJAChNEaXNhYmxlVXNlclJlc3BvbnNlEikKBGxlZnQYASADKAsyGy5wYW5vcHRlcy5hcGkudjEuVXNlckFjY2VzcyIkChFFbmFibGVVc2VyUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJIjkKEkVuYWJsZVVzZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUucGFub3B0ZXMuYXBpLnYxLlVzZXIiJAoRUmVtb3ZlVXNlclJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCSIUChJSZW1vdmVVc2VyUmVzcG9uc2UivQIKCUxvb2t1cEtleRIOCgZrZXlfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIuCg5hZGRyZXNzX3NwYWNlcxgDIAMoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBISCgpwZXJfbWludXRlGAQgASgNEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfdXNlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcmV2b2tlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoGZ3JvdXBzGAggAygOMhwucGFub3B0ZXMuYXBpLnYxLkxvb2t1cEdyb3VwEg4KBnBhdXNlZBgJIAEoCCIXChVMaXN0TG9va3VwS2V5c1JlcXVlc3QiQgoWTGlzdExvb2t1cEtleXNSZXNwb25zZRIoCgRrZXlzGAEgAygLMhoucGFub3B0ZXMuYXBpLnYxLkxvb2t1cEtleSKDAQoWQ3JlYXRlTG9va3VwS2V5UmVxdWVzdBIMCgRuYW1lGAEgASgJEhkKEWFkZHJlc3Nfc3BhY2VfaWRzGAIgAygJEhIKCnBlcl9taW51dGUYAyABKA0SLAoGZ3JvdXBzGAQgAygOMhwucGFub3B0ZXMuYXBpLnYxLkxvb2t1cEdyb3VwIlcKF0NyZWF0ZUxvb2t1cEtleVJlc3BvbnNlEicKA2tleRgBIAEoCzIaLnBhbm9wdGVzLmFwaS52MS5Mb29rdXBLZXkSEwoGc2VjcmV0GAIgASgJQgOAAQEiKAoWUmV2b2tlTG9va3VwS2V5UmVxdWVzdBIOCgZrZXlfaWQYASABKAkiGQoXUmV2b2tlTG9va3VwS2V5UmVzcG9uc2Ui6gIKCVNjcmlwdEtleRIOCgZrZXlfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIXCg92dWxuZXJhYmlsaXRpZXMYAyABKAgSDQoFbm90ZXMYBCABKAgSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF91c2VkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5sYXN0X3VzZWRfZnJvbRgHIAEoCRIuCgpyZXZva2VkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBItCglzbGVlcHNfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnBhdXNlZBgLIAEoCCIXChVMaXN0U2NyaXB0S2V5c1JlcXVlc3QiQgoWTGlzdFNjcmlwdEtleXNSZXNwb25zZRIoCgRrZXlzGAEgAygLMhoucGFub3B0ZXMuYXBpLnYxLlNjcmlwdEtleSJ+ChZDcmVhdGVTY3JpcHRLZXlSZXF1ZXN0EgwKBG5hbWUYASABKAkSFwoPdnVsbmVyYWJpbGl0aWVzGAIgASgIEg0KBW5vdGVzGAMgASgIEi4KCmV4cGlyZXNfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlcKF0NyZWF0ZVNjcmlwdEtleVJlc3BvbnNlEicKA2tleRgBIAEoCzIaLnBhbm9wdGVzLmFwaS52MS5TY3JpcHRLZXkSEwoGc2VjcmV0GAIgASgJQgOAAQEiKAoWUmV2b2tlU2NyaXB0S2V5UmVxdWVzdBIOCgZrZXlfaWQYASABKAkiGQoXUmV2b2tlU2NyaXB0S2V5UmVzcG9uc2UiJgoUV2FrZVNjcmlwdEtleVJlcXVlc3QSDgoGa2V5X2lkGAEgASgJIkAKFVdha2VTY3JpcHRLZXlSZXNwb25zZRInCgNrZXkYASABKAsyGi5wYW5vcHRlcy5hcGkudjEuU2NyaXB0S2V5KmgKC0xvb2t1cEdyb3VwEhwKGExPT0tVUF9HUk9VUF9VTlNQRUNJRklFRBAAEhkKFUxPT0tVUF9HUk9VUF9TRVJWSUNFUxABEiAKHExPT0tVUF9HUk9VUF9WVUxORVJBQklMSVRJRVMQAjKwCAoLVXNlclNlcnZpY2USUgoJTGlzdFVzZXJzEiEucGFub3B0ZXMuYXBpLnYxLkxpc3RVc2Vyc1JlcXVlc3QaIi5wYW5vcHRlcy5hcGkudjEuTGlzdFVzZXJzUmVzcG9uc2USVQoKQ3JlYXRlVXNlchIiLnBhbm9wdGVzLmFwaS52MS5DcmVhdGVVc2VyUmVxdWVzdBojLnBhbm9wdGVzLmFwaS52MS5DcmVhdGVVc2VyUmVzcG9uc2USYQoOTGlzdFVzZXJBY2Nlc3MSJi5wYW5vcHRlcy5hcGkudjEuTGlzdFVzZXJBY2Nlc3NSZXF1ZXN0GicucGFub3B0ZXMuYXBpLnYxLkxpc3RVc2VyQWNjZXNzUmVzcG9uc2USWAoLU2V0VXNlclJvbGUSIy5wYW5vcHRlcy5hcGkudjEuU2V0VXNlclJvbGVSZXF1ZXN0GiQucGFub3B0ZXMuYXBpLnYxLlNldFVzZXJSb2xlUmVzcG9uc2USYQoOR2V0Um9sZUJ5R3JvdXASJi5wYW5vcHRlcy5hcGkudjEuR2V0Um9sZUJ5R3JvdXBSZXF1ZXN0GicucGFub3B0ZXMuYXBpLnYxLkdldFJvbGVCeUdyb3VwUmVzcG9uc2USXgoNUmVzZXRQYXNzd29yZBIlLnBhbm9wdGVzLmFwaS52MS5SZXNldFBhc3N3b3JkUmVxdWVzdBomLnBhbm9wdGVzLmFwaS52MS5SZXNldFBhc3N3b3JkUmVzcG9uc2USVQoKUmVtb3ZlTGluaxIiLnBhbm9wdGVzLmFwaS52MS5SZW1vdmVMaW5rUmVxdWVzdBojLnBhbm9wdGVzLmFwaS52MS5SZW1vdmVMaW5rUmVzcG9uc2USWAoLRGlzYWJsZVVzZXISIy5wYW5vcHRlcy5hcGkudjEuRGlzYWJsZVVzZXJSZXF1ZXN0GiQucGFub3B0ZXMuYXBpLnYxLkRpc2FibGVVc2VyUmVzcG9uc2USRgoFTGV0SW4SHS5wYW5vcHRlcy5hcGkudjEuTGV0SW5SZXF1ZXN0Gh4ucGFub3B0ZXMuYXBpLnYxLkxldEluUmVzcG9uc2USTwoIVHVybkF3YXkSIC5wYW5vcHRlcy5hcGkudjEuVHVybkF3YXlSZXF1ZXN0GiEucGFub3B0ZXMuYXBpLnYxLlR1cm5Bd2F5UmVzcG9uc2USVQoKRW5hYmxlVXNlchIiLnBhbm9wdGVzLmFwaS52MS5FbmFibGVVc2VyUmVxdWVzdBojLnBhbm9wdGVzLmFwaS52MS5FbmFibGVVc2VyUmVzcG9uc2USVQoKUmVtb3ZlVXNlchIiLnBhbm9wdGVzLmFwaS52MS5SZW1vdmVVc2VyUmVxdWVzdBojLnBhbm9wdGVzLmFwaS52MS5SZW1vdmVVc2VyUmVzcG9uc2UywQIKEExvb2t1cEtleVNlcnZpY2USYQoOTGlzdExvb2t1cEtleXMSJi5wYW5vcHRlcy5hcGkudjEuTGlzdExvb2t1cEtleXNSZXF1ZXN0GicucGFub3B0ZXMuYXBpLnYxLkxpc3RMb29rdXBLZXlzUmVzcG9uc2USZAoPQ3JlYXRlTG9va3VwS2V5EicucGFub3B0ZXMuYXBpLnYxLkNyZWF0ZUxvb2t1cEtleVJlcXVlc3QaKC5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlTG9va3VwS2V5UmVzcG9uc2USZAoPUmV2b2tlTG9va3VwS2V5EicucGFub3B0ZXMuYXBpLnYxLlJldm9rZUxvb2t1cEtleVJlcXVlc3QaKC5wYW5vcHRlcy5hcGkudjEuUmV2b2tlTG9va3VwS2V5UmVzcG9uc2UyoQMKEFNjcmlwdEtleVNlcnZpY2USYQoOTGlzdFNjcmlwdEtleXMSJi5wYW5vcHRlcy5hcGkudjEuTGlzdFNjcmlwdEtleXNSZXF1ZXN0GicucGFub3B0ZXMuYXBpLnYxLkxpc3RTY3JpcHRLZXlzUmVzcG9uc2USZAoPQ3JlYXRlU2NyaXB0S2V5EicucGFub3B0ZXMuYXBpLnYxLkNyZWF0ZVNjcmlwdEtleVJlcXVlc3QaKC5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlU2NyaXB0S2V5UmVzcG9uc2USZAoPUmV2b2tlU2NyaXB0S2V5EicucGFub3B0ZXMuYXBpLnYxLlJldm9rZVNjcmlwdEtleVJlcXVlc3QaKC5wYW5vcHRlcy5hcGkudjEuUmV2b2tlU2NyaXB0S2V5UmVzcG9uc2USXgoNV2FrZVNjcmlwdEtleRIlLnBhbm9wdGVzLmFwaS52MS5XYWtlU2NyaXB0S2V5UmVxdWVzdBomLnBhbm9wdGVzLmFwaS52MS5XYWtlU2NyaXB0S2V5UmVzcG9uc2VCvgEKE2NvbS5wYW5vcHRlcy5hcGkudjFCCkFkbWluUHJvdG9QAVo9Z2l0aHViLmNvbS9tZWxvbnNtYXNoZXIvcGFub3B0ZXMvZ2VuL2dvL3Bhbm9wdGVzL2FwaS92MTthcGl2MaICA1BBWKoCD1Bhbm9wdGVzLkFwaS5WMcoCD1Bhbm9wdGVzXEFwaVxWMeICG1Bhbm9wdGVzXEFwaVxWMVxHUEJNZXRhZGF0YeoCEVBhbm9wdGVzOjpBcGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_panoptes_api_v1_search, file_panoptes_api_v1_session]);
+  fileDesc("ChtwYW5vcHRlcy9hcGkvdjEvYWRtaW4ucHJvdG8SD3Bhbm9wdGVzLmFwaS52MSIvChJCZWNvbWVPd25lclJlcXVlc3QSGQoMbmV3X3Bhc3N3b3JkGAEgASgJQgOAAQEiOgoTQmVjb21lT3duZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUucGFub3B0ZXMuYXBpLnYxLlVzZXIi3gIKBFVzZXISDwoHdXNlcl9pZBgBIAEoCRIQCgh1c2VybmFtZRgCIAEoCRIjCgRyb2xlGAMgASgOMhUucGFub3B0ZXMuYXBpLnYxLlJvbGUSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoRbGFzdF9zaWduZWRfaW5fYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCGRpc2FibGVkGAYgASgIEg0KBW93bmVyGAcgASgIEiMKBGxpbmsYCCABKAsyFS5wYW5vcHRlcy5hcGkudjEuTGluaxIQCghzaHV0X291dBgJIAEoCBIOCgZwYXVzZWQYCiABKA0SFQoNcm9sZV9ieV9ncm91cBgLIAEoCBIUCgxncm91cHNfdGhlcmUYDCABKAgSEgoKdGFrZV9hZG1pbhgNIAEoDSISChBMaXN0VXNlcnNSZXF1ZXN0ImoKEUxpc3RVc2Vyc1Jlc3BvbnNlEiQKBXVzZXJzGAEgAygLMhUucGFub3B0ZXMuYXBpLnYxLlVzZXISLwoHd2FpdGluZxgCIAMoCzIeLnBhbm9wdGVzLmFwaS52MS5XYWl0aW5nUGVyc29uIvcBCg1XYWl0aW5nUGVyc29uEhIKCndhaXRpbmdfaWQYASABKAkSKwoIaWRlbnRpdHkYAiABKAsyGS5wYW5vcHRlcy5hcGkudjEuSWRlbnRpdHkSEAoIdXNlcm5hbWUYAyABKAkSMQoNZmlyc3Rfc2Vlbl9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF9zZWVuX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJHCgxMZXRJblJlcXVlc3QSEgoKd2FpdGluZ19pZBgBIAEoCRIjCgRyb2xlGAIgASgOMhUucGFub3B0ZXMuYXBpLnYxLlJvbGUiNAoNTGV0SW5SZXNwb25zZRIjCgR1c2VyGAEgASgLMhUucGFub3B0ZXMuYXBpLnYxLlVzZXIiJQoPVHVybkF3YXlSZXF1ZXN0EhIKCndhaXRpbmdfaWQYASABKAkiEgoQVHVybkF3YXlSZXNwb25zZSJhChFDcmVhdGVVc2VyUmVxdWVzdBIQCgh1c2VybmFtZRgBIAEoCRIVCghwYXNzd29yZBgCIAEoCUIDgAEBEiMKBHJvbGUYAyABKA4yFS5wYW5vcHRlcy5hcGkudjEuUm9sZSI5ChJDcmVhdGVVc2VyUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLnBhbm9wdGVzLmFwaS52MS5Vc2VyIigKFUxpc3RVc2VyQWNjZXNzUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJIlYKFkxpc3RVc2VyQWNjZXNzUmVzcG9uc2USKwoGYWNjZXNzGAEgAygLMhsucGFub3B0ZXMuYXBpLnYxLlVzZXJBY2Nlc3MSDwoHc2VydmVycxgCIAMoCSKAAwoKVXNlckFjY2VzcxIuCgRraW5kGAEgASgOMiAucGFub3B0ZXMuYXBpLnYxLlVzZXJBY2Nlc3MuS2luZBIKCgJpZBgCIAEoCRIMCgRuYW1lGAMgASgJEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfdXNlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGcGF1c2VkGAcgASgIEhMKC3Rha2VzX2FkbWluGAggASgIInEKBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEhMKD0tJTkRfTE9PS1VQX0tFWRABEhIKDktJTkRfRVlFX1RPS0VOEAISFQoRS0lORF9XT1JLRVJfVE9LRU4QAxITCg9LSU5EX1NDUklQVF9LRVkQBCJwChJTZXRVc2VyUm9sZVJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIjCgRyb2xlGAIgASgOMhUucGFub3B0ZXMuYXBpLnYxLlJvbGUSEgoKcmV2b2tlX2lkcxgDIAMoCRIQCghieV9ncm91cBgEIAEoCCIoChVHZXRSb2xlQnlHcm91cFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCSJgChZHZXRSb2xlQnlHcm91cFJlc3BvbnNlEiMKBHJvbGUYASABKA4yFS5wYW5vcHRlcy5hcGkudjEuUm9sZRINCgVncm91cBgCIAEoCRISCgphdF9zaWduX2luGAMgASgIImUKE1NldFVzZXJSb2xlUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLnBhbm9wdGVzLmFwaS52MS5Vc2VyEikKBGxlZnQYAiADKAsyGy5wYW5vcHRlcy5hcGkudjEuVXNlckFjY2VzcyJCChRSZXNldFBhc3N3b3JkUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEhkKDG5ld19wYXNzd29yZBgCIAEoCUIDgAEBIhcKFVJlc2V0UGFzc3dvcmRSZXNwb25zZSJkChFSZW1vdmVMaW5rUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEhkKDG5ld19wYXNzd29yZBgCIAEoCUIDgAEBEiMKBHJvbGUYAyABKA4yFS5wYW5vcHRlcy5hcGkudjEuUm9sZSI5ChJSZW1vdmVMaW5rUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLnBhbm9wdGVzLmFwaS52MS5Vc2VyIjkKEkRpc2FibGVVc2VyUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEhIKCnJldm9rZV9pZHMYAiADKAkiQAoTRGlzYWJsZVVzZXJSZXNwb25zZRIpCgRsZWZ0GAEgAygLMhsucGFub3B0ZXMuYXBpLnYxLlVzZXJBY2Nlc3MiJAoRRW5hYmxlVXNlclJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCSI5ChJFbmFibGVVc2VyUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLnBhbm9wdGVzLmFwaS52MS5Vc2VyIiQKEVJlbW92ZVVzZXJSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkiFAoSUmVtb3ZlVXNlclJlc3BvbnNlIr0CCglMb29rdXBLZXkSDgoGa2V5X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSLgoOYWRkcmVzc19zcGFjZXMYAyADKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSEgoKcGVyX21pbnV0ZRgEIAEoDRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxsYXN0X3VzZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnJldm9rZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKBmdyb3VwcxgIIAMoDjIcLnBhbm9wdGVzLmFwaS52MS5Mb29rdXBHcm91cBIOCgZwYXVzZWQYCSABKAgiFwoVTGlzdExvb2t1cEtleXNSZXF1ZXN0IkIKFkxpc3RMb29rdXBLZXlzUmVzcG9uc2USKAoEa2V5cxgBIAMoCzIaLnBhbm9wdGVzLmFwaS52MS5Mb29rdXBLZXkigwEKFkNyZWF0ZUxvb2t1cEtleVJlcXVlc3QSDAoEbmFtZRgBIAEoCRIZChFhZGRyZXNzX3NwYWNlX2lkcxgCIAMoCRISCgpwZXJfbWludXRlGAMgASgNEiwKBmdyb3VwcxgEIAMoDjIcLnBhbm9wdGVzLmFwaS52MS5Mb29rdXBHcm91cCJXChdDcmVhdGVMb29rdXBLZXlSZXNwb25zZRInCgNrZXkYASABKAsyGi5wYW5vcHRlcy5hcGkudjEuTG9va3VwS2V5EhMKBnNlY3JldBgCIAEoCUIDgAEBIigKFlJldm9rZUxvb2t1cEtleVJlcXVlc3QSDgoGa2V5X2lkGAEgASgJIhkKF1Jldm9rZUxvb2t1cEtleVJlc3BvbnNlIuoCCglTY3JpcHRLZXkSDgoGa2V5X2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFwoPdnVsbmVyYWJpbGl0aWVzGAMgASgIEg0KBW5vdGVzGAQgASgIEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfdXNlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoObGFzdF91c2VkX2Zyb20YByABKAkSLgoKcmV2b2tlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJc2xlZXBzX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwYXVzZWQYCyABKAgiFwoVTGlzdFNjcmlwdEtleXNSZXF1ZXN0IkIKFkxpc3RTY3JpcHRLZXlzUmVzcG9uc2USKAoEa2V5cxgBIAMoCzIaLnBhbm9wdGVzLmFwaS52MS5TY3JpcHRLZXkifgoWQ3JlYXRlU2NyaXB0S2V5UmVxdWVzdBIMCgRuYW1lGAEgASgJEhcKD3Z1bG5lcmFiaWxpdGllcxgCIAEoCBINCgVub3RlcxgDIAEoCBIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJXChdDcmVhdGVTY3JpcHRLZXlSZXNwb25zZRInCgNrZXkYASABKAsyGi5wYW5vcHRlcy5hcGkudjEuU2NyaXB0S2V5EhMKBnNlY3JldBgCIAEoCUIDgAEBIigKFlJldm9rZVNjcmlwdEtleVJlcXVlc3QSDgoGa2V5X2lkGAEgASgJIhkKF1Jldm9rZVNjcmlwdEtleVJlc3BvbnNlIiYKFFdha2VTY3JpcHRLZXlSZXF1ZXN0Eg4KBmtleV9pZBgBIAEoCSJAChVXYWtlU2NyaXB0S2V5UmVzcG9uc2USJwoDa2V5GAEgASgLMhoucGFub3B0ZXMuYXBpLnYxLlNjcmlwdEtleSLeAQoOVHJ5Q2FsbFJlcXVlc3QSDAoEY2FsbBgBIAEoCRJDCgpwYXJhbWV0ZXJzGAIgAygLMi8ucGFub3B0ZXMuYXBpLnYxLlRyeUNhbGxSZXF1ZXN0LlBhcmFtZXRlcnNFbnRyeRIMCgRib2R5GAMgASgJEhcKD3Z1bG5lcmFiaWxpdGllcxgEIAEoCBINCgVub3RlcxgFIAEoCBIQCghzZXJ2aWNlcxgGIAEoCBoxCg9QYXJhbWV0ZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLTAQoPVHJ5Q2FsbFJlc3BvbnNlEg4KBnN0YXR1cxgBIAEoDRIUCgxjb250ZW50X3R5cGUYAiABKAkSDAoEYm9keRgDIAEoCRILCgNjdXQYBCABKAgSPgoHaGVhZGVycxgFIAMoCzItLnBhbm9wdGVzLmFwaS52MS5UcnlDYWxsUmVzcG9uc2UuSGVhZGVyc0VudHJ5Eg8KB3Rvb2tfbXMYBiABKA0aLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEqaAoLTG9va3VwR3JvdXASHAoYTE9PS1VQX0dST1VQX1VOU1BFQ0lGSUVEEAASGQoVTE9PS1VQX0dST1VQX1NFUlZJQ0VTEAESIAocTE9PS1VQX0dST1VQX1ZVTE5FUkFCSUxJVElFUxACMooJCgtVc2VyU2VydmljZRJSCglMaXN0VXNlcnMSIS5wYW5vcHRlcy5hcGkudjEuTGlzdFVzZXJzUmVxdWVzdBoiLnBhbm9wdGVzLmFwaS52MS5MaXN0VXNlcnNSZXNwb25zZRJVCgpDcmVhdGVVc2VyEiIucGFub3B0ZXMuYXBpLnYxLkNyZWF0ZVVzZXJSZXF1ZXN0GiMucGFub3B0ZXMuYXBpLnYxLkNyZWF0ZVVzZXJSZXNwb25zZRJhCg5MaXN0VXNlckFjY2VzcxImLnBhbm9wdGVzLmFwaS52MS5MaXN0VXNlckFjY2Vzc1JlcXVlc3QaJy5wYW5vcHRlcy5hcGkudjEuTGlzdFVzZXJBY2Nlc3NSZXNwb25zZRJYCgtTZXRVc2VyUm9sZRIjLnBhbm9wdGVzLmFwaS52MS5TZXRVc2VyUm9sZVJlcXVlc3QaJC5wYW5vcHRlcy5hcGkudjEuU2V0VXNlclJvbGVSZXNwb25zZRJhCg5HZXRSb2xlQnlHcm91cBImLnBhbm9wdGVzLmFwaS52MS5HZXRSb2xlQnlHcm91cFJlcXVlc3QaJy5wYW5vcHRlcy5hcGkudjEuR2V0Um9sZUJ5R3JvdXBSZXNwb25zZRJeCg1SZXNldFBhc3N3b3JkEiUucGFub3B0ZXMuYXBpLnYxLlJlc2V0UGFzc3dvcmRSZXF1ZXN0GiYucGFub3B0ZXMuYXBpLnYxLlJlc2V0UGFzc3dvcmRSZXNwb25zZRJVCgpSZW1vdmVMaW5rEiIucGFub3B0ZXMuYXBpLnYxLlJlbW92ZUxpbmtSZXF1ZXN0GiMucGFub3B0ZXMuYXBpLnYxLlJlbW92ZUxpbmtSZXNwb25zZRJYCgtEaXNhYmxlVXNlchIjLnBhbm9wdGVzLmFwaS52MS5EaXNhYmxlVXNlclJlcXVlc3QaJC5wYW5vcHRlcy5hcGkudjEuRGlzYWJsZVVzZXJSZXNwb25zZRJGCgVMZXRJbhIdLnBhbm9wdGVzLmFwaS52MS5MZXRJblJlcXVlc3QaHi5wYW5vcHRlcy5hcGkudjEuTGV0SW5SZXNwb25zZRJPCghUdXJuQXdheRIgLnBhbm9wdGVzLmFwaS52MS5UdXJuQXdheVJlcXVlc3QaIS5wYW5vcHRlcy5hcGkudjEuVHVybkF3YXlSZXNwb25zZRJVCgpFbmFibGVVc2VyEiIucGFub3B0ZXMuYXBpLnYxLkVuYWJsZVVzZXJSZXF1ZXN0GiMucGFub3B0ZXMuYXBpLnYxLkVuYWJsZVVzZXJSZXNwb25zZRJVCgpSZW1vdmVVc2VyEiIucGFub3B0ZXMuYXBpLnYxLlJlbW92ZVVzZXJSZXF1ZXN0GiMucGFub3B0ZXMuYXBpLnYxLlJlbW92ZVVzZXJSZXNwb25zZRJYCgtCZWNvbWVPd25lchIjLnBhbm9wdGVzLmFwaS52MS5CZWNvbWVPd25lclJlcXVlc3QaJC5wYW5vcHRlcy5hcGkudjEuQmVjb21lT3duZXJSZXNwb25zZTLBAgoQTG9va3VwS2V5U2VydmljZRJhCg5MaXN0TG9va3VwS2V5cxImLnBhbm9wdGVzLmFwaS52MS5MaXN0TG9va3VwS2V5c1JlcXVlc3QaJy5wYW5vcHRlcy5hcGkudjEuTGlzdExvb2t1cEtleXNSZXNwb25zZRJkCg9DcmVhdGVMb29rdXBLZXkSJy5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlTG9va3VwS2V5UmVxdWVzdBooLnBhbm9wdGVzLmFwaS52MS5DcmVhdGVMb29rdXBLZXlSZXNwb25zZRJkCg9SZXZva2VMb29rdXBLZXkSJy5wYW5vcHRlcy5hcGkudjEuUmV2b2tlTG9va3VwS2V5UmVxdWVzdBooLnBhbm9wdGVzLmFwaS52MS5SZXZva2VMb29rdXBLZXlSZXNwb25zZTKhAwoQU2NyaXB0S2V5U2VydmljZRJhCg5MaXN0U2NyaXB0S2V5cxImLnBhbm9wdGVzLmFwaS52MS5MaXN0U2NyaXB0S2V5c1JlcXVlc3QaJy5wYW5vcHRlcy5hcGkudjEuTGlzdFNjcmlwdEtleXNSZXNwb25zZRJkCg9DcmVhdGVTY3JpcHRLZXkSJy5wYW5vcHRlcy5hcGkudjEuQ3JlYXRlU2NyaXB0S2V5UmVxdWVzdBooLnBhbm9wdGVzLmFwaS52MS5DcmVhdGVTY3JpcHRLZXlSZXNwb25zZRJkCg9SZXZva2VTY3JpcHRLZXkSJy5wYW5vcHRlcy5hcGkudjEuUmV2b2tlU2NyaXB0S2V5UmVxdWVzdBooLnBhbm9wdGVzLmFwaS52MS5SZXZva2VTY3JpcHRLZXlSZXNwb25zZRJeCg1XYWtlU2NyaXB0S2V5EiUucGFub3B0ZXMuYXBpLnYxLldha2VTY3JpcHRLZXlSZXF1ZXN0GiYucGFub3B0ZXMuYXBpLnYxLldha2VTY3JpcHRLZXlSZXNwb25zZTJeCg5Qcm9ncmFtU2VydmljZRJMCgdUcnlDYWxsEh8ucGFub3B0ZXMuYXBpLnYxLlRyeUNhbGxSZXF1ZXN0GiAucGFub3B0ZXMuYXBpLnYxLlRyeUNhbGxSZXNwb25zZUK+AQoTY29tLnBhbm9wdGVzLmFwaS52MUIKQWRtaW5Qcm90b1ABWj1naXRodWIuY29tL21lbG9uc21hc2hlci9wYW5vcHRlcy9nZW4vZ28vcGFub3B0ZXMvYXBpL3YxO2FwaXYxogIDUEFYqgIPUGFub3B0ZXMuQXBpLlYxygIPUGFub3B0ZXNcQXBpXFYx4gIbUGFub3B0ZXNcQXBpXFYxXEdQQk1ldGFkYXRh6gIRUGFub3B0ZXM6OkFwaTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_panoptes_api_v1_search, file_panoptes_api_v1_session]);
+
+/**
+ * @generated from message panoptes.api.v1.BecomeOwnerRequest
+ */
+export type BecomeOwnerRequest = Message<"panoptes.api.v1.BecomeOwnerRequest"> & {
+  /**
+   * At least 12 characters, for somebody who signs in through a provider. It replaces their link, and ends their other
+   * sessions. Whoever has a password keeps it, and leaves this empty.
+   *
+   * @generated from field: string new_password = 1;
+   */
+  newPassword: string;
+};
+
+/**
+ * Describes the message panoptes.api.v1.BecomeOwnerRequest.
+ * Use `create(BecomeOwnerRequestSchema)` to create a new message.
+ */
+export const BecomeOwnerRequestSchema: GenMessage<BecomeOwnerRequest> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_admin, 0);
+
+/**
+ * @generated from message panoptes.api.v1.BecomeOwnerResponse
+ */
+export type BecomeOwnerResponse = Message<"panoptes.api.v1.BecomeOwnerResponse"> & {
+  /**
+   * @generated from field: panoptes.api.v1.User user = 1;
+   */
+  user?: User | undefined;
+};
+
+/**
+ * Describes the message panoptes.api.v1.BecomeOwnerResponse.
+ * Use `create(BecomeOwnerResponseSchema)` to create a new message.
+ */
+export const BecomeOwnerResponseSchema: GenMessage<BecomeOwnerResponse> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_admin, 1);
 
 /**
  * @generated from message panoptes.api.v1.User
@@ -56,7 +93,8 @@ export type User = Message<"panoptes.api.v1.User"> & {
 
   /**
    * They're the administrator whom no other one can disable, or give another role or password. There's
-   * one at most. Only the command "panoptes owner-password" on the server makes somebody else the owner.
+   * one at most. Without one, BecomeOwner makes one. Only the command "panoptes owner-password" on the server makes
+   * somebody else the owner.
    *
    * @generated from field: bool owner = 7;
    */
@@ -113,7 +151,7 @@ export type User = Message<"panoptes.api.v1.User"> & {
  * Use `create(UserSchema)` to create a new message.
  */
 export const UserSchema: GenMessage<User> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 0);
+  messageDesc(file_panoptes_api_v1_admin, 2);
 
 /**
  * @generated from message panoptes.api.v1.ListUsersRequest
@@ -126,7 +164,7 @@ export type ListUsersRequest = Message<"panoptes.api.v1.ListUsersRequest"> & {
  * Use `create(ListUsersRequestSchema)` to create a new message.
  */
 export const ListUsersRequestSchema: GenMessage<ListUsersRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 1);
+  messageDesc(file_panoptes_api_v1_admin, 3);
 
 /**
  * @generated from message panoptes.api.v1.ListUsersResponse
@@ -151,7 +189,7 @@ export type ListUsersResponse = Message<"panoptes.api.v1.ListUsersResponse"> & {
  * Use `create(ListUsersResponseSchema)` to create a new message.
  */
 export const ListUsersResponseSchema: GenMessage<ListUsersResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 2);
+  messageDesc(file_panoptes_api_v1_admin, 4);
 
 /**
  * @generated from message panoptes.api.v1.WaitingPerson
@@ -196,7 +234,7 @@ export type WaitingPerson = Message<"panoptes.api.v1.WaitingPerson"> & {
  * Use `create(WaitingPersonSchema)` to create a new message.
  */
 export const WaitingPersonSchema: GenMessage<WaitingPerson> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 3);
+  messageDesc(file_panoptes_api_v1_admin, 5);
 
 /**
  * @generated from message panoptes.api.v1.LetInRequest
@@ -218,7 +256,7 @@ export type LetInRequest = Message<"panoptes.api.v1.LetInRequest"> & {
  * Use `create(LetInRequestSchema)` to create a new message.
  */
 export const LetInRequestSchema: GenMessage<LetInRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 4);
+  messageDesc(file_panoptes_api_v1_admin, 6);
 
 /**
  * @generated from message panoptes.api.v1.LetInResponse
@@ -235,7 +273,7 @@ export type LetInResponse = Message<"panoptes.api.v1.LetInResponse"> & {
  * Use `create(LetInResponseSchema)` to create a new message.
  */
 export const LetInResponseSchema: GenMessage<LetInResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 5);
+  messageDesc(file_panoptes_api_v1_admin, 7);
 
 /**
  * @generated from message panoptes.api.v1.TurnAwayRequest
@@ -252,7 +290,7 @@ export type TurnAwayRequest = Message<"panoptes.api.v1.TurnAwayRequest"> & {
  * Use `create(TurnAwayRequestSchema)` to create a new message.
  */
 export const TurnAwayRequestSchema: GenMessage<TurnAwayRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 6);
+  messageDesc(file_panoptes_api_v1_admin, 8);
 
 /**
  * @generated from message panoptes.api.v1.TurnAwayResponse
@@ -265,7 +303,7 @@ export type TurnAwayResponse = Message<"panoptes.api.v1.TurnAwayResponse"> & {
  * Use `create(TurnAwayResponseSchema)` to create a new message.
  */
 export const TurnAwayResponseSchema: GenMessage<TurnAwayResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 7);
+  messageDesc(file_panoptes_api_v1_admin, 9);
 
 /**
  * @generated from message panoptes.api.v1.CreateUserRequest
@@ -294,7 +332,7 @@ export type CreateUserRequest = Message<"panoptes.api.v1.CreateUserRequest"> & {
  * Use `create(CreateUserRequestSchema)` to create a new message.
  */
 export const CreateUserRequestSchema: GenMessage<CreateUserRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 8);
+  messageDesc(file_panoptes_api_v1_admin, 10);
 
 /**
  * @generated from message panoptes.api.v1.CreateUserResponse
@@ -311,7 +349,7 @@ export type CreateUserResponse = Message<"panoptes.api.v1.CreateUserResponse"> &
  * Use `create(CreateUserResponseSchema)` to create a new message.
  */
 export const CreateUserResponseSchema: GenMessage<CreateUserResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 9);
+  messageDesc(file_panoptes_api_v1_admin, 11);
 
 /**
  * @generated from message panoptes.api.v1.ListUserAccessRequest
@@ -328,7 +366,7 @@ export type ListUserAccessRequest = Message<"panoptes.api.v1.ListUserAccessReque
  * Use `create(ListUserAccessRequestSchema)` to create a new message.
  */
 export const ListUserAccessRequestSchema: GenMessage<ListUserAccessRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 10);
+  messageDesc(file_panoptes_api_v1_admin, 12);
 
 /**
  * @generated from message panoptes.api.v1.ListUserAccessResponse
@@ -355,7 +393,7 @@ export type ListUserAccessResponse = Message<"panoptes.api.v1.ListUserAccessResp
  * Use `create(ListUserAccessResponseSchema)` to create a new message.
  */
 export const ListUserAccessResponseSchema: GenMessage<ListUserAccessResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 11);
+  messageDesc(file_panoptes_api_v1_admin, 13);
 
 /**
  * UserAccess is something that a user has made, and that whoever has it can still use.
@@ -421,7 +459,7 @@ export type UserAccess = Message<"panoptes.api.v1.UserAccess"> & {
  * Use `create(UserAccessSchema)` to create a new message.
  */
 export const UserAccessSchema: GenMessage<UserAccess> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 12);
+  messageDesc(file_panoptes_api_v1_admin, 14);
 
 /**
  * @generated from enum panoptes.api.v1.UserAccess.Kind
@@ -459,7 +497,7 @@ export enum UserAccess_Kind {
  * Describes the enum panoptes.api.v1.UserAccess.Kind.
  */
 export const UserAccess_KindSchema: GenEnum<UserAccess_Kind> = /*@__PURE__*/
-  enumDesc(file_panoptes_api_v1_admin, 12, 0);
+  enumDesc(file_panoptes_api_v1_admin, 14, 0);
 
 /**
  * @generated from message panoptes.api.v1.SetUserRoleRequest
@@ -497,7 +535,7 @@ export type SetUserRoleRequest = Message<"panoptes.api.v1.SetUserRoleRequest"> &
  * Use `create(SetUserRoleRequestSchema)` to create a new message.
  */
 export const SetUserRoleRequestSchema: GenMessage<SetUserRoleRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 13);
+  messageDesc(file_panoptes_api_v1_admin, 15);
 
 /**
  * @generated from message panoptes.api.v1.GetRoleByGroupRequest
@@ -514,7 +552,7 @@ export type GetRoleByGroupRequest = Message<"panoptes.api.v1.GetRoleByGroupReque
  * Use `create(GetRoleByGroupRequestSchema)` to create a new message.
  */
 export const GetRoleByGroupRequestSchema: GenMessage<GetRoleByGroupRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 14);
+  messageDesc(file_panoptes_api_v1_admin, 16);
 
 /**
  * @generated from message panoptes.api.v1.GetRoleByGroupResponse
@@ -547,7 +585,7 @@ export type GetRoleByGroupResponse = Message<"panoptes.api.v1.GetRoleByGroupResp
  * Use `create(GetRoleByGroupResponseSchema)` to create a new message.
  */
 export const GetRoleByGroupResponseSchema: GenMessage<GetRoleByGroupResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 15);
+  messageDesc(file_panoptes_api_v1_admin, 17);
 
 /**
  * @generated from message panoptes.api.v1.SetUserRoleResponse
@@ -571,7 +609,7 @@ export type SetUserRoleResponse = Message<"panoptes.api.v1.SetUserRoleResponse">
  * Use `create(SetUserRoleResponseSchema)` to create a new message.
  */
 export const SetUserRoleResponseSchema: GenMessage<SetUserRoleResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 16);
+  messageDesc(file_panoptes_api_v1_admin, 18);
 
 /**
  * @generated from message panoptes.api.v1.ResetPasswordRequest
@@ -593,7 +631,7 @@ export type ResetPasswordRequest = Message<"panoptes.api.v1.ResetPasswordRequest
  * Use `create(ResetPasswordRequestSchema)` to create a new message.
  */
 export const ResetPasswordRequestSchema: GenMessage<ResetPasswordRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 17);
+  messageDesc(file_panoptes_api_v1_admin, 19);
 
 /**
  * @generated from message panoptes.api.v1.ResetPasswordResponse
@@ -606,7 +644,7 @@ export type ResetPasswordResponse = Message<"panoptes.api.v1.ResetPasswordRespon
  * Use `create(ResetPasswordResponseSchema)` to create a new message.
  */
 export const ResetPasswordResponseSchema: GenMessage<ResetPasswordResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 18);
+  messageDesc(file_panoptes_api_v1_admin, 20);
 
 /**
  * @generated from message panoptes.api.v1.RemoveLinkRequest
@@ -637,7 +675,7 @@ export type RemoveLinkRequest = Message<"panoptes.api.v1.RemoveLinkRequest"> & {
  * Use `create(RemoveLinkRequestSchema)` to create a new message.
  */
 export const RemoveLinkRequestSchema: GenMessage<RemoveLinkRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 19);
+  messageDesc(file_panoptes_api_v1_admin, 21);
 
 /**
  * @generated from message panoptes.api.v1.RemoveLinkResponse
@@ -654,7 +692,7 @@ export type RemoveLinkResponse = Message<"panoptes.api.v1.RemoveLinkResponse"> &
  * Use `create(RemoveLinkResponseSchema)` to create a new message.
  */
 export const RemoveLinkResponseSchema: GenMessage<RemoveLinkResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 20);
+  messageDesc(file_panoptes_api_v1_admin, 22);
 
 /**
  * @generated from message panoptes.api.v1.DisableUserRequest
@@ -679,7 +717,7 @@ export type DisableUserRequest = Message<"panoptes.api.v1.DisableUserRequest"> &
  * Use `create(DisableUserRequestSchema)` to create a new message.
  */
 export const DisableUserRequestSchema: GenMessage<DisableUserRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 21);
+  messageDesc(file_panoptes_api_v1_admin, 23);
 
 /**
  * @generated from message panoptes.api.v1.DisableUserResponse
@@ -699,7 +737,7 @@ export type DisableUserResponse = Message<"panoptes.api.v1.DisableUserResponse">
  * Use `create(DisableUserResponseSchema)` to create a new message.
  */
 export const DisableUserResponseSchema: GenMessage<DisableUserResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 22);
+  messageDesc(file_panoptes_api_v1_admin, 24);
 
 /**
  * @generated from message panoptes.api.v1.EnableUserRequest
@@ -716,7 +754,7 @@ export type EnableUserRequest = Message<"panoptes.api.v1.EnableUserRequest"> & {
  * Use `create(EnableUserRequestSchema)` to create a new message.
  */
 export const EnableUserRequestSchema: GenMessage<EnableUserRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 23);
+  messageDesc(file_panoptes_api_v1_admin, 25);
 
 /**
  * @generated from message panoptes.api.v1.EnableUserResponse
@@ -733,7 +771,7 @@ export type EnableUserResponse = Message<"panoptes.api.v1.EnableUserResponse"> &
  * Use `create(EnableUserResponseSchema)` to create a new message.
  */
 export const EnableUserResponseSchema: GenMessage<EnableUserResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 24);
+  messageDesc(file_panoptes_api_v1_admin, 26);
 
 /**
  * @generated from message panoptes.api.v1.RemoveUserRequest
@@ -750,7 +788,7 @@ export type RemoveUserRequest = Message<"panoptes.api.v1.RemoveUserRequest"> & {
  * Use `create(RemoveUserRequestSchema)` to create a new message.
  */
 export const RemoveUserRequestSchema: GenMessage<RemoveUserRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 25);
+  messageDesc(file_panoptes_api_v1_admin, 27);
 
 /**
  * @generated from message panoptes.api.v1.RemoveUserResponse
@@ -763,7 +801,7 @@ export type RemoveUserResponse = Message<"panoptes.api.v1.RemoveUserResponse"> &
  * Use `create(RemoveUserResponseSchema)` to create a new message.
  */
 export const RemoveUserResponseSchema: GenMessage<RemoveUserResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 26);
+  messageDesc(file_panoptes_api_v1_admin, 28);
 
 /**
  * @generated from message panoptes.api.v1.LookupKey
@@ -831,7 +869,7 @@ export type LookupKey = Message<"panoptes.api.v1.LookupKey"> & {
  * Use `create(LookupKeySchema)` to create a new message.
  */
 export const LookupKeySchema: GenMessage<LookupKey> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 27);
+  messageDesc(file_panoptes_api_v1_admin, 29);
 
 /**
  * @generated from message panoptes.api.v1.ListLookupKeysRequest
@@ -844,7 +882,7 @@ export type ListLookupKeysRequest = Message<"panoptes.api.v1.ListLookupKeysReque
  * Use `create(ListLookupKeysRequestSchema)` to create a new message.
  */
 export const ListLookupKeysRequestSchema: GenMessage<ListLookupKeysRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 28);
+  messageDesc(file_panoptes_api_v1_admin, 30);
 
 /**
  * @generated from message panoptes.api.v1.ListLookupKeysResponse
@@ -861,7 +899,7 @@ export type ListLookupKeysResponse = Message<"panoptes.api.v1.ListLookupKeysResp
  * Use `create(ListLookupKeysResponseSchema)` to create a new message.
  */
 export const ListLookupKeysResponseSchema: GenMessage<ListLookupKeysResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 29);
+  messageDesc(file_panoptes_api_v1_admin, 31);
 
 /**
  * @generated from message panoptes.api.v1.CreateLookupKeyRequest
@@ -901,7 +939,7 @@ export type CreateLookupKeyRequest = Message<"panoptes.api.v1.CreateLookupKeyReq
  * Use `create(CreateLookupKeyRequestSchema)` to create a new message.
  */
 export const CreateLookupKeyRequestSchema: GenMessage<CreateLookupKeyRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 30);
+  messageDesc(file_panoptes_api_v1_admin, 32);
 
 /**
  * @generated from message panoptes.api.v1.CreateLookupKeyResponse
@@ -925,7 +963,7 @@ export type CreateLookupKeyResponse = Message<"panoptes.api.v1.CreateLookupKeyRe
  * Use `create(CreateLookupKeyResponseSchema)` to create a new message.
  */
 export const CreateLookupKeyResponseSchema: GenMessage<CreateLookupKeyResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 31);
+  messageDesc(file_panoptes_api_v1_admin, 33);
 
 /**
  * @generated from message panoptes.api.v1.RevokeLookupKeyRequest
@@ -942,7 +980,7 @@ export type RevokeLookupKeyRequest = Message<"panoptes.api.v1.RevokeLookupKeyReq
  * Use `create(RevokeLookupKeyRequestSchema)` to create a new message.
  */
 export const RevokeLookupKeyRequestSchema: GenMessage<RevokeLookupKeyRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 32);
+  messageDesc(file_panoptes_api_v1_admin, 34);
 
 /**
  * @generated from message panoptes.api.v1.RevokeLookupKeyResponse
@@ -955,7 +993,7 @@ export type RevokeLookupKeyResponse = Message<"panoptes.api.v1.RevokeLookupKeyRe
  * Use `create(RevokeLookupKeyResponseSchema)` to create a new message.
  */
 export const RevokeLookupKeyResponseSchema: GenMessage<RevokeLookupKeyResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 33);
+  messageDesc(file_panoptes_api_v1_admin, 35);
 
 /**
  * ScriptKey is a key that reads what a viewer can search, in all address spaces, and can't change anything. It never
@@ -1035,7 +1073,7 @@ export type ScriptKey = Message<"panoptes.api.v1.ScriptKey"> & {
  * Use `create(ScriptKeySchema)` to create a new message.
  */
 export const ScriptKeySchema: GenMessage<ScriptKey> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 34);
+  messageDesc(file_panoptes_api_v1_admin, 36);
 
 /**
  * @generated from message panoptes.api.v1.ListScriptKeysRequest
@@ -1048,7 +1086,7 @@ export type ListScriptKeysRequest = Message<"panoptes.api.v1.ListScriptKeysReque
  * Use `create(ListScriptKeysRequestSchema)` to create a new message.
  */
 export const ListScriptKeysRequestSchema: GenMessage<ListScriptKeysRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 35);
+  messageDesc(file_panoptes_api_v1_admin, 37);
 
 /**
  * @generated from message panoptes.api.v1.ListScriptKeysResponse
@@ -1065,7 +1103,7 @@ export type ListScriptKeysResponse = Message<"panoptes.api.v1.ListScriptKeysResp
  * Use `create(ListScriptKeysResponseSchema)` to create a new message.
  */
 export const ListScriptKeysResponseSchema: GenMessage<ListScriptKeysResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 36);
+  messageDesc(file_panoptes_api_v1_admin, 38);
 
 /**
  * @generated from message panoptes.api.v1.CreateScriptKeyRequest
@@ -1101,7 +1139,7 @@ export type CreateScriptKeyRequest = Message<"panoptes.api.v1.CreateScriptKeyReq
  * Use `create(CreateScriptKeyRequestSchema)` to create a new message.
  */
 export const CreateScriptKeyRequestSchema: GenMessage<CreateScriptKeyRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 37);
+  messageDesc(file_panoptes_api_v1_admin, 39);
 
 /**
  * @generated from message panoptes.api.v1.CreateScriptKeyResponse
@@ -1125,7 +1163,7 @@ export type CreateScriptKeyResponse = Message<"panoptes.api.v1.CreateScriptKeyRe
  * Use `create(CreateScriptKeyResponseSchema)` to create a new message.
  */
 export const CreateScriptKeyResponseSchema: GenMessage<CreateScriptKeyResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 38);
+  messageDesc(file_panoptes_api_v1_admin, 40);
 
 /**
  * @generated from message panoptes.api.v1.RevokeScriptKeyRequest
@@ -1142,7 +1180,7 @@ export type RevokeScriptKeyRequest = Message<"panoptes.api.v1.RevokeScriptKeyReq
  * Use `create(RevokeScriptKeyRequestSchema)` to create a new message.
  */
 export const RevokeScriptKeyRequestSchema: GenMessage<RevokeScriptKeyRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 39);
+  messageDesc(file_panoptes_api_v1_admin, 41);
 
 /**
  * @generated from message panoptes.api.v1.RevokeScriptKeyResponse
@@ -1155,7 +1193,7 @@ export type RevokeScriptKeyResponse = Message<"panoptes.api.v1.RevokeScriptKeyRe
  * Use `create(RevokeScriptKeyResponseSchema)` to create a new message.
  */
 export const RevokeScriptKeyResponseSchema: GenMessage<RevokeScriptKeyResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 40);
+  messageDesc(file_panoptes_api_v1_admin, 42);
 
 /**
  * @generated from message panoptes.api.v1.WakeScriptKeyRequest
@@ -1172,7 +1210,7 @@ export type WakeScriptKeyRequest = Message<"panoptes.api.v1.WakeScriptKeyRequest
  * Use `create(WakeScriptKeyRequestSchema)` to create a new message.
  */
 export const WakeScriptKeyRequestSchema: GenMessage<WakeScriptKeyRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 41);
+  messageDesc(file_panoptes_api_v1_admin, 43);
 
 /**
  * @generated from message panoptes.api.v1.WakeScriptKeyResponse
@@ -1189,7 +1227,108 @@ export type WakeScriptKeyResponse = Message<"panoptes.api.v1.WakeScriptKeyRespon
  * Use `create(WakeScriptKeyResponseSchema)` to create a new message.
  */
 export const WakeScriptKeyResponseSchema: GenMessage<WakeScriptKeyResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_admin, 42);
+  messageDesc(file_panoptes_api_v1_admin, 44);
+
+/**
+ * @generated from message panoptes.api.v1.TryCallRequest
+ */
+export type TryCallRequest = Message<"panoptes.api.v1.TryCallRequest"> & {
+  /**
+   * Its operationId in the file.
+   *
+   * @generated from field: string call = 1;
+   */
+  call: string;
+
+  /**
+   * By name, as they'd be in the address. Without one that isn't here.
+   *
+   * @generated from field: map<string, string> parameters = 2;
+   */
+  parameters: { [key: string]: string };
+
+  /**
+   * For a call that takes one.
+   *
+   * @generated from field: string body = 3;
+   */
+  body: string;
+
+  /**
+   * What a key would get to see besides: vulnerabilities, notes for the calls that search, and open ports for those that
+   * look up addresses.
+   *
+   * @generated from field: bool vulnerabilities = 4;
+   */
+  vulnerabilities: boolean;
+
+  /**
+   * @generated from field: bool notes = 5;
+   */
+  notes: boolean;
+
+  /**
+   * @generated from field: bool services = 6;
+   */
+  services: boolean;
+};
+
+/**
+ * Describes the message panoptes.api.v1.TryCallRequest.
+ * Use `create(TryCallRequestSchema)` to create a new message.
+ */
+export const TryCallRequestSchema: GenMessage<TryCallRequest> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_admin, 45);
+
+/**
+ * @generated from message panoptes.api.v1.TryCallResponse
+ */
+export type TryCallResponse = Message<"panoptes.api.v1.TryCallResponse"> & {
+  /**
+   * The HTTP status.
+   *
+   * @generated from field: uint32 status = 1;
+   */
+  status: number;
+
+  /**
+   * @generated from field: string content_type = 2;
+   */
+  contentType: string;
+
+  /**
+   * @generated from field: string body = 3;
+   */
+  body: string;
+
+  /**
+   * The body is only the beginning. That's so for a file that's longer than 64 kB.
+   *
+   * @generated from field: bool cut = 4;
+   */
+  cut: boolean;
+
+  /**
+   * Those that say something about the answer, such as Retry-After.
+   *
+   * @generated from field: map<string, string> headers = 5;
+   */
+  headers: { [key: string]: string };
+
+  /**
+   * How long the server took, in milliseconds.
+   *
+   * @generated from field: uint32 took_ms = 6;
+   */
+  tookMs: number;
+};
+
+/**
+ * Describes the message panoptes.api.v1.TryCallResponse.
+ * Use `create(TryCallResponseSchema)` to create a new message.
+ */
+export const TryCallResponseSchema: GenMessage<TryCallResponse> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_admin, 46);
 
 /**
  * LookupGroup is something that a lookup key only gets to see if it's switched on for it.
@@ -1360,6 +1499,17 @@ export const UserService: GenService<{
     input: typeof RemoveUserRequestSchema;
     output: typeof RemoveUserResponseSchema;
   },
+  /**
+   * BecomeOwner makes whoever calls it the owner. It's FAILED_PRECONDITION if there is one, and for somebody whose
+   * role comes from their groups: they'd stay an administrator after they've left the group.
+   *
+   * @generated from rpc panoptes.api.v1.UserService.BecomeOwner
+   */
+  becomeOwner: {
+    methodKind: "unary";
+    input: typeof BecomeOwnerRequestSchema;
+    output: typeof BecomeOwnerResponseSchema;
+  },
 }> = /*@__PURE__*/
   serviceDesc(file_panoptes_api_v1_admin, 0);
 
@@ -1445,4 +1595,27 @@ export const ScriptKeyService: GenService<{
   },
 }> = /*@__PURE__*/
   serviceDesc(file_panoptes_api_v1_admin, 2);
+
+/**
+ * ProgramService is for the page about the calls that people's own programs make with a key, such as /api/v1/search.
+ * GET /api/v1/openapi.json says which there are, and what they take and answer.
+ *
+ * @generated from service panoptes.api.v1.ProgramService
+ */
+export const ProgramService: GenService<{
+  /**
+   * TryCall makes one of these calls for an administrator, who needs no key for it. It gets what a key would get
+   * that sees as much, with the same limits, and it's in the same log. It's NOT_FOUND if there's no such call, and
+   * INVALID_ARGUMENT if that takes other parameters. Whatever the call itself says is in the response, also if it
+   * refuses.
+   *
+   * @generated from rpc panoptes.api.v1.ProgramService.TryCall
+   */
+  tryCall: {
+    methodKind: "unary";
+    input: typeof TryCallRequestSchema;
+    output: typeof TryCallResponseSchema;
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_panoptes_api_v1_admin, 3);
 

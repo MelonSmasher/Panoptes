@@ -485,7 +485,7 @@ func (s *Server) AnnounceSetup(ctx context.Context) error {
 		return fmt.Errorf("looking for the owner: %w", err)
 	}
 	if !owned {
-		s.log.WarnContext(ctx, "this installation has no owner, whom nobody could shut out; run panoptes owner-password --user NAME on the server")
+		s.log.WarnContext(ctx, "this installation has no owner, whom nobody could shut out; an administrator can become the owner under Settings, People")
 	}
 	return nil
 }

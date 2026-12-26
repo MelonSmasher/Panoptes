@@ -976,7 +976,7 @@ func (s signInSettingsService) TurnOnDirectory(ctx context.Context, req *connect
 			return fmt.Errorf("looking for the owner: %w", err)
 		}
 		if !owned {
-			return refuse(connect.CodeFailedPrecondition, "this installation has no owner, who could always get in with a password; run panoptes owner-password on the server first")
+			return refuse(connect.CodeFailedPrecondition, "this installation has no owner, who could always get in with a password; become the owner under Settings, People first")
 		}
 		d, err := oneDraft(ctx, tx, who.orgID, req.Msg.GetDraftId())
 		if err != nil {

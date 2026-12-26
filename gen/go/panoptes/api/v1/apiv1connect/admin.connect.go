@@ -27,6 +27,8 @@ const (
 	LookupKeyServiceName = "panoptes.api.v1.LookupKeyService"
 	// ScriptKeyServiceName is the fully-qualified name of the ScriptKeyService service.
 	ScriptKeyServiceName = "panoptes.api.v1.ScriptKeyService"
+	// ProgramServiceName is the fully-qualified name of the ProgramService service.
+	ProgramServiceName = "panoptes.api.v1.ProgramService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -64,6 +66,8 @@ const (
 	UserServiceEnableUserProcedure = "/panoptes.api.v1.UserService/EnableUser"
 	// UserServiceRemoveUserProcedure is the fully-qualified name of the UserService's RemoveUser RPC.
 	UserServiceRemoveUserProcedure = "/panoptes.api.v1.UserService/RemoveUser"
+	// UserServiceBecomeOwnerProcedure is the fully-qualified name of the UserService's BecomeOwner RPC.
+	UserServiceBecomeOwnerProcedure = "/panoptes.api.v1.UserService/BecomeOwner"
 	// LookupKeyServiceListLookupKeysProcedure is the fully-qualified name of the LookupKeyService's
 	// ListLookupKeys RPC.
 	LookupKeyServiceListLookupKeysProcedure = "/panoptes.api.v1.LookupKeyService/ListLookupKeys"
@@ -85,6 +89,8 @@ const (
 	// ScriptKeyServiceWakeScriptKeyProcedure is the fully-qualified name of the ScriptKeyService's
 	// WakeScriptKey RPC.
 	ScriptKeyServiceWakeScriptKeyProcedure = "/panoptes.api.v1.ScriptKeyService/WakeScriptKey"
+	// ProgramServiceTryCallProcedure is the fully-qualified name of the ProgramService's TryCall RPC.
+	ProgramServiceTryCallProcedure = "/panoptes.api.v1.ProgramService/TryCall"
 )
 
 // UserServiceClient is a client for the panoptes.api.v1.UserService service.
@@ -124,6 +130,9 @@ type UserServiceClient interface {
 	// again. If a directory or a provider lets them sign in, they're somebody new here.
 	// It's FAILED_PRECONDITION for the owner, and for somebody who isn't disabled.
 	RemoveUser(context.Context, *connect.Request[v1.RemoveUserRequest]) (*connect.Response[v1.RemoveUserResponse], error)
+	// BecomeOwner makes whoever calls it the owner. It's FAILED_PRECONDITION if there is one, and for somebody whose
+	// role comes from their groups: they'd stay an administrator after they've left the group.
+	BecomeOwner(context.Context, *connect.Request[v1.BecomeOwnerRequest]) (*connect.Response[v1.BecomeOwnerResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the panoptes.api.v1.UserService service. By default,
@@ -209,6 +218,12 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("RemoveUser")),
 			connect.WithClientOptions(opts...),
 		),
+		becomeOwner: connect.NewClient[v1.BecomeOwnerRequest, v1.BecomeOwnerResponse](
+			httpClient,
+			baseURL+UserServiceBecomeOwnerProcedure,
+			connect.WithSchema(userServiceMethods.ByName("BecomeOwner")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -226,6 +241,7 @@ type userServiceClient struct {
 	turnAway       *connect.Client[v1.TurnAwayRequest, v1.TurnAwayResponse]
 	enableUser     *connect.Client[v1.EnableUserRequest, v1.EnableUserResponse]
 	removeUser     *connect.Client[v1.RemoveUserRequest, v1.RemoveUserResponse]
+	becomeOwner    *connect.Client[v1.BecomeOwnerRequest, v1.BecomeOwnerResponse]
 }
 
 // ListUsers calls panoptes.api.v1.UserService.ListUsers.
@@ -288,6 +304,11 @@ func (c *userServiceClient) RemoveUser(ctx context.Context, req *connect.Request
 	return c.removeUser.CallUnary(ctx, req)
 }
 
+// BecomeOwner calls panoptes.api.v1.UserService.BecomeOwner.
+func (c *userServiceClient) BecomeOwner(ctx context.Context, req *connect.Request[v1.BecomeOwnerRequest]) (*connect.Response[v1.BecomeOwnerResponse], error) {
+	return c.becomeOwner.CallUnary(ctx, req)
+}
+
 // UserServiceHandler is an implementation of the panoptes.api.v1.UserService service.
 type UserServiceHandler interface {
 	ListUsers(context.Context, *connect.Request[v1.ListUsersRequest]) (*connect.Response[v1.ListUsersResponse], error)
@@ -325,6 +346,9 @@ type UserServiceHandler interface {
 	// again. If a directory or a provider lets them sign in, they're somebody new here.
 	// It's FAILED_PRECONDITION for the owner, and for somebody who isn't disabled.
 	RemoveUser(context.Context, *connect.Request[v1.RemoveUserRequest]) (*connect.Response[v1.RemoveUserResponse], error)
+	// BecomeOwner makes whoever calls it the owner. It's FAILED_PRECONDITION if there is one, and for somebody whose
+	// role comes from their groups: they'd stay an administrator after they've left the group.
+	BecomeOwner(context.Context, *connect.Request[v1.BecomeOwnerRequest]) (*connect.Response[v1.BecomeOwnerResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -406,6 +430,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("RemoveUser")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceBecomeOwnerHandler := connect.NewUnaryHandler(
+		UserServiceBecomeOwnerProcedure,
+		svc.BecomeOwner,
+		connect.WithSchema(userServiceMethods.ByName("BecomeOwner")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/panoptes.api.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceListUsersProcedure:
@@ -432,6 +462,8 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServiceEnableUserHandler.ServeHTTP(w, r)
 		case UserServiceRemoveUserProcedure:
 			userServiceRemoveUserHandler.ServeHTTP(w, r)
+		case UserServiceBecomeOwnerProcedure:
+			userServiceBecomeOwnerHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -487,6 +519,10 @@ func (UnimplementedUserServiceHandler) EnableUser(context.Context, *connect.Requ
 
 func (UnimplementedUserServiceHandler) RemoveUser(context.Context, *connect.Request[v1.RemoveUserRequest]) (*connect.Response[v1.RemoveUserResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.UserService.RemoveUser is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) BecomeOwner(context.Context, *connect.Request[v1.BecomeOwnerRequest]) (*connect.Response[v1.BecomeOwnerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.UserService.BecomeOwner is not implemented"))
 }
 
 // LookupKeyServiceClient is a client for the panoptes.api.v1.LookupKeyService service.
@@ -765,4 +801,82 @@ func (UnimplementedScriptKeyServiceHandler) RevokeScriptKey(context.Context, *co
 
 func (UnimplementedScriptKeyServiceHandler) WakeScriptKey(context.Context, *connect.Request[v1.WakeScriptKeyRequest]) (*connect.Response[v1.WakeScriptKeyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.ScriptKeyService.WakeScriptKey is not implemented"))
+}
+
+// ProgramServiceClient is a client for the panoptes.api.v1.ProgramService service.
+type ProgramServiceClient interface {
+	// TryCall makes one of these calls for an administrator, who needs no key for it. It gets what a key would get
+	// that sees as much, with the same limits, and it's in the same log. It's NOT_FOUND if there's no such call, and
+	// INVALID_ARGUMENT if that takes other parameters. Whatever the call itself says is in the response, also if it
+	// refuses.
+	TryCall(context.Context, *connect.Request[v1.TryCallRequest]) (*connect.Response[v1.TryCallResponse], error)
+}
+
+// NewProgramServiceClient constructs a client for the panoptes.api.v1.ProgramService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewProgramServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ProgramServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	programServiceMethods := v1.File_panoptes_api_v1_admin_proto.Services().ByName("ProgramService").Methods()
+	return &programServiceClient{
+		tryCall: connect.NewClient[v1.TryCallRequest, v1.TryCallResponse](
+			httpClient,
+			baseURL+ProgramServiceTryCallProcedure,
+			connect.WithSchema(programServiceMethods.ByName("TryCall")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// programServiceClient implements ProgramServiceClient.
+type programServiceClient struct {
+	tryCall *connect.Client[v1.TryCallRequest, v1.TryCallResponse]
+}
+
+// TryCall calls panoptes.api.v1.ProgramService.TryCall.
+func (c *programServiceClient) TryCall(ctx context.Context, req *connect.Request[v1.TryCallRequest]) (*connect.Response[v1.TryCallResponse], error) {
+	return c.tryCall.CallUnary(ctx, req)
+}
+
+// ProgramServiceHandler is an implementation of the panoptes.api.v1.ProgramService service.
+type ProgramServiceHandler interface {
+	// TryCall makes one of these calls for an administrator, who needs no key for it. It gets what a key would get
+	// that sees as much, with the same limits, and it's in the same log. It's NOT_FOUND if there's no such call, and
+	// INVALID_ARGUMENT if that takes other parameters. Whatever the call itself says is in the response, also if it
+	// refuses.
+	TryCall(context.Context, *connect.Request[v1.TryCallRequest]) (*connect.Response[v1.TryCallResponse], error)
+}
+
+// NewProgramServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewProgramServiceHandler(svc ProgramServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	programServiceMethods := v1.File_panoptes_api_v1_admin_proto.Services().ByName("ProgramService").Methods()
+	programServiceTryCallHandler := connect.NewUnaryHandler(
+		ProgramServiceTryCallProcedure,
+		svc.TryCall,
+		connect.WithSchema(programServiceMethods.ByName("TryCall")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/panoptes.api.v1.ProgramService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case ProgramServiceTryCallProcedure:
+			programServiceTryCallHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedProgramServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedProgramServiceHandler struct{}
+
+func (UnimplementedProgramServiceHandler) TryCall(context.Context, *connect.Request[v1.TryCallRequest]) (*connect.Response[v1.TryCallResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("panoptes.api.v1.ProgramService.TryCall is not implemented"))
 }

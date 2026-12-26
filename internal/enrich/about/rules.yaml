@@ -440,7 +440,8 @@ rules:
 #   answer        json or xml
 #   is            values that have to be there, or else it's something else that has answered
 #   read          the places of what it says. An application has a version; a device a maker, a model, a serial number and a
-#                 firmware. A place is the names on the way there, with dots between them.
+#                 firmware. A place is the names on the way there, with dots between them. In a list, it's the number of the
+#                 one that's meant, from 0 on.
 #   maker         if it's always the same
 #
 # Nothing of an answer is kept but what's under read. There can be people's names in the rest.
@@ -597,6 +598,58 @@ questions:
       - registered: true
         ports: [631]
     source: RFC 8011, 4.2.5, and PWG 5100.13. Tried with ippeveprinter, the sample printer of CUPS 2.4.
+
+  # The controllers of HPE's servers. Redfish's first page is for everybody, by its standard, and HPE documents what's in there.
+  # Who switches off "Anonymous Data" in an iLO hides its type and firmware there. The version of its languages stays, and it isn't
+  # read: that would go around what somebody has chosen.
+  - id: hpe-ilo
+    revision: 1
+    name: HPE iLO
+    about: device
+    when:
+      - page: {title: '^(?:HPE )?iLO [5-9]\b'}
+        ports: [443]
+      - page: {header: {Server: '^HPE-iLO-Server'}}
+        ports: [443]
+    path: /redfish/v1/
+    answer: json
+    is: {Oem.Hpe.Manager.0.ManagerType: '^iLO \d+$', Oem.Hpe.Manager.0.ManagerFirmwareVersion: '^\d+\.\d+'}
+    maker: HPE
+    read: {model: Oem.Hpe.Manager.0.ManagerType, firmware: Oem.Hpe.Manager.0.ManagerFirmwareVersion}
+    source: Redfish Specification (DSP0266, the service root needs no authentication), and HPE's API references for iLO 5 and iLO 6, whose getting started has this example. What's hidden is from github.com/bb-Ricardo/check_redfish/pull/41, firmware 2.30.
+    yes:
+      - answer: '{"@odata.id":"/redfish/v1/","@odata.type":"#ServiceRoot.v1_1_0.ServiceRoot","Id":"RootService","Name":"HPE RESTful Root Service","Oem":{"Hpe":{"@odata.type":"#HpeiLOServiceExt.v2_0_0.HpeiLOServiceExt","Manager":[{"DefaultLanguage":"en","FQDN":"ilo.example.com","HostName":"ILO","Languages":[{"Language":"en","TranslationName":"English","Version":"1.10"}],"ManagerFirmwareVersion":"1.10","ManagerType":"iLO 5"}]}},"RedfishVersion":"1.0.0"}'
+        maker: HPE
+        model: iLO 5
+        firmware: "1.10"
+    no:
+      - answer: '{"@odata.id":"/redfish/v1/","Name":"HPE RESTful Root Service","Oem":{"Hpe":{"Manager":[]}},"RedfishVersion":"1.6.0"}'
+      - answer: '{"@odata.id":"/redfish/v1/","Name":"HPE RESTful Root Service","Oem":{"Hpe":{"Manager":[{"DefaultLanguage":"en","FQDN":null,"HostName":"ILOEXAMPLE","Languages":[{"Language":"en","TranslationName":"English","Version":"2.30"}]}],"Moniker":{"PRODGEN":"iLO 5"}}},"RedfishVersion":"1.6.0"}'
+      - answer: '{"@odata.id":"/redfish/v1/","Name":"Root Service","Oem":{"Another":{}},"RedfishVersion":"1.6.0"}'
+
+  # iLO 4 says the same under another name. Its web server is called like the ones of iLO 2 and 3, which don't have this page, so
+  # only the title counts.
+  - id: hp-ilo-4
+    revision: 1
+    name: HPE iLO 4
+    about: device
+    when:
+      - page: {title: '^(?:HPE? )?iLO 4\b'}
+        ports: [443]
+    path: /redfish/v1/
+    answer: json
+    is: {Oem.Hp.Manager.0.ManagerType: '^iLO 4$', Oem.Hp.Manager.0.ManagerFirmwareVersion: '^\d+\.\d+'}
+    maker: HPE
+    read: {model: Oem.Hp.Manager.0.ManagerType, firmware: Oem.Hp.Manager.0.ManagerFirmwareVersion}
+    source: HPE's "iLO 4 RESTful API", getting started, which has this example
+    yes:
+      - answer: '{"@odata.type":"#ServiceRoot.v1_0_0.ServiceRoot","Name":"Service Root","RedfishVersion":"0.96.0","@odata.id":"/redfish/v1/","Oem":{"Hp":{"@odata.type":"#HpiLOServiceExt.1.0.0.HpiLOServiceExt","Manager":[{"ManagerFirmwareVersion":"2.50","HostName":"ILOEXAMPLE","ManagerType":"iLO 4","IPManager":{"ManagerType":"OneView","ManagerProductName":"HP OneView"},"DefaultLanguage":"en","Languages":[{"Version":"2.50.15","Language":"en","TranslationName":"English"}],"ManagerFirmwareVersionPass":"15"}]}}}'
+        maker: HPE
+        model: iLO 4
+        firmware: "2.50"
+    no:
+      - answer: '{"@odata.id":"/redfish/v1/","Name":"Service Root","Oem":{"Hp":{"Manager":[{"HostName":"ILOEXAMPLE","Languages":[{"Version":"2.50.15","Language":"en"}]}]}}}'
+      - answer: '{"@odata.id":"/redfish/v1/","Name":"Service Root","Oem":{"Hpe":{"Manager":[{"ManagerFirmwareVersion":"1.10","ManagerType":"iLO 5"}]}}}'
 
   # GetDeviceInformation is read-only and sends no credentials. Cameras that enforce authentication answer with HTTP
   # 401/403 or a SOAP NotAuthorized fault, and aren't asked again. internal/enrich/onvif builds the SOAP 1.2 request

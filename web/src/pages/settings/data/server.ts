@@ -87,6 +87,7 @@ export function serverApi(transport: Transport): t.SettingsApi {
       await users.setUserRole({ userId, byGroup: true });
     },
     removeLink: async (userId, newPassword, role) => user(needed((await users.removeLink({ userId, newPassword, role: role && apiRoles[role] })).user)),
+    becomeOwner: async (newPassword) => user(needed((await users.becomeOwner({ newPassword })).user)),
     async resetPassword(userId, newPassword) {
       await users.resetPassword({ userId, newPassword });
     },

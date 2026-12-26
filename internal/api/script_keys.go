@@ -93,6 +93,9 @@ const worksAt = `k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at 
 
 // usedNow marks a key as used. It isn't written each time.
 func (s *Server) usedNow(ctx context.Context, k scriptKey, remote string) error {
+	if trying(ctx) != nil {
+		return nil // there's no key
+	}
 	now, client := s.now(), clientAddr(remote)
 	if k.used != nil && now.Sub(*k.used) <= touchEvery && client == k.from {
 		return nil

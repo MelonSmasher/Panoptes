@@ -29,6 +29,7 @@
 
 .header__home {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.75rem;
   padding: 0 var(--gutter);
@@ -50,20 +51,27 @@
   white-space: nowrap;
 }
 
+/* There's always enough for a short query. If it gets tight, a long account name is cut off first. */
 .header__slot {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 18rem;
+  min-width: 18rem;
   max-width: 51.25rem;
+}
+
+.header__slot:empty {
+  min-width: 0;
 }
 
 .header__menu {
   position: relative;
   display: flex;
+  min-width: 0;
   margin-left: auto;
 }
 
 .header__nav {
   display: flex;
+  flex: none;
 }
 
 .header__nav a,
@@ -104,6 +112,7 @@
 }
 
 .header__button--account {
+  min-width: 5rem;
   max-width: 14rem;
   padding-right: var(--gutter);
   font-weight: 400;
@@ -167,6 +176,15 @@
 }
 
 @media (max-width: 75rem) {
+  .header__home {
+    padding-right: 1rem;
+  }
+
+  /* The word is as long as the search field needs. */
+  .header:has(.header__sample) .header__home .loud {
+    display: none;
+  }
+
   .header__nav a,
   .header__button {
     padding-inline: 0.75rem;
@@ -186,7 +204,10 @@
 
   .header__home {
     height: var(--header);
-    padding-right: 1rem;
+  }
+
+  .header:has(.header__sample) .header__home .loud {
+    display: inline;
   }
 
   .header__sample {

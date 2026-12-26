@@ -165,10 +165,13 @@ func (m Match) WithoutRepair() bool {
 
 // Software is what's known about a service, and about the device that it's on.
 type Software struct {
-	names  []name                 // the service's own
-	device map[cpe.Product][]name // those of all of the device's services
-	system system
-	models []cpe.Product // the machines that it can be. None: nobody knows
+	names     []name                 // the service's own
+	device    map[cpe.Product][]name // those of all of the device's services
+	system    system
+	models    []cpe.Product // the machines that it can be. None: nobody knows
+	onlyNamed bool          // only what names a machine is about it
+	any       bool          // and it's the same on all of them
+	doubt     Caveat
 	// until is the last day on which the system repaired it, such as 2024-06-30. Empty: it still does, or nobody knows.
 	until string
 	http2 HTTP2State
@@ -191,6 +194,9 @@ type Service struct {
 	HTTP2 HTTP2State
 	// Models are the CPE names of the machines that this can be, if it's what a device runs itself. It's exactly one of them.
 	Models []string
+	// OnlyNamed, AnyMachine and Doubt are as in Itself.
+	OnlyNamed, AnyMachine bool
+	Doubt                 Caveat
 }
 
 // New prepares what was found on a service. others are the device's other services. Names that can't
@@ -212,6 +218,7 @@ func Device(services []Service) []Software {
 	count := map[string]int{}
 	for i, s := range services {
 		out[i].names, out[i].http2, out[i].models = parse(s), s.HTTP2, modelsOf(s.Models)
+		out[i].onlyNamed, out[i].any, out[i].doubt = s.OnlyNamed, s.AnyMachine, s.Doubt
 		out[i].system = systemOf(s.OS, out[i].names)
 		if s.forwarded(out[i].names) {
 			continue // what it names can belong to a different machine
@@ -298,7 +305,7 @@ func parse(s Service) []name {
 //
 // It also goes up when people begin to hear of something that can have been there all along, as with names that
 // attackers use. Then what's there on the day of the upgrade goes into a digest, and nobody gets an alert for each device.
-const Rules = 17
+const Rules = 18
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -309,7 +316,7 @@ func Unchecked(cpes []string) bool {
 
 // Key is the same for two services of a device if every comparison gives the same for both.
 func (s Software) Key() string {
-	key := fmt.Sprintf("%+v %s %s %v", s.system, s.until, s.http2, s.models)
+	key := fmt.Sprintf("%+v %s %s %v %t %t %s", s.system, s.until, s.http2, s.models, s.onlyNamed, s.any, s.doubt)
 	for _, n := range s.names {
 		key += fmt.Sprintf("\n%t %t %t %t %q", n.packaged, n.passedOn, n.between, n.own, n.String())
 	}
@@ -337,6 +344,10 @@ func (s Software) Products() []cpe.Product {
 // them do, it returns the match that's the most certain. A criterion that can't be read counts as
 // one that nothing is known about.
 func (s Software) Evaluate(configurations []Configuration) (Match, bool) {
+	configurations = s.ownLine(configurations)
+	if s.onlyNamed {
+		configurations = slices.DeleteFunc(slices.Clone(configurations), func(c Configuration) bool { return !namesMachine(c) })
+	}
 	if len(s.models) > 1 {
 		return s.evaluateEach(configurations)
 	}
@@ -461,7 +472,13 @@ func About(name string, configurations []Configuration) []Criterion {
 // about reports whether a criterion is for the product of a name.
 func about(have cpe.Name, c Criterion) bool {
 	want, err := cpe.Parse(c.Criteria)
-	return err == nil && have.Part == want.Part && have.Key().Canonical() == want.Key().Canonical()
+	return err == nil && samePart(have, want) && have.Key().Canonical() == want.Key().Canonical()
+}
+
+// samePart reports whether two names are about the same kind of thing. The NVD has some of what devices run themselves as a
+// system in one record and as an application in another.
+func samePart(a, b cpe.Name) bool {
+	return a.Part == b.Part || a.Part != "h" && b.Part != "h" && a.Key().Part() == "o" && b.Key().Part() == "o"
 }
 
 func (m *Match) dispute() {
@@ -565,12 +582,15 @@ func (s Software) check(c Criterion, node []Criterion) result {
 		return result{truth: unknown}
 	}
 	want = want.Apart()
+	if want.Part == "h" && !c.Vulnerable && s.any {
+		return result{truth: true_, platform: true}
+	}
 	if want.Part == "h" && !c.Vulnerable && len(s.models) == 1 {
 		return hardware(s.models[0], want)
 	}
 	best, ruledOut := no, false
 	for _, have := range s.names {
-		if have.Part != want.Part || have.Key().Canonical() != want.Key().Canonical() {
+		if !samePart(have.Name, want) || have.Key().Canonical() != want.Key().Canonical() {
 			continue
 		}
 		if !have.HasVersion() {
@@ -593,6 +613,9 @@ func (s Software) check(c Criterion, node []Criterion) result {
 		if c.Caveat != "" {
 			caveats = append(caveats, c.Caveat)
 		}
+		if s.doubt != "" {
+			caveats = append(caveats, s.doubt)
+		}
 		if (s.system.packaged && !have.own || have.packaged) && want.Part == "a" && !have.overtaken(c) {
 			caveats = append(caveats, Packaged)
 		}
@@ -614,7 +637,7 @@ func (s Software) check(c Criterion, node []Criterion) result {
 	}
 	// If this were about the service's own software, it would be settled by now. So these are the others'.
 	for _, have := range s.device[want.Key().Canonical()] {
-		if have.Part != want.Part || !have.HasVersion() {
+		if !samePart(have.Name, want) || !have.HasVersion() {
 			continue
 		}
 		if fits, caveats := compare(have.Name, want, c); fits && len(caveats) == 0 {
@@ -701,6 +724,9 @@ func compare(have, want cpe.Name, c Criterion) (fits bool, caveats []Caveat) {
 		if doubt {
 			add(Branches)
 		}
+	}
+	if key.Canonical() == axisOS.product && want.SoftwareEdition == "active" {
+		want.SoftwareEdition = cpe.Any // the version says that too: the lines that get repairs for longer have numbers of their own
 	}
 	bound := func(texts ...string) *cpe.Version {
 		for _, s := range texts {

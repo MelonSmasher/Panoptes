@@ -204,6 +204,9 @@ type Server struct {
 	lookups, scripts *limiter
 	// scriptTries are keys for scripts that don't work, by client.
 	scriptTries *limiter
+	// programs are the calls for people's own programs, and openAPI is the file about them.
+	programs []programCall
+	openAPI  []byte
 	// computerWake wakes the directory-computers watcher right away when a read is requested.
 	computerWake chan struct{}
 }
@@ -290,6 +293,10 @@ func New(cfg Config) (*Server, error) {
 			return nil, err
 		}
 	}
+	s.programs = programCalls()
+	if s.openAPI, err = describeCalls(s.programs); err != nil {
+		return nil, err
+	}
 	if err := checkCalls(s.calls, procedures(), slices.Collect(maps.Keys(s.routes()))); err != nil {
 		return nil, err
 	}
@@ -309,6 +316,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(apiv1connect.NewDeviceServiceHandler(deviceService{s}, opts...))
 	mux.Handle(apiv1connect.NewLookupKeyServiceHandler(lookupKeyService{s}, opts...))
 	mux.Handle(apiv1connect.NewScriptKeyServiceHandler(scriptKeyService{s}, opts...))
+	mux.Handle(apiv1connect.NewProgramServiceHandler(programService{s}, opts...))
 	mux.Handle(apiv1connect.NewNetworkSignInServiceHandler(networkSignInService{s}, opts...))
 	mux.Handle(apiv1connect.NewDhcpLeaseServiceHandler(dhcpLeaseService{s}, opts...))
 	mux.Handle(apiv1connect.NewWhoseServiceHandler(whoseService{s}, opts...))

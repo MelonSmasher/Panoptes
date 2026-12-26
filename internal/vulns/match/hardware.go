@@ -23,6 +23,14 @@ func plainModel(name string) string {
 	return strings.NewReplacer("_", "-", " ", "-").Replace(strings.ToLower(name))
 }
 
+// sameModel reports whether two names only differ in how they're written. The NVD has vvx500 and vvx_500.
+func sameModel(a, b string) bool {
+	return strings.ReplaceAll(a, "-", "") == strings.ReplaceAll(b, "-", "")
+}
+
+// sameMachines are names that the NVD has for one machine.
+var sameMachines = map[string]string{"integrated-dell-remote-access-controller-9": "idrac9"}
+
 // hpNumber is the product number at the end of the NVD's name for one of HP's printers: laserjet_enterprise_mfp_m528_1pv64a, or
 // just 1pv64a. Some have a star after it, by mistake.
 var hpNumber = regexp.MustCompile(`^(?:.*-)?([a-z0-9]{5}a)[*\x00]?$`)
@@ -35,6 +43,9 @@ func hardware(is cpe.Product, want cpe.Name) result {
 	if m := hpNumber.FindStringSubmatch(b); m != nil && makerOf(is) == "hp" {
 		b = m[1]
 	}
+	if name := sameMachines[b]; name != "" {
+		b = name
+	}
 	goesOn := func(long, short string) bool {
 		rest, ok := strings.CutPrefix(long, short)
 		return ok && rest != "" && strings.ContainsAny(rest[:1], "-(/")
@@ -42,9 +53,9 @@ func hardware(is cpe.Product, want cpe.Name) result {
 	switch {
 	case makerOf(is) != makerOf(want.Key()):
 		return no
-	case a == b && (specific(want.Version) || specific(want.Update)):
+	case sameModel(a, b) && (specific(want.Version) || specific(want.Update)):
 		return doubt // it's only about some of them, by a number that nobody has asked for
-	case a == b:
+	case sameModel(a, b):
 		return result{truth: true_, platform: true}
 	case goesOn(a, b), goesOn(b, a):
 		return doubt

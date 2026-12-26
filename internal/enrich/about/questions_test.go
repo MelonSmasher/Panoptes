@@ -108,11 +108,44 @@ func TestWhereAQuestionGoes(t *testing.T) {
 	}
 }
 
+// A server's controller is only asked what its own first page fits, and one that has no such page isn't asked at all.
+func TestWhichControllersAreAsked(t *testing.T) {
+	t.Parallel()
+	s, err := Load(strings.NewReader(string(rules)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ title, server, html, want string }{
+		{"iDRAC9 - Login", "", "", ""}, {"", "", `<script>top.location.href="/restgui/start.html"</script>`, ""},
+		{"iLO 5", "HPE-iLO-Server/1.30", "", "hpe-ilo"}, {"HPE iLO 6", "", "", "hpe-ilo"}, {"", "HPE-iLO-Server/2.31", "", "hpe-ilo"},
+		{"iLO 4", "HP-iLO-Server/2.50", "", "hp-ilo-4"}, {"HP iLO 4", "", "", "hp-ilo-4"},
+		{"iLO 3", "HP-iLO-Server/1.30", "", ""}, {"HP Integrated Lights-Out 2", "HP-iLO-Server/1.30", "", ""},
+		{"How we installed iLO 5", "nginx", "", ""}, {"Silo 5", "", "", ""},
+	} {
+		h := http.Header{}
+		if tt.server != "" {
+			h.Set("Server", tt.server)
+		}
+		for port, want := range map[uint16]string{443: tt.want, 8443: "", 80: ""} {
+			var got []string
+			for _, q := range s.Questions() {
+				if q.Where(nil, []Port{{Number: port, Page: &Page{Title: tt.title, HTML: tt.html, Header: h}}}) >= 0 {
+					got = append(got, q.ID)
+				}
+			}
+			if strings.Join(got, " ") != want {
+				t.Errorf("%q, %q on %d: asked %v, want %q", tt.title, tt.server, port, got, want)
+			}
+		}
+	}
+}
+
 func TestReadingAnswers(t *testing.T) {
 	t.Parallel()
-	places := []string{"a", "a.b", "a.b.c", "n", "yes", "list"}
+	places := []string{"a", "a.b", "a.b.c", "n", "yes", "list", "list.0", "list.1.c", "list.-1", "a.0"}
 	for _, tt := range []struct{ text, want string }{
-		{`{"a":{"b":{"c":"x"}},"n":1.50,"yes":true,"list":["x"],"z":"secret"}`, "a.b.c=x n=1.50 yes=true"},
+		{`{"a":{"b":{"c":"x"}},"n":1.50,"yes":true,"list":["x"],"z":"secret"}`, "a.b.c=x list.0=x n=1.50 yes=true"},
+		{`{"list":[{"c":"x"},{"c":"y"}]}`, "list.1.c=y"}, {`{"list":[]}`, ""}, {`{"list":{"0":"x"}}`, "list.0=x"},
 		{`{"a":"x","a.b":"y"}`, "a=x"},
 		{`["a"]`, ""}, {`{"a":`, ""}, {"", ""}, {strings.Repeat(`{"a":`, 20_000), ""},
 	} {

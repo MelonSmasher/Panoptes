@@ -44,6 +44,19 @@ service UserService {
   // again. If a directory or a provider lets them sign in, they're somebody new here.
   // It's FAILED_PRECONDITION for the owner, and for somebody who isn't disabled.
   rpc RemoveUser(RemoveUserRequest) returns (RemoveUserResponse);
+  // BecomeOwner makes whoever calls it the owner. It's FAILED_PRECONDITION if there is one, and for somebody whose
+  // role comes from their groups: they'd stay an administrator after they've left the group.
+  rpc BecomeOwner(BecomeOwnerRequest) returns (BecomeOwnerResponse);
+}
+
+message BecomeOwnerRequest {
+  // At least 12 characters, for somebody who signs in through a provider. It replaces their link, and ends their other
+  // sessions. Whoever has a password keeps it, and leaves this empty.
+  string new_password = 1 [debug_redact = true];
+}
+
+message BecomeOwnerResponse {
+  User user = 1;
 }
 
 message User {
@@ -55,7 +68,8 @@ message User {
   google.protobuf.Timestamp last_signed_in_at = 5;
   bool disabled = 6;
   // They're the administrator whom no other one can disable, or give another role or password. There's
-  // one at most. Only the command "panoptes owner-password" on the server makes somebody else the owner.
+  // one at most. Without one, BecomeOwner makes one. Only the command "panoptes owner-password" on the server makes
+  // somebody else the owner.
   bool owner = 7;
   // How they sign in, if it isn't with a password. The owner always has one.
   Link link = 8;
@@ -367,4 +381,41 @@ message WakeScriptKeyRequest {
 
 message WakeScriptKeyResponse {
   ScriptKey key = 1;
+}
+
+// ProgramService is for the page about the calls that people's own programs make with a key, such as /api/v1/search.
+// GET /api/v1/openapi.json says which there are, and what they take and answer.
+service ProgramService {
+  // TryCall makes one of these calls for an administrator, who needs no key for it. It gets what a key would get
+  // that sees as much, with the same limits, and it's in the same log. It's NOT_FOUND if there's no such call, and
+  // INVALID_ARGUMENT if that takes other parameters. Whatever the call itself says is in the response, also if it
+  // refuses.
+  rpc TryCall(TryCallRequest) returns (TryCallResponse);
+}
+
+message TryCallRequest {
+  // Its operationId in the file.
+  string call = 1;
+  // By name, as they'd be in the address. Without one that isn't here.
+  map<string, string> parameters = 2;
+  // For a call that takes one.
+  string body = 3;
+  // What a key would get to see besides: vulnerabilities, notes for the calls that search, and open ports for those that
+  // look up addresses.
+  bool vulnerabilities = 4;
+  bool notes = 5;
+  bool services = 6;
+}
+
+message TryCallResponse {
+  // The HTTP status.
+  uint32 status = 1;
+  string content_type = 2;
+  string body = 3;
+  // The body is only the beginning. That's so for a file that's longer than 64 kB.
+  bool cut = 4;
+  // Those that say something about the answer, such as Retry-After.
+  map<string, string> headers = 5;
+  // How long the server took, in milliseconds.
+  uint32 took_ms = 6;
 }

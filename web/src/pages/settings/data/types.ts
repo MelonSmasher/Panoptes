@@ -32,6 +32,8 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   leaveRoleToGroups(id: string): Promise<void>;
   /** Has somebody sign in with a password again, and ends their sessions. */
   removeLink(id: string, password: string, role?: Role): Promise<User>;
+  /** Makes whoever is signed in the owner, as long as there's none. Somebody without a password chooses one, and signs in with it from then on. */
+  becomeOwner(password?: string): Promise<User>;
   /** Shuts the user out right away, which can't be done to the owner or the last administrator. Revokes and returns as setUserRole does. */
   disableUser(id: string, revoke: string[]): Promise<UserAccess[]>;
   /** Lets a disabled user in again, with the password from before. */

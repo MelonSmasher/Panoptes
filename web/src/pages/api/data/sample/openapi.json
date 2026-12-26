@@ -1,0 +1,2164 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Panoptes",
+    "version": "1",
+    "description": "Search, export and look up the devices of a network."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Search and export"
+    },
+    {
+      "name": "Look up an address"
+    }
+  ],
+  "paths": {
+    "/api/v1/search": {
+      "get": {
+        "operationId": "search",
+        "tags": [
+          "Search and export"
+        ],
+        "summary": "The devices that a search finds, a page at a time",
+        "security": [
+          {
+            "searchKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A query, as on the search page. Without one, it's every device",
+            "schema": {
+              "type": "string"
+            },
+            "example": "port:22",
+            "x-query": true
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many devices a page has",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "example": 5
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The next page, from the answer before",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchAnswer"
+                },
+                "example": {
+                  "schema_version": 1,
+                  "query": "port:22 last_seen:<30d",
+                  "found": 12,
+                  "more": true,
+                  "cursor": "bmV4dC1wYWdl",
+                  "devices": [
+                    {
+                      "id": "01kjmf0qy0device00000printer",
+                      "name": "printer-front",
+                      "hostname": "printer-front",
+                      "status": "active",
+                      "type": "printer",
+                      "site": {
+                        "id": "01kjmf0qy0site00000000office",
+                        "name": "Office"
+                      },
+                      "names": [
+                        {
+                          "name": "printer-front.example.com",
+                          "source": "dhcp"
+                        }
+                      ],
+                      "addresses": [
+                        {
+                          "ip": "192.0.2.10",
+                          "address_space": {
+                            "id": "01kjmf0qy0space0000000000main",
+                            "name": "main"
+                          },
+                          "current": true,
+                          "contested": false,
+                          "first_seen": "2026-03-01T09:12:00Z",
+                          "last_seen": "2026-12-23T16:40:00Z"
+                        }
+                      ],
+                      "macs": [
+                        "00:00:5e:00:53:21"
+                      ],
+                      "vendors": [
+                        "Example Imaging"
+                      ],
+                      "randomized": false,
+                      "known": true,
+                      "tags": [
+                        "finance"
+                      ],
+                      "rule_tags": [
+                        "self-signed"
+                      ],
+                      "first_seen": "2026-03-01T09:12:00Z",
+                      "last_seen": "2026-12-23T16:40:00Z",
+                      "switch_ports": [
+                        {
+                          "switch": {
+                            "id": "01kjmf0qy0device000000switch",
+                            "name": "sw-office"
+                          },
+                          "port": "Gi1/0/3",
+                          "vlan": 10,
+                          "speed": 1000,
+                          "duplex": "full",
+                          "description": "Room 2.114"
+                        }
+                      ],
+                      "services": [
+                        {
+                          "port": 22,
+                          "transport": "tcp",
+                          "protocol": "ssh",
+                          "source": "active",
+                          "ip": "192.0.2.10",
+                          "product": "OpenSSH",
+                          "version": "9.6",
+                          "first_seen": "2026-03-01T09:12:00Z",
+                          "last_seen": "2026-12-23T16:40:00Z"
+                        }
+                      ],
+                      "incomplete": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_limit: The limit isn't from 1 to 100. bad_cursor: The cursor is from another query, or older than a day. bad_query: There's a mistake in the query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "bad_limit": "The limit isn't from 1 to 100",
+              "bad_cursor": "The cursor is from another query, or older than a day",
+              "bad_query": "There's a mistake in the query"
+            }
+          },
+          "401": {
+            "description": "no_key: There's no key, or it's wrong, revoked or past its end. key_asleep: Nothing has used the key for 180 days.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "no_key": "There's no key, or it's wrong, revoked or past its end",
+              "key_asleep": "Nothing has used the key for 180 days"
+            }
+          },
+          "403": {
+            "description": "filter_not_allowed: The key can't use this filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "filter_not_allowed": "The key can't use this filter"
+            }
+          },
+          "429": {
+            "description": "too_many_requests: A key can make 60 requests in a minute. busy: Others are still being answered.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "too_many_requests": "A key can make 60 requests in a minute",
+              "busy": "Others are still being answered"
+            }
+          },
+          "500": {
+            "description": "internal: The server's log says what went wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "internal": "The server's log says what went wrong"
+            }
+          },
+          "503": {
+            "description": "took_too_long: It took too long. search_unavailable: The search doesn't answer.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "took_too_long": "It took too long",
+              "search_unavailable": "The search doesn't answer"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/count": {
+      "get": {
+        "operationId": "count",
+        "tags": [
+          "Search and export"
+        ],
+        "summary": "How many devices a search finds",
+        "security": [
+          {
+            "searchKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A query, as on the search page. Without one, it's every device",
+            "schema": {
+              "type": "string"
+            },
+            "example": "port:22",
+            "x-query": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountAnswer"
+                },
+                "example": {
+                  "schema_version": 1,
+                  "query": "port:22 last_seen:<30d",
+                  "found": 12
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_query: There's a mistake in the query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "bad_query": "There's a mistake in the query"
+            }
+          },
+          "401": {
+            "description": "no_key: There's no key, or it's wrong, revoked or past its end. key_asleep: Nothing has used the key for 180 days.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "no_key": "There's no key, or it's wrong, revoked or past its end",
+              "key_asleep": "Nothing has used the key for 180 days"
+            }
+          },
+          "403": {
+            "description": "filter_not_allowed: The key can't use this filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "filter_not_allowed": "The key can't use this filter"
+            }
+          },
+          "429": {
+            "description": "too_many_requests: A key can make 60 requests in a minute. busy: Others are still being answered.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "too_many_requests": "A key can make 60 requests in a minute",
+              "busy": "Others are still being answered"
+            }
+          },
+          "500": {
+            "description": "internal: The server's log says what went wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "internal": "The server's log says what went wrong"
+            }
+          },
+          "503": {
+            "description": "took_too_long: It took too long. search_unavailable: The search doesn't answer.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "took_too_long": "It took too long",
+              "search_unavailable": "The search doesn't answer"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{id}": {
+      "get": {
+        "operationId": "device",
+        "tags": [
+          "Search and export"
+        ],
+        "summary": "One device",
+        "security": [
+          {
+            "searchKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Its ID, from a search",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAnswer"
+                },
+                "example": {
+                  "schema_version": 1,
+                  "device": {
+                    "id": "01kjmf0qy0device00000printer",
+                    "name": "printer-front",
+                    "hostname": "printer-front",
+                    "status": "active",
+                    "type": "printer",
+                    "site": {
+                      "id": "01kjmf0qy0site00000000office",
+                      "name": "Office"
+                    },
+                    "names": [
+                      {
+                        "name": "printer-front.example.com",
+                        "source": "dhcp"
+                      }
+                    ],
+                    "addresses": [
+                      {
+                        "ip": "192.0.2.10",
+                        "address_space": {
+                          "id": "01kjmf0qy0space0000000000main",
+                          "name": "main"
+                        },
+                        "current": true,
+                        "contested": false,
+                        "first_seen": "2026-03-01T09:12:00Z",
+                        "last_seen": "2026-12-23T16:40:00Z"
+                      }
+                    ],
+                    "macs": [
+                      "00:00:5e:00:53:21"
+                    ],
+                    "vendors": [
+                      "Example Imaging"
+                    ],
+                    "randomized": false,
+                    "known": true,
+                    "tags": [
+                      "finance"
+                    ],
+                    "rule_tags": [
+                      "self-signed"
+                    ],
+                    "first_seen": "2026-03-01T09:12:00Z",
+                    "last_seen": "2026-12-23T16:40:00Z",
+                    "switch_ports": [
+                      {
+                        "switch": {
+                          "id": "01kjmf0qy0device000000switch",
+                          "name": "sw-office"
+                        },
+                        "port": "Gi1/0/3",
+                        "vlan": 10,
+                        "speed": 1000,
+                        "duplex": "full",
+                        "description": "Room 2.114"
+                      }
+                    ],
+                    "services": [
+                      {
+                        "port": 22,
+                        "transport": "tcp",
+                        "protocol": "ssh",
+                        "source": "active",
+                        "ip": "192.0.2.10",
+                        "product": "OpenSSH",
+                        "version": "9.6",
+                        "first_seen": "2026-03-01T09:12:00Z",
+                        "last_seen": "2026-12-23T16:40:00Z"
+                      }
+                    ],
+                    "incomplete": false
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "no_key: There's no key, or it's wrong, revoked or past its end. key_asleep: Nothing has used the key for 180 days.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "no_key": "There's no key, or it's wrong, revoked or past its end",
+              "key_asleep": "Nothing has used the key for 180 days"
+            }
+          },
+          "404": {
+            "description": "no_device: There's no such device.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "no_device": "There's no such device"
+            }
+          },
+          "429": {
+            "description": "too_many_requests: A key can make 60 requests in a minute. busy: Others are still being answered.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "too_many_requests": "A key can make 60 requests in a minute",
+              "busy": "Others are still being answered"
+            }
+          },
+          "500": {
+            "description": "internal: The server's log says what went wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "internal": "The server's log says what went wrong"
+            }
+          },
+          "503": {
+            "description": "took_too_long: It took too long.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "took_too_long": "It took too long"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/search/export": {
+      "get": {
+        "operationId": "export",
+        "tags": [
+          "Search and export"
+        ],
+        "summary": "All devices that a search finds, in one CSV file",
+        "security": [
+          {
+            "searchKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A query, as on the search page. Without one, it's every device",
+            "schema": {
+              "type": "string"
+            },
+            "example": "port:22",
+            "x-query": true
+          },
+          {
+            "name": "per",
+            "in": "query",
+            "description": "What a row is",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "device",
+                "service"
+              ],
+              "default": "device"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "description": "1 for a last row that starts with end. If it isn't there, the file isn't whole",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ],
+              "default": 0
+            },
+            "example": 1
+          },
+          {
+            "name": "cut",
+            "in": "query",
+            "description": "1 for only the first ones, if there are more devices than a file has",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ],
+              "default": 0
+            },
+            "example": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "headers": {
+              "Panoptes-Devices": {
+                "description": "How many devices are in the file",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Panoptes-Found": {
+                "description": "How many devices the search finds",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "device_id,name,status,site,ip_addresses,mac_addresses,vendors,tags,open_ports,first_seen,last_seen,incomplete,rule_tags,new,hostname,port_speed,port_duplex,port_description,running_since\n01kjmf0qy0device00000printer,printer-front,active,Office,192.0.2.10,00:00:5e:00:53:21,Example Imaging,finance,22,2026-03-01T09:12:00Z,2026-12-23T16:40:00Z,false,self-signed,,printer-front,,,,\nend,1,1,,,,,,,,,,,,,,,,\n"
+              }
+            },
+            "x-columns": {
+              "by": "per",
+              "of": {
+                "device": [
+                  "device_id",
+                  "name",
+                  "status",
+                  "site",
+                  "ip_addresses",
+                  "mac_addresses",
+                  "vendors",
+                  "tags",
+                  "open_ports",
+                  "first_seen",
+                  "last_seen",
+                  "incomplete",
+                  "rule_tags",
+                  "new",
+                  "hostname",
+                  "port_speed",
+                  "port_duplex",
+                  "port_description",
+                  "running_since"
+                ],
+                "service": [
+                  "device_id",
+                  "name",
+                  "site",
+                  "ip_address",
+                  "port",
+                  "transport",
+                  "protocol",
+                  "source",
+                  "product",
+                  "version",
+                  "http_status",
+                  "http_title",
+                  "tls_names",
+                  "tls_expires",
+                  "banner",
+                  "first_seen",
+                  "last_seen",
+                  "incomplete",
+                  "hostname",
+                  "passed_on"
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "bad_per: It's neither device nor service. bad_end: It's neither 0 nor 1. bad_cut: It's neither 0 nor 1. too_many: More devices than a file has. bad_query: There's a mistake in the query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "bad_per": "It's neither device nor service",
+              "bad_end": "It's neither 0 nor 1",
+              "bad_cut": "It's neither 0 nor 1",
+              "too_many": "More devices than a file has",
+              "bad_query": "There's a mistake in the query"
+            }
+          },
+          "401": {
+            "description": "no_key: There's no key, or it's wrong, revoked or past its end. key_asleep: Nothing has used the key for 180 days.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "no_key": "There's no key, or it's wrong, revoked or past its end",
+              "key_asleep": "Nothing has used the key for 180 days"
+            }
+          },
+          "403": {
+            "description": "filter_not_allowed: The key can't use this filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "filter_not_allowed": "The key can't use this filter"
+            }
+          },
+          "429": {
+            "description": "too_many_requests: A key can make 60 requests in a minute. busy: Others are still being answered.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "too_many_requests": "A key can make 60 requests in a minute",
+              "busy": "Others are still being answered"
+            }
+          },
+          "500": {
+            "description": "internal: The server's log says what went wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "internal": "The server's log says what went wrong"
+            }
+          },
+          "503": {
+            "description": "took_too_long: It took too long. search_unavailable: The search doesn't answer.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "x-codes": {
+              "took_too_long": "It took too long",
+              "search_unavailable": "The search doesn't answer"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lookup/{ip}": {
+      "get": {
+        "operationId": "lookup",
+        "tags": [
+          "Look up an address"
+        ],
+        "summary": "Who has an address",
+        "security": [
+          {
+            "lookupKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ip",
+            "in": "path",
+            "required": true,
+            "description": "IPv4 or IPv6",
+            "schema": {
+              "type": "string"
+            },
+            "example": "192.0.2.10"
+          },
+          {
+            "name": "aspace",
+            "in": "query",
+            "description": "An address space, or all. Without one, it's the first that the key looks in",
+            "schema": {
+              "type": "string"
+            },
+            "example": "all"
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "Who had it at this time, such as 2026-03-01T14:05:00Z. Without it, who has it now",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The ETag of an answer, to only get another one if something has changed",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "headers": {
+              "ETag": {
+                "description": "Changes with the answer. Send it as If-None-Match",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lookup"
+                },
+                "example": {
+                  "schema_version": 1,
+                  "ip": "192.0.2.10",
+                  "results": [
+                    {
+                      "aspace": {
+                        "id": "01kjmf0qy0space0000000000main",
+                        "name": "main"
+                      },
+                      "stale": false,
+                      "contested": false,
+                      "address_last_seen": "2026-12-23T16:40:00Z",
+                      "device_id": "01kjmf0qy0device00000printer",
+                      "status": "active",
+                      "hostnames": [
+                        "printer-front"
+                      ],
+                      "macs": [
+                        "00:00:5e:00:53:21"
+                      ],
+                      "vendors": [
+                        "Example Imaging"
+                      ],
+                      "randomized": false,
+                      "site": {
+                        "id": "01kjmf0qy0site00000000office",
+                        "name": "Office"
+                      },
+                      "tags": [
+                        "finance"
+                      ],
+                      "rule_tags": [],
+                      "known": true,
+                      "first_seen": "2026-03-01T09:12:00Z",
+                      "last_seen": "2026-12-23T16:40:00Z",
+                      "locations": [
+                        {
+                          "switch": {
+                            "id": "01kjmf0qy0device000000switch",
+                            "name": "sw-office"
+                          },
+                          "port": "Gi1/0/3",
+                          "vlan": 10
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Nothing has changed since the ETag that was sent"
+          },
+          "400": {
+            "description": "It isn't an IP address, or there's a mistake in something else.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There's no key, or it's wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key can't look in this address space.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nobody has the address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lookup"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or the answer is too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More addresses than the key can look up in a minute.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server's log says what went wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "It took too long.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lookup": {
+      "post": {
+        "operationId": "lookupMany",
+        "tags": [
+          "Look up an address"
+        ],
+        "summary": "Who has up to 1,000 addresses",
+        "security": [
+          {
+            "lookupKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupRequest"
+              },
+              "example": {
+                "ips": [
+                  "192.0.2.10",
+                  "192.0.2.11"
+                ],
+                "aspace": "all"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lookups"
+                },
+                "example": {
+                  "schema_version": 1,
+                  "lookups": [
+                    {
+                      "ip": "192.0.2.10",
+                      "results": [
+                        {
+                          "aspace": {
+                            "id": "01kjmf0qy0space0000000000main",
+                            "name": "main"
+                          },
+                          "stale": false,
+                          "contested": false,
+                          "address_last_seen": "2026-12-23T16:40:00Z",
+                          "device_id": "01kjmf0qy0device00000printer",
+                          "status": "active",
+                          "hostnames": [
+                            "printer-front"
+                          ],
+                          "macs": [
+                            "00:00:5e:00:53:21"
+                          ],
+                          "vendors": [
+                            "Example Imaging"
+                          ],
+                          "randomized": false,
+                          "site": {
+                            "id": "01kjmf0qy0site00000000office",
+                            "name": "Office"
+                          },
+                          "tags": [
+                            "finance"
+                          ],
+                          "rule_tags": [],
+                          "known": true,
+                          "first_seen": "2026-03-01T09:12:00Z",
+                          "last_seen": "2026-12-23T16:40:00Z",
+                          "locations": [
+                            {
+                              "switch": {
+                                "id": "01kjmf0qy0device000000switch",
+                                "name": "sw-office"
+                              },
+                              "port": "Gi1/0/3",
+                              "vlan": 10
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "ip": "192.0.2.11",
+                      "results": []
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It isn't an IP address, or there's a mistake in something else.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There's no key, or it's wrong or revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key can't look in this address space.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or the answer is too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More addresses than the key can look up in a minute.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server's log says what went wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "It took too long.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, if that's known",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "searchKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A key to search and export. It starts with panoptes_script_"
+      },
+      "lookupKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A key to look up addresses. It starts with panoptes_lookup_"
+      }
+    },
+    "schemas": {
+      "SearchAnswer": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "description": "1, as long as nothing changes that a program would misread"
+          },
+          "query": {
+            "type": "string",
+            "description": "The query, written out in full"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "description": "What may not be meant like that in the query"
+          },
+          "found": {
+            "type": "integer",
+            "description": "How many devices match in all"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "There's another page"
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Asks for that page"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "description": "The devices of this page"
+          }
+        },
+        "required": [
+          "schema_version",
+          "query",
+          "found",
+          "more",
+          "devices"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Tells it from the others. A code never changes"
+          },
+          "message": {
+            "type": "string",
+            "description": "The same in words, which can change"
+          },
+          "hint": {
+            "type": "string",
+            "description": "What to write instead"
+          },
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Where in the query it is, from this byte up to the other one"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "Device": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its ID, which stays the same"
+          },
+          "name": {
+            "type": "string",
+            "description": "What Panoptes calls it. If several are called the same, it ends with the end of the MAC address"
+          },
+          "hostname": {
+            "type": "string",
+            "description": "The same without that end"
+          },
+          "status": {
+            "type": "string",
+            "description": "active, stale or provisional"
+          },
+          "type": {
+            "type": "string",
+            "description": "What kind of device it is, such as printer"
+          },
+          "site": {
+            "$ref": "#/components/schemas/Ref",
+            "description": "Where it is"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Name"
+            },
+            "description": "All of its names"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "description": "All of its IP addresses, or the last one if it has none now"
+          },
+          "macs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its MAC addresses"
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Who made it, going by those"
+          },
+          "randomized": {
+            "type": "boolean",
+            "description": "Its MAC address is made up, as phones do it"
+          },
+          "known": {
+            "type": "boolean",
+            "description": "Somebody has marked it as known"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tags that people gave it"
+          },
+          "rule_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tags that it has by itself"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was first seen, in UTC"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last seen, in UTC"
+          },
+          "switch_ports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SwitchPort"
+            },
+            "description": "The switch ports that it's on"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            },
+            "description": "What it offers on the network"
+          },
+          "vulnerabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vulnerability"
+            },
+            "description": "Its known vulnerabilities, if the key sees them"
+          },
+          "incomplete": {
+            "type": "boolean",
+            "description": "There's more to it than fits here"
+          },
+          "notes": {
+            "type": "string",
+            "description": "What people wrote about it, if the key sees notes"
+          },
+          "running_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it last started, if it's a switch, router or access point that says so"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "hostname",
+          "status",
+          "names",
+          "addresses",
+          "macs",
+          "vendors",
+          "randomized",
+          "known",
+          "tags",
+          "rule_tags",
+          "switch_ports",
+          "services",
+          "incomplete"
+        ]
+      },
+      "Ref": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its ID, if it has one"
+          },
+          "name": {
+            "type": "string",
+            "description": "What it's called"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "Name": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name"
+          },
+          "source": {
+            "type": "string",
+            "description": "Who says so, such as dhcp or dns"
+          }
+        },
+        "required": [
+          "name",
+          "source"
+        ]
+      },
+      "Address": {
+        "type": "object",
+        "properties": {
+          "ip": {
+            "type": "string",
+            "description": "The address"
+          },
+          "address_space": {
+            "$ref": "#/components/schemas/Ref",
+            "description": "The address space that it's in"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "It has it now. If not, it's the last one that it had"
+          },
+          "contested": {
+            "type": "boolean",
+            "description": "Another device uses the address too"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was first seen with it, in UTC"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last seen with it, in UTC"
+          }
+        },
+        "required": [
+          "ip",
+          "address_space",
+          "current",
+          "contested"
+        ]
+      },
+      "SwitchPort": {
+        "type": "object",
+        "properties": {
+          "switch": {
+            "$ref": "#/components/schemas/Ref",
+            "description": "The switch"
+          },
+          "port": {
+            "type": "string",
+            "description": "The switch's own name for the port"
+          },
+          "vlan": {
+            "type": "integer",
+            "description": "The VLAN that it's in there"
+          },
+          "access_point": {
+            "$ref": "#/components/schemas/Ref",
+            "description": "The access point that it's connected through"
+          },
+          "speed": {
+            "type": "integer",
+            "description": "How fast the port runs, in Mbit/s"
+          },
+          "duplex": {
+            "type": "string",
+            "description": "half or full"
+          },
+          "description": {
+            "type": "string",
+            "description": "What an administrator wrote on the port"
+          }
+        },
+        "required": [
+          "switch",
+          "port"
+        ]
+      },
+      "Service": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "integer",
+            "description": "The port"
+          },
+          "transport": {
+            "type": "string",
+            "description": "tcp or udp"
+          },
+          "protocol": {
+            "type": "string",
+            "description": "What it speaks, such as http"
+          },
+          "source": {
+            "type": "string",
+            "description": "active if Panoptes connected to it, passive if the device only announced it"
+          },
+          "ip": {
+            "type": "string",
+            "description": "The address that it was found at"
+          },
+          "address_space": {
+            "$ref": "#/components/schemas/Ref",
+            "description": "The address space of that address"
+          },
+          "product": {
+            "type": "string",
+            "description": "What software it is"
+          },
+          "version": {
+            "type": "string",
+            "description": "Which version of it"
+          },
+          "passed_on": {
+            "type": "boolean",
+            "description": "A reverse proxy passed on the answer of another machine"
+          },
+          "banner": {
+            "type": "string",
+            "description": "What it says when somebody connects"
+          },
+          "http_status": {
+            "type": "integer",
+            "description": "The status that its web page answers with"
+          },
+          "http_title": {
+            "type": "string",
+            "description": "The title of its web page"
+          },
+          "tls_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names in its certificate"
+          },
+          "tls_expires": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When its certificate ends, in UTC"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was first found, in UTC"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last found, in UTC"
+          },
+          "vulnerabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vulnerability"
+            },
+            "description": "The known vulnerabilities of its version, if the key sees them"
+          },
+          "vulnerabilities_checked": {
+            "type": "boolean",
+            "description": "If not, its version isn't known, and an empty list means nothing"
+          }
+        },
+        "required": [
+          "port",
+          "transport",
+          "source"
+        ]
+      },
+      "Vulnerability": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its number, such as a CVE"
+          },
+          "severity": {
+            "type": "string",
+            "description": "critical, high, medium or low"
+          },
+          "confidence": {
+            "type": "string",
+            "description": "likely or possible"
+          },
+          "exploited": {
+            "type": "boolean",
+            "description": "It's known to be used somewhere"
+          }
+        },
+        "required": [
+          "id",
+          "severity",
+          "confidence",
+          "exploited"
+        ]
+      },
+      "Refusal": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "description": "1, as long as nothing changes that a program would misread"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Problem",
+            "description": "What went wrong"
+          }
+        },
+        "required": [
+          "schema_version",
+          "error"
+        ]
+      },
+      "CountAnswer": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "description": "1, as long as nothing changes that a program would misread"
+          },
+          "query": {
+            "type": "string",
+            "description": "The query, written out in full"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "description": "What may not be meant like that in the query"
+          },
+          "found": {
+            "type": "integer",
+            "description": "How many devices match"
+          }
+        },
+        "required": [
+          "schema_version",
+          "query",
+          "found"
+        ]
+      },
+      "DeviceAnswer": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "description": "1, as long as nothing changes that a program would misread"
+          },
+          "device": {
+            "$ref": "#/components/schemas/Device",
+            "description": "The device. If it's a part of another one by now, it's that one"
+          }
+        },
+        "required": [
+          "schema_version",
+          "device"
+        ]
+      },
+      "Lookup": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "description": "1, as long as nothing changes that a program would misread"
+          },
+          "ip": {
+            "type": "string",
+            "description": "The address"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Holder"
+            },
+            "description": "Who has it, one for each address space. Empty if nobody does"
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Waiting"
+            },
+            "description": "Where somebody answers at it, and nobody can tell yet who that is"
+          }
+        },
+        "required": [
+          "schema_version",
+          "ip",
+          "results"
+        ]
+      },
+      "Holder": {
+        "type": "object",
+        "properties": {
+          "aspace": {
+            "$ref": "#/components/schemas/Ref",
+            "description": "The address space"
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "Nobody has the address now, and this is who had it last"
+          },
+          "contested": {
+            "type": "boolean",
+            "description": "Another device uses the address too"
+          },
+          "address_last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last seen with this address, in UTC"
+          },
+          "held_from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when it had the address, if the question was about some time, in UTC"
+          },
+          "held_to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Until when, if it hasn't got it any more, in UTC"
+          },
+          "certain": {
+            "type": "boolean",
+            "description": "It was seen with the address around that time, and nobody else was"
+          },
+          "device_id": {
+            "type": "string",
+            "description": "The ID of the device"
+          },
+          "status": {
+            "type": "string",
+            "description": "active, stale or retired"
+          },
+          "hostnames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its names, 20 at most"
+          },
+          "macs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its MAC addresses, 20 at most"
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Who made it, going by those"
+          },
+          "randomized": {
+            "type": "boolean",
+            "description": "Its MAC address is made up, as phones do it"
+          },
+          "site": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ref"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it is"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tags that people gave it"
+          },
+          "rule_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tags that it has by itself, if the key sees open ports"
+          },
+          "known": {
+            "type": "boolean",
+            "description": "Somebody has marked it as known"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was first seen, in UTC"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was last seen, in UTC"
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HolderPort"
+            },
+            "description": "The switch ports that it's on, or was last"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenPort"
+            },
+            "description": "The open ports at the address, if the key sees them"
+          },
+          "vulns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundVulnerability"
+            },
+            "description": "The known vulnerabilities at the address, if the key sees them"
+          }
+        },
+        "required": [
+          "aspace",
+          "stale",
+          "contested",
+          "address_last_seen",
+          "device_id",
+          "status",
+          "hostnames",
+          "macs",
+          "vendors",
+          "randomized",
+          "site",
+          "tags",
+          "rule_tags",
+          "known",
+          "first_seen",
+          "last_seen",
+          "locations"
+        ]
+      },
+      "HolderPort": {
+        "type": "object",
+        "properties": {
+          "switch": {
+            "$ref": "#/components/schemas/Ref",
+            "description": "The switch"
+          },
+          "port": {
+            "type": "string",
+            "description": "The switch's own name for the port"
+          },
+          "vlan": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The VLAN that it's in there"
+          }
+        },
+        "required": [
+          "switch",
+          "port",
+          "vlan"
+        ]
+      },
+      "OpenPort": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "integer",
+            "description": "The port"
+          },
+          "transport": {
+            "type": "string",
+            "description": "tcp or udp"
+          },
+          "protocol": {
+            "type": "string",
+            "description": "What it speaks, such as http. Empty if nobody could tell"
+          },
+          "cpes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What software it is, as CPEs"
+          },
+          "passed_on": {
+            "type": "boolean",
+            "description": "A reverse proxy passed on the answer of another machine"
+          }
+        },
+        "required": [
+          "port",
+          "transport",
+          "protocol",
+          "cpes"
+        ]
+      },
+      "FoundVulnerability": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its number, such as a CVE"
+          },
+          "kev": {
+            "type": "boolean",
+            "description": "It's known to be used somewhere"
+          },
+          "severity": {
+            "type": "string",
+            "description": "critical, high, medium or low"
+          },
+          "confidence": {
+            "type": "string",
+            "description": "likely or possible"
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "The ports that have it"
+          }
+        },
+        "required": [
+          "id",
+          "kev",
+          "severity",
+          "confidence",
+          "ports"
+        ]
+      },
+      "Waiting": {
+        "type": "object",
+        "properties": {
+          "aspace": {
+            "$ref": "#/components/schemas/Ref",
+            "description": "The address space"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when somebody answers there, in UTC"
+          },
+          "last_answered": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they last did, in UTC"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it becomes a device without a MAC address, in UTC"
+          },
+          "routers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "description": "The routers that would know"
+          }
+        },
+        "required": [
+          "aspace",
+          "since",
+          "last_answered",
+          "until",
+          "routers"
+        ]
+      },
+      "LookupRefusal": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "What went wrong"
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "1, as long as nothing changes that a program would misread"
+          }
+        },
+        "required": [
+          "error",
+          "schema_version"
+        ]
+      },
+      "LookupRequest": {
+        "type": "object",
+        "properties": {
+          "ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 1,000 addresses"
+          },
+          "aspace": {
+            "type": "string",
+            "description": "An address space, or all. Without one, it's the first that the key looks in"
+          },
+          "at": {
+            "type": "string",
+            "description": "Who had them at this time, such as 2026-03-01T14:05:00Z. Without it, who has them now"
+          }
+        },
+        "required": [
+          "ips"
+        ]
+      },
+      "Lookups": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "description": "1, as long as nothing changes that a program would misread"
+          },
+          "lookups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LookedUp"
+            },
+            "description": "An answer for each address, in the same order"
+          }
+        },
+        "required": [
+          "schema_version",
+          "lookups"
+        ]
+      },
+      "LookedUp": {
+        "type": "object",
+        "properties": {
+          "ip": {
+            "type": "string",
+            "description": "The address"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Holder"
+            },
+            "description": "Who has it, one for each address space. Empty if nobody does"
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Waiting"
+            },
+            "description": "Where somebody answers at it, and nobody can tell yet who that is"
+          }
+        },
+        "required": [
+          "ip",
+          "results"
+        ]
+      }
+    }
+  }
+}

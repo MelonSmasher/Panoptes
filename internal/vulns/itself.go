@@ -2,6 +2,7 @@ package vulns
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -38,6 +39,9 @@ func ItselfOf(ctx context.Context, q db.Querier, org, device string) (it match.I
 		return nil
 	}); err != nil {
 		return match.Itself{}, "", false, fmt.Errorf("reading what the device is: %w", err)
+	}
+	if err := q.QueryRow(ctx, `SELECT type FROM device_types_now WHERE org_id = $1 AND device_id = $2`, org, device).Scan(&m.Type); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return match.Itself{}, "", false, fmt.Errorf("vulns: reading what kind of device it is: %w", err)
 	}
 	if it, ok = match.Runs(m); !ok {
 		return match.Itself{}, "", false, nil

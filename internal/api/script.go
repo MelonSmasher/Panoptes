@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,11 +59,11 @@ type scriptError struct {
 	status int
 	wait   time.Duration
 
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Hint    string `json:"hint,omitempty"`
+	Code    string `json:"code" doc:"Tells it from the others. A code never changes"`
+	Message string `json:"message" doc:"The same in words, which can change"`
+	Hint    string `json:"hint,omitempty" doc:"What to write instead"`
 	// At is where in the query it is: from this byte up to the other one.
-	At *[2]int `json:"at,omitempty"`
+	At *[2]int `json:"at,omitempty" doc:"Where in the query it is, from this byte up to the other one"`
 }
 
 func (e *scriptError) Error() string { return e.Message }
@@ -96,7 +97,7 @@ func (s *Server) forScript(w http.ResponseWriter, r *http.Request, limit time.Du
 	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
 	err := func() error {
-		key, err := s.scriptKey(ctx, r.Header.Get("Authorization"), r.RemoteAddr)
+		key, err := s.scriptKeyOf(ctx, r)
 		if err != nil {
 			return err
 		}
@@ -108,7 +109,7 @@ func (s *Server) forScript(w http.ResponseWriter, r *http.Request, limit time.Du
 		}
 		return answer(ctx, scripted{key, r})
 	}()
-	if err == nil {
+	if err == nil || trying(ctx).isRefused() {
 		return
 	}
 	known, refused := (*scriptError)(nil), (*connect.Error)(nil)
@@ -130,11 +131,45 @@ func (s *Server) forScript(w http.ResponseWriter, r *http.Request, limit time.Du
 	if known.wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(known.wait.Seconds()))))
 	}
-	writeScript(w, known.status, struct {
-		Schema int          `json:"schema_version"`
-		Error  *scriptError `json:"error"`
-	}{scriptSchema, known})
+	writeScript(w, known.status, scriptRefusal{scriptSchema, *known})
 }
+
+// These are the answers, whose fields and words are also in /api/v1/openapi.json.
+
+type scriptRefusal struct {
+	Schema int         `json:"schema_version" doc:"1, as long as nothing changes that a program would misread"`
+	Error  scriptError `json:"error" doc:"What went wrong"`
+}
+
+type searchAnswer struct {
+	Schema   int                     `json:"schema_version" doc:"1, as long as nothing changes that a program would misread"`
+	Query    string                  `json:"query" doc:"The query, written out in full"`
+	Warnings []*scriptError          `json:"warnings,omitempty" doc:"What may not be meant like that in the query"`
+	Found    uint64                  `json:"found" doc:"How many devices match in all"`
+	More     bool                    `json:"more" doc:"There's another page"`
+	Cursor   string                  `json:"cursor,omitempty" doc:"Asks for that page"`
+	Devices  []encoded[scriptedHost] `json:"devices" doc:"The devices of this page"`
+}
+
+type countAnswer struct {
+	Schema   int            `json:"schema_version" doc:"1, as long as nothing changes that a program would misread"`
+	Query    string         `json:"query" doc:"The query, written out in full"`
+	Warnings []*scriptError `json:"warnings,omitempty" doc:"What may not be meant like that in the query"`
+	Found    uint64         `json:"found" doc:"How many devices match"`
+}
+
+type deviceAnswer struct {
+	Schema int          `json:"schema_version" doc:"1, as long as nothing changes that a program would misread"`
+	Device scriptedHost `json:"device" doc:"The device. If it's a part of another one by now, it's that one"`
+}
+
+// encoded is a T that's JSON already.
+type encoded[T any] json.RawMessage
+
+// MarshalJSON leaves it as it is.
+func (e encoded[T]) MarshalJSON() ([]byte, error) { return json.RawMessage(e).MarshalJSON() }
+
+func (encoded[T]) decoded() reflect.Type { return reflect.TypeFor[T]() }
 
 func writeScript(w http.ResponseWriter, status int, v any) {
 	raw, err := json.Marshal(v)
@@ -247,14 +282,21 @@ func turn(ctx context.Context, slots chan struct{}, patient bool) (done func(), 
 // logScript writes down what a script gets. Nothing leaves without that, or if the key doesn't work any more: it can have
 // been revoked while the script was waiting.
 func (s *Server) logScript(ctx context.Context, r scripted, call, text string, found uint64) error {
+	may, none := `SELECT 1 FROM lookup_keys k WHERE k.org_id = $1 AND k.key_id = $2 AND `+worksAt, error(errNoScriptKey)
+	args := []any{r.key.orgID, r.key.id, s.now(), db.NewID(), clientAddr(r.r.RemoteAddr), call, strings.ToValidUTF8(text, "?"), int64(found)} //nolint:gosec // no index has that many
+	if t := trying(ctx); t != nil {
+		may, args = fmt.Sprintf(mayTry, "$1", "$9", "$10", "$3"), append(args, t.who.id, t.who.sessionID)
+	}
 	done, err := s.pool.Exec(ctx, `INSERT INTO script_log (org_id, asked_id, key_id, asked_at, client, call, query, found)
-		SELECT k.org_id, $4::text, k.key_id, $3::timestamptz, $5::text, $6::text, $7::text, $8::bigint FROM lookup_keys k WHERE k.org_id = $1 AND k.key_id = $2 AND `+worksAt,
-		r.key.orgID, r.key.id, s.now(), db.NewID(), clientAddr(r.r.RemoteAddr), call, strings.ToValidUTF8(text, "?"), int64(found)) //nolint:gosec // no index has that many
+		SELECT $1::text, $4::text, $2::text, $3::timestamptz, $5::text, $6::text, $7::text, $8::bigint WHERE EXISTS (`+may+`)`, args...)
 	if err != nil {
 		return fmt.Errorf("recording what a script asked: %w", err)
 	}
 	if done.RowsAffected() == 0 {
-		return errNoScriptKey
+		if t := trying(ctx); t != nil {
+			return s.endTrial(ctx, t)
+		}
+		return none
 	}
 	return nil
 }
@@ -337,15 +379,7 @@ func (s *Server) scriptSearch(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		answer := struct {
-			Schema   int               `json:"schema_version"`
-			Query    string            `json:"query"`
-			Warnings []*scriptError    `json:"warnings,omitempty"`
-			Found    uint64            `json:"found"`
-			More     bool              `json:"more"`
-			Cursor   string            `json:"cursor,omitempty"`
-			Devices  []json.RawMessage `json:"devices"`
-		}{Schema: scriptSchema, Query: q.query.Normalized, Warnings: warned(q.query), Found: found.Hits.Total.Value, Devices: []json.RawMessage{}}
+		answer := searchAnswer{Schema: scriptSchema, Query: q.query.Normalized, Warnings: warned(q.query), Found: found.Hits.Total.Value, Devices: []encoded[scriptedHost]{}}
 		docs, shown := make([]indexer.Document, len(found.Hits.Hits)), make([]*indexer.Document, len(found.Hits.Hits))
 		for i := range found.Hits.Hits {
 			docs[i], shown[i] = found.Hits.Hits[i].Source, &found.Hits.Hits[i].Source
@@ -400,12 +434,7 @@ func (s *Server) scriptCount(w http.ResponseWriter, r *http.Request) {
 		if err := s.logScript(ctx, r, "count", q.query.Normalized, found.Hits.Total.Value); err != nil {
 			return err
 		}
-		writeScript(w, http.StatusOK, struct {
-			Schema   int            `json:"schema_version"`
-			Query    string         `json:"query"`
-			Warnings []*scriptError `json:"warnings,omitempty"`
-			Found    uint64         `json:"found"`
-		}{scriptSchema, q.query.Normalized, warned(q.query), found.Hits.Total.Value})
+		writeScript(w, http.StatusOK, countAnswer{scriptSchema, q.query.Normalized, warned(q.query), found.Hits.Total.Value})
 		return nil
 	})
 }
@@ -458,10 +487,7 @@ func (s *Server) scriptDevice(w http.ResponseWriter, r *http.Request) {
 		if err := s.logScript(ctx, r, "device", now, 1); err != nil {
 			return err
 		}
-		writeScript(w, http.StatusOK, struct {
-			Schema int          `json:"schema_version"`
-			Device scriptedHost `json:"device"`
-		}{scriptSchema, r.key.describe(doc, names[doc.DeviceID])})
+		writeScript(w, http.StatusOK, deviceAnswer{scriptSchema, r.key.describe(doc, names[doc.DeviceID])})
 		return nil
 	})
 }
@@ -551,7 +577,7 @@ func (s *Server) scriptExport(w http.ResponseWriter, r *http.Request) {
 				if !began {
 					return nil
 				}
-				_, err := s.scriptKey(ctx, r.r.Header.Get("Authorization"), r.r.RemoteAddr)
+				_, err := s.scriptKeyOf(ctx, r.r)
 				return err
 			}
 			if err := stillWorks(); err != nil {
@@ -650,107 +676,107 @@ func onOrOff(form url.Values, name string) (bool, error) {
 
 // scriptedHost is a device as a script gets it. Lists are never null, and what nobody knows isn't there.
 type scriptedHost struct {
-	ID string `json:"id"`
+	ID string `json:"id" doc:"Its ID, which stays the same"`
 	// Name is what it's called in Panoptes. If others are called the same, it ends in the last digits of its MAC address. Hostname
 	// is the same without that.
-	Name     string `json:"name"`
-	Hostname string `json:"hostname"`
+	Name     string `json:"name" doc:"What Panoptes calls it. If several are called the same, it ends with the end of the MAC address"`
+	Hostname string `json:"hostname" doc:"The same without that end"`
 	// Status is active, stale or provisional.
-	Status string       `json:"status"`
-	Type   string       `json:"type,omitempty"`
-	Site   *scriptedRef `json:"site,omitempty"`
+	Status string       `json:"status" doc:"active, stale or provisional"`
+	Type   string       `json:"type,omitempty" doc:"What kind of device it is, such as printer"`
+	Site   *scriptedRef `json:"site,omitempty" doc:"Where it is"`
 	// Names has every name, and Addresses every address that it has, or the last one if it's gone.
-	Names      []scriptedName    `json:"names"`
-	Addresses  []scriptedAddress `json:"addresses"`
-	MACs       []string          `json:"macs"`
-	Vendors    []string          `json:"vendors"`
-	Randomized bool              `json:"randomized"`
-	Known      bool              `json:"known"`
-	Tags       []string          `json:"tags"`
+	Names      []scriptedName    `json:"names" doc:"All of its names"`
+	Addresses  []scriptedAddress `json:"addresses" doc:"All of its IP addresses, or the last one if it has none now"`
+	MACs       []string          `json:"macs" doc:"Its MAC addresses"`
+	Vendors    []string          `json:"vendors" doc:"Who made it, going by those"`
+	Randomized bool              `json:"randomized" doc:"Its MAC address is made up, as phones do it"`
+	Known      bool              `json:"known" doc:"Somebody has marked it as known"`
+	Tags       []string          `json:"tags" doc:"The tags that people gave it"`
 	// RuleTags are the ones that Panoptes gave it. If one is from a rule whose search the key couldn't run, it isn't here.
-	RuleTags    []string          `json:"rule_tags"`
-	FirstSeen   time.Time         `json:"first_seen,omitzero"`
-	LastSeen    time.Time         `json:"last_seen,omitzero"`
-	SwitchPorts []scriptedPort    `json:"switch_ports"`
-	Services    []scriptedService `json:"services"`
+	RuleTags    []string          `json:"rule_tags" doc:"The tags that it has by itself"`
+	FirstSeen   time.Time         `json:"first_seen,omitzero" doc:"When it was first seen, in UTC"`
+	LastSeen    time.Time         `json:"last_seen,omitzero" doc:"When it was last seen, in UTC"`
+	SwitchPorts []scriptedPort    `json:"switch_ports" doc:"The switch ports that it's on"`
+	Services    []scriptedService `json:"services" doc:"What it offers on the network"`
 	// Vulnerabilities is only there for a key that gets to see them, covering both live services and
 	// device-level/last-known matches. Suppressed ones aren't in there.
-	Vulnerabilities *[]scriptedVulnerability `json:"vulnerabilities,omitempty"`
+	Vulnerabilities *[]scriptedVulnerability `json:"vulnerabilities,omitempty" doc:"Its known vulnerabilities, if the key sees them"`
 	// Incomplete means that it has more than fits here, of whatever the key gets to see.
-	Incomplete bool `json:"incomplete"`
+	Incomplete bool `json:"incomplete" doc:"There's more to it than fits here"`
 	// Notes is only there for a key that gets to see them.
-	Notes *string `json:"notes,omitempty"`
+	Notes *string `json:"notes,omitempty" doc:"What people wrote about it, if the key sees notes"`
 	// RunningSince is only there for a switch, a router or an access point that says so.
-	RunningSince time.Time `json:"running_since,omitzero"`
+	RunningSince time.Time `json:"running_since,omitzero" doc:"When it last started, if it's a switch, router or access point that says so"`
 }
 
 // scriptedRef is something with a name of its own.
 type scriptedRef struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID   string `json:"id" doc:"Its ID, if it has one"`
+	Name string `json:"name" doc:"What it's called"`
 }
 
 type scriptedName struct {
-	Name   string `json:"name"`
-	Source string `json:"source"`
+	Name   string `json:"name" doc:"The name"`
+	Source string `json:"source" doc:"Who says so, such as dhcp or dns"`
 }
 
 type scriptedAddress struct {
-	IP    string      `json:"ip"`
-	Space scriptedRef `json:"address_space"`
+	IP    string      `json:"ip" doc:"The address"`
+	Space scriptedRef `json:"address_space" doc:"The address space that it's in"`
 	// Current is false for one that it only had last.
-	Current   bool      `json:"current"`
-	Contested bool      `json:"contested"`
-	FirstSeen time.Time `json:"first_seen,omitzero"`
-	LastSeen  time.Time `json:"last_seen,omitzero"`
+	Current   bool      `json:"current" doc:"It has it now. If not, it's the last one that it had"`
+	Contested bool      `json:"contested" doc:"Another device uses the address too"`
+	FirstSeen time.Time `json:"first_seen,omitzero" doc:"When it was first seen with it, in UTC"`
+	LastSeen  time.Time `json:"last_seen,omitzero" doc:"When it was last seen with it, in UTC"`
 }
 
 type scriptedPort struct {
-	Switch scriptedRef `json:"switch"`
-	Port   string      `json:"port"`
-	VLAN   *int        `json:"vlan,omitempty"`
+	Switch scriptedRef `json:"switch" doc:"The switch"`
+	Port   string      `json:"port" doc:"The switch's own name for the port"`
+	VLAN   *int        `json:"vlan,omitempty" doc:"The VLAN that it's in there"`
 	// AccessPoint has no ID if it isn't polled.
-	AccessPoint *scriptedRef `json:"access_point,omitempty"`
+	AccessPoint *scriptedRef `json:"access_point,omitempty" doc:"The access point that it's connected through"`
 	// Speed is in Mbit/s, Duplex half or full, and Description what an administrator has written on the port.
-	Speed       int64  `json:"speed,omitempty"`
-	Duplex      string `json:"duplex,omitempty"`
-	Description string `json:"description,omitempty"`
+	Speed       int64  `json:"speed,omitempty" doc:"How fast the port runs, in Mbit/s"`
+	Duplex      string `json:"duplex,omitempty" doc:"half or full"`
+	Description string `json:"description,omitempty" doc:"What an administrator wrote on the port"`
 }
 
 type scriptedService struct {
-	Port      int    `json:"port"`
-	Transport string `json:"transport"`
-	Protocol  string `json:"protocol,omitempty"`
+	Port      int    `json:"port" doc:"The port"`
+	Transport string `json:"transport" doc:"tcp or udp"`
+	Protocol  string `json:"protocol,omitempty" doc:"What it speaks, such as http"`
 	// Source is active if Panoptes connected to it, and passive if the device only announced it.
-	Source string `json:"source"`
+	Source string `json:"source" doc:"active if Panoptes connected to it, passive if the device only announced it"`
 	// IP and Space are where it was found, if Panoptes connected to it.
-	IP       string       `json:"ip,omitempty"`
-	Space    *scriptedRef `json:"address_space,omitempty"`
-	Product  string       `json:"product,omitempty"`
-	Version  string       `json:"version,omitempty"`
-	PassedOn bool         `json:"passed_on,omitempty"`
-	Banner   string       `json:"banner,omitempty"`
+	IP       string       `json:"ip,omitempty" doc:"The address that it was found at"`
+	Space    *scriptedRef `json:"address_space,omitempty" doc:"The address space of that address"`
+	Product  string       `json:"product,omitempty" doc:"What software it is"`
+	Version  string       `json:"version,omitempty" doc:"Which version of it"`
+	PassedOn bool         `json:"passed_on,omitempty" doc:"A reverse proxy passed on the answer of another machine"`
+	Banner   string       `json:"banner,omitempty" doc:"What it says when somebody connects"`
 	// These are the same as in the CSV file.
-	HTTPStatus uint32     `json:"http_status,omitempty"`
-	HTTPTitle  string     `json:"http_title,omitempty"`
-	TLSNames   []string   `json:"tls_names,omitempty"`
-	TLSExpires *time.Time `json:"tls_expires,omitempty"`
-	FirstSeen  time.Time  `json:"first_seen,omitzero"`
-	LastSeen   time.Time  `json:"last_seen,omitzero"`
+	HTTPStatus uint32     `json:"http_status,omitempty" doc:"The status that its web page answers with"`
+	HTTPTitle  string     `json:"http_title,omitempty" doc:"The title of its web page"`
+	TLSNames   []string   `json:"tls_names,omitempty" doc:"The names in its certificate"`
+	TLSExpires *time.Time `json:"tls_expires,omitempty" doc:"When its certificate ends, in UTC"`
+	FirstSeen  time.Time  `json:"first_seen,omitzero" doc:"When it was first found, in UTC"`
+	LastSeen   time.Time  `json:"last_seen,omitzero" doc:"When it was last found, in UTC"`
 	// Vulnerabilities is only there for a key that gets to see them. They're those of its version, and nobody has tested
 	// them. Suppressed ones aren't in there.
-	Vulnerabilities *[]scriptedVulnerability `json:"vulnerabilities,omitempty"`
+	Vulnerabilities *[]scriptedVulnerability `json:"vulnerabilities,omitempty" doc:"The known vulnerabilities of its version, if the key sees them"`
 	// VulnerabilitiesChecked is false if nobody can tell, because it isn't known what software it is, or which version. An
 	// empty list means nothing then.
-	VulnerabilitiesChecked *bool `json:"vulnerabilities_checked,omitempty"`
+	VulnerabilitiesChecked *bool `json:"vulnerabilities_checked,omitempty" doc:"If not, its version isn't known, and an empty list means nothing"`
 }
 
 type scriptedVulnerability struct {
-	ID         string `json:"id"`
-	Severity   string `json:"severity"`
-	Confidence string `json:"confidence"`
+	ID         string `json:"id" doc:"Its number, such as a CVE"`
+	Severity   string `json:"severity" doc:"critical, high, medium or low"`
+	Confidence string `json:"confidence" doc:"likely or possible"`
 	// Exploited means that it's known to be, somewhere.
-	Exploited bool `json:"exploited"`
+	Exploited bool `json:"exploited" doc:"It's known to be used somewhere"`
 }
 
 // incomplete says whether something is missing of a device. A key that doesn't get to see vulnerabilities isn't told that there

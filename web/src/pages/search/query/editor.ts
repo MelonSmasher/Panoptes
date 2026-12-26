@@ -128,13 +128,15 @@ function takeSuggestion(view: EditorView): boolean {
 
 interface EditorOptions {
   hint: string;
+  /** What it's called for whoever can't see it. */
+  label: string;
   /** Called when the text, the cursor or the focus changes. The cursor is null without focus. */
   onChange(query: string, cursor: number | null): void;
   onSubmit(query: string): void;
   valuesOf: ValueSource;
 }
 
-export function queryEditor({ hint, onChange, onSubmit, valuesOf }: EditorOptions): Extension {
+export function queryEditor({ hint, label, onChange, onSubmit, valuesOf }: EditorOptions): Extension {
   return [
     filtersField,
     issuesField,
@@ -171,7 +173,7 @@ export function queryEditor({ hint, onChange, onSubmit, valuesOf }: EditorOption
     }),
     placeholder(hint),
     EditorView.contentAttributes.of({
-      "aria-label": "Search query",
+      "aria-label": label,
       "aria-multiline": "false",
       // It's in the tab order without this too, but not every tool that checks pages knows.
       tabindex: "0",

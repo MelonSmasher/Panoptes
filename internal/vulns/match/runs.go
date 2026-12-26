@@ -8,6 +8,8 @@ type Machine struct {
 	System, Version string
 	// Maker is a company as people call it, and Firmware what the device says that it runs, as it says it.
 	Maker, Model, Firmware string
+	// Type is what kind of device it is, such as "remote management".
+	Type string
 	// ModelIsSure says that the model isn't only probable. A probable one can't rule anything out.
 	ModelIsSure bool
 }
@@ -20,12 +22,20 @@ type Itself struct {
 	// them. If there are none, nobody knows.
 	CPE    string
 	Models []string
+	// OnlyNamed says that a CVE only counts if it says which machines it's about.
+	OnlyNamed bool
+	// AnyMachine says that it's the same on every machine, whichever a CVE names.
+	AnyMachine bool
+	// Doubt is why nothing about it can be sure, if there's a reason.
+	Doubt Caveat
 	// ByFirmware says that it goes by the firmware, and not by the operating system.
 	ByFirmware bool
 }
 
 // Service is how it's compared.
-func (it Itself) Service() Service { return Service{CPEs: []string{it.CPE}, Models: it.Models} }
+func (it Itself) Service() Service {
+	return Service{CPEs: []string{it.CPE}, Models: it.Models, OnlyNamed: it.OnlyNamed, AnyMachine: it.AnyMachine, Doubt: it.Doubt}
+}
 
 // runs are the ways to find out what a device runs itself. The first one that knows counts. Whoever adds one reads its CVEs
 // first: how the NVD calls it, what its versions look like there, whether its maker repairs several lines side by side, and
@@ -33,7 +43,15 @@ func (it Itself) Service() Service { return Service{CPEs: []string{it.CPE}, Mode
 //
 // Not in here are systems that only say a part of their version, such as Windows without its updates, and distributions,
 // which repair old versions of their packages.
-var runs = []func(Machine) (Itself, bool){exosOn, futureSmartOf}
+var runs = []func(Machine) (Itself, bool){
+	exosOn,
+	futureSmartOf,
+	polycomOn,
+	axisOn,
+	idracOn,
+	iloOn,
+	hiveOSOn,
+}
 
 // Runs returns what a device runs itself, or false if that can't be compared.
 func Runs(m Machine) (Itself, bool) {

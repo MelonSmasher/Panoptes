@@ -57,5 +57,11 @@ test("the menu says what each group of settings is about", async () => {
   const linksOf = (name: string) => within(menu.getByRole("list", { name })).getAllByRole("link").map((a) => a.textContent);
   expect(linksOf("Scanning")).toEqual(["Eyes", "Workers", "Sites", "Ranges", "Network gear", "Exclusions"]);
   expect(linksOf("Devices")).toContain("MAC addresses");
-  expect(linksOf("Access")).toEqual(["People", "Signing in", "Lookup keys", "Script keys", "Log of changes"]);
+  expect(linksOf("Access")).toEqual(["People", "Signing in", "Log of changes"]);
+});
+
+test.each(["/settings/keys", "/settings/script-keys"])("%s leads to where the keys are now", async (old) => {
+  const app = renderSettings(old);
+  await screen.findByRole("heading", { name: "There's no page at this address" }); // it isn't in this test
+  expect(app.location()).toBe("/api-calls");
 });

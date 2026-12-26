@@ -6,7 +6,7 @@ import { placeOf, roleNames } from "../../../auth/auth";
 import { useSession } from "../../../auth/SessionGate";
 import { Checks, Choice, NewPasswordField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
-import type { Action } from "../../../parts/Panels";
+import { usePanels, type Action } from "../../../parts/Panels";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
 import { capital, counted, list } from "../../../parts/words";
 import { ErrorNotice } from "../../../shell/Notice";
@@ -30,18 +30,59 @@ export function People() {
         {(users) =>
           (waiting.data || waiting.error) && (
             <>
+              {!users.some((user) => user.owner) && <NoOwner users={users} />}
               <Waiting people={waiting.data ?? []} />
               <Everybody users={users} alone={!waiting.data?.length} />
-              {!users.some((user) => user.owner) && (
-                <p>
-                  Nobody is the owner, so any administrator can shut out all others. To name one, run <span className="mono">panoptes owner-password</span> on the server.
-                </p>
-              )}
             </>
           )
         }
       </Loaded>
     </Section>
+  );
+}
+
+/** Any administrator can become it, as long as nobody is. Whoever has their role by group would keep it after they've left the group. */
+function NoOwner({ users }: { users: User[] }) {
+  const { username } = useSession().session;
+  const you = users.find((user) => user.username === username);
+  const { buttons, panel } = usePanels(you && !you.roleByGroup ? [{ name: "Become the owner", panel: (close) => <BecomeOwner you={you} close={close} /> }] : []);
+  return (
+    <div className="stack">
+      <p>Nobody is the owner, so any administrator can shut out all others.</p>
+      <div className="form__buttons">{buttons}</div>
+      {panel}
+    </div>
+  );
+}
+
+function BecomeOwner({ you, close }: { you: User; close: () => void }) {
+  const become = useChange((api, password?: string) => api.becomeOwner(password));
+  const { refresh, directories } = useSession();
+  const done = useDone();
+  return (
+    <Form
+      action="Become the owner"
+      busyAction="Just a moment…"
+      onCancel={close}
+      submit={async (field) => {
+        await become(you.link && field("password"));
+        done("You're the owner now.");
+        close();
+        await refresh();
+      }}
+    >
+      {you.link ? (
+        <>
+          <p>
+            From then on, you sign in with this password, and not through <Untrusted text={placeOf(you.link.issuer, directories)} />.
+          </p>
+          {!!you.paused && <WhatGoesOn user={you} />}
+          <NewPasswordField label="Your password here" name="password" autoFocus />
+        </>
+      ) : (
+        <p>No other administrator can disable you then, or change your role or password.</p>
+      )}
+    </Form>
   );
 }
 

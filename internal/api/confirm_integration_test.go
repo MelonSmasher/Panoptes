@@ -53,6 +53,7 @@ var asksForConfirmation = []string{
 	"DhcpLeaseService/CreateLeaseServer", "DhcpLeaseService/DeleteLeaseServer",
 	"EyeService/CreateEnrollmentToken", "WorkerService/CreateWorker", "WorkerService/CreateWorkerToken", "LookupKeyService/CreateLookupKey", "ScriptKeyService/CreateScriptKey", "ScriptKeyService/WakeScriptKey", "InfrastructureService/CreateInfrastructureDevice", "InfrastructureService/UpdateInfrastructureDevice", "InfrastructureService/PutSnmpLoginsTogether", "InfrastructureService/UpdateSnmpLogin", "InfrastructureService/UpdateSingleSnmpLogin",
 	"SessionService/ConfirmLink", "UserService/CreateUser", "UserService/SetUserRole", "UserService/LetIn", "UserService/ResetPassword", "UserService/RemoveLink", "UserService/EnableUser", "UserService/RemoveUser",
+	"UserService/BecomeOwner",
 	"NotificationService/CreateChannel", "NotificationService/UpdateChannel",
 	"SignInSettingsService/CreateSignInDraft", "SignInSettingsService/UpdateSignInDraft", "SignInSettingsService/DeleteSignInDraft", "SignInSettingsService/TestSignInDraft", "SignInSettingsService/StartSignInTest", "SignInSettingsService/TurnOnDirectory", "SignInSettingsService/EditDirectory",
 	"DirectoryComputersService/CreateDirectoryComputerSource", "DirectoryComputersService/UpdateDirectoryComputerSource", "DirectoryComputersService/DeleteDirectoryComputerSource", "DirectoryComputersService/TurnOnDirectoryComputerSource",
@@ -281,6 +282,11 @@ func ways(s *stage) (asks map[string]func(*browser) error, others map[string]fun
 		},
 		"giving the login of a switch to another eye": func(b *browser) error {
 			return move(b, func(r *apiv1.UpdateInfrastructureDeviceRequest) { r.Settings.PollerEyeId = "west" })
+		},
+		"becoming the owner": func(b *browser) error {
+			s.exec(`UPDATE users SET owner = false`)
+			_, err := b.users().BecomeOwner(ctx, connect.NewRequest(&apiv1.BecomeOwnerRequest{}))
+			return err
 		},
 		"adding somebody, as a viewer":                              func(b *browser) error { return create(b, apiv1.Role_ROLE_VIEWER) },
 		"adding somebody, as an administrator":                      func(b *browser) error { return create(b, apiv1.Role_ROLE_ADMIN) },

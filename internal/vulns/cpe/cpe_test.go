@@ -203,6 +203,9 @@ func TestAliases(t *testing.T) {
 	for p, want := range map[Product]Product{
 		{"cisco", "meraki_mx68_firmware"}: {"cisco", "meraki_mx_firmware"}, {"cisco", "meraki_z3_firmware"}: {"cisco", "meraki_mx_firmware"},
 		{"cisco", "meraki_mr_firmware"}: {"cisco", "meraki_mr_firmware"}, {"cisco", "meraki_mv_firmware"}: {"cisco", "meraki_mv_firmware"},
+		// The NVD has a name for each line of AXIS OS, and several for the controllers in servers.
+		{"axis", "axis_os_2022"}: {"axis", "axis_os"}, {"dell", "emc_idrac9_firmware"}: {"dell", "idrac9_firmware"},
+		{"hp", "integrated_lights-out_5"}: {"hpe", "integrated_lights-out_5_firmware"}, {"hp", "integrated_lights-out_6"}: {"hpe", "integrated_lights-out_6_firmware"},
 	} {
 		if p.Canonical() != want {
 			t.Errorf("%v is called %v, want %v", p, p.Canonical(), want)
@@ -492,6 +495,7 @@ func TestPart(t *testing.T) {
 		{"example", "phone_firmware"}: "o", {"example", "firmware_updater"}: "a",
 		{"synology", "diskstation_manager"}: "o", {"synology", "router_manager"}: "o", // the NVD had the second one as software until 2023
 		{"hp", "instantos"}: "o", {"hp", "futuresmart_5"}: "o", {"qnap", "qts"}: "o", {"sonicwall", "sonicos"}: "o",
+		{"axis", "axis_os_2022"}: "o", {"dell", "idrac9"}: "o", {"hp", "integrated_lights-out_5"}: "o", {"polycom", "united_communications_software"}: "o",
 		{"purestorage", "purity//fa"}: "a", {"cyberpower", "powerpanel"}: "a",
 	} {
 		if got := p.Part(); got != want {

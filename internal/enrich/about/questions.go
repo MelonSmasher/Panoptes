@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html/charset"
@@ -382,8 +383,17 @@ func fromJSON(b []byte, places []string) map[string]string {
 	for _, at := range places {
 		var v any = doc
 		for _, name := range strings.Split(at, ".") {
-			inside, _ := v.(map[string]any)
-			v = inside[name]
+			switch inside := v.(type) {
+			case map[string]any:
+				v = inside[name]
+			case []any: // a number is a place in a list, and the first one is 0
+				i, err := strconv.Atoi(name)
+				if v = nil; err == nil && i >= 0 && i < len(inside) {
+					v = inside[i]
+				}
+			default:
+				v = nil
+			}
 		}
 		switch v := v.(type) {
 		case string:

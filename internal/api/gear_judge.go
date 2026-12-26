@@ -68,6 +68,8 @@ type gearNetwork struct {
 	excluded map[string][]netip.Addr
 	// deleted is all gear that somebody has deleted, in any network.
 	deleted []string
+	// engines are those that have signed, with the device of each. The list fills them in.
+	engines map[string]engineOwner
 }
 
 // gearRound is what's the same for all networks of an organization. A round goes through all of them, and reads it once.
@@ -960,6 +962,12 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 			f.Why = "it shows a MAC address of " + f.trace.name + ", which is read at another address, so it can be that one"
 		}
 	}
+	if f.login != "" && n.now.Before(f.heldUntil) && !n.itsEngine(f) {
+		// The engine that has answered can be that of a computer, and then the login would go there.
+		f.login, f.State, f.NextTryAt = "", waits, timestamp(&f.heldUntil)
+		f.Why, f.Help = twoHere, ""
+		return
+	}
 	if f.login == "" || f.GetState() != waits {
 		return
 	}
@@ -979,6 +987,15 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	default:
 		f.Why = "it's looked at within a minute"
 	}
+}
+
+// twoHere is why nothing is tried where gear was seen, and somebody else has the address.
+const twoHere = "two devices have this address, so it isn't asked yet"
+
+// itsEngine says that the engine that has answered is one that has signed for the device whose MAC address was seen there. Then it's that one, whoever
+// else is seen: a switch can have two MAC addresses at one address, and the second one needn't be known.
+func (n *gearNetwork) itsEngine(f *find) bool {
+	return f.trace != nil && n.engines[string(f.target.engine)].id == f.trace.id && !ofAnAddress(f.target.engine)
 }
 
 // said is what a device answered that has turned down a login, as the eye puts it.

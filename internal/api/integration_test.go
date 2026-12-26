@@ -636,7 +636,7 @@ func TestIntegrationEveryCallNeedsItsCaller(t *testing.T) {
 	stale.Jar.SetCookies(u, []*http.Cookie{{Name: cookieName, Value: strings.Repeat("A", 43), Path: "/", Secure: true}})
 	// This is what the table says too. It's here so that nobody changes it by accident.
 	forAdmins := []string{
-		"UserService", "NetworkSignInService", "WhoseService", "LookupKeyService", "ScriptKeyService", "SettingsService", "EyeService", "NotificationService", "SignInSettingsService", "DirectoryComputersService", "AlertRuleService", "InfrastructureService", "WorkerService", "AuditService",
+		"UserService", "NetworkSignInService", "WhoseService", "LookupKeyService", "ScriptKeyService", "SettingsService", "EyeService", "NotificationService", "SignInSettingsService", "DirectoryComputersService", "AlertRuleService", "InfrastructureService", "WorkerService", "AuditService", "ProgramService",
 		"ScanService/ScanNow", "ScanService/ScanAllPorts", "ScanService/AllowAllPorts", "ScanService/CancelScan", "ScanService/UpdateScanSettings", "ScanService/AllowVncPictures", "ScanService/AllowCameraPictures", "ScanService/GetPictureSettings", "ScanService/UpdatePictureSettings",
 		"DeviceService/PreviewDeletion", "DeviceService/DeleteDevice", "DhcpLeaseService/CreateLeaseServer", "DhcpLeaseService/DeleteLeaseServer",
 		"TagRuleService/PreviewTagRule", "TagRuleService/CreateTagRule", "TagRuleService/UpdateTagRule", "TagRuleService/DeleteTagRule",

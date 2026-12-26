@@ -416,11 +416,10 @@ type service struct {
 	// fromSnapshot says that this is what the device was last known to run, and not what it runs now. warm says that this doesn't
 	// count at the moment: its matches are only there so that nothing is missing in the moment when it does.
 	fromSnapshot, warm bool
-	// models are the machines that the device can be, by their CPE names.
-	models []string
 	// clue is set for what the device runs itself, and says where that's known from, in the words of device_facts. It's in here
-	// like a service, but it has no place.
-	clue string
+	// like a service, but it has no place. itself has the rest of what's known about it.
+	clue   string
+	itself match.Itself
 	// fresh says that the address has only just been looked at for the first time, and news that something has
 	// happened to the service.
 	fresh, news bool
@@ -627,7 +626,7 @@ func systemOf(ctx context.Context, q db.Querier, org, device string) (*service, 
 	if err != nil || !ok {
 		return nil, err
 	}
-	return &service{product: it.Product, version: it.Version, clue: cmp.Or(clue, "device"), cpes: []string{it.CPE}, models: it.Models, matches: map[string]found{}}, nil
+	return &service{product: it.Product, version: it.Version, clue: cmp.Or(clue, "device"), cpes: []string{it.CPE}, itself: it, matches: map[string]found{}}, nil
 }
 
 // matchesOf reads the matches that some of the services have.
@@ -706,7 +705,10 @@ type candidate struct {
 func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 	said := make([]match.Service, len(v.services))
 	for i, s := range v.services {
-		said[i] = match.Service{CPEs: s.cpes, OS: s.os, Banner: s.data, Behind: s.behind, PassedOn: s.passedOn, HTTP2: s.http2, Models: s.models}
+		said[i] = match.Service{CPEs: s.cpes, OS: s.os, Banner: s.data, Behind: s.behind, PassedOn: s.passedOn, HTTP2: s.http2}
+		if s.clue != "" {
+			said[i] = s.itself.Service()
+		}
 	}
 	software := match.Device(said)
 	names := make([][]string, len(v.services))

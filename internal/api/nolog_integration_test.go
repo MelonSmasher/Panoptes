@@ -63,6 +63,10 @@ func TestIntegrationNothingHappensWithoutTheLog(t *testing.T) {
 					before[table] = now
 				}
 			}
+			// The hashes leave users out.
+			if owners := s.text(`SELECT count(*)::text FROM users WHERE owner`); name == "UserService/BecomeOwner" && owners != "0" {
+				t.Errorf("%s has made somebody the owner", name)
+			}
 		}
 	})
 }

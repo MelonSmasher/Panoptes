@@ -14,14 +14,14 @@ import { Version } from "./Version";
 /** The header, and the page under it. */
 export function Frame({ pages }: { pages: Page[] }) {
   const { sample } = useServices();
-  const { username } = useSession().session;
+  const { username, role } = useSession().session;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [menu, setMenu] = useState<"pages" | "account">();
   const header = useRef<HTMLElement>(null);
   const menuId = useId();
   useClosing(header, menu !== undefined, () => setMenu(undefined));
   const links = pages
-    .flatMap(({ path, nav }) => (nav ? [{ to: path, ...nav }] : []))
+    .flatMap(({ path, nav }) => (nav && (nav.only ?? role) === role ? [{ to: path, ...nav }] : []))
     .sort((a, b) => a.order - b.order);
   const toggle = (which: "pages" | "account") => setMenu(menu === which ? undefined : which);
   return (

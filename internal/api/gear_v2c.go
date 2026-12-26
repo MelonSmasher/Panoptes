@@ -181,6 +181,7 @@ func (s infrastructureService) offerV2C(ctx context.Context, tx pgx.Tx, orgID st
 		}
 		n.silentWords(f)
 		n.elsewhereWords(f)
+		n.heldWords(f)
 	}
 	return slices.DeleteFunc(list, func(f *find) bool { return f.GetRecord() == nil && !meant(f) }), nil
 }

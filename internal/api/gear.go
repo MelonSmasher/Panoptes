@@ -84,6 +84,8 @@ type find struct {
 	somebodyElse bool
 	// trace is the device that's read elsewhere whose MAC address was seen here. nil: none's.
 	trace *trace
+	// heldUntil is set if somebody else has the address where that was seen, by the inventory. Until then, they count as still there.
+	heldUntil time.Time
 	// deleted is which gear that somebody has deleted this is, if nobody has pressed for it since. deletedItself are those of them that
 	// something set by hand is, by its own word, and not only what's at its address now.
 	deleted, deletedItself []string
@@ -618,6 +620,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	if err != nil {
 		return nil, err
 	}
+	n.engines = engines
 	elsewhere := map[string]netip.Addr{} // where the engine of something answers that doesn't answer where it's read
 	for ip, list := range answers {
 		f := byAddress[ip]
@@ -738,6 +741,12 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 		return cmp.Or(a.at[0].Compare(b.at[0]), strings.Compare(a.GetName(), b.GetName()))
 	})
 	for _, f := range list {
+		for _, at := range f.at {
+			// Whoever answers there can be either of them. That's known to the hour, see above.
+			if w := who[at]; f.trace != nil && traces[at] == f.trace && w.mac != "" && w.mac != f.trace.mac && records[at].id != f.trace.id {
+				f.heldUntil = w.seen.Add(time.Hour)
+			}
+		}
 		f.strong = slices.ContainsFunc(f.Marks, networkMarked) || f.trace != nil || f.home
 		f.open = f.Record == nil && !f.other && slices.ContainsFunc(f.at, func(ip netip.Addr) bool { return n.isOpen(ip, who[ip].mac, answers[ip]) })
 		f.wasOpen = f.Record == nil && slices.ContainsFunc(f.at, n.wasOpen)

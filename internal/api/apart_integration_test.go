@@ -141,6 +141,10 @@ var readsToTry = map[string]string{
 	"InfrastructureService/ListSnmpLogins":                `{}`,
 	"InfrastructureService/ListSingleSnmpLogins":          `{}`,
 	"InfrastructureService/GetSingleSnmp":                 "{\"deviceId\": \"dev\"}\n{\"deviceId\": \"theirs\"}",
+
+	// Those that search are in the index, like above.
+	"ProgramService/TryCall": "{\"call\": \"device\", \"parameters\": {\"id\": \"dev\"}, \"notes\": true, \"vulnerabilities\": true}\n{\"call\": \"device\", \"parameters\": {\"id\": \"theirs\"}}\n" +
+		"{\"call\": \"lookup\", \"parameters\": {\"ip\": \"10.0.0.9\", \"aspace\": \"all\"}, \"services\": true, \"vulnerabilities\": true}\n{\"call\": \"lookupMany\", \"body\": \"{\\\"ips\\\": [\\\"10.0.0.9\\\", \\\"192.0.2.1\\\"]}\"}",
 }
 
 // Every call that shows something is tried here. Whoever adds one adds a line to readsToTry.
@@ -451,6 +455,9 @@ func organizationsIn(t *testing.T, w world) (*stage, *superuser) {
 	return s, u
 }
 
+// took is how long a call took, which is different each time.
+var took = regexp.MustCompile(`, ?"tookMs": ?\d+`)
+
 // Whatever somebody asks for, the answer is the same as if there were no other organization.
 func TestIntegrationNothingOfAnotherOrganization(t *testing.T) {
 	t.Parallel()
@@ -467,14 +474,14 @@ func TestIntegrationNothingOfAnotherOrganization(t *testing.T) {
 			b := s.as("other-admin")
 			answers := map[string]string{}
 			for request, name := range requests {
-				if answers[request] = s.ask(b, name, strings.TrimPrefix(request, name+" ")); strings.HasPrefix(answers[request], "500") {
+				if answers[request] = took.ReplaceAllString(s.ask(b, name, strings.TrimPrefix(request, name+" ")), ""); strings.HasPrefix(answers[request], "500") {
 					t.Errorf("%s: %s\n%s", request, answers[request], s.log)
 				}
 			}
 			u.vanish("acme")
 			for _, request := range slices.Sorted(maps.Keys(answers)) {
 				name := requests[request]
-				if alone := s.ask(b, name, strings.TrimPrefix(request, name+" ")); alone != answers[request] {
+				if alone := took.ReplaceAllString(s.ask(b, name, strings.TrimPrefix(request, name+" ")), ""); alone != answers[request] {
 					t.Errorf("%s\nsays with the other organization\n  %s\nand without it\n  %s", request, answers[request], alone)
 				}
 			}

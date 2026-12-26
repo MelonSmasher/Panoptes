@@ -784,13 +784,13 @@ func (s vulnerabilityService) UnsuppressVulnerability(ctx context.Context, req *
 
 // foundVuln is a vulnerability in an answer of the lookup API.
 type foundVuln struct {
-	ID string `json:"id"`
+	ID string `json:"id" doc:"Its number, such as a CVE"`
 	// KEV is whether it's known to be exploited.
-	KEV      bool   `json:"kev"`
-	Severity string `json:"severity"`
+	KEV      bool   `json:"kev" doc:"It's known to be used somewhere"`
+	Severity string `json:"severity" doc:"critical, high, medium or low"`
 	// Confidence is likely or possible.
-	Confidence string `json:"confidence"`
-	Ports      []int  `json:"ports"`
+	Confidence string `json:"confidence" doc:"likely or possible"`
+	Ports      []int  `json:"ports" doc:"The ports that have it"`
 }
 
 // addressVulns returns what the services at each holder's address have, without what's suppressed.

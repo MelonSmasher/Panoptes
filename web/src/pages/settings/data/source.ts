@@ -161,6 +161,7 @@ export function useChange<Args extends unknown[], Result>(change: (api: Settings
   const queries = useQueryClient();
   const { mutateAsync } = useMutation({
     mutationFn: (args: Args) => change(api, ...args),
+    gcTime: 0, // what comes back can be a secret, and nobody asks for it twice
     onSuccess: () => queries.invalidateQueries({ queryKey: ["settings"] }),
     // Somebody was faster, and it's about something that isn't so any more. The next try is about what there is now.
     onError: (err) => {

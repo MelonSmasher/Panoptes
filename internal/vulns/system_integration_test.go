@@ -378,6 +378,41 @@ func TestIntegrationTheFirmwareOfAPrinter(t *testing.T) {
 	deletiontest.NothingLeft(t, d.App, d.OwnerURL, "acme", "printer")
 }
 
+// The controllers in servers. For an iDRAC9, the type of the device counts too, because other things by Dell have such versions. An
+// iLO is the same in every server, whichever ones the CVE names.
+func TestIntegrationTheControllersOfServers(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	record := func(id, software, before, machine string) feed.CVE {
+		c := w.record(id, "", "", "high")
+		c.Configurations = []match.Configuration{{Operator: "AND", Nodes: []match.Node{
+			{Operator: "OR", Criteria: []match.Criterion{{Vulnerable: true, Criteria: "cpe:2.3:o:" + software + ":*:*:*:*:*:*:*:*", EndExcluding: before}}},
+			{Operator: "OR", Criteria: []match.Criterion{{Criteria: "cpe:2.3:h:" + machine + ":-:*:*:*:*:*:*:*"}}},
+		}}}
+		return c
+	}
+	w.load(record("CVE-2026-0001", "dell:idrac9_firmware", "7.00.00.181", "dell:idrac9"), record("CVE-2026-0002", "hp:integrated_lights-out_5_firmware", "2.44", "hpe:example_server"))
+	for id, facts := range map[string]map[string]string{
+		"idrac":        {"maker": "Dell", "firmware": "7.00.00.171"},
+		"another-dell": {"maker": "Dell", "firmware": "7.00.00.171"},
+		"ilo":          {"maker": "HP", "model": "iLO 5", "firmware": "2.43"},
+	} {
+		w.device(id)
+		if id != "another-dell" {
+			w.exec(`INSERT INTO device_types (org_id, device_id, type, confidence, rule, reasons, rules_version, decided_at) VALUES ('acme', $1, 'remote management', 1, 'x', '[]', 1, now())`, id)
+		}
+		for name, value := range facts {
+			w.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', $1, $2, $3, 0.95, false, 'port', '', '[]')`, id, name, value)
+		}
+	}
+	w.drain()
+	const has = `SELECT device_id, cve_id, confidence, caveats::text, product, version, source_clue FROM active_device_vulns ORDER BY 1, 2`
+	w.want("what they have", w.lines(has), "idrac CVE-2026-0001 likely {} iDRAC9 7.00.00.171 port", "ilo CVE-2026-0002 likely {} iLO 5 2.43 port")
+	w.exec(`UPDATE device_facts SET value = CASE device_id WHEN 'ilo' THEN '2.44' ELSE '7.00.00.181' END WHERE fact = 'firmware'`)
+	w.drain()
+	w.want("both are updated", w.lines(has))
+}
+
 // From what a switch says about itself to what it has. Newer ones only say their release if they have no patches, and that's all
 // of the version then: older than the same release with any patch.
 func TestIntegrationFromASwitchsOwnWords(t *testing.T) {

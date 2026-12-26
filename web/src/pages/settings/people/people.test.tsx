@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { Role } from "../../../auth/auth";
 import { fakeAuth } from "../../../test/render";
 import { createSampleSettings } from "../data/sample";
-import type { UserAccess } from "../data/types";
+import type { User, UserAccess } from "../data/types";
 import { renderSettings } from "../testing";
 
 const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
@@ -27,10 +27,52 @@ test("the owner can't be changed, and it says who can", async () => {
   expect(screen.queryByText(/^Nobody is the owner/)).toBeNull();
 });
 
-test("without an owner, it says how to name one", async () => {
-  const users = (await createSampleSettings().users()).map((u) => ({ ...u, owner: false }));
-  renderSettings("/settings/people", { api: { users: async () => users } });
-  expect((await screen.findByText(/^Nobody is the owner/)).textContent).toContain("panoptes owner-password");
+/** What the page shows without an owner, and what it asks the server for. */
+async function withoutAnOwner(change: Partial<User> = {}) {
+  const sample = createSampleSettings();
+  let users = (await sample.users()).map((u) => ({ ...u, owner: false, ...(u.username === "sam" ? change : {}) }));
+  const becomeOwner = vi.fn(async () => {
+    users = users.map((u) => (u.username === "sam" ? { ...u, owner: true, link: undefined } : u));
+    return users.find((u) => u.owner)!;
+  });
+  renderSettings("/settings/people", { api: { ...sample, users: async () => users, becomeOwner } });
+  await screen.findByText("Nobody is the owner, so any administrator can shut out all others.");
+  return becomeOwner;
+}
+
+test("without an owner, an administrator can become it", async () => {
+  const user = userEvent.setup();
+  const becomeOwner = await withoutAnOwner();
+  await user.click(screen.getByRole("button", { name: "Become the owner" }));
+  const form = within(screen.getByRole("group", { name: "Become the owner" }));
+  expect(form.getByText(/^No other administrator can disable you then/)).toBeTruthy();
+  // They have a password, and keep it.
+  expect(form.queryByLabelText("Your password here")).toBeNull();
+  await user.click(form.getByRole("button", { name: "Become the owner" }));
+  await screen.findByText("You're the owner now.");
+  expect(becomeOwner).toHaveBeenCalledWith(undefined);
+  expect(screen.queryByText(/^Nobody is the owner/)).toBeNull();
+  expect((await row("sam")).textContent).toContain("Administrator, and the owner");
+});
+
+test("somebody without a password chooses one to become the owner", async () => {
+  const user = userEvent.setup();
+  const becomeOwner = await withoutAnOwner({ link: { issuer: "https://login.example.com", since: new Date() } });
+  await user.click(screen.getByRole("button", { name: "Become the owner" }));
+  const form = within(screen.getByRole("group", { name: "Become the owner" }));
+  expect(form.getByText(/^From then on/).textContent).toBe("From then on, you sign in with this password, and not through login.example.com.");
+  await user.type(form.getByLabelText("Your password here"), "correct horse battery{Enter}");
+  await screen.findByText("You're the owner now.");
+  expect(becomeOwner).toHaveBeenCalledWith("correct horse battery");
+});
+
+test("whoever is an administrator by group can't become the owner", async () => {
+  await withoutAnOwner({ roleByGroup: true });
+  expect(screen.queryByRole("button", { name: "Become the owner" })).toBeNull();
+});
+
+test("without an owner, everything else on the list is as before", async () => {
+  await withoutAnOwner();
   // They can still change their own role, and nothing else that would shut them out.
   expect(within(await row("sam")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Change role sam"]);
 });

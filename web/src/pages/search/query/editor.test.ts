@@ -7,7 +7,7 @@ import { completions, openEditor, queryEditor, setFilters, type ValueSource } fr
 const vendors = async () => ["Osprey Vision", "Corvid Systems", "nas\u202egnp"];
 
 async function suggest(query: string, { valuesOf = vendors, explicit = false }: { valuesOf?: ValueSource; explicit?: boolean } = {}) {
-  const options = { hint: "", onChange() {}, onSubmit() {}, valuesOf };
+  const options = { hint: "", label: "Search query", onChange() {}, onSubmit() {}, valuesOf };
   const empty = EditorState.create({ doc: query, extensions: queryEditor(options) });
   const state = empty.update({ effects: setFilters.of(filters) }).state;
   const found = await completions(valuesOf)(new CompletionContext(state, query.length, explicit));
@@ -58,7 +58,7 @@ test("doesn't suggest values for times, addresses or unknown filters", async () 
 test("suggestions are right below the text, however large that is", () => {
   const host = document.createElement("div");
   document.body.append(host);
-  const editor = openEditor(host, { query: "", selection: [0, 0], hint: "", onChange() {}, onSubmit() {}, valuesOf: vendors });
+  const editor = openEditor(host, { query: "", selection: [0, 0], hint: "", label: "Search query", onChange() {}, onSubmit() {}, valuesOf: vendors });
   const rules = [...host.shadowRoot!.adoptedStyleSheets].flatMap((sheet) => [...sheet.cssRules]) as CSSStyleRule[];
   const gaps = rules.filter((r) => r.selectorText?.endsWith(".cm-tooltip-autocomplete")).map((r) => r.style.marginTop).filter(Boolean);
   expect(gaps).toEqual(["0.375rem"]); // in em, it would be of the letters that are as large as a headline

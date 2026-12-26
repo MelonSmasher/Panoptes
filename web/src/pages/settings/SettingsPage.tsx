@@ -12,8 +12,6 @@ import { DhcpServers } from "./dhcp/DhcpServers";
 import { AddEye } from "./eyes/AddEye";
 import { EyePage } from "./eyes/EyePage";
 import { Eyes } from "./eyes/Eyes";
-import { Keys } from "./keys/Keys";
-import { ScriptKeys } from "./keys/ScriptKeys";
 import { SignInServers } from "./keys/SignInServers";
 import { WhoseSettings } from "./keys/WhoseSettings";
 import { Macs } from "./macs/Macs";
@@ -71,8 +69,6 @@ const forAdmins: AreaPart[][] = [
   [
     { path: "people", name: "People", page: <People /> },
     { path: "sign-in", name: "Signing in", page: <SignIn /> },
-    { path: "keys", name: "Lookup keys", page: <Keys /> },
-    { path: "script-keys", name: "Script keys", page: <ScriptKeys /> },
     { path: "changes", name: "Log of changes", page: <Changes /> },
   ],
 ];
@@ -106,6 +102,7 @@ function Parts({ role, groups, unlisted = [] }: { role: string; groups: AreaPart
         {[...parts, ...unlisted].map(({ path, page }) => (
           <Route key={path} path={`${path}/*`} element={page} />
         ))}
+        {role === "admin" && ["keys", "script-keys"].map((path) => <Route key={path} path={`${path}/*`} element={<Navigate to="/api-calls" replace />} />)}
         <Route path="*" element={<Missing admin={role === "admin"} />} />
       </Routes>
     </Area>

@@ -47,24 +47,24 @@ const (
 
 // answer is what the lookup API says about one address.
 type answer struct {
-	IP      string   `json:"ip"`
-	Results []result `json:"results"`
+	IP      string   `json:"ip" doc:"The address"`
+	Results []result `json:"results" doc:"Who has it, one for each address space. Empty if nobody does"`
 	// Waiting says where somebody answers at the address, and nobody can tell yet who it is. If
 	// there's a result for the same address space, that's who had it before. It isn't there if
 	// nobody waits, so an answer looks like it always did.
-	Waiting []waitingLookup `json:"waiting,omitempty"`
+	Waiting []waitingLookup `json:"waiting,omitempty" doc:"Where somebody answers at it, and nobody can tell yet who that is"`
 }
 
 // waitingLookup is an address behind a router that can't be read.
 type waitingLookup struct {
-	Space        indexer.Ref `json:"aspace"`
-	Since        time.Time   `json:"since"`
-	LastAnswered time.Time   `json:"last_answered"`
+	Space        indexer.Ref `json:"aspace" doc:"The address space"`
+	Since        time.Time   `json:"since" doc:"Since when somebody answers there, in UTC"`
+	LastAnswered time.Time   `json:"last_answered" doc:"When they last did, in UTC"`
 	// Until is when it becomes a device without a MAC address, if the router hasn't said who it is.
-	Until time.Time `json:"until"`
+	Until time.Time `json:"until" doc:"When it becomes a device without a MAC address, in UTC"`
 	// Routers are those that would know, by their IDs as devices. One that's in an address space that
 	// the key isn't for is left out.
-	Routers []indexer.Ref `json:"routers"`
+	Routers []indexer.Ref `json:"routers" doc:"The routers that would know"`
 }
 
 // result is the device behind an address in one address space. Names, and anything else that
@@ -73,13 +73,13 @@ type waitingLookup struct {
 // The device can be in other address spaces as well. A key only learns what's known of it in its
 // own ones, plus what has no address space, such as its tags.
 type result struct {
-	Space indexer.Ref `json:"aspace"`
+	Space indexer.Ref `json:"aspace" doc:"The address space"`
 	// Stale means that nobody has the address now, and this is who had it last.
-	Stale bool `json:"stale"`
+	Stale bool `json:"stale" doc:"Nobody has the address now, and this is who had it last"`
 	// Contested means that another host uses the address too.
-	Contested bool `json:"contested"`
+	Contested bool `json:"contested" doc:"Another device uses the address too"`
 	// AddressLastSeen is when the device was last seen with this address.
-	AddressLastSeen time.Time `json:"address_last_seen"`
+	AddressLastSeen time.Time `json:"address_last_seen" doc:"When it was last seen with this address, in UTC"`
 
 	// These are only there if the request was about some time, which can be long ago. Then Stale only says
 	// that it's over, and somebody else can have the address now. Everything else is about the device as
@@ -89,51 +89,51 @@ type result struct {
 	// HeldTo is missing if the device still has the address. Certain is true if it was seen with it around
 	// that time, an eye was looking, and nobody else used the address. If that was too long ago to know, it's enough
 	// that it had it before and afterwards.
-	HeldFrom *time.Time `json:"held_from,omitempty"`
-	HeldTo   *time.Time `json:"held_to,omitempty"`
-	Certain  *bool      `json:"certain,omitempty"`
+	HeldFrom *time.Time `json:"held_from,omitempty" doc:"Since when it had the address, if the question was about some time, in UTC"`
+	HeldTo   *time.Time `json:"held_to,omitempty" doc:"Until when, if it hasn't got it any more, in UTC"`
+	Certain  *bool      `json:"certain,omitempty" doc:"It was seen with the address around that time, and nobody else was"`
 
-	DeviceID   string       `json:"device_id"`
-	Status     string       `json:"status"`
-	Hostnames  []string     `json:"hostnames"`
-	MACs       []string     `json:"macs"`
-	Vendors    []string     `json:"vendors"`
-	Randomized bool         `json:"randomized"`
-	Site       *indexer.Ref `json:"site"`
-	Tags       []string     `json:"tags"`
+	DeviceID   string       `json:"device_id" doc:"The ID of the device"`
+	Status     string       `json:"status" doc:"active, stale or retired"`
+	Hostnames  []string     `json:"hostnames" doc:"Its names, 20 at most"`
+	MACs       []string     `json:"macs" doc:"Its MAC addresses, 20 at most"`
+	Vendors    []string     `json:"vendors" doc:"Who made it, going by those"`
+	Randomized bool         `json:"randomized" doc:"Its MAC address is made up, as phones do it"`
+	Site       *indexer.Ref `json:"site" doc:"Where it is"`
+	Tags       []string     `json:"tags" doc:"The tags that people gave it"`
 	// RuleTags are the ones that Panoptes gave it, and not a user. They're made from its services, so
 	// there are none in here for a key that doesn't get to see those.
-	RuleTags  []string  `json:"rule_tags"`
-	Known     bool      `json:"known"`
-	FirstSeen time.Time `json:"first_seen"`
-	LastSeen  time.Time `json:"last_seen"`
+	RuleTags  []string  `json:"rule_tags" doc:"The tags that it has by itself, if the key sees open ports"`
+	Known     bool      `json:"known" doc:"Somebody has marked it as known"`
+	FirstSeen time.Time `json:"first_seen" doc:"When it was first seen, in UTC"`
+	LastSeen  time.Time `json:"last_seen" doc:"When it was last seen, in UTC"`
 	// Locations are the switch ports that it's plugged into, or was when it was last seen.
-	Locations []lookupLocation `json:"locations"`
+	Locations []lookupLocation `json:"locations" doc:"The switch ports that it's on, or was last"`
 
 	// Services has the open ports at the address, by number. Nil: the key doesn't get to see them.
-	Services *[]openPort `json:"services,omitempty"`
+	Services *[]openPort `json:"services,omitempty" doc:"The open ports at the address, if the key sees them"`
 	// Vulns has the vulnerabilities of the services at the address. Nil: the key doesn't get to see
 	// them.
-	Vulns *[]foundVuln `json:"vulns,omitempty"`
+	Vulns *[]foundVuln `json:"vulns,omitempty" doc:"The known vulnerabilities at the address, if the key sees them"`
 }
 
 // lookupLocation is a switch port, in one VLAN.
 type lookupLocation struct {
 	// Switch has the switch's ID as a device.
-	Switch indexer.Ref `json:"switch"`
-	Port   string      `json:"port"`
+	Switch indexer.Ref `json:"switch" doc:"The switch"`
+	Port   string      `json:"port" doc:"The switch's own name for the port"`
 	// VLAN is null if it isn't known.
-	VLAN *int `json:"vlan"`
+	VLAN *int `json:"vlan" doc:"The VLAN that it's in there"`
 }
 
 // openPort is a port that a worker has connected to, and what's behind it.
 type openPort struct {
-	Port      int    `json:"port"`
-	Transport string `json:"transport"`
+	Port      int    `json:"port" doc:"The port"`
+	Transport string `json:"transport" doc:"tcp or udp"`
 	// Protocol is empty if nobody could tell.
-	Protocol string   `json:"protocol"`
-	CPEs     []string `json:"cpes"`
-	PassedOn bool     `json:"passed_on,omitempty"`
+	Protocol string   `json:"protocol" doc:"What it speaks, such as http. Empty if nobody could tell"`
+	CPEs     []string `json:"cpes" doc:"What software it is, as CPEs"`
+	PassedOn bool     `json:"passed_on,omitempty" doc:"A reverse proxy passed on the answer of another machine"`
 }
 
 // lookupError is a refusal with an HTTP status.
@@ -182,8 +182,18 @@ func (s *Server) lookupOne(w http.ResponseWriter, r *http.Request) {
 }
 
 type oneLookup struct {
-	Schema int `json:"schema_version"`
+	Schema int `json:"schema_version" doc:"1, as long as nothing changes that a program would misread"`
 	answer
+}
+
+type manyLookups struct {
+	Schema  int      `json:"schema_version" doc:"1, as long as nothing changes that a program would misread"`
+	Lookups []answer `json:"lookups" doc:"An answer for each address, in the same order"`
+}
+
+type lookupRefusal struct {
+	Error  string `json:"error" doc:"What went wrong"`
+	Schema int    `json:"schema_version" doc:"1, as long as nothing changes that a program would misread"`
 }
 
 // lookupMany answers POST /api/v1/lookup.
@@ -213,20 +223,17 @@ func (s *Server) lookupMany(w http.ResponseWriter, r *http.Request) {
 		if tag == "" {
 			cache = "no-store"
 		}
-		writeLookup(w, http.StatusOK, cache, struct {
-			Schema  int      `json:"schema_version"`
-			Lookups []answer `json:"lookups"`
-		}{lookupSchema, answers})
+		writeLookup(w, http.StatusOK, cache, manyLookups{lookupSchema, answers})
 	})
 }
 
 // lookupRequest is what a lookup is about.
 type lookupRequest struct {
-	IPs []string `json:"ips"`
+	IPs []string `json:"ips" doc:"1 to 1,000 addresses"`
 	// Space is an address space, or "all". Without one, it's the key's first.
-	Space string `json:"aspace"`
+	Space string `json:"aspace,omitempty" doc:"An address space, or all. Without one, it's the first that the key looks in"`
 	// At asks who had the addresses at some time. Empty is for who has them now.
-	At string `json:"at"`
+	At string `json:"at,omitempty" doc:"Who had them at this time, such as 2026-03-01T14:05:00Z. Without it, who has them now"`
 }
 
 // lookup does what both kinds of request have in common. read returns what the request asks for.
@@ -236,6 +243,9 @@ func (s *Server) lookup(w http.ResponseWriter, r *http.Request, read func() (loo
 	answers, tag, err := s.lookUp(ctx, r, read)
 	if err == nil {
 		write(answers, tag)
+		return
+	}
+	if trying(ctx).isRefused() {
 		return
 	}
 	refused := &lookupError{status: http.StatusInternalServerError, text: "something went wrong; the server's log says what"}
@@ -254,13 +264,13 @@ func (s *Server) lookup(w http.ResponseWriter, r *http.Request, read func() (loo
 	if refused.wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(refused.wait.Seconds()))))
 	}
-	writeLookup(w, refused.status, "no-store", map[string]any{"schema_version": lookupSchema, "error": refused.text})
+	writeLookup(w, refused.status, "no-store", lookupRefusal{refused.text, lookupSchema})
 }
 
 // lookUp answers a request. The tag changes with the answer. It's empty for a key that gets to see
 // vulnerabilities, because those change without the device.
 func (s *Server) lookUp(ctx context.Context, r *http.Request, read func() (lookupRequest, error)) ([]answer, string, error) {
-	key, err := s.lookupKey(ctx, r.Header.Get("Authorization"))
+	key, err := s.lookupKeyOf(ctx, r)
 	if err != nil {
 		return nil, "", err
 	}
@@ -639,11 +649,20 @@ func (s *Server) logLookup(ctx context.Context, key lookupKey, remote string, sp
 	for i, ip := range ips {
 		texts[i] = ip.String()
 	}
-	if _, err := s.pool.Exec(ctx, `
+	may := `true`
+	args := []any{key.orgID, db.NewID(), key.id, s.now(), clientAddr(remote), spaceIDs, texts, found, about}
+	t := trying(ctx)
+	if t != nil {
+		may, args = `EXISTS (`+fmt.Sprintf(mayTry, "$1", "$10", "$11", "$4")+`)`, append(args, t.who.id, t.who.sessionID)
+	}
+	done, err := s.pool.Exec(ctx, `
 		INSERT INTO lookup_log (org_id, lookup_id, key_id, looked_up_at, client, address_space_ids, ips, found, about_time)
-		VALUES ($1, $2, $3, $4, $5, $6, $7::text[]::inet[], $8, $9)`,
-		key.orgID, db.NewID(), key.id, s.now(), clientAddr(remote), spaceIDs, texts, found, about); err != nil {
+		SELECT $1::text, $2::text, $3::text, $4::timestamptz, $5::text, $6::text[], $7::text[]::inet[], $8::integer, $9::timestamptz WHERE `+may, args...)
+	if err != nil {
 		return fmt.Errorf("recording a lookup: %w", err)
+	}
+	if t != nil && done.RowsAffected() == 0 {
+		return s.endTrial(ctx, t)
 	}
 	return nil
 }
@@ -665,10 +684,10 @@ func writeLookup(w http.ResponseWriter, status int, cache string, v any) {
 	raw, err := json.Marshal(v)
 	if err == nil && len(raw) > maxLookupAnswer {
 		status, cache = http.StatusRequestEntityTooLarge, "no-store"
-		raw, err = json.Marshal(map[string]any{"schema_version": lookupSchema, "error": "the answer is too long; ask for fewer addresses at a time"})
+		raw, err = json.Marshal(lookupRefusal{"the answer is too long; ask for fewer addresses at a time", lookupSchema})
 	}
 	if err != nil { // a time with a five-digit year, for one
-		status, cache, raw = http.StatusInternalServerError, "no-store", []byte(`{"error":"the answer can't be encoded"}`)
+		status, cache, raw = http.StatusInternalServerError, "no-store", []byte(`{"error":"the answer can't be encoded","schema_version":1}`)
 	}
 	h := w.Header()
 	lookupHeaders(h, cache)

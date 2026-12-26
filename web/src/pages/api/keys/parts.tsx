@@ -3,27 +3,16 @@ import { Form } from "../../../parts/Form";
 import { useDone } from "../../../parts/Section";
 import { Untrusted } from "../../../text/Untrusted";
 
-interface SecretProps {
-  /** What the key is for. */
-  name: string;
-  secret: string;
-  /** A command that uses it. */
-  example: string;
-  close(): void;
-}
-
-/** The only time that anyone gets to see a key. */
-export function Secret({ name, secret, example, close }: SecretProps) {
+/** The only time that anyone gets to see a key, besides in the examples below it until the page is left. */
+export function Secret({ name, secret, close }: { /** What the key is for. */ name: string; secret: string; close(): void }) {
   const done = useDone();
   return (
     <div className="stack">
       <h2>
         The key for <Untrusted text={name} />
       </h2>
-      <p>Copy it now. It isn't shown again.</p>
+      <p>Copy it now, because it's gone once you leave this page.</p>
       <CopyText label="The key" text={secret} />
-      <p>To try it out:</p>
-      <CopyText label="A request with the key" text={example} />
       <div>
         <button
           className="button"

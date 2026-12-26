@@ -216,6 +216,15 @@ var same = [][]Product{
 		{"cisco", "meraki_mx95_firmware"}, {"cisco", "meraki_vmx_firmware"}, {"cisco", "meraki_z3_firmware"}, {"cisco", "meraki_z3c_firmware"}, {"cisco", "meraki_z4_firmware"},
 		{"cisco", "meraki_z4c_firmware"},
 	},
+	{{"polycom", "unified_communications_software"}, {"polycom", "united_communications_software"}},
+	{
+		{"axis", "axis_os"}, {"axis", "axis_os_2016"}, {"axis", "axis_os_2018"}, {"axis", "axis_os_2020"}, {"axis", "axis_os_2022"},
+		{"axis", "axis_os_2024"},
+	},
+	{{"hpe", "integrated_lights-out_4_firmware"}, {"hp", "integrated_lights-out_4_firmware"}, {"hp", "integrated_lights-out_4"}},
+	{{"hpe", "integrated_lights-out_5_firmware"}, {"hp", "integrated_lights-out_5_firmware"}, {"hp", "integrated_lights-out_5"}},
+	{{"hpe", "integrated_lights-out_6_firmware"}, {"hp", "integrated_lights-out_6_firmware"}, {"hp", "integrated_lights-out_6"}},
+	{{"dell", "idrac9_firmware"}, {"dell", "emc_idrac9_firmware"}, {"dell", "integrated_dell_remote_access_controller_9_firmware"}, {"dell", "idrac9"}},
 }
 
 // ofSystems are the products that the NVD has as an operating system, besides everything that's called "firmware".
@@ -229,6 +238,10 @@ var ofSystems = []Product{
 	{"qnap", "qts"}, {"qnap", "quts_hero"}, {"qnap", "qutscloud"}, {"qnap", "qurouter"},
 	{"netapp", "clustered_data_ontap"}, {"dell", "powerstoreos"}, {"dell", "powerscale_onefs"}, {"dell", "data_domain_operating_system"},
 	{"ixsystems", "truenas_scale"}, {"ui", "unifi_os_gateway"}, {"ui", "unifi_os_console"},
+	{"extremenetworks", "iq_engine"}, {"polycom", "unified_communications_software"}, {"axis", "axis_os"},
+	// In some records, these don't end in "firmware".
+	{"dell", "idrac9_firmware"}, {"hpe", "integrated_lights-out_4_firmware"}, {"hpe", "integrated_lights-out_5_firmware"}, {"hpe", "integrated_lights-out_6_firmware"},
+	{"hpe", "integrated_lights-out_7_firmware"},
 }
 
 // Part returns what the NVD has a product as: o for an operating system, and a for everything else.

@@ -119,6 +119,7 @@ var changesToTry = map[string]string{
 	"UserService/DisableUser":   `{"userId": "acme-member"}`,
 	"UserService/EnableUser":    `{"userId": "former"}`,
 	"UserService/RemoveUser":    `{"userId": "leaver"}`,
+	"UserService/BecomeOwner":   `{"newPassword": "another password"}`, // for whoever signs in through a provider by then
 
 	"LookupKeyService/CreateLookupKey": `{"name": "Firewall", "addressSpaceIds": ["lan"]}`,
 	"LookupKeyService/RevokeLookupKey": `{"keyId": "{key}"}`,
@@ -378,7 +379,11 @@ func newStage(t *testing.T, edit ...func(*Config)) *stage {
 // try makes one of the changes.
 func (s *stage) try(b *browser, name string) (status int, code string) {
 	s.t.Helper()
-	return s.make(b, name, changesToTry[name])
+	body := changesToTry[name]
+	if name == "UserService/BecomeOwner" && s.text(`SELECT count(link_issuer)::text FROM users WHERE user_id = 'acme-admin'`) == "0" {
+		body = `{}` // whoever has a password keeps it
+	}
+	return s.make(b, name, body)
 }
 
 // make is try with another request.
@@ -386,6 +391,9 @@ func (s *stage) make(b *browser, name, body string) (status int, code string) {
 	s.t.Helper()
 	for what, id := range s.ids {
 		body = strings.ReplaceAll(body, "{"+what+"}", id)
+	}
+	if name == "UserService/BecomeOwner" { // the only change that takes an installation without one
+		s.exec(`UPDATE users SET owner = false WHERE user_id = 'keeper'`)
 	}
 	return b.post("/panoptes.api.v1."+name, body, nil)
 }
@@ -453,7 +461,7 @@ func (s *stage) entries() (out []string) {
 // inOrder are all changes, so that each can be made after those before it: what's needed is only taken
 // away in the end.
 func inOrder() []string {
-	verbs := []string{"Read", "Create", "Update", "Scan", "Set", "Add", "Track", "Suppress", "Test", "Poll", "Take", "Bring", "Approve", "Put", "Collect", "Cancel", "Dismiss", "Restore", "Keep", "Merge", "Undo", "Split", "Reset", "Retry", "Let", "Turn", "Enable", "Untrack", "Unsuppress", "Remove", "Delete", "Disable", "Revoke", "Change", "Confirm", "Sign"}
+	verbs := []string{"Read", "Create", "Update", "Scan", "Set", "Add", "Track", "Suppress", "Test", "Poll", "Take", "Bring", "Approve", "Put", "Collect", "Cancel", "Dismiss", "Restore", "Keep", "Merge", "Undo", "Split", "Reset", "Retry", "Let", "Turn", "Enable", "Untrack", "Unsuppress", "Remove", "Delete", "Disable", "Revoke", "Change", "Confirm", "Become", "Sign"}
 	rank := func(name string) int {
 		_, method, _ := strings.Cut(name, "/")
 		method = strings.NewReplacer("Unmark", "Remove", "Mark", "Add", "SetRangeEveryPort", "EnableRangeEveryPort").Replace(method)

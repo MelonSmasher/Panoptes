@@ -233,6 +233,7 @@ var calls = map[string]rule{
 	apiv1connect.UserServiceDisableUserProcedure:    {least: admins, changes: true},
 	apiv1connect.UserServiceEnableUserProcedure:     {least: admins, changes: true, asks: "letting somebody in again"},
 	apiv1connect.UserServiceRemoveUserProcedure:     {least: admins, changes: true, asks: "removing a user for good"},
+	apiv1connect.UserServiceBecomeOwnerProcedure:    {least: admins, changes: true, asks: "becoming the owner"},
 
 	apiv1connect.LookupKeyServiceListLookupKeysProcedure:  {least: admins},
 	apiv1connect.LookupKeyServiceCreateLookupKeyProcedure: {least: admins, changes: true, asks: "making a lookup key"},
@@ -350,6 +351,10 @@ var calls = map[string]rule{
 	scriptCountPattern:  {least: programs},
 	scriptDevicePattern: {least: programs},
 	scriptExportPattern: {least: programs},
+	// It says what those take and answer, and nothing about this installation.
+	openAPIPattern: {least: anybody},
+
+	apiv1connect.ProgramServiceTryCallProcedure: {least: admins},
 
 	exportAddressesPattern: {least: viewers},
 
@@ -395,6 +400,7 @@ const (
 	scriptCountPattern  = "GET /api/v1/count"
 	scriptDevicePattern = "GET /api/v1/devices/{id}"
 	scriptExportPattern = "GET /api/v1/search/export"
+	openAPIPattern      = "GET /api/v1/openapi.json"
 
 	exportPattern      = "GET /api/v1/export"
 	exportPortsPattern = "GET /api/v1/export/ports"
@@ -410,11 +416,13 @@ const (
 // routes are the calls that aren't protobuf.
 func (s *Server) routes() map[string]http.HandlerFunc {
 	all := map[string]http.HandlerFunc{
-		lookupOnePattern: s.lookupOne, lookupManyPattern: s.lookupMany, exportAddressesPattern: s.exportAddresses,
-		networkPostPattern:  nps.Handler(nps.NewImporter(s.pool), s.networkSignInAttempt, s.log),
-		leasesPattern:       leases.Handler(s.pool, s.networkSignInAttempt, s.log, s.now),
-		scriptSearchPattern: s.scriptSearch, scriptCountPattern: s.scriptCount, scriptDevicePattern: s.scriptDevice, scriptExportPattern: s.scriptExport,
-		exportPattern: s.export, exportPortsPattern: s.exportPorts, screenshotPattern: s.screenshot, logoPattern: s.logo, setupPattern: s.setupZip, signOnPattern: s.cameBack, signOnToPattern: s.cameBack, noCallPattern: http.NotFound,
+		exportAddressesPattern: s.exportAddresses, openAPIPattern: s.serveOpenAPI,
+		networkPostPattern: nps.Handler(nps.NewImporter(s.pool), s.networkSignInAttempt, s.log),
+		leasesPattern:      leases.Handler(s.pool, s.networkSignInAttempt, s.log, s.now),
+		exportPattern:      s.export, exportPortsPattern: s.exportPorts, screenshotPattern: s.screenshot, logoPattern: s.logo, setupPattern: s.setupZip, signOnPattern: s.cameBack, signOnToPattern: s.cameBack, noCallPattern: http.NotFound,
+	}
+	for _, c := range s.programs {
+		all[c.pattern] = func(w http.ResponseWriter, r *http.Request) { c.answer(s, w, r) }
 	}
 	if s.site != nil {
 		all[sitePattern] = s.site.ServeHTTP

@@ -2,11 +2,13 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { Role, SessionService } from "../gen/panoptes/api/v1/session_pb";
 import { fakeAuth, page, renderApp } from "../test/render";
 import { serverAuth } from "./auth";
 import { goingTo, wasGoingTo } from "./returning";
+import { useSession } from "./SessionGate";
 
 const pages = [page("/device/:id", () => <h1>A device</h1>)];
 const refused = (code: Code) => new ConnectError("refused", code);
@@ -22,6 +24,35 @@ test("signing in leads to the page that was asked for", async () => {
 
   await screen.findByRole("heading", { name: "A device" });
   expect(app.location()).toBe("/device/dev_1");
+});
+
+test("what one person has on a page isn't there for the next one", async () => {
+  const user = userEvent.setup();
+  const auth = fakeAuth({ signedIn: {} });
+  const { state } = auth;
+  let who = "sam";
+  auth.state = async () => {
+    const now = await state();
+    return { ...now, session: { ...now.session!, username: who } };
+  };
+  function Page() {
+    const { session, refresh } = useSession();
+    const [kept, setKept] = useState("nothing");
+    return (
+      <>
+        <h1>{`${session.username} has ${kept}`}</h1>
+        <button onClick={() => setKept("a key")}>Make a key</button>
+        <button onClick={() => void refresh()}>Ask again</button>
+      </>
+    );
+  }
+  renderApp([page("/", Page)], { auth });
+  await user.click(await screen.findByRole("button", { name: "Make a key" }));
+  await user.click(screen.getByRole("button", { name: "Ask again" }));
+  await screen.findByRole("heading", { name: "sam has a key" }); // it's still the same person
+  who = "robin"; // who has signed in on another tab
+  await user.click(screen.getByRole("button", { name: "Ask again" }));
+  await screen.findByRole("heading", { name: "robin has nothing" });
 });
 
 test("a wrong password says so, and is ready for the next one", async () => {

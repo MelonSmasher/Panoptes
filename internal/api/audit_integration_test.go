@@ -130,6 +130,8 @@ var rowsOfChanges = map[string]string{
 	"SessionService/ConfirmLink":                            `user.linked user acme-admin "acme-admin" {"provider": "https://login.example.com"}`,
 	"UserService/RemoveLink":                                `user.link_removed user linked "linked" {"provider": "https://login.example.com"}`,
 	"UserService/RemoveUser":                                `user.removed user leaver "leaver" {}`,
+	"UserService/BecomeOwner": `user.link_removed user acme-admin "acme-admin" {"provider": "https://login.example.com"}
+user.made_owner user acme-admin "acme-admin" {}`,
 	"UserService/DisableUser":                               `user.disabled user acme-member "acme-member" {}`,
 	"EyeService/RevokeEnrollmentToken":                      `enrollment_token.revoked enrollment_token {token} "" {}`,
 	"EyeService/RevokeEye":                                  `eye.revoked eye east "Orient" {}`,
@@ -299,6 +301,7 @@ var withMarkers = []struct{ name, body string }{
 // server's output prints the marked text.
 var refusedWithMarkers = []struct{ name, body, code string }{
 	{"DeviceService/DeleteDevice", `{"deviceId": "dev", "ownershipRevision": "m4rk3r"}`, "failed_precondition"},
+	{"UserService/BecomeOwner", `{"newPassword": "m4rk3r m4rk3r"}`, "invalid_argument"}, // they have one already
 }
 
 func TestIntegrationWhatTheLogLeavesOut(t *testing.T) {

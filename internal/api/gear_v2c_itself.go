@@ -56,6 +56,9 @@ func (n *gearNetwork) wantsV2C(f *find) bool {
 	if (f.somebodyElse || !f.has(apiv1.GearMark_GEAR_MARK_LLDP, apiv1.GearMark_GEAR_MARK_CDP, apiv1.GearMark_GEAR_MARK_EDP)) && !n.madeForThat(f) && !f.trace.moved() {
 		return false
 	}
+	if !f.heldUntil.IsZero() {
+		return false // gear was seen there, and it's somebody else who would get it
+	}
 	if next := n.silentUntil(f, offer.GetLogins()[0].GetId()); n.now.Before(next) {
 		return false
 	}
@@ -445,6 +448,15 @@ func (s infrastructureService) soonWords(ctx context.Context, tx pgx.Tx, orgID s
 		}
 	}
 	return nil
+}
+
+// heldWords says of gear in a network that sends its community string by itself that it isn't sent, because somebody else has the address where it
+// was seen. That stays so for as long as they do.
+func (n *gearNetwork) heldWords(f *find) {
+	if n.sendsV2C && !f.heldUntil.IsZero() && f.login == "" && f.Record == nil && f.GetV2C() != nil && f.GetV2C().GetCannot() == "" &&
+		(f.GetState() == apiv1.GearState_GEAR_STATE_WAITS || f.GetState() == apiv1.GearState_GEAR_STATE_UNREACHABLE) {
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_WAITS, twoHere, ""
+	}
 }
 
 // silentWords says of what's offered over SNMPv2c that it hasn't answered the community string yet, and when it's asked again.

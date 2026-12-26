@@ -167,6 +167,11 @@ CVE-2023-51364 CVE-2023-51365 | qnap:quts_hero | repaired | h4.5.4.2626 | h4.6 |
 CVE-2024-21905 | qnap:qts | repaired | 5.1.3.2578 | 5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-16
 CVE-2024-21905 | qnap:quts_hero | repaired | h5.1.3.2578 | h5.2 | QNAP | https://www.qnap.com/en/security-advisory/qsa-24-16
 
+# "Affected products, solutions, and services: Axis ARTPEC 8 products running AXIS OS 10.8 - 11.6", repaired in 11.7.57 and 10.12.213.
+# The NVD says nothing about the chip. Read on 25 December 2026.
+CVE-2023-5553 | axis:axis_os | some | 10.8 | 10.12.213 | Axis | https://www.axis.com/dam/public/0a/66/25/cve-2023-5553-en-US-417789.pdf
+CVE-2023-5553 | axis:axis_os | some | 11.0 | 11.7.57   | Axis | https://www.axis.com/dam/public/0a/66/25/cve-2023-5553-en-US-417789.pdf
+
 # "Certain HP Enterprise LaserJet and HP LaserJet Managed Printers are potentially vulnerable to information disclosure when IPsec is
 # enabled with FutureSmart version 5.6." That's what HP writes in the CVE's record. The NVD has every older version, too, and ends at
 # 5.6.0.1 or 5.6.0.2 by model. FutureSmart 5 began with 5.1. A printer doesn't say whether it uses IPsec. Read on 26 December 2026.

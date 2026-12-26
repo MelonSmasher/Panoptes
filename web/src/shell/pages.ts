@@ -10,7 +10,7 @@ export interface Page {
   /** Loads the component, which is the module's default export. */
   load: () => Promise<{ default: ComponentType }>;
   /** Puts a link in the header. Lower orders come first. It leads to the path, or else to "to". */
-  nav?: { label: string; order: number; to?: string };
+  nav?: { label: string; order: number; to?: string; /** Set if nobody else gets the page. */ only?: "admin" };
 }
 
 export function definePage(page: Page): Page {

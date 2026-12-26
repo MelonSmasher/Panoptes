@@ -289,6 +289,14 @@ export function createSampleSettings({ now = Date.now(), empty = false, full = f
       delete user.link;
       return structuredClone(user);
     },
+    async becomeOwner(password) {
+      if (users.some((u) => u.owner)) throw refuse("there's an owner already, and only the command panoptes owner-password on the server makes somebody else the owner", Code.FailedPrecondition);
+      const you = users.find((u) => u.username === "sam") ?? users[0]!;
+      if (you.link && !password) throw refuse("it needs at least 12 characters", Code.InvalidArgument);
+      delete you.link;
+      you.owner = true;
+      return structuredClone(you);
+    },
     waiting: async () => structuredClone(waiting),
     async letIn(id, role) {
       const { username, identity } = find(waiting, id);

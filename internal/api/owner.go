@@ -11,10 +11,12 @@ import (
 	"slices"
 	"strings"
 
+	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/term"
 
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/roles"
 )
 
@@ -211,6 +213,86 @@ func (s *Server) becomeOwner(ctx context.Context, tx pgx.Tx, next person, before
 		r.details = compare(nil, about)
 	}
 	return revoked, s.writeIfPossible(ctx, tx, next.OrgID, "host", "", "", r), nil
+}
+
+var (
+	errOwned = refuse(connect.CodeFailedPrecondition, "there's an owner already, and only the command panoptes owner-password on the server makes somebody else the owner")
+	// Whoever has it by group would keep it after they've left the group, and nobody could take it from them.
+	errOwnerByGroup = refuse(connect.CodeFailedPrecondition, "your groups decide about your role, so it takes an administrator whose role comes from nobody's groups")
+)
+
+// BecomeOwner implements the service. It's for an installation without an owner, and so it never takes that from anybody.
+func (s userService) BecomeOwner(ctx context.Context, req *connect.Request[apiv1.BecomeOwnerRequest]) (*connect.Response[apiv1.BecomeOwnerResponse], error) {
+	who, password, hash := caller(ctx), req.Msg.GetNewPassword(), ""
+	if who.issuer != "" {
+		if err := checkNew(password); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		var err error
+		if hash, err = s.passwords.hash(ctx, password); err != nil {
+			return nil, err
+		}
+	}
+	resp := &apiv1.BecomeOwnerResponse{}
+	err := s.writeUsers(ctx, who.id, func(tx pgx.Tx) error {
+		// All administrators are locked, and only one of them can be the owner. So nobody becomes it between this and the end.
+		var owned, byGroup bool
+		var issuer string
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE org_id = $1 AND owner), role_by = 'group', coalesce(link_issuer, '') FROM users WHERE org_id = $1 AND user_id = $2`,
+			who.orgID, who.id).Scan(&owned, &byGroup, &issuer); err != nil {
+			return fmt.Errorf("looking for the owner: %w", err)
+		}
+		switch {
+		case owned:
+			return errOwned
+		case byGroup:
+			return errOwnerByGroup
+		case issuer == "" && password != "":
+			return refuse(connect.CodeInvalidArgument, "you have a password already, and keep it")
+		case issuer != who.issuer:
+			return refuse(connect.CodeAborted, "how you sign in has changed in the meantime; load the page again")
+		}
+		if issuer != "" {
+			if err := s.leaveProvider(ctx, tx, who, hash); err != nil {
+				return err
+			}
+		}
+		var err error
+		resp.User, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET owner = true WHERE org_id = $1 AND user_id = $2 RETURNING `+userColumns, who.orgID, who.id))
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.ConstraintName == "users_owner" {
+			return errOwned
+		}
+		if err != nil {
+			return fmt.Errorf("making somebody the owner: %w", err)
+		}
+		return s.record(ctx, tx, logged{"user.made_owner", who.id, who.name, nil})
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.log.InfoContext(ctx, "an installation without an owner has one now", "user", who.id)
+	return connect.NewResponse(resp), nil
+}
+
+// leaveProvider has whoever makes a call sign in with a password from now on, as RemoveLink does for somebody else. This session goes on.
+func (s *Server) leaveProvider(ctx context.Context, tx pgx.Tx, who user, hash string) error {
+	if err := s.record(ctx, tx, logged{"user.link_removed", who.id, who.name, compare(nil, facts{"provider": link(who.issuer)})}); err != nil {
+		return err
+	}
+	if err := setPassword(ctx, tx, who.orgID, who.id, hash); err != nil {
+		return err
+	}
+	if err := forgetAnswers(ctx, tx, who.orgID, who.id); err != nil {
+		return err
+	}
+	if err := s.goOnWithoutDirectory(ctx, tx, who.orgID, who.id, who.name); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE org_id = $1 AND user_id = $2 AND session_id <> $3`, who.orgID, who.id, who.sessionID); err != nil {
+		return fmt.Errorf("ending the other sessions: %w", err)
+	}
+	return nil
 }
 
 // readPassword asks for a new password. On a terminal, it asks twice and shows nothing. Otherwise it

@@ -1,8 +1,15 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import "./copytext.css";
 
+interface Props {
+  text: string;
+  label: string;
+  /** How it looks, if that's not only the text. */
+  children?: ReactNode;
+}
+
 /** Text to paste somewhere else, such as a command, with a button that copies it. */
-export function CopyText({ text, label }: { text: string; label: string }) {
+export function CopyText({ text, label, children }: Props) {
   const code = useRef<HTMLElement>(null);
   const [state, setState] = useState<"idle" | "copied" | "selected">("idle");
 
@@ -19,8 +26,9 @@ export function CopyText({ text, label }: { text: string; label: string }) {
 
   return (
     <div className="copytext" role="group" aria-label={label}>
-      <pre>
-        <code ref={code}>{text}</code>
+      {/* A long one can have a height of its own, and then the keyboard has to reach it. */}
+      <pre tabIndex={children ? 0 : undefined}>
+        <code ref={code}>{children ?? text}</code>
       </pre>
       <button className="button button--quiet" type="button" onClick={() => void copy()}>
         {state === "copied" ? "Copied" : "Copy"}

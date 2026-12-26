@@ -94,7 +94,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
       leave();
     };
     const refresh = async () => void (await refetch());
-    return <SessionContext value={{ session, provider: state.provider, directories: state.directories ?? [], outdated: running !== loaded, signOut, signOutEverywhere, refresh }}>{children}</SessionContext>;
+    // Somebody else can have signed in on another tab. What the one before had on the page isn't for them, such as a new key.
+    return <SessionContext key={session.username} value={{ session, provider: state.provider, directories: state.directories ?? [], outdated: running !== loaded, signOut, signOutEverywhere, refresh }}>{children}</SessionContext>;
   }
   if (state?.setupNeeded) return <SetUp onSignIn={enter} />;
   if (state) return <SignIn expired={expired} provider={state.provider} directories={state.directories} onSignIn={enter} />;
