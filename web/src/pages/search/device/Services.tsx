@@ -13,6 +13,7 @@ import { useSearchApi } from "../data/context";
 import { scansQuery } from "../data/queries";
 import type { BusyPort, Certificate, Service } from "../data/types";
 import { Ago, At } from "../parts/Ago";
+import { alike } from "../parts/alike";
 import { Banner } from "../parts/Banner";
 import { fieldWords, sortFields, type Group } from "../parts/fields";
 import { isExpiring, shortly } from "../parts/expiry";
@@ -59,13 +60,14 @@ export function Services({ services, device, id, exploited = new Set(), was = fa
     );
   }
   const isHere = (s: Service) => hash === `#${s.key}`;
-  const open = inOrder(services.filter((s) => s.source !== "passive"));
+  const active = inOrder(services.filter((s) => s.source !== "passive"));
+  const open = alike(active, isHere);
   const announced = inOrder(services.filter((s) => s.source === "passive"));
   // At more than one address, two lines can have the same port.
-  const several = new Set(open.map((s) => s.ip)).size > 1;
+  const several = new Set(active.map((s) => s.ip)).size > 1;
   const isBusy = (s: Service) => busy.some((b) => s.source === "active" && s.transport === "tcp" && b.port === s.port && b.ip === s.ip);
-  const silent = open.filter((s) => isSilent(s) && !exploited.has(s.port) && !isBad(s) && !isBusy(s));
-  const quiet = new Set(silent.length > fewSilent ? silent.filter((s) => !isHere(s)) : []);
+  const silent = open.filter(({ service: s, all }) => isSilent(s) && !exploited.has(s.port) && !isBad(s) && !all.some(isBusy));
+  const quiet = new Set(silent.length > fewSilent ? silent.filter(({ service: s }) => !isHere(s)) : []);
   const heard = all ? announced : announced.filter((s, i) => i < shown || isHere(s));
   return (
     <>
@@ -73,10 +75,10 @@ export function Services({ services, device, id, exploited = new Set(), was = fa
         <Part title={`${was ? "Was open" : "Open"} (${open.length.toLocaleString("en")})`}>
           <div className="services">
             <Table label="Open ports" columns={["Port", "Software", "What it shows", ...(several ? ["Address"] : []), "Certificate", "Last answer"]}>
-              {open.filter((s) => !quiet.has(s)).map((s) => (
+              {open.filter((one) => !quiet.has(one)).map(({ service: s, all }) => (
                 <Open
-                  key={s.key} service={s} device={device} vulnerabilities={exploited.has(s.port) ? `/device/${encodeURIComponent(id)}/vulnerabilities` : undefined} was={was} several={several} here={isHere(s)}
-                  busy={isBusy(s)} twice={isTwice(s, services)}
+                  key={s.key} service={s} all={all} device={device} vulnerabilities={exploited.has(s.port) ? `/device/${encodeURIComponent(id)}/vulnerabilities` : undefined} was={was} several={several} here={isHere(s)}
+                  busy={all.some(isBusy)} twice={isTwice(s, services)}
                 />
               ))}
             </Table>
@@ -86,7 +88,7 @@ export function Services({ services, device, id, exploited = new Set(), was = fa
                   {counted(quiet.size, quiet.size < open.length ? "more port" : "port")} {was ? "were open, and said nothing" : "are open, and say nothing"}
                 </p>
                 <ul className="plates">
-                  {[...quiet].map((s) => (
+                  {[...quiet].map(({ service: s }) => (
                     <li key={s.key}>
                       <Link className={was ? "plate plate--was" : "plate"} to={`#${s.key}`}>
                         {s.port}/{s.transport}
@@ -156,6 +158,8 @@ const isTwice = (service: Service, services: Service[]): boolean =>
 /** Whether the software says it already, as PostgreSQL does, which speaks PostgreSQL. */
 const isSaid = ({ product, protocol }: Service): boolean => product !== undefined && product.toLowerCase() === protocolName(protocol).toLowerCase();
 
+const newest = (dates: Date[]): Date => new Date(Math.max(...dates.map((d) => d.getTime())));
+
 /** What of an announcement is for machines only. */
 const forMachines = new Set(["upnp.usn", "upnp.location"]);
 
@@ -164,6 +168,8 @@ const isBare = ({ noLogin, protocol, screenshot }: Service) => noLogin || (scree
 
 interface OpenProps {
   service: Service;
+  /** With those that say the same at the device's other addresses. */
+  all: Service[];
   device: string;
   /** Where to read about what's exploited elsewhere on this port, if there's something. */
   vulnerabilities?: string;
@@ -176,7 +182,7 @@ interface OpenProps {
 }
 
 /** One port that answers. What somebody has to look at is there while the line is closed. */
-function Open({ service: s, device, vulnerabilities, was, several, here, busy, twice }: OpenProps) {
+function Open({ service: s, all, device, vulnerabilities, was, several, here, busy, twice }: OpenProps) {
   const bad = vulnerabilities !== undefined || isBad(s);
   const { page, certificate } = s;
   return (
@@ -203,15 +209,15 @@ function Open({ service: s, device, vulnerabilities, was, several, here, busy, t
             <HowManySites of={s.sites} />
             {page?.title ? <Untrusted text={page.title} /> : page?.location && <>Leads to <Untrusted text={page.location} /></>}
           </td>
-          {several && <td className="mono">{s.ip && visible(s.ip)}</td>}
+          {several && <td className={all.length > 1 ? undefined : "mono"}>{all.length > 1 ? counted(all.length, "address", "addresses") : s.ip && visible(s.ip)}</td>}
           <td>{certificate && <span className={certificate.expired ? "flag" : isExpiring(certificate) ? "certificate-line__alarm" : "quiet"}>{shortly(certificate)}</span>}</td>
           <td className="services__when">
-            <Ago date={s.lastSeen} />
+            <Ago date={newest(all.map((one) => one.lastSeen))} />
           </td>
         </>
       }
     >
-      <Said service={s} device={device} busy={busy} twice={twice} />
+      <Said service={s} all={all} device={device} busy={busy} twice={twice} />
     </OpeningRow>
   );
 }
@@ -263,7 +269,7 @@ const fieldFacts = (groups: Group[]): Fact[] =>
   ]);
 
 /** All that a port said, and what follows from it: what's wrong first, then the facts, and beside them how it looked and its own words. */
-function Said({ service: s, device, busy, twice }: { service: Service; device: string; busy: boolean; twice: boolean }) {
+function Said({ service: s, all, device, busy, twice }: { service: Service; all: Service[]; device: string; busy: boolean; twice: boolean }) {
   const { about, tls, fingerprints } = sortFields(s.fields);
   // For machines, and not for whoever wants to know what this is.
   const [ids, facts] = [about.filter(({ filter }) => filter === "cpe"), about.filter(({ filter }) => filter !== "cpe")];
@@ -283,8 +289,8 @@ function Said({ service: s, device, busy, twice }: { service: Service; device: s
             ...sameKey(s),
             ...fieldFacts(facts),
             ...(s.certificate ? certificateFacts(s.certificate) : []),
-            ...(s.ip ? [["Address", <Pivot key="ip" filter="ip" value={s.ip} />] satisfies Fact] : []),
-            ["First seen", <Ago key="first" date={s.firstSeen} />],
+            ...(s.ip ? [[all.length > 1 ? "Addresses" : "Address", <Fragment key="ip">{all.map(({ key, ip }, i) => <Fragment key={key}>{i > 0 && ", "}<Pivot filter="ip" value={ip!} /></Fragment>)}</Fragment>] satisfies Fact] : []),
+            ["First seen", <Ago key="first" date={new Date(Math.min(...all.map((one) => one.firstSeen.getTime())))} />],
           ]}
         />
         <Technologies of={[s]} />

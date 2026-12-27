@@ -57,14 +57,16 @@ type simMachine struct {
 	// hungUntil and banned are when it comes back.
 	hungUntil, bannedUntil time.Time
 	hungAt                 []time.Time
-	tried                  [65536]bool // in blocks and in ordinary scans, by a worker that reached it
-	goes                   []simGo
-	undo                   func()
-	mac                    string
-	named                  bool // it's one of those that try it out
-	days                   [31]int
-	looked                 string // the device it was when a scan with the longer list had got to its end
-	jobs, asked, extra     int    // the usual scans that were sent for it, the TCP ports in them, and how many of those are more than today
+	// kept is the block that was given back the last time, and how far it was finished. The next one mustn't begin before that.
+	kept               *simGo
+	tried              [65536]bool // in blocks and in ordinary scans, by a worker that reached it
+	goes               []simGo
+	undo               func()
+	mac                string
+	named              bool // it's one of those that try it out
+	days               [31]int
+	looked             string // the device it was when a scan with the longer list had got to its end
+	jobs, asked, extra int    // the usual scans that were sent for it, the TCP ports in them, and how many of those are more than today
 }
 
 // simGo is what a worker really tried in one go of a block, and whether the machine was there then.
@@ -104,13 +106,13 @@ type simulation struct {
 	machines []*simMachine
 	start    time.Time
 	out      map[string]*simJob
-	// restarts, cancels, moves and merges are how many of them there were.
-	restarts, cancels, moves, merges, blocks, ordinary int
-	wrong                                              []string
-	restartedUntil                                     time.Time
-	engine                                             *identity.Engine
-	by                                                 string // the worker whose job it is
-	vouched                                            int    // ports that only an eye vouches for, though the machine wasn't there
+	// restarts, cancels, moves and merges are how many of them there were, and backs how many blocks were given back.
+	restarts, cancels, moves, merges, blocks, ordinary, backs int
+	wrong                                                     []string
+	restartedUntil                                            time.Time
+	engine                                                    *identity.Engine
+	by                                                        string // the worker whose job it is
+	vouched                                                   int    // ports that only an eye vouches for, though the machine wasn't there
 }
 
 // simTrial is a month in which only a few devices get blocks, by their place among the machines of the network. Without any, the
@@ -386,6 +388,10 @@ func (s *simulation) tries(j *enrichv1.Job, answered bool) []*contract.Result {
 	if m.kind == simGuarded && s.rnd.IntN(3) == 0 {
 		bannedAt = s.rnd.IntN(9000)
 	}
+	stopsAt, back := 1<<30, false // the worker
+	if s.rnd.IntN(12) == 0 {
+		stopsAt = s.rnd.IntN(9000)
+	}
 	covered, tried := uint32(0), 0
 	attempted, closed := &contract.PortSet{}, &contract.PortSet{}
 	for first := b.GetStartPort(); first <= b.GetEndPort(); first += 250 {
@@ -400,6 +406,13 @@ func (s *simulation) tries(j *enrichv1.Job, answered bool) []*contract.Result {
 				}
 			case tried >= bannedAt:
 				m.bannedUntil = s.now.Add(time.Duration(2+s.rnd.IntN(60)) * time.Hour)
+			}
+			break
+		}
+		if tried >= stopsAt {
+			back = true
+			for p := first; p < first+(last-first)/2; p++ { // these are on their way, and nobody hears of them
+				m.tried[p] = true
 			}
 			break
 		}
@@ -422,7 +435,17 @@ func (s *simulation) tries(j *enrichv1.Job, answered bool) []*contract.Result {
 	if t.GetStoppedAnswering() {
 		outcome = cutShort
 	}
-	return end(outcome, func(r *enrichv1.Result) { r.BlockCoveredTo = covered }, t)
+	if back {
+		s.backs++
+		outcome = cutShort
+		if covered > 0 && s.holder(m.ip) == j.GetDeviceId() {
+			m.kept = &simGo{from: int(b.GetNumber()), to: int(covered)}
+		}
+	}
+	return end(outcome, func(r *enrichv1.Result) {
+		r.BlockCoveredTo, r.Delivery = covered, 1
+		r.GivenBack = back && r.GetOutcome() != more
+	}, t)
 }
 
 // does is all that a worker sends for a job, and sometimes it's stopped in between.
@@ -451,9 +474,15 @@ func (s *simulation) does(o *simJob) (list []*contract.Result) {
 		}
 	}
 	if j.GetBlock() != nil && !o.cancel {
-		list = append(list, s.tries(j, answered)...)
-		if s.rnd.IntN(30) == 0 { // the bus never heard that it was done
+		tries := s.tries(j, answered)
+		list = append(list, tries...)
+		if tries[len(tries)-1].GetGivenBack() || s.rnd.IntN(30) == 0 { // or the bus never heard that it was done
 			s.restarts++
+			if !j.GetBlock().GetOnly() && s.rnd.IntN(4) == 0 { // it's more than an hour later, so all of it is refused
+				r := s.result(j, db.NewID(), 0, refused)
+				r.Looks, r.Delivery = &enrichv1.Looks{}, 2
+				return append(list, r)
+			}
 			if !j.GetBlock().GetOnly() {
 				phase, _ := s.scans(j, false)
 				phase[0].Delivery = 2
@@ -482,6 +511,7 @@ func (s *simulation) swap(a, b *simMachine) {
 	ids := map[*simMachine]string{a: s.holder(a.ip), b: s.holder(b.ip)}
 	s.unbind("lan", b.ip)
 	s.unbind("lan", old)
+	a.kept, b.kept = nil, nil // what was tried at an address that isn't theirs any more may not count
 	a.ip, b.ip = fresh, old
 	for _, m := range []*simMachine{a, b} {
 		s.has(m)
@@ -628,6 +658,7 @@ type simTotal struct {
 	kinds                                                      map[simKind]*simSum
 	named, near, far                                           simAsked
 	ordinary, blocks, restarts, cancels, moves, merges, stops  int
+	backs                                                      int
 	trueClosed, falseTold, falseQuiet, missing, stale, unfound int
 	busyTold, busyQuiet, vouched                               int
 }
@@ -656,8 +687,8 @@ func TestIntegrationBlocksAMonth(t *testing.T) {
 	if all && devices != 200 {
 		t.Fatalf("%d devices", devices)
 	}
-	t.Logf("%v: %d ordinary scans, %d blocks, %d restarts, %d cancels, %d moves, %d merges and undoings, %d networks stopped",
-		time.Since(began).Round(time.Second), total.ordinary, total.blocks, total.restarts, total.cancels, total.moves, total.merges, total.stops)
+	t.Logf("%v: %d ordinary scans, %d blocks, %d restarts, %d blocks given back, %d cancels, %d moves, %d merges and undoings, %d networks stopped",
+		time.Since(began).Round(time.Second), total.ordinary, total.blocks, total.restarts, total.backs, total.cancels, total.moves, total.merges, total.stops)
 	t.Logf("closings: %d true, %d false that people heard of, %d false for a moment that nobody heard of; at the end %d missing, %d still there though closed, %d hidden not found yet",
 		total.trueClosed, total.falseTold, total.falseQuiet, total.missing, total.stale, total.unfound)
 	t.Logf("and port 502 of controllers, which refuse it while somebody else is connected: %d closings that people heard of, %d that nobody did", total.busyTold, total.busyQuiet)
@@ -666,7 +697,7 @@ func TestIntegrationBlocksAMonth(t *testing.T) {
 		k := total.kinds[kind]
 		t.Logf("%-10s %3d devices, %5.1f%% of all ports, %3d with a whole round, %2d off, %2d hangs, %d at most for one", kind, k.n, 100*float64(k.ports)/float64(k.n)/65535, k.whole, k.off, k.hung, k.most)
 	}
-	if total.trueClosed == 0 || total.restarts == 0 || total.moves == 0 || total.merges == 0 || all && (total.cancels == 0 || total.stops == 0) {
+	if total.trueClosed == 0 || total.restarts == 0 || total.backs == 0 || total.moves == 0 || total.merges == 0 || all && (total.cancels == 0 || total.stops == 0) {
 		t.Error("something didn't happen that was to be tried")
 	}
 	for _, kind := range []simKind{simFragile, simLate} {
@@ -867,9 +898,10 @@ func simulate(t *testing.T, seed uint64, mix simMix, total *simTotal, trial *sim
 		for i, m := range merged {
 			switch n {
 			case (6 + i) * aDay:
-				m.undo = s.merge(m)
+				m.undo, m.kept = s.merge(m), nil
 			case (11 + i) * aDay:
 				m.undo()
+				m.kept = nil
 			}
 		}
 		if n%(5*aDay) == 5*aDay-1 {
@@ -888,6 +920,14 @@ func simulate(t *testing.T, seed uint64, mix simMix, total *simTotal, trial *sim
 				}
 			}
 			s.out[j.GetJobId()] = &simJob{job: j, issued: s.now}
+			if ip, _ := contract.Addr(j.GetTargets()[0].GetIp()); j.GetBlock() != nil {
+				if m := s.at(ip.String()); m != nil && m.kept != nil && m.kept.from == int(j.GetBlock().GetNumber()) {
+					if start := int(j.GetBlock().GetStartPort()); start <= m.kept.to {
+						s.complain("block %d of %s was given back at port %d, and begins at %d again", m.kept.from, m.id, m.kept.to, start)
+					}
+					m.kept = nil
+				}
+			}
 			if trial != nil {
 				s.likeToday(j)
 			}
@@ -1010,6 +1050,7 @@ func simulate(t *testing.T, seed uint64, mix simMix, total *simTotal, trial *sim
 	}
 	t.Logf("%v: %v", took.Round(time.Second), spent)
 	total.ordinary, total.blocks, total.restarts, total.cancels = total.ordinary+s.ordinary, total.blocks+s.blocks, total.restarts+s.restarts, total.cancels+s.cancels
+	total.backs += s.backs
 	total.moves, total.merges, total.stops = total.moves+s.moves, total.merges+s.merges, total.stops+stops
 	total.trueClosed, total.falseTold, total.falseQuiet = total.trueClosed+trueClosed, total.falseTold+falseTold, total.falseQuiet+falseQuiet
 	total.busyTold, total.busyQuiet, total.vouched = total.busyTold+busyTold, total.busyQuiet+busyQuiet, total.vouched+s.vouched

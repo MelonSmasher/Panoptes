@@ -1471,3 +1471,48 @@ func TestIntegrationWhatWasSaidOneByOne(t *testing.T) {
 		}
 	}
 }
+
+// Somebody holds a device in the queue for longer than the hourly run wants to wait. Then it writes nothing down and says so, and the next one
+// does all of it.
+func TestIntegrationARunThatGivesUp(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.device("laptop", "02:00:5e:00:53:01")
+	w.device("other", "02:00:5e:00:53:02")
+	w.exec(`INSERT INTO classify_queue (org_id, device_id, baseline) SELECT org_id, device_id, false FROM devices ON CONFLICT DO NOTHING`)
+	w.signsIn("east", "02:00:5e:00:53:01", `EXAMPLE\PC-1$`, "")
+	w.signsIn("east", "02:00:5e:00:53:02", `EXAMPLE\PC-2$`, "")
+	noted := func() (n int) {
+		t.Helper()
+		if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM signin_seen`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	held, err := w.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Rollback(context.WithoutCancel(t.Context())) //nolint:errcheck // it's ended by then
+	if _, err := held.Exec(t.Context(), `SELECT 1 FROM classify_queue WHERE device_id = 'laptop' FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if _, err := run(ctx, w.pool, "acme", w.now, itself); !errors.Is(err, errGaveWay) {
+		t.Errorf("while somebody holds a device, the run ends with %v", err)
+	}
+	if n := noted(); n != 0 {
+		t.Errorf("it has written down %d sign-ins", n)
+	}
+	if err := held.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`DELETE FROM classify_queue`)
+	w.now = w.now.Add(time.Hour)
+	w.run()
+	var queued int
+	if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM classify_queue`).Scan(&queued); err != nil || noted() != 2 || queued != 2 {
+		t.Errorf("an hour later, %d sign-ins are written down, and %d devices are looked at again, %v; want 2 and 2", noted(), queued, err)
+	}
+}

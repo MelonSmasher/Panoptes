@@ -96,7 +96,7 @@ export function topOf(root: MapNode, connections: Connection[], ports?: SwitchPo
 const roomFor = (n: number): number => 2 * Math.min(mostBeyond, n) + Number(n > mostBeyond);
 
 /** What there is to draw below the switch at the top, and the cables that lead there. */
-export function wiring(connections: Connection[], fronts: Front[], frontOfNode: (node: MapNode) => Front | undefined, measured?: (id: string) => boolean, behind?: (node: MapNode) => number): { neighbors: Neighbor[]; cables: Cable[] } {
+export function wiring(connections: Connection[], fronts: Front[], frontOfNode: (node: MapNode) => Front | undefined, behind?: (node: MapNode) => number): { neighbors: Neighbor[]; cables: Cable[] } {
   const drawn = new Set(fronts.flatMap((f) => [...f.ports, ...f.uplinks].map((p) => p.name)));
   const taken = new Set<string>();
   const cables = connections.map(({ key, here, there, node }): Cable => {
@@ -108,7 +108,7 @@ export function wiring(connections: Connection[], fronts: Front[], frontOfNode: 
   const nodes = [...new Map(connections.map((c) => [c.node.id, c.node])).values()];
   return { neighbors: nodes.map((node) => ({
     id: node.id, front: frontOfNode(node),
-    notes: Number(node.stale || connections.every((c) => c.node.id !== node.id || !c.link.current)) + Number(measured?.(node.id) ?? false) + roomFor(behind?.(node) ?? 0),
+    notes: Number(node.stale || connections.every((c) => c.node.id !== node.id || !c.link.current)) + roomFor(behind?.(node) ?? 0),
   })), cables };
 }
 

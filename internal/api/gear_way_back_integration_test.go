@@ -223,6 +223,7 @@ func TestIntegrationEveryKindComesBack(t *testing.T) {
 	for _, k := range append(kinds, &kindOfGear{name: "Old switch", ip: "192.0.2.10", id: old}) {
 		requireBack(t, f, k.id, k.name, k.ip)
 	}
+	f.tellsReturns()
 	messages, returned := 0, 0
 	for _, e := range call(t, f.as("acme-admin").events().ListEvents, &apiv1.ListEventsRequest{Types: []string{"gear.question"}}).GetEvents() {
 		if q := e.GetGearQuestion(); q.GetCause() == "returned" {
@@ -230,8 +231,8 @@ func TestIntegrationEveryKindComesBack(t *testing.T) {
 			returned += int(q.GetTotal())
 		}
 	}
-	if returned != len(kinds)+1 || messages != 2 {
-		t.Errorf("%d are said to be back, in %d messages, want %d in one for each round", returned, messages, len(kinds)+1)
+	if returned != len(kinds)+1 || messages != 1 {
+		t.Errorf("%d are said to be back, in %d messages, want %d in one", returned, messages, len(kinds)+1)
 	}
 }
 

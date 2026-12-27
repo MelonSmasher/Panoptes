@@ -21,10 +21,10 @@ func wholeAgain(old, now hardware.Facts) bool {
 // returning runs under the settings and switches locks, in the same transaction
 // as assigning the eye. Only an automatic retirement can be undone here.
 func (t *tender) returning(ctx context.Context, id, address, site string) error {
-	var was, name, siteID, network string
-	err := t.tx.QueryRow(ctx, `SELECT d.name,s.site_id,s.name FROM infrastructure_devices d JOIN sites s
+	var was, name, siteID string
+	err := t.tx.QueryRow(ctx, `SELECT d.name,s.site_id FROM infrastructure_devices d JOIN sites s
         ON s.org_id=d.org_id AND s.site_id=coalesce(nullif($3,''),d.site_id)
-        WHERE d.org_id=$1 AND d.infrastructure_device_id=$2 AND d.retired_after IS NOT NULL AND d.out_of_service_at IS NOT NULL AND d.same_as IS NULL AND `+mayuse.NobodyDeleted("d"), t.org, id, site).Scan(&was, &siteID, &network)
+        WHERE d.org_id=$1 AND d.infrastructure_device_id=$2 AND d.retired_after IS NOT NULL AND d.out_of_service_at IS NOT NULL AND d.same_as IS NULL AND `+mayuse.NobodyDeleted("d"), t.org, id, site).Scan(&was, &siteID)
 	if err != nil {
 		return fmt.Errorf("looking up a retired switch: %w", err)
 	}
@@ -53,7 +53,7 @@ func (t *tender) returning(ctx context.Context, id, address, site string) error 
 	if err := t.logged(ctx, logged{"switch.brought_back", id, name, details}); err != nil {
 		return err
 	}
-	t.back = append(t.back, returnedGear{siteID, network, address, name, why})
+	t.back = append(t.back, returnedGear{id, address, why})
 	return nil
 }
 

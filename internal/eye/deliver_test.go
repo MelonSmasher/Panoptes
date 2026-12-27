@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -104,6 +106,260 @@ func TestTheRecorderKeepsEverything(t *testing.T) {
 	if events != 2500 || chunks < 2 {
 		t.Errorf("%d events and %d chunks", events, chunks)
 	}
+}
+
+// writesOf counts how often a recorder writes.
+func writesOf(r *recorder) *atomic.Int32 {
+	n, put := new(atomic.Int32), r.put
+	r.put = func(list ...*envelopev1.Envelope) error { n.Add(1); return put(list...) }
+	return n
+}
+
+// However much is collected, the disk is written every few seconds. After a quiet moment, it's written at once.
+func TestTheRecorderWritesSeldom(t *testing.T) {
+	t.Parallel()
+	box := openBox(t, outbox.Options{Now: time.Now})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorder(box, slog.New(slog.DiscardHandler))
+		writes := writesOf(r)
+		ctx, cancel := context.WithCancel(t.Context())
+		var running sync.WaitGroup
+		running.Go(func() { r.run(ctx) })
+		const seconds = 60
+		for n := range seconds * 10 {
+			r.event(heardARP("vlan30"))
+			if n%3 == 0 {
+				r.snapshot(4, arpSnapshot(10))
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if n, most := int(writes.Load()), seconds/int(writeEvery/time.Second)+1; n > most || n < most-2 {
+			t.Errorf("the disk was written %d times in a minute, want %d at most", n, most)
+		}
+		time.Sleep(writeEvery + time.Second)
+		writes.Store(0)
+		time.Sleep(time.Hour)
+		if n := writes.Load(); n != 0 {
+			t.Errorf("nothing was collected, and the disk was written %d times", n)
+		}
+		r.snapshot(4, arpSnapshot(10))
+		time.Sleep(gather + time.Millisecond)
+		if n := writes.Load(); n != 1 {
+			t.Errorf("nothing was written for a while, and then the disk was written %d times right away", n)
+		}
+		for range gatherMax {
+			r.event(heardARP("vlan30"))
+		}
+		time.Sleep(time.Millisecond)
+		if n := writes.Load(); n != 2 {
+			t.Errorf("there are many events in memory, and the disk was written %d times, want 2", n)
+		}
+		cancel()
+		running.Wait()
+	})
+}
+
+// What an eye has found arrives in the order in which it found it. So at any moment, what's in the outbox is the beginning of all that, without a hole:
+// if the power fails then, only the end is missing.
+func TestTheRecorderKeepsTheOrder(t *testing.T) {
+	t.Parallel()
+	for seed := range uint64(12) {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			t.Parallel()
+			box := openBox(t, outbox.Options{Now: time.Now})
+			synctest.Test(t, func(t *testing.T) {
+				rnd := rand.New(rand.NewPCG(seed, 1))
+				r := newRecorder(box, slog.New(slog.DiscardHandler))
+				r.most = 10_000
+				ctx, cancel := context.WithCancel(t.Context())
+				var running sync.WaitGroup
+				running.Go(func() { r.run(ctx) })
+				var arrived uint64 // the number of the last one, in place of the config's version
+				look := func() {
+					t.Helper()
+					for _, env := range readAll(t, box) {
+						if n := env.GetConfigVersion(); n != arrived && n != arrived+1 {
+							t.Fatalf("number %d has arrived right after %d", n, arrived)
+						} else {
+							arrived = n
+						}
+					}
+				}
+				number := uint64(0)
+				for range 150 {
+					switch number++; rnd.IntN(12) {
+					case 0:
+						r.snapshot(number, arpSnapshot(r.most)) // more than is kept in memory
+					case 1, 2, 3:
+						r.snapshot(number, arpSnapshot(rnd.IntN(200)))
+					default:
+						e := heardARP("vlan30")
+						e.ConfigVersion = number
+						r.event(e)
+					}
+					if rnd.IntN(3) == 0 {
+						time.Sleep(time.Duration(rnd.Int64N(int64(3 * time.Second))))
+					}
+					look()
+				}
+				cancel()
+				running.Wait()
+				if look(); arrived != number {
+					t.Errorf("%d things were collected, and %d have arrived", number, arrived)
+				}
+			})
+		})
+	}
+}
+
+// A snapshot that comes right before the eye stops is written, and so is one from somebody who's late. Many large ones at the same time
+// wait for the disk, and none of them forever.
+func TestSnapshotsWhileTheRecorderStops(t *testing.T) {
+	t.Parallel()
+	box := openBox(t, outbox.Options{})
+	r := newRecorder(box, slog.New(slog.DiscardHandler))
+	r.most = 10_000
+	ctx, cancel := context.WithCancel(t.Context())
+	var running, large sync.WaitGroup
+	running.Go(func() { r.run(ctx) })
+	for n := range uint64(6) {
+		large.Go(func() { r.snapshot(100+n, arpSnapshot(r.most)) })
+	}
+	large.Wait()
+	r.snapshot(1, arpSnapshot(10))
+	cancel()
+	running.Wait()
+	r.snapshot(2, arpSnapshot(10))
+	got := map[uint64]bool{}
+	look := func() {
+		for _, env := range readAll(t, box) {
+			got[env.GetConfigVersion()] = true
+		}
+	}
+	if look(); !got[2] {
+		t.Error("a snapshot that came after the end wasn't written")
+	}
+	r.running = true // and this one comes when run is about to end
+	r.snapshot(3, arpSnapshot(10))
+	if look(); got[3] {
+		t.Error("the last one is written before run ends, so this shows nothing")
+	}
+	r.run(ctx)
+	look()
+	if !got[1] || !got[2] || !got[3] || len(got) != 9 {
+		t.Errorf("there are %v, want 1, 2, 3 and 100 to 105", got)
+	}
+}
+
+// Whoever waits with a large snapshot is let go if the disk is full. That's in a marker, and what comes after it arrives after it.
+func TestTheRecorderOnAFullDisk(t *testing.T) {
+	t.Parallel()
+	box := openBox(t, outbox.Options{Now: time.Now})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorder(box, slog.New(slog.DiscardHandler))
+		r.most = 10_000
+		full := true
+		put := r.put
+		r.put = func(list ...*envelopev1.Envelope) error {
+			if full {
+				box.Lost(list...) // as Add does if it can't write
+				return errors.New("no space left")
+			}
+			return put(list...)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		var running sync.WaitGroup
+		running.Go(func() { r.run(ctx) })
+		synctest.Wait()
+		r.event(heardARP("vlan30"))
+		r.snapshot(4, arpSnapshot(r.most))
+		r.writing.Lock()
+		full = false
+		r.writing.Unlock()
+		r.snapshot(5, arpSnapshot(10))
+		cancel()
+		running.Wait()
+		list := readAll(t, box)
+		if len(list) != 2 || len(list[0].GetGap().GetLosses()) != 2 || list[1].GetConfigVersion() != 5 {
+			t.Errorf("what arrives is %v", list)
+		}
+	})
+}
+
+// Whoever notes that something is done waits until what it has found is in the outbox. That doesn't take five seconds, and comes to an end also if
+// it can't be written, or if nobody runs any more.
+func TestWhoeverWaitsUntilItsStored(t *testing.T) {
+	t.Parallel()
+	box := openBox(t, outbox.Options{Now: time.Now})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorder(box, slog.New(slog.DiscardHandler))
+		ctx, cancel := context.WithCancel(t.Context())
+		var running sync.WaitGroup
+		running.Go(func() { r.run(ctx) })
+		synctest.Wait()
+		r.event(heardARP("vlan30"))
+		time.Sleep(time.Second) // so the next write is only due in four seconds
+		began := time.Now()
+		r.snapshot(7, arpSnapshot(10))
+		if n := box.Health().Messages; n != 1 {
+			t.Fatalf("%d messages are in the outbox already, so this shows nothing", n)
+		}
+		for n := range 3 {
+			r.stored(8, arpSnapshot(10))
+			if got := box.Health().Messages; got != 3+n {
+				t.Errorf("it's said to be stored, and %d messages are in the outbox, want %d", got, 3+n)
+			}
+		}
+		if took := time.Since(began); took != 0 {
+			t.Errorf("that took %v", took)
+		}
+		put := r.put
+		r.put = func(...*envelopev1.Envelope) error { return errors.New("no space left") }
+		r.stored(9, arpSnapshot(10))
+		r.put = put
+		cancel()
+		running.Wait()
+		if r.stored(10, arpSnapshot(10)); box.Health().Messages != 6 {
+			t.Errorf("%d messages are in the outbox, want 6", box.Health().Messages)
+		}
+	})
+}
+
+// The outbox knows since when something is only in memory. If the clock jumps in between, back or ahead, that's the earliest time of all.
+func TestSinceWhenSomethingWaits(t *testing.T) {
+	t.Parallel()
+	r := newRecorder(openBox(t, outbox.Options{}), slog.New(slog.DiscardHandler))
+	clock := t0
+	r.now = func() time.Time { return clock }
+	hears := func(at time.Time) {
+		clock = at
+		r.event(heardARP("vlan30"))
+	}
+	is := func(what string, want time.Time) {
+		t.Helper()
+		if got := r.since(); !got.Equal(want) {
+			t.Errorf("%s: something waits since %v, want %v", what, got, want)
+		}
+	}
+	is("at first", time.Time{})
+	hears(t0)
+	hears(t0.Add(time.Second))
+	is("two events", t0)
+	hears(t0.Add(-time.Hour))
+	hears(t0.Add(time.Hour))
+	is("the clock was set back and ahead", t0.Add(-time.Hour))
+	put := r.put
+	r.put = func(list ...*envelopev1.Envelope) error {
+		is("while it's written", t0.Add(-time.Hour))
+		hears(t0.Add(2 * time.Hour))
+		is("while it's written, and there's more", t0.Add(-time.Hour))
+		return put(list...)
+	}
+	r.write()
+	is("only the last one waits", t0.Add(2*time.Hour))
+	r.put = put
+	r.write()
+	is("nothing waits", time.Time{})
 }
 
 func TestEventsThatThereIsNoRoomForLeaveAGap(t *testing.T) {

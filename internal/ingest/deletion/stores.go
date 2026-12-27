@@ -132,6 +132,11 @@ func changes(table, what, of, set string, columns ...string) Store {
 	return Store{Table: table, Fate: Changes, What: what, Of: of, Set: set, Columns: columns}
 }
 
+// withoutTheirs is a list of objects without those that have a MAC address of one of the devices.
+func withoutTheirs(column string) string {
+	return `(SELECT coalesce(jsonb_agg(x.it ORDER BY x.n), '[]') FROM jsonb_array_elements(t.` + column + `) WITH ORDINALITY x (it, n) WHERE (x.it ->> 'mac')::macaddr NOT IN (SELECT mac FROM alone))`
+}
+
 func stays(table, why string, columns ...string) Store {
 	return Store{Table: table, Fate: Stays, What: why, Columns: columns}
 }
@@ -304,6 +309,8 @@ var Stores = append([]Store{
 	changes("eye_gateways", "that it's the gateway of an eye", or(device("device_id"), mac("mac"), mac("next_mac")),
 		`mac = CASE WHEN `+or(device("device_id"), mac("mac"))+` THEN NULL ELSE t.mac END, device_id = CASE WHEN `+or(device("device_id"), mac("mac"))+` THEN NULL ELSE t.device_id END,
 		next_mac = CASE WHEN `+mac("next_mac")+` THEN NULL ELSE t.next_mac END, next_since = CASE WHEN `+mac("next_mac")+` THEN NULL ELSE t.next_since END`, "ip", "mac", "next_mac", "device_id"),
+	changes("eye_networks", "that an eye would recognize a network by it", `EXISTS (SELECT 1 FROM alone m WHERE position('"' || m.mac::text || '"' IN t.gateways::text || t.members::text || t.known::text) > 0)`,
+		`gateways = `+withoutTheirs("gateways")+`, members = `+withoutTheirs("members")+`, known = `+withoutTheirs("known"), "gateways", "members", "known"),
 	changes("dhcp_servers", "that it named a DHCP server", mac("named_by"), "named_by = NULL", "named_by"),
 	goes("infrastructure_claims", "that a network device lists its MAC address", mac("mac"), "mac", "infrastructure_device_id", "listed_ip"),
 	changes("address_signs", "that its MAC address was entered into a router by hand", macThere("entered_mac"), "entered_mac = NULL", "ip", "entered_mac"),
@@ -361,6 +368,7 @@ var Stores = append([]Store{
 	stays("infrastructure_silent_days", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_contact", ofGear, "infrastructure_device_id"),
 	stays("gear_daily", ofGear, "infrastructure_device_id", "port_macs"),
+	stays("gear_back", ofGear, "infrastructure_device_id", "address"),
 	stays("infrastructure_sweep_replies", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_unanswered_days", ofGear, "infrastructure_device_id"),
 	stays("infrastructure_addresses", ofGear, "infrastructure_device_id", "ip"),

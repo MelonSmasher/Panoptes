@@ -45,9 +45,10 @@ test("what's pulled", async () => {
           return {
             devices: 3, atLeast: true, critical: 1, stack: 2, sitesRead: 5, stpBlocked: true, stpReadAt: timestampFromDate(at), quiet: 1, onlyRouterKnows: 5, anotherWayVlansUnknown: 4, goesBy: [{ nodeId: "4", name: "old", critical: true }],
             ways: [{ name: "sw", port: "Gi1", to: "sw-2", stpBlocked: true, stpUnknown: false }],
-            groups: [{ nodeId: "1", name: "sw", through: "ap", devices: 3, more: 2, query: "q", ports: ["Gi1"], list: [{ device: { id: "d", name: "door" }, critical: true, port: "Gi1" }] }],
+            groups: [{ nodeId: "1", name: "sw", through: "ap", devices: 3, more: 2, query: "q", ports: ["Gi1"], kinds: [{ type: "printer", devices: 3 }], vlans: [10], deviceId: "dev_ap", throughNodeId: "3", portsDeviceId: "dev_sw", may: true, list: [{ device: { id: "d", name: "door" }, critical: true, port: "Gi1", type: "printer", vlans: [10] }] }],
+            apart: [{ id: "n", name: "North" }], gatewaySideUnknown: true,
             gateways: [{ name: "gw", address: "192.0.2.1", nodeId: "2", port: "Gi2", networks: ["192.0.2.0/24"], lostBy: 3, onlySaysSo: true, measured: true }],
-            behind: [{ nodeId: "3", name: "ap", kind: TopologyNode_Kind.ACCESS_POINT, stale: true, lastSeenAt: timestampFromDate(at), devices: 3 }],
+            behind: [{ nodeId: "3", name: "ap", kind: TopologyNode_Kind.ACCESS_POINT, stale: true, lastSeenAt: timestampFromDate(at), devices: 3, deviceId: "dev_ap", port: "Gi3", on: "sw", onDeviceId: "dev_sw", vlans: [30] }],
             unknown: [{ reason: Reason.NO_WAY, network: "192.0.2.0/24", devices: 4 }, { reason: 99 as Reason, devices: 1 }, { reason: Reason.BETWEEN, devices: 7, through: "sw-far" }],
             eyes: [{ name: "eye", unknown: true, through: "sw-far" }],
             lag: { cables: 2, up: 2, left: 1 },
@@ -65,9 +66,11 @@ test("what's pulled", async () => {
     ["s", "1", "", "", "", ""],
   ]);
   expect(got).toMatchObject({ sitesRead: 5, devices: 3, atLeast: true, critical: 1, stack: 2, down: false, stpBlocked: true, stpReadAt: at, lag: { cables: 2, up: 2, left: 1 }, ways: [{ name: "sw", port: "Gi1", to: "sw-2", workedOut: false, stpBlocked: true, stpUnknown: false }] });
-  expect(got.groups).toEqual([{ node: "1", name: "sw", through: "ap", devices: 3, more: 2, query: "q", ports: ["Gi1"], list: [{ device: { id: "d", name: "door" }, critical: true, known: false, port: "Gi1" }] }]);
+  expect(got.groups).toEqual([{ node: "1", name: "sw", through: "ap", devices: 3, more: 2, query: "q", ports: ["Gi1"], kinds: [{ type: "printer", devices: 3 }], vlans: [10], device: "dev_ap", throughNode: "3", portsOf: "dev_sw", may: true, list: [{ device: { id: "d", name: "door" }, critical: true, known: false, port: "Gi1", type: "printer", vlans: [10] }] }]);
   expect(got.gateways).toMatchObject([{ name: "gw", node: "2", port: "Gi2", lostBy: 3, onlySaysSo: true, measured: true, guessedFor: [], pulled: false }]);
-  expect(got.behind).toEqual([{ node: "3", name: "ap", kind: "access_point", read: false, stale: true, lastSeen: at, devices: 3, picked: false, critical: false, wayUnknown: false }]);
+  expect(got.behind).toEqual([{ node: "3", name: "ap", kind: "access_point", read: false, stale: true, lastSeen: at, devices: 3, picked: false, critical: false, wayUnknown: false, device: "dev_ap", port: "Gi3", on: "sw", onDevice: "dev_sw", vlans: [30] }]);
+  expect(got.sideUnknown).toBe(true);
+  expect(got.apart).toEqual([{ id: "n", name: "North" }]);
   expect(got).toMatchObject({ quiet: 1, onlyRouterKnows: 5, vlansUnknown: 4, goesBy: [{ node: "4", name: "old", critical: true }] });
   // A reason that this page doesn't know yet is still said.
   expect(got.unknown).toEqual([{ reason: "no_way", network: "192.0.2.0/24", devices: 4 }, { reason: "other", network: "", devices: 1 }, { reason: "between", network: "", devices: 7, notRead: "sw-far" }]);

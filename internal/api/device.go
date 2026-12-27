@@ -262,7 +262,7 @@ var whyRules = sync.OnceValue(func() map[string]string {
 	for _, r := range classify.Default().Rules() {
 		why[r.ID] = r.Why
 	}
-	why[classify.ByDirectory] = classify.WhyByDirectory
+	why[classify.ByDirectory], why[classify.BySignIn] = classify.WhyByDirectory, classify.WhyBySignIn
 	return why
 })
 

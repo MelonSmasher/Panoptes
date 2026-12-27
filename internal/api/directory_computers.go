@@ -1172,11 +1172,19 @@ func (s *Server) syncComputerSource(ctx context.Context, r *computerSourceRow, o
 		return syncResult{}, err
 	}
 	var out syncResult
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var err error
-		out, err = s.applyComputerSourceFetch(ctx, tx, r, attempt, fetched)
-		return err
-	})
+	// The devices of computers that are new and those of computers that have changed go into the queue one after the other, because each has a
+	// trigger of its own. A merge can hold one of them and want another one meanwhile. Then all of it is written again, and if that's in vain as
+	// well, the next read does it.
+	for try := 1; ; try++ {
+		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			var err error
+			out, err = s.applyComputerSourceFetch(ctx, tx, r, attempt, fetched)
+			return err
+		})
+		if try == manyTries || !retryChange(err) {
+			break
+		}
+	}
 	if errors.Is(err, errChanged) {
 		// What it read was for other settings. The next round reads with these.
 		if _, err := s.pool.Exec(ctx, `UPDATE directory_computer_sources SET reading_since = NULL, next_read_at = $3 WHERE org_id = $1 AND source_id = $2 AND reading_since = $4`, r.orgID, r.id, s.now(), attempt); err != nil {
@@ -1533,7 +1541,7 @@ func scanDirectoryComputer(row pgx.CollectableRow) (*apiv1.DirectoryComputer, er
 }
 
 // GetComputerOfDevice implements the service. What the directory says about the system stays here, unless the device has said the full name and
-// the same build itself: see inDirectory in package devices. So a name that somebody has made up can't give a device a version, a tag or a date
+// the same build itself, or has signed in to the network with the computer's own account: see inDirectory and bySignIn in package devices. So a name that somebody has made up can't give a device a version, a tag or a date
 // until when it's supported.
 func (s directoryComputersService) GetComputerOfDevice(ctx context.Context, req *connect.Request[apiv1.GetComputerOfDeviceRequest]) (*connect.Response[apiv1.GetComputerOfDeviceResponse], error) {
 	orgID := caller(ctx).orgID

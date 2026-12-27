@@ -1,15 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link } from "react-router";
+import { OpeningRow } from "../../parts/OpeningRow";
 import { QueryLink } from "../../parts/QueryLink";
 import { useArrival } from "../../parts/useShown";
-import { called, counted } from "../../parts/words";
+import { Table } from "../../parts/Table";
+import { capital, called } from "../../parts/words";
 import { ErrorNotice } from "../../shell/Notice";
 import { visible } from "../../text/untrusted";
 import { Untrusted } from "../../text/Untrusted";
 import { pullQuery, useMapApi } from "./data/source";
-import type { Pick, Pulled, PulledGroup, SiteMap } from "./data/types";
-import { details, headline } from "./pulled";
+import { devicesOf } from "../search/parts/names";
+import { addTerm, termFor } from "../search/query/build";
+import type { Pick, Pulled, SiteMap } from "./data/types";
+import { headline, lines, notKnown, rowsOf, vlanWords, type Row } from "./pulled";
 import "./pulled.css";
 
 /** Asks the question. While there's an answer it's gone: the bar above that, which stays in sight, has the only way back. */
@@ -53,16 +57,13 @@ export interface Cut {
   node(id: string): boolean;
   /** One of the switch's own. */
   port(name: string): boolean;
-  /** It's a gateway that the answer goes by. */
-  measured(id: string): boolean;
 }
 
-export function cutBy({ behind, groups, gateways, eyes }: Pulled, map: SiteMap, root: string): Cut {
+export function cutBy({ behind, groups, eyes }: Pulled, map: SiteMap, root: string): Cut {
   const off = new Set(eyes.filter((e) => !e.unknown).map((e) => e.name));
   const nodes = new Set([...behind.filter((m) => !m.wayUnknown).map((m) => m.node), ...map.nodes.filter((n) => n.kind === "eye" && off.has(n.name)).map((n) => n.id)]);
-  const ports = new Set(groups.filter((g) => g.node === root).flatMap((g) => g.ports));
-  const measured = new Set(gateways.filter((g) => g.port === "" && g.measured).map((g) => g.node));
-  return { node: (id) => nodes.has(id), port: (name) => nodes.has(root) || ports.has(name), measured: (id) => measured.has(id) };
+  const ports = new Set(groups.filter((g) => g.node === root && !g.may).flatMap((g) => g.ports));
+  return { node: (id) => nodes.has(id), port: (name) => nodes.has(root) || ports.has(name) };
 }
 
 interface Props {
@@ -73,8 +74,8 @@ interface Props {
 }
 
 /**
- * Who would have no way to their gateway any more, and what isn't known about that. The bar stays in sight for as
- * long as things are hollow that are there, because hollow means gone everywhere else.
+ * Who would be cut off, and where they are. The bar stays in sight for as long as things are hollow that are there, because hollow means gone
+ * everywhere else.
  */
 export function PulledAnswer({ pick, what, close }: Props) {
   const { data, error, refetch } = useQuery(pullQuery(useMapApi(), pick));
@@ -110,23 +111,7 @@ export function PulledAnswer({ pick, what, close }: Props) {
         }}
         className="pulled" aria-label={`If you pull ${what}`}>
         {data ? (
-          <>
-            <p className="pulled__says loud">{whole(headline(data))}</p>
-            <ul className="pulled__details">
-              {details(data).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            {data.groups.length > 0 && (
-              <ul className="pulled__groups" aria-label="Who would be cut off">
-                {data.groups.map((g) => (
-                  <li key={`${g.node} ${g.through}`}>
-                    <Group group={g} open={data.devices <= mostOpen} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+          <Answer data={data} />
         ) : error ? (
           <ErrorNotice error={error} onRetry={() => void refetch()} />
         ) : (
@@ -137,49 +122,124 @@ export function PulledAnswer({ pick, what, close }: Props) {
   );
 }
 
+function Answer({ data }: { data: Pulled }) {
+  const rows = rowsOf(data);
+  const first = lines(data);
+  const open = notKnown(data);
+  const [cut, may] = [rows.filter((r) => !r.may), rows.filter((r) => r.may)];
+  return (
+    <>
+      <div className="pulled__head">
+        <p className="pulled__says loud">{whole(headline(data))}</p>
+        {first.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+      {cut.length > 0 && <Rows title="Cut off" rows={cut} startOpen={data.devices <= mostOpen} />}
+      {may.length > 0 && <Rows title="May be cut off" rows={may} startOpen={rows.length === may.length && may.reduce((n, r) => n + r.list.length + r.more, 0) <= mostOpen} />}
+      {open && (
+        <details className="pulled__open">
+          <summary>{open.title}</summary>
+          {open.lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </details>
+      )}
+    </>
+  );
+}
+
 /** Names such as gw-office stay on one line, unless they're longer than a phone is wide. */
-const whole = (sentence: string) => sentence.split(/(\S*-\S*)/).map((part, i) => (i % 2 && part.length <= 16 ? <span key={i} className="pulled__name">{part}</span> : part));
+const whole = (sentence: string) => sentence.split(/([^\s,]*-[^\s,]*)/).map((part, i) => (i % 2 && part.length <= 16 ? <span key={i} className="pulled__name">{part}</span> : part));
 
 /** With more devices than this, only the switches are listed until somebody opens one. */
 const mostOpen = 12;
-const mostPorts = 4;
+const mostRows = 10;
 
-function Group({ group: { name, through, devices, list, more, query, ports }, open }: { group: PulledGroup; open: boolean }) {
-  const where = ports.length > mostPorts ? counted(ports.length, "port") : ports.map(visible).join(", ");
+function Rows({ title, rows, startOpen }: { title: string; rows: Row[]; startOpen: boolean }) {
+  const [all, setAll] = useState(false);
+  const shown = all || rows.length <= mostRows + 1 ? rows : rows.slice(0, mostRows);
+  const columns = [title, "Port", "What's on it", "VLAN"];
   return (
-    <details open={open}>
-      <summary>
-        <strong>
-          <Untrusted text={name} />
-        </strong>{" "}
-        {counted(devices, "device")}
-        {through && (
-          <>
-            {" "}
-            through <Untrusted text={through} />
-          </>
-        )}
-        , on {where}
-      </summary>
-      <ul>
-        {list.map(({ device, critical, port }) => (
-          <li key={device.id}>
-            <Link to={`/device/${encodeURIComponent(device.id)}`}>
-              <Untrusted text={called(device)} />
-            </Link>
-            {critical && <span className="plate">critical</span>}
-            <span className="quiet">
-              <Untrusted text={port} />
-            </span>
-          </li>
+    <div className="pulled__rows">
+      <Table label={title} columns={columns}>
+        {shown.map((row) => (
+          <OneRow key={row.key} row={row} columns={columns.length} startOpen={startOpen} />
         ))}
-      </ul>
-      {more > 0 && <p>And {more.toLocaleString("en")} more</p>}
-      {query && (
-        <p>
-          <QueryLink query={query}>Search for them</QueryLink>
-        </p>
+      </Table>
+      {shown.length < rows.length && (
+        <button className="word" type="button" onClick={() => setAll(true)}>
+          Show {(rows.length - shown.length).toLocaleString("en")} more
+        </button>
       )}
-    </details>
+    </div>
   );
 }
+
+function OneRow({ row, columns, startOpen }: { row: Row; columns: number; startOpen: boolean }) {
+  const { name, device, critical, at, what, vlans, list, more, query } = row;
+  const label = (
+    <>
+      <Untrusted text={name} />
+      {critical ? <> <span className="plate">{critical === true ? "critical" : `${critical} critical`}</span></> : null}
+    </>
+  );
+  const cells = (
+    <>
+      <td data-label={at ? "Port" : undefined}>{at && <PortLink of={at.device} port={at.port} on={at.on} />}</td>
+      <td>{what}</td>
+      <td data-label={vlans.length > 0 ? "VLAN" : undefined}>{vlanWords(vlans)}</td>
+    </>
+  );
+  if (list.length === 0) {
+    return (
+      <tr>
+        <th scope="row" className="pulled__closed">
+          {device ? <Link to={`/device/${encodeURIComponent(device)}`}>{label}</Link> : label}
+        </th>
+        {cells}
+      </tr>
+    );
+  }
+  return (
+    <OpeningRow name={label} cells={cells} columns={columns} startOpen={startOpen}>
+      <Table label={`On ${visible(name)}`} columns={["Device", "Port", "What it is", "VLAN"]}>
+        {list.map((d) => (
+          <tr key={d.device.id}>
+            <th scope="row">
+              <Link to={`/device/${encodeURIComponent(d.device.id)}`}>
+                <Untrusted text={called(d.device)} />
+              </Link>{" "}
+              {d.critical && <span className="plate">critical</span>}
+            </th>
+            <td data-label={d.port ? "Port" : undefined}>{d.port && <PortLink of={row.portsOf} port={d.port} on={row.portsOn} />}</td>
+            <td>{d.type ? capital(devicesOf(d.type, 1) ?? visible(d.type)) : <span className="quiet">Not known</span>}</td>
+            <td data-label={d.vlans.length > 0 ? "VLAN" : undefined}>{vlanWords(d.vlans)}</td>
+          </tr>
+        ))}
+      </Table>
+      {(more > 0 || device) && (
+        <p className="pulled__more">
+          {more > 0 && <span>And {more.toLocaleString("en")} more</span>}
+          {query && more > 0 && (
+            <QueryLink className="word" query={query}>
+              Search for them
+            </QueryLink>
+          )}
+          {device && (
+            <Link className="word" to={`/device/${encodeURIComponent(device)}`}>
+              Go to {visible(name.replace(/^Plugged into /, ""))}
+            </Link>
+          )}
+        </p>
+      )}
+    </OpeningRow>
+  );
+}
+
+/** What's on that port, as everywhere a port is named. */
+const PortLink = ({ of, port, on }: { of: string; port: string; on: string }) => (
+  <QueryLink query={of && addTerm(termFor("switch", of), termFor("switch.port", port))} label={`${visible(port)} of ${visible(on)}`}>
+    <Untrusted text={port} />
+  </QueryLink>
+);

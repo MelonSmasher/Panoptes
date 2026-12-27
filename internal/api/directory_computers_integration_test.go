@@ -2986,3 +2986,70 @@ func TestIntegrationDirectoryComputersTruncatedMidReadLaggingAndCleanup(t *testi
 	longUTF8 := strings.Repeat("ü", 150)
 	_ = call(t, dc.ListDirectoryComputers, &apiv1.ListDirectoryComputersRequest{SourceId: src.GetSourceId(), Search: longUTF8})
 }
+
+// A directory is read again while somebody merges two devices. One of its computers has changed, and another one is new, and their devices go into
+// the queue one after the other. The merge has the new one's and wants the other. Postgres ends one of the two, and the read tries again.
+func TestIntegrationDirectoryComputersReadBesideAMerge(t *testing.T) {
+	t.Parallel()
+	changed, added := mockADComputer{guid: 1, rid: 1101, cn: "PC-01", os: "Windows 11 Pro", osVer: "10.0 (26100)"}, mockADComputer{guid: 2, rid: 1102, cn: "PC-02", os: "Windows 11 Pro", osVer: "10.0 (26200)"}
+	ad := startPagedMockAD(t, "reader-secret", []mockADComputer{changed})
+	f := newFixture(t, keepsSecrets(t), localOutbound(t))
+	f.networks()
+	id := call(t, f.as("acme-admin").directoryComputers().CreateDirectoryComputerSource, &apiv1.CreateDirectoryComputerSourceRequest{
+		Secret:   "reader-secret",
+		Settings: &apiv1.DirectoryComputerSourceSettings{Name: "Office AD", Servers: []string{ad.server}, Ca: ad.ca, ServiceAccount: "CN=computers,DC=example,DC=test"},
+	}).GetSource().GetSourceId()
+	ad.readDue(t, f)
+	f.exec(`INSERT INTO signin_servers (org_id, server_id, name, key_hash) VALUES ('acme', 'east', 'East', 'east')`)
+	for n, device := range map[uint32]string{1101: "b-changed", 1102: "a-new"} {
+		f.device("acme", device, "active")
+		mac := fmt.Sprintf("02:00:5e:00:53:%02x", n-1100)
+		f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', $1::text::macaddr, $2)`, mac, device)
+		f.exec(`INSERT INTO signin_seen (org_id, server_id, mac, kind, identity_key, account, first_at, last_at, whole, policies) VALUES ('acme', 'east', $1::text::macaddr, 'computer', $2, 'PC$', $3, $3, true, '{}')`, mac, inDomain(n), noon)
+	}
+	f.exec(`INSERT INTO classify_queue (org_id, device_id, baseline) SELECT org_id, device_id, false FROM devices WHERE device_id IN ('a-new', 'b-changed') ON CONFLICT DO NOTHING`)
+	changed.osVer = "10.0 (26300)"
+	ad.mu.Lock()
+	ad.computers = []mockADComputer{changed, added}
+	ad.mu.Unlock()
+
+	merge, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer merge.Rollback(context.WithoutCancel(t.Context())) //nolint:errcheck // it's committed by then
+	if _, err := merge.Exec(t.Context(), `SELECT classify_again('acme', ARRAY['a-new'])`); err != nil {
+		t.Fatal(err)
+	}
+	read := make(chan error, 1)
+	row := f.computerSource(id)
+	go func() {
+		_, err := f.srv.syncComputerSource(t.Context(), row, directory.ComputerOptions{Pause: -1})
+		read <- err
+	}()
+	for end, waits := time.Now().Add(20*time.Second), false; !waits; time.Sleep(10 * time.Millisecond) {
+		if err := f.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid)))`, int32(merge.Conn().PgConn().PID())).Scan(&waits); err != nil { //nolint:gosec // a process ID
+			t.Fatal(err)
+		}
+		if time.Now().After(end) {
+			t.Fatal("the read doesn't wait for the merge")
+		}
+	}
+	if _, err := f.pool.Exec(t.Context(), `SELECT 1 FROM classify_queue WHERE device_id = 'b-changed' FOR UPDATE NOWAIT`); err == nil {
+		t.Fatal("the read holds nothing that the merge wants, so this tests nothing")
+	}
+	time.Sleep(200 * time.Millisecond) // so that it's the read that has waited for a second first, and that Postgres ends
+	if _, err := merge.Exec(t.Context(), `UPDATE device_macs SET device_id = 'a-new' WHERE org_id = 'acme' AND device_id = 'b-changed'`); err != nil {
+		t.Fatalf("the merge: %v", err)
+	}
+	if err := merge.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-read; err != nil {
+		t.Errorf("the read: %v", err)
+	}
+	var builds string
+	if err := f.pool.QueryRow(t.Context(), `SELECT string_agg(cn || ' ' || os_version, ', ' ORDER BY cn) FROM directory_computers`).Scan(&builds); err != nil || builds != "PC-01 10.0 (26300), PC-02 10.0 (26200)" {
+		t.Errorf("the directory has %s, %v", builds, err)
+	}
+}

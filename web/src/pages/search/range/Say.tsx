@@ -56,10 +56,9 @@ export function Reserve({ rangeId, start, close, done }: { rangeId: string; star
       }}
     >
       <CodeField label="Address" name="first" defaultValue={start?.first} placeholder="192.0.2.40" required autoFocus={!start} onBlur={meant} />
-      <CodeField label="Up to" name="last" defaultValue={start && start.last !== start.first ? start.last : ""} onBlur={meant} hint="Leave it empty for only one." />
+      <CodeField label="Up to" name="last" defaultValue={start && start.last !== start.first ? start.last : ""} onBlur={meant} />
       <TextField label="What it's for" name="purpose" maxLength={200} required autoFocus={start !== undefined} placeholder="The new file server" />
       {one && <InDns rangeId={rangeId} ip={one} />}
-      <p>A DHCP server can still give these addresses out.</p>
     </Form>
   );
 }

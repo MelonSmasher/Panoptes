@@ -21,7 +21,7 @@ import { occupancyQuery } from "../data/queries";
 import { hostOf, type AddressBlock, type RangeAddresses, type Stretch } from "../data/rangeAddresses";
 import { Name } from "../device/Name";
 import { QueryBar } from "../query/QueryBar";
-import { Ago, ago } from "../parts/Ago";
+import { ago } from "../parts/Ago";
 import { nobodyLooks } from "../parts/presence";
 import { Given } from "./Given";
 import { AllReachable, DhcpPart, Reserve, spanText, useSaid } from "./Say";
@@ -126,6 +126,9 @@ function Blocks({ data: { blocks, block }, choose }: { data: RangeAddresses; cho
   );
 }
 
+/** Who has said something, and when. It's behind what they said. */
+const saidSo = ({ by, at }: { by: { name: string }; at: Date }) => `${visible(by.name)} said so ${ago(at)}`;
+
 /** What somebody has said about DHCP, reachability, and what's still missing for "looks free". */
 function Context({ data: { dhcpPart, dhcpHeard, allReachable, lacks = [], daysLeft = 0 } }: { data: RangeAddresses }) {
   // The first line says that already.
@@ -138,19 +141,19 @@ function Context({ data: { dhcpPart, dhcpHeard, allReachable, lacks = [], daysLe
             Nobody has said which addresses DHCP gives out{dhcpHeard ? `. It was heard giving out some from ${spanText(dhcpHeard)}` : ""}.
           </>
         ) : (
-          <span title={`${visible(dhcpPart.by.name)} said so ${ago(dhcpPart.at)}`}>
+          <span title={saidSo(dhcpPart)}>
             {dhcpPart.spans.length > 0 ? `DHCP gives out ${listed(dhcpPart.spans.map(spanText))}` : "There's no DHCP here"}.
           </span>
         )}
       </p>
       {allReachable && (
         <p>
-          <Untrusted text={allReachable.by.name} /> said <Ago date={allReachable.at} /> that all devices here can reach each other.
+          <span title={saidSo(allReachable)}>All devices here can reach each other.</span>
         </p>
       )}
       {lacks.length > 0 && (
         <p>
-          {others.length > 0 ? `Nothing here looks free yet. ${others.map((l) => `${lackWords(l, daysLeft)}.`).join(" ")}` : "Until then, nothing here looks free."}
+          {["Nothing here looks free yet", ...others.map((l) => lackWords(l, daysLeft))].map((l) => `${l}.`).join(" ")}
         </p>
       )}
     </div>

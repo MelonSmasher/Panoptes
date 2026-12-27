@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { dayWords } from "../../../parts/dates";
 import { DeviceName } from "../../../parts/DeviceName";
 import { TextField } from "../../../parts/fields";
 import { Headline } from "../../../parts/Headline";
 import { useChoices } from "../../../parts/useChoices";
-import { useSettled } from "../../../parts/useSettled";
+import { useTyped } from "../../../parts/useTyped";
 import { counted } from "../../../parts/words";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
 import { TopBar } from "../../../shell/TopBar";
@@ -92,14 +91,7 @@ export default function HiddenPage() {
 }
 
 function Find({ wanted, onChange }: { wanted: string; onChange: (wanted: string) => void }) {
-  const [text, setText] = useState(wanted);
-  const settled = useSettled(text, 300).trim();
-  useEffect(() => {
-    if (settled !== wanted) onChange(settled);
-    // Only what's typed here changes it. When the address does, such as with the back button, the field follows.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settled]);
-  useEffect(() => setText((text) => (text.trim() === wanted ? text : wanted)), [wanted]);
+  const [text, setText] = useTyped(wanted, onChange);
   return (
     <form className="hidden__find" role="search" aria-label="Find a hidden device" onSubmit={(event) => event.preventDefault()}>
       <TextField label="Find one of them" name="q" type="search" placeholder="A name, a MAC or an IP address" value={text} onChange={(event) => setText(event.target.value)} />

@@ -438,7 +438,21 @@ func (p *process) text() string {
 func (p *process) waitForRuns(method string, n int) {
 	p.t.Helper()
 	eventually(p.t, long, fmt.Sprintf("%d runs of %s are over", n, method), func() bool {
-		return strings.Count(p.text(), `"msg":"a run is over, and what it found is stored","method":"`+method+`"`) >= n
+		return strings.Count(p.text(), `"msg":"a run is over","method":"`+method+`"`) >= n
+	})
+}
+
+// waitForStoredRuns is the same for runs whose results are in the outbox, so that they outlast the eye.
+func (p *process) waitForStoredRuns(method string, n int) {
+	p.t.Helper()
+	eventually(p.t, long, fmt.Sprintf("what %d runs of %s have found is in the outbox", n, method), func() bool {
+		stored := 0
+		for line := range strings.Lines(p.text()) {
+			if strings.Contains(line, `"msg":"what was collected is in the outbox"`) {
+				stored += strings.Count(line, `"`+method+`"`)
+			}
+		}
+		return stored >= n
 	})
 }
 

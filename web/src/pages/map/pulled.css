@@ -26,59 +26,97 @@
 
 .pulled {
   display: grid;
-  gap: var(--space-4);
-  max-width: 60rem;
-  padding-block: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  max-width: 72rem;
+  padding-block: var(--space-6) var(--space-8);
   scroll-margin-top: calc(2 * var(--header));
 }
 
+.pulled__head {
+  display: grid;
+  gap: var(--space-2);
+  font: var(--reading);
+}
+
 .pulled__says {
-  font-size: var(--size-heading);
-  line-height: 1.2;
+  font-size: var(--size-port);
+  line-height: 1.1;
 }
 
 .pulled__name {
   white-space: nowrap;
 }
 
-.pulled__details {
-  display: grid;
-  gap: var(--space-1);
-  font: var(--reading);
+/* Both tables have the same columns, and so have the devices of a row. */
+.pulled__rows .table {
+  table-layout: fixed;
 }
 
-.pulled__groups > li {
-  padding-block: var(--space-2);
-  border-top: var(--rule);
+.pulled__rows .table th:first-child {
+  width: 38%;
 }
 
-.pulled__groups summary {
-  font: var(--reading);
+.pulled__rows .table :is(th, td):nth-child(2) {
+  width: 12%;
 }
 
-.pulled__groups details > ul {
-  columns: 18rem;
-  column-gap: var(--space-8);
-  padding-block: var(--space-2);
+.pulled__rows .table :is(th, td):nth-child(4) {
+  width: 14%;
 }
 
-.pulled__groups details li {
-  display: flex;
-  gap: var(--space-2);
-  align-items: baseline;
-  padding-block: 0.125rem;
-  break-inside: avoid;
+.pulled__rows > .word {
+  margin-top: var(--space-3);
 }
 
-.pulled__groups details li a {
-  min-width: 0;
+.pulled__rows :is(th, td) {
   overflow-wrap: anywhere;
 }
 
-.neighbor__measured {
-  display: block;
-  margin-top: 0.25rem;
-  font: 600 0.8125rem / 1.5rem var(--sans);
+/* As far in as the names of those that open. */
+.pulled__rows .table .pulled__closed {
+  padding-left: 1rem;
+}
+
+.pulled__rows .plate {
+  margin-left: var(--space-1);
+}
+
+/* The devices of a switch are in the same columns, so they need neither a frame nor heads of their own. */
+.pulled__rows .opened__rest {
+  gap: var(--space-1);
+  padding: 0;
+}
+
+
+.pulled__rows .opened .table :is(th, td) {
+  padding-block: 0.1875rem;
+  border: 0;
+  font-weight: 400;
+}
+
+.pulled__rows .opened .table tbody th,
+.pulled__more {
+  padding-left: 1rem;
+}
+
+/* They're still there for the widths, and for whoever has the page read out. */
+.pulled__rows .opened .table thead th {
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+}
+
+.pulled__more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+}
+
+.pulled__open p {
+  max-width: 46rem;
+  padding: var(--space-1) 0 0 1.125rem;
+  font: var(--reading);
 }
 
 /* The search is in the header too, in a row below. */
@@ -98,13 +136,34 @@
     line-height: 2.75rem;
   }
 
-  .pulled summary,
-  .pulled__groups details li {
+  .pulled summary {
     min-height: 2.75rem;
     align-items: center;
+    padding-block: 0.625rem;
   }
 
-  .pulled summary {
-    padding-block: 0.625rem;
+  .pulled__rows .table :is(th, td):nth-child(n) {
+    width: auto;
+  }
+
+  .pulled__rows .table .pulled__closed {
+    padding-left: 0;
+  }
+
+  .pulled__rows .opened .table tbody {
+    border: 0;
+  }
+
+  .pulled__rows .opened .table tr {
+    padding: var(--space-1) 0 var(--space-1) 1rem;
+    border: 0;
+  }
+
+  .pulled__rows .opened .table tbody th {
+    padding-left: 0;
+  }
+
+  .pulled__says {
+    font-size: var(--size-heading);
   }
 }

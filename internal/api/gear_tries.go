@@ -1395,12 +1395,13 @@ func (t *tender) pause(ctx context.Context) error {
 			coalesce(bool_or(EXISTS (SELECT 1 FROM gear_tries o WHERE o.org_id = $1 AND o.management_network_id = r.management_network_id AND o.login_id = r.login_id AND o.answered_at > p.since)), false),
 			max(l.name), array_agg(DISTINCT host(r.ip))
 		FROM gear_tries r JOIN snmp_logins l ON l.org_id = r.org_id AND l.login_id = r.login_id AND l.entered_at = r.login_entered_at -- others say nothing about these
-			LEFT JOIN gear_pauses p ON p.org_id = r.org_id AND p.management_network_id = r.management_network_id AND p.login_id = r.login_id
-		WHERE `+aboutNewGear+` AND r.ended_at > $2 AND r.ended_at > coalesce(p.until, 'epoch') AND coalesce(p.until, 'epoch') <= $3
+			LEFT JOIN gear_pauses p ON p.org_id = r.org_id AND p.management_network_id = r.management_network_id AND p.login_id = r.login_id AND p.since <= $5
+		-- What's from a time when the server's clock was ahead doesn't count, or it would pause the login again and again until then.
+		WHERE `+aboutNewGear+` AND r.ended_at > $2 AND r.ended_at <= $5 AND r.ended_at > coalesce(p.until, 'epoch') AND coalesce(p.until, 'epoch') <= $3
 			-- Whoever has turned these credentials down before says nothing new.
 			AND NOT EXISTS (SELECT 1 FROM gear_tries e WHERE e.org_id = $1 AND e.management_network_id = r.management_network_id AND e.login_id = r.login_id AND e.login_entered_at = r.login_entered_at
 				AND e.state = 'refused' AND e.made_at < r.made_at AND (e.ip = r.ip OR e.mac = r.mac))
-		GROUP BY r.management_network_id, r.login_id HAVING `+devices+` >= $4`, t.org, t.at.Add(-refusedWithin), t.at, refusedByMany)
+		GROUP BY r.management_network_id, r.login_id HAVING `+devices+` >= $4`, t.org, t.at.Add(-refusedWithin), t.at, refusedByMany, t.at.Add(farAhead))
 	type many struct {
 		Network, Login string
 		By, Times      int

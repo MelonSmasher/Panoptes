@@ -906,8 +906,9 @@ p + .answer__said {
     order: 1;
   }
 
+  /* With an address beside it, there's hardly room for a word, so that goes below. */
   .services .services__software {
-    flex: 1 1 0;
+    flex: 1 1 8rem;
   }
 
   .services .services__shows {
@@ -1036,6 +1037,10 @@ p + .answer__said {
 }
 .whose__facts dd {
   font-weight: 400;
+}
+/* The button is taller than its words, most of all on a phone. */
+.whose__facts:has(.whose__none) {
+  align-items: baseline;
 }
 /* Lines up the words on the button with the text above. */
 .whose__buttons {

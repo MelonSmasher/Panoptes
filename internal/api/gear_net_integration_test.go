@@ -68,14 +68,25 @@ func (f *fixture) later(hours int) {
 	f.exec(`UPDATE infrastructure_devices SET way_back_since=way_back_since-$1::int*interval '1 hour'`, hours)
 }
 
+// returnedEvents is how many people have been told of, once nothing else comes back.
 func (f *fixture) returnedEvents() (total int) {
 	f.t.Helper()
+	f.tellsReturns()
 	for _, e := range call(f.t, f.as("acme-admin").events().ListEvents, &apiv1.ListEventsRequest{Types: []string{"gear.question"}}).GetEvents() {
 		if q := e.GetGearQuestion(); q.GetCause() == "returned" {
 			total += int(q.GetTotal())
 		}
 	}
 	return total
+}
+
+// tellsReturns has an hour go by for what's back, and tells people.
+func (f *fixture) tellsReturns() {
+	f.t.Helper()
+	f.exec(`UPDATE gear_back SET back_at=back_at-interval '61 minutes'`)
+	if err := f.srv.tellReturns(f.t.Context()); err != nil {
+		f.t.Fatal(err)
+	}
 }
 
 // looksWho has the eye called East look who has an address before it sends a login to another engine. An older one doesn't, and is told nothing

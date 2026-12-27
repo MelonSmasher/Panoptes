@@ -178,7 +178,7 @@ func TestWindowsDHCP(t *testing.T) {
 		"the role may be missing":        {"\n      - name: Install the DHCP role\n", "\n      - name: Install the DHCP role\n        continue-on-error: true\n"},
 		"nobody looks whether it's done": {"if ($env:PANOPTES_DHCP_INSTALL_TEST -ne 'done') { throw", "if ($false) { throw"},
 		"the test isn't switched on":     {"PANOPTES_DHCP_INSTALL_TEST: '1'", "PANOPTES_DHCP_INSTALL_TEST: '0'"},
-		"two steps may fail":             {"\n      - name: " + dhcpQuestions + "\n", "\n      - name: " + dhcpQuestions + "\n        continue-on-error: true\n        run: exit 1\n      - name: " + dhcpQuestions + "\n"},
+		"any other step may fail":        {"\n      - name: " + dhcpInstallation + "\n", "\n      - name: One more\n        continue-on-error: true\n        run: exit 1\n      - name: " + dhcpInstallation + "\n"},
 	} {
 		if broken := strings.Replace(flow, change[0], change[1], 1); broken == flow {
 			t.Errorf("%s: there's nothing to change", what)
@@ -191,11 +191,8 @@ func TestWindowsDHCP(t *testing.T) {
 	}
 }
 
-// The steps beside a real DHCP server. The second one only asks it something, for the summary of the job. So it's the only one that may fail.
-const (
-	dhcpInstallation = "The installer beside a real DHCP server"
-	dhcpQuestions    = "What a real DHCP server says about its options"
-)
+// dhcpInstallation is the step with the installation test beside a real DHCP server.
+const dhcpInstallation = "The installer beside a real DHCP server"
 
 // quietFailures says how the installation test beside a DHCP server could fail, or not run at all, without turning the workflow red.
 func quietFailures(flow string) (problems []string) {
@@ -221,12 +218,8 @@ func quietFailures(flow string) (problems []string) {
 	if job.If != "" || job.Continue != nil {
 		problems = append(problems, "the job may be left out or fail")
 	}
-	role, installed, asked := false, false, 0
+	role, installed := false, false
 	for _, s := range job.Steps {
-		if s.Name == dhcpQuestions {
-			asked++
-			continue
-		}
 		if s.If != "" || s.Continue != nil {
 			problems = append(problems, fmt.Sprintf("the step %q may be left out or fail", s.Name))
 		}
@@ -236,9 +229,6 @@ func quietFailures(flow string) (problems []string) {
 	}
 	if !installed {
 		problems = append(problems, "the installation test doesn't run after the role, or nobody looks whether it ran to its end")
-	}
-	if asked > 1 {
-		problems = append(problems, "only one step may fail")
 	}
 	return problems
 }

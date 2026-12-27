@@ -42,6 +42,7 @@ var byTheClockAlone = map[string]string{
 	"internal/ingest/nps/store.go signin_posts":             "how many messages came in the last minute",
 	"internal/ingest/leases/scopes.go dhcp_scopes_full":     "a network that has room again, by the number of its addresses. No time is compared",
 	"internal/ingest/leases/store.go lease_parts":           "only parts waiting for the rest of a list, for up to an hour. The previous complete list stays",
+	"internal/api/gear_way_back.go gear_back":               "what's back in service and hasn't been told yet. It goes when people are told, and a clock that jumps only has them told sooner",
 	"internal/outbox/aside/aside.go bus_attempts":           "how often a message was tried in the last days. It counts anew",
 	"internal/outbox/aside/aside.go bus_set_aside":          "messages that nobody could work on",
 	"internal/ingest/allowance.go eye_charges":              "what an eye has used up lately. It's a limit, and no history",

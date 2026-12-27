@@ -102,7 +102,7 @@ func TestWhatIsMissedAtTheVeryEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newRecorder(box, slog.New(slog.DiscardHandler))
-	r.events = make(chan *envelopev1.Envelope) // nobody takes anything
+	r.room = 0
 	r.event(overheard())
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -123,7 +123,7 @@ func TestStalledDiskBoundsMissedEvents(t *testing.T) {
 	t.Parallel()
 	box := openBox(t, outbox.Options{})
 	r := newRecorder(box, slog.New(slog.DiscardHandler))
-	r.events = make(chan *envelopev1.Envelope)
+	r.room = 0
 	const lost = 10000
 	start := time.Now().UTC()
 	for i := range lost {
@@ -131,10 +131,10 @@ func TestStalledDiskBoundsMissedEvents(t *testing.T) {
 		event.Event.ObservedAt = timestamppb.New(start.Add(-time.Duration(i) * time.Second))
 		r.event(event)
 	}
-	if n := r.missed.Protocols(); n > 1 {
+	if n := r.waiting.missed.Protocols(); n > 1 {
 		t.Errorf("kept %d records of losses on one protocol", n)
 	}
-	r.add(nil)
+	r.write()
 	if h := box.Health(); h.Dropped != lost || h.Messages != 1 {
 		t.Errorf("outbox after recovery: %+v", h)
 	}

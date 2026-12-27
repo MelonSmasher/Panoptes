@@ -199,11 +199,15 @@ func TestIntegrationProbablyTheEyesComputer(t *testing.T) {
 
 	says(near, stranger)
 	b.wantProbably("once it names another one", id(stranger), "21, says acme East")
+	f.exec(`INSERT INTO eye_networks (org_id, range_id, eye_id, cidr, since) VALUES ('acme', 'both', 'east', '10.7.0.0/24', now())`)
 	call(t, f.as("acme-admin").eyes().RevokeEye, &apiv1.RevokeEyeRequest{EyeId: "east"})
 	b.wantProbably("once it's been shut out", id(stranger))
 	var left int
 	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM eye_cards`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("%d of its cards are remembered (%v)", left, err)
+	}
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM eye_networks`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("who was around it is remembered for %d networks (%v)", left, err)
 	}
 }
 

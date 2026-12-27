@@ -51,6 +51,9 @@ export interface MapNode {
   /** It hasn't answered for a while, so this is how things were. */
   stale: boolean;
   description: string;
+  /** What the inventory knows of it, such as "NX-24" and "Northgate OS 7.4". */
+  model?: string;
+  system?: string;
   addresses: string[];
   mac: string;
   /** How many devices are plugged into it. */
@@ -131,7 +134,6 @@ export interface Pulled {
   /** The same over a link that's only worked out from where addresses are seen. */
   maybeAnotherWay: number;
   ways: PulledWay[];
-  /** What would be another way, if the VLAN were on it. */
   /** Of those with another way or another gateway: it isn't known whether their VLAN is on all of the way. */
   vlansUnknown: number;
   /** Of the devices: they haven't said anything lately, and count where they were last heard. */
@@ -149,19 +151,34 @@ export interface Pulled {
   alsoElsewhere: number;
   /** Of the devices: something that says that it routes is still there for them. */
   stillHasRouter: number;
-  unknown: { reason: "no_network" | "no_gateway" | "gateway_not_placed" | "no_way" | "behind_which" | "no_place" | "which_vlan" | "other_switch" | "not_ours" | "between" | "other"; network: string; devices: number; /** The switch that nobody reads and that may have another way, for "between". */ notRead?: string }[];
+  unknown: { reason: "no_network" | "no_gateway" | "gateway_not_placed" | "no_way" | "behind_which" | "no_place" | "which_vlan" | "other_switch" | "not_ours" | "between" | "another_router" | "other"; network: string; devices: number; /** The switch that nobody reads and that may have another way, for "between". */ notRead?: string }[];
   eyes: { name: string; /** Nobody knows whether it's cut off. */ unknown: boolean; /** Those that no other eye hears. */ networks: string[]; switches: string[]; /** As for a machine. */ notRead?: string }[];
   lag?: { cables: number; up: number; left: number };
   /** How many switches it's made of, if there are several. */
   stack: number;
   /** Nothing goes through it now. */
   down: boolean;
+  /** Nobody knows a gateway there, so it goes by the side that has most. The gateway could be on the other one. */
+  sideUnknown?: boolean;
+  /** Sites that keep a gateway each, and lose each other. */
+  apart: Named[];
   /** How many sites were looked at, if cables lead to more than that. */
   sitesRead?: number;
   /** Spanning tree blocks it, so nothing goes through it now. */
   stpBlocked?: boolean;
   /** When that was read, if spanning tree was left out of the latest reading. */
   stpReadAt?: Date;
+}
+
+export interface PulledDevice {
+  device: Named;
+  critical: boolean;
+  known: boolean;
+  /** Empty if it's only known to be there or behind it. */
+  port: string;
+  /** As in the inventory. Empty if that isn't known. */
+  type: string;
+  vlans: number[];
 }
 
 export interface PulledGroup {
@@ -171,7 +188,17 @@ export interface PulledGroup {
   through: string;
   devices: number;
   /** Critical ones first, then known ones. */
-  list: { device: Named; critical: boolean; known: boolean; port: string }[];
+  list: PulledDevice[];
+  /** What all of them are, the most first. */
+  kinds: { type: string; devices: number }[];
+  vlans: number[];
+  /** The node that through is, and the switch in the inventory that the ports are on. */
+  throughNode: string;
+  portsOf: string;
+  /** That switch in the inventory, or empty. */
+  device: string;
+  /** They aren't among the devices: whether they're cut off can't be said. */
+  may: boolean;
   more: number;
   /** Also finds those that have left. Empty if it would find others too. */
   query: string;
@@ -215,6 +242,13 @@ export interface PulledMachine {
   wayUnknown?: boolean;
   /** The switch that it stays connected to and that nobody reads, if it's because of that. It may have another way. */
   notRead?: string;
+  /** Itself in the inventory, or empty. */
+  device: string;
+  /** Where it's plugged in, and the VLANs there, if nobody reads it. */
+  port: string;
+  on: string;
+  onDevice: string;
+  vlans: number[];
 }
 
 export interface PulledWay {

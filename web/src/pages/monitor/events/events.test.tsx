@@ -667,4 +667,5 @@ test("one line says what's back in service by itself", async () => {
     "North: Is back in service",
     "West (2): Is back in service. The name West was taken, so it's now called West (2)",
   ]);
+  for (const link of screen.getAllByRole("link", { name: "in service" })) expect(link.getAttribute("href")).toBe("/settings/switches");
 });

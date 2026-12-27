@@ -62,14 +62,15 @@ func TestIntegrationIngestTakesWhatTheEyeSends(t *testing.T) {
 		t.Fatalf("there are %d messages, and not only a marker", h.Messages)
 	}
 	records.snapshot(1, sweep("inchunks", 200))
-	records.add([]*envelopev1.Envelope{passiveEnvelope(collect.Event{ConfigVersion: 1, Event: &envelopev1.PassiveEvent{
+	records.event(collect.Event{ConfigVersion: 1, Event: &envelopev1.PassiveEvent{
 		Protocol: envelopev1.PassiveProtocol_PASSIVE_PROTOCOL_ARP, ObservedAt: timestamppb.New(at),
 		Interface: &envelopev1.EyeInterface{Name: "vlan30", AddressSpaceId: proto.String("home")}, Source: &envelopev1.PacketSource{Mac: []byte{0, 0, 0x5e, 0, 0x53, 1}},
 		Event: &envelopev1.PassiveEvent_Arp{Arp: &envelopev1.ArpEvent{
 			Operation: envelopev1.ArpOperation_ARP_OPERATION_REQUEST, SenderMac: []byte{0, 0, 0x5e, 0, 0x53, 1}, SenderIp: ipv4(1),
 			TargetMac: make([]byte, 6), TargetIp: ipv4(2),
 		}},
-	}})})
+	}})
+	records.write()
 	sent := box.Health().Messages
 
 	ctx, cancel := context.WithCancel(context.Background())

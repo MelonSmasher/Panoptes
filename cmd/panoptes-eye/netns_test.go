@@ -402,7 +402,7 @@ func TestNetnsWhatIsFoundDuringAnOutageArrives(t *testing.T) {
 		code, out := l.say("healthcheck")
 		return code == 0 && strings.Contains(out, "not connected")
 	})
-	eye.waitForRuns("arp_sweep", 1)
+	eye.waitForStoredRuns("arp_sweep", 1)
 	eye.kill() // once more, now with a sweep in its outbox
 	eye = l.start()
 	eye.waitForRuns("arp_sweep", 1)

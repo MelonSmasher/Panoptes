@@ -163,8 +163,12 @@ func (n *Notifier) aboutGear(ev *eventsv1.GearQuestion, what *alert.Event) {
 	}
 	what.Title = alert.Say(title+"the network ", ours(ev.GetNetwork()))
 	if ev.GetCause() == "returned" {
+		devices := fmt.Sprintf("%d devices have", ev.GetTotal())
+		if ev.GetTotal() == 1 {
+			devices = "One device has"
+		}
 		what.Site = &alert.Ref{ID: ev.GetSiteId(), Name: ev.GetNetwork()}
-		what.Title = alert.Say("Network gear has come back at ", alert.From(ev.GetNetwork()))
+		what.Title = alert.Say(devices, " come back into service at ", alert.From(ev.GetNetwork()))
 	}
 	if ev.GetCause() == "retired" {
 		devices := fmt.Sprintf("%d devices", ev.GetTotal())

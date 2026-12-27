@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/melonsmasher/panoptes/internal/ingest/refusals"
 )
@@ -410,6 +411,7 @@ func (w *writer) batch(ctx context.Context, records []Record, holders map[string
 		exists bool
 		latest Record
 		first  time.Time
+		proven time.Time
 		total  int
 	}
 	byDay := make(map[dayKey]*group)
@@ -489,12 +491,15 @@ func (w *writer) batch(ctx context.Context, records []Record, holders map[string
 		if r.since().Before(g.first) {
 			g.first = r.since()
 		}
+		if kind == "computer" && r.proven() && r.At.After(g.proven) {
+			g.proven = r.At
+		}
 		if ticks(r.At) > ticks(g.latest.At) || ticks(r.At) == ticks(g.latest.At) && r.Number > g.latest.Number {
 			g.latest = r
 		}
 	}
 	for _, g := range groups {
-		stored, err := w.apply(ctx, g.latest, g.first, g.total, g.exists)
+		stored, err := w.apply(ctx, g.latest, g.first, g.proven, g.total, g.exists)
 		if err != nil {
 			return err
 		}
@@ -525,8 +530,9 @@ func (w *writer) batch(ctx context.Context, records []Record, holders map[string
 	return err
 }
 
-// apply stores what somebody did through one policy on one day, unless the server has reached a limit.
-func (w *writer) apply(ctx context.Context, r Record, first time.Time, total int, exists bool) (stored bool, err error) {
+// apply stores what somebody did through one policy on one day, unless the server has reached a limit. proven is when a computer last proved who
+// it is on that day, whatever came later.
+func (w *writer) apply(ctx context.Context, r Record, first, proven time.Time, total int, exists bool) (stored bool, err error) {
 	kind, key := r.classify()
 	// Charge new rows to the UTC day of ingestion, even for late events.
 	if !exists && (w.rows >= mostRows || kind == "hint" && w.hints >= 5000) {
@@ -558,10 +564,10 @@ func (w *writer) apply(ctx context.Context, r Record, first time.Time, total int
 	if r.Event == 6272 && strings.Contains(r.Account, "/") {
 		r.Account = r.Account[strings.LastIndexByte(r.Account, '/')+1:]
 	}
-	_, err = w.Exec(ctx, `INSERT INTO signin_days AS d VALUES($1,$2,$3,$4,$5,$6,$7,$17,$8,$18,$9,$10,$11,$12,$13,$14,$15,$16,$19)
+	_, err = w.Exec(ctx, `INSERT INTO signin_days AS d VALUES($1,$2,$3,$4,$5,$6,$7,$17,$8,$18,$9,$10,$11,$12,$13,$14,$15,$16,$19,$20)
  ON CONFLICT(org_id,server_id,mac,kind,identity_key,policy,day) DO UPDATE SET
  uncertain=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN excluded.uncertain ELSE d.uncertain END,
- first_at=least(d.first_at,excluded.first_at),total=d.total+excluded.total,
+ proven_at=greatest(d.proven_at,excluded.proven_at),first_at=least(d.first_at,excluded.first_at),total=d.total+excluded.total,
 last_at=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN excluded.last_at ELSE d.last_at END,
  number=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN excluded.number ELSE d.number END,
  ticks=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN excluded.ticks ELSE d.ticks END,
@@ -571,6 +577,6 @@ last_at=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN exclu
  port=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN excluded.port ELSE d.port END,
  authentication=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN excluded.authentication ELSE d.authentication END,
  provider=CASE WHEN (excluded.ticks,excluded.number)>(d.ticks,d.number) THEN excluded.provider ELSE d.provider END`,
-		w.org, w.server, r.MAC, kind, key, r.Policy, r.At.UTC().Format(time.DateOnly), r.At, r.Number, ticks(r.At), r.Account, r.NAS, r.NASAddress, r.Port, r.Authentication, r.Provider, first, total, kind == "hint" && r.Event == 6272)
+		w.org, w.server, r.MAC, kind, key, r.Policy, r.At.UTC().Format(time.DateOnly), r.At, r.Number, ticks(r.At), r.Account, r.NAS, r.NASAddress, r.Port, r.Authentication, r.Provider, first, total, kind == "hint" && r.Event == 6272, pgtype.Timestamptz{Time: proven, Valid: !proven.IsZero()})
 	return err == nil, err
 }

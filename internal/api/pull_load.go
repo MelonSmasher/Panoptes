@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -59,8 +60,12 @@ func (s topologyService) WhatIfPulled(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, err
 	}
-	resp, err := whatIfPulled(in, msg)
+	p := newPuller(in)
+	resp, err := p.answer(msg)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.sayWhatTheyAre(ctx, orgID, p.lostOn); err != nil {
 		return nil, err
 	}
 	if err := s.nameThem(ctx, orgID, resp); err != nil {
@@ -319,16 +324,32 @@ func loadPlaceless(ctx context.Context, q db.Querier, orgID string, ids []string
 			of[who.device] = append(of[who.device], held.list...)
 		}
 	}
-	rows, _ := q.Query(ctx, `SELECT d.device_id, `+inventory.Stranger+` FROM unnest($2::text[]) x (id) JOIN devices d ON d.org_id = $1 AND d.device_id = x.id
+	rows, _ := q.Query(ctx, `SELECT d.device_id, coalesce(d.site_id, ''), d.known, `+inventory.Stranger+` FROM unnest($2::text[]) x (id) JOIN devices d ON d.org_id = $1 AND d.device_id = x.id
 		WHERE d.kind IN ('mac', 'provisional') AND d.status = 'active' AND NOT EXISTS (SELECT 1 FROM device_macs m JOIN locations l ON l.org_id = $1 AND l.mac = m.mac AND NOT l.infrastructure_device_id = ANY ($3)
 			WHERE m.org_id = $1 AND m.device_id = d.device_id) ORDER BY 1`, orgID, slices.Collect(maps.Keys(of)), ids)
-	var id string
-	var foreign bool
-	if _, err := pgx.ForEachRow(rows, []any{&id, &foreign}, func() error {
-		in.placeless = append(in.placeless, pulledMAC{device: id, addresses: of[id], foreign: foreign})
+	var id, site string
+	var known, foreign bool
+	index := map[string]int{}
+	var found []string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &site, &known, &foreign}, func() error {
+		index[id], found = len(in.placeless), append(found, id)
+		in.placeless = append(in.placeless, pulledMAC{device: id, addresses: of[id], foreign: foreign, site: site})
+		in.owners[id] = pulledDevice{critical: in.critical[id], known: known}
 		return nil
 	}); err != nil {
 		return fmt.Errorf("reading who isn't on any port: %w", err)
+	}
+	// A switch between others hears them, and that says on which side of it they are.
+	rows, _ = q.Query(ctx, `SELECT DISTINCT m.device_id, r.infrastructure_device_id, r.port, r.vlan FROM device_macs m JOIN forwarding_runs r ON r.org_id = $1 AND r.mac = m.mac AND r.last_at IS NULL
+		WHERE m.org_id = $1 AND m.device_id = ANY ($2) AND r.infrastructure_device_id = ANY ($3)`, orgID, found, ids)
+	var node, port string
+	var vlan int
+	if _, err := pgx.ForEachRow(rows, []any{&id, &node, &port, &vlan}, func() error {
+		x := &in.placeless[index[id]]
+		x.heard = append(x.heard, hearing{place{"d-" + node, port}, vlan})
+		return nil
+	}); err != nil {
+		return fmt.Errorf("reading where those are heard: %w", err)
 	}
 	return nil
 }
@@ -479,6 +500,40 @@ func (s topologyService) nameThem(ctx context.Context, orgID string, resp *apiv1
 	}
 	for _, g := range resp.GetGroups() {
 		sortPulled(g.GetList())
+	}
+	return nil
+}
+
+// sayWhatTheyAre adds what kind of device each one is that's cut off, and how many there are of each kind. That goes for all of them, listed or not.
+func (s topologyService) sayWhatTheyAre(ctx context.Context, orgID string, lost map[*apiv1.WhatIfPulledResponse_Group][]string) error {
+	var ids []string
+	for _, on := range lost {
+		ids = append(ids, on...)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	types := map[string]string{}
+	rows, _ := s.pool.Query(ctx, `SELECT device_id, coalesce(type, '') FROM device_types_now WHERE org_id = $1 AND device_id = ANY ($2)`, orgID, ids)
+	var id, is string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &is}, func() error { types[id] = is; return nil }); err != nil {
+		return fmt.Errorf("reading what kind of devices they are: %w", err)
+	}
+	for g, on := range lost {
+		count := map[string]uint32{}
+		for _, id := range on {
+			count[types[id]]++
+		}
+		for is, n := range count {
+			g.Kinds = append(g.Kinds, &apiv1.WhatIfPulledResponse_Kind{Type: is, Devices: n})
+		}
+		// Those that nobody knows come last.
+		slices.SortFunc(g.Kinds, func(a, b *apiv1.WhatIfPulledResponse_Kind) int {
+			return cmp.Or(oldLast(a.GetType() != "", b.GetType() != ""), cmp.Compare(b.GetDevices(), a.GetDevices()), strings.Compare(a.GetType(), b.GetType()))
+		})
+		for _, d := range g.GetList() {
+			d.Type = types[d.GetDevice().GetId()]
+		}
 	}
 	return nil
 }

@@ -93,6 +93,11 @@ message TopologyNode {
   repeated TopologyVlan vlans = 17;
   uint32 more_vlans = 18;
 
+  // What the inventory knows of it, if it's read: its model, the key of its system and the version of that. Only GetTopology says so.
+  string model = 19;
+  string os = 20;
+  string version = 21;
+
   enum Kind {
     KIND_UNSPECIFIED = 0;
     KIND_SWITCH = 1;
@@ -210,7 +215,7 @@ message WhatIfPulledResponse {
   // How many of them have the tag "critical", and how many somebody has marked as known.
   uint32 critical = 3;
   uint32 known = 4;
-  // They're listed by the switch that they're on, up to 1000 of them.
+  // They're listed by the switch that they're on, up to 1000 of them. So are those that may be cut off.
   repeated Group groups = 5;
   // The gateways that this was measured against.
   repeated Gateway gateways = 6;
@@ -263,12 +268,27 @@ message WhatIfPulledResponse {
   // How many sites were looked at, if cables lead to more than that. What's connected to one that wasn't looked at counts as
   // connected to a switch that nobody polls. See REASON_BETWEEN.
   uint32 sites_read = 27;
+  // Nobody is cut off by that, but these sites aren't connected with each other any more. Each keeps a gateway of its own.
+  repeated Named apart = 28;
+  // Nobody knows a gateway there, and what's pulled takes the network apart. The answer takes the part that has most for the rest, and the gateway
+  // could be in another one.
+  bool gateway_side_unknown = 29;
 
   message Device {
     Named device = 1;
     bool critical = 2;
     bool known = 3;
+    // Empty if it's only known to be on that switch or behind it.
     string port = 4;
+    // What kind of device it is, as in the inventory. Empty if that isn't known.
+    string type = 5;
+    repeated uint32 vlans = 6;
+  }
+
+  message Kind {
+    // As in Device. Empty for all of which it isn't known.
+    string type = 1;
+    uint32 devices = 2;
   }
 
   message Group {
@@ -285,6 +305,16 @@ message WhatIfPulledResponse {
     string query = 7;
     // The ports that they're on.
     repeated string ports = 8;
+    // What all of them are, the most first, and the VLANs that they're in.
+    repeated Kind kinds = 9;
+    repeated uint32 vlans = 10;
+    // That switch in the inventory. Empty if it isn't there.
+    string device_id = 11;
+    // Whether they're cut off can't be said. They aren't in devices of the answer, and unknown says why.
+    bool may = 12;
+    // The node that through is, and the switch in the inventory that the ports are on.
+    string through_node_id = 13;
+    string ports_device_id = 14;
   }
 
   message Gateway {
@@ -332,6 +362,14 @@ message WhatIfPulledResponse {
     bool way_unknown = 10;
     // The name of a switch that it stays connected to, and that nobody polls. It's only cut off if that one has no other way.
     string through = 11;
+    // Itself in the inventory. Empty if it isn't there.
+    string device_id = 12;
+    // The port that it's connected to, and on which switch, if that's all that's known of where it is. on_device_id is the switch in the inventory.
+    string port = 13;
+    string on = 14;
+    string on_device_id = 15;
+    // The VLANs on that port, up to 20.
+    repeated uint32 vlans = 16;
   }
 
   message Way {
@@ -388,6 +426,8 @@ message WhatIfPulledResponse {
       // They keep their way to a switch that others are connected through, and that nobody polls. It isn't known whether that
       // one has another way.
       REASON_BETWEEN = 10;
+      // The gateway that somebody names for their network is gone, and another router of that network is left. It isn't known whether they use that one.
+      REASON_ANOTHER_ROUTER = 11;
     }
   }
 

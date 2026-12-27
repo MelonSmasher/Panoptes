@@ -252,10 +252,24 @@ func (r *Results) settle(ctx context.Context, a *applier, have *run, completed b
 	if have.end.back && (!have.isBlock || !have.stopped && have.blockEndedBy == 0) {
 		// The worker was stopped, and somebody does the job again in a moment. So it hasn't ended, and as a look it
 		// counts for nothing: a first look goes on being the first one.
+		if have.isBlock && a.job.GetBlock() != nil {
+			// But nobody does its block again. So what the worker has finished of that counts now, and the next one goes on after it.
+			_, _, err := r.takeBlockIn(ctx, a, have)
+			return err
+		}
 		return nil
 	}
 	if have.isBlock {
 		return r.settleBlock(ctx, a, have)
+	}
+	if a.job.GetBlock() != nil && have.end.outcome == enrichv1.JobOutcome_JOB_OUTCOME_REFUSED && !have.looked {
+		// If only the block was missing when the job was given out again, and the worker refused all of it, because it was too late, say, then
+		// nobody says anything about the block any more.
+		if done, kept, err := a.blockDone(ctx); err != nil {
+			return err
+		} else if kept && !done {
+			return r.settleBlock(ctx, a, have)
+		}
 	}
 	outcome := have.end.outcome
 	switch {

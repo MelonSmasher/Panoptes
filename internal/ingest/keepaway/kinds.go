@@ -330,6 +330,7 @@ var kinds = []kind{
 			`UPDATE eye_keys SET revoked_at = now(), enrolled_again = coalesce(($3::jsonb ->> 'again')::boolean, false) WHERE org_id = $1 AND nkey = $2 AND revoked_at IS NULL`,
 			// As when somebody presses for it: nobody believes what it said any more, and no token lets it in again.
 			`DELETE FROM eye_gateways WHERE org_id = $1 AND eye_id = ` + shutOut, `DELETE FROM eye_cards WHERE org_id = $1 AND eye_id = ` + shutOut, `DELETE FROM eye_addresses WHERE org_id = $1 AND eye_id = ` + shutOut,
+			`DELETE FROM eye_networks WHERE org_id = $1 AND eye_id = ` + shutOut,
 			`UPDATE enrollment_tokens SET revoked_at = now() WHERE org_id = $1 AND eye_id = ` + shutOut + ` AND used_at IS NULL AND revoked_at IS NULL`,
 		},
 	},

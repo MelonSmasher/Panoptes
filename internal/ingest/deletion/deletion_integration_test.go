@@ -480,6 +480,7 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"unsettled_addresses":      {"address_space_id": "lan", "ip": ip, "announced_device_id": id},
 		"eye_disagreements":        {"eye_id": "east-" + which, "device_ids": "{somebody," + id + "}"},
 		"eye_gateways":             {"eye_id": "east-" + which, "next_mac": mac, "next_since": "2026-06-01T00:00:00Z"},
+		"eye_networks":             {"range_id": "range-" + which, "eye_id": "east-" + which, "cidr": "192.0.2.0/24", "gateways": fmt.Sprintf(`[{"ip": "%s", "mac": "%s", "last": 0}]`, ip, mac), "members": fmt.Sprintf(`[{"ip": "%s", "mac": "%s"}]`, ip, mac)},
 		"dhcp_servers":             {"eye_id": "east-" + which, "named_by": mac},
 		"dhcp_leases":              {"mac": mac, "ip": ip, "confirmed_at": now.Add(-200 * day)}, // a newer one would keep it
 		"deletion_held":            {"device_id": id, "told_at": now.Add(-30 * day)},

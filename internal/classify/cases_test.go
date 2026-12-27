@@ -292,6 +292,81 @@ func TestWhichWindowsItIs(t *testing.T) {
 	}
 }
 
+// A computer that has signed in to the network with its own account runs what the directory says, unless the device itself knows better.
+func TestWindowsBySignIn(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	before, after := at.Add(-time.Hour), at.Add(time.Hour)
+	eleven := &Directory{System: "Windows 11 Enterprise", Build: 26100, SignedInAt: at}
+	smb := func(build string, at time.Time) []Service {
+		return []Service{{Port: 445, Protocol: "smb", OS: "Windows 10.0." + build, Origin: Origin{At: at}}}
+	}
+	dhcp := func(class, options string, at time.Time) []DHCP {
+		return []DHCP{{Class: class, Options: options, Origin: Origin{At: at}}}
+	}
+	for name, tt := range map[string]struct {
+		e    Evidence
+		want string // with a + in front if it's from the directory, and a ? behind if it's only probable
+	}{
+		"nothing else is known":            {Evidence{Directory: eleven}, "+windows 11 24H2 Enterprise"},
+		"probably Windows":                 {Evidence{Directory: eleven, DHCP: dhcp("MSFT 5.0", "", after)}, "+windows 11 24H2 Enterprise"},
+		"it says the same build":           {Evidence{Directory: eleven, Services: smb("26100", after)}, "+windows 11 24H2 Enterprise"},
+		"it says all but the edition":      {Evidence{Directory: &Directory{System: "Windows 11 Pro", Build: 22631, SignedInAt: at}, Services: smb("22631", before)}, "+windows 11 23H2 Pro"},
+		"it says all of it":                {Evidence{Directory: &Directory{System: "Windows 11", Build: 22631, SignedInAt: at}, Services: smb("22631", before)}, "windows 11 23H2"},
+		"it says two, and it's a server":   {Evidence{Directory: &Directory{System: "Windows Server 2016 Standard", Build: 14393, SignedInAt: at}, Services: smb("14393", before)}, "+windows Server 2016 Standard"},
+		"it says the one before R2":        {Evidence{Directory: &Directory{System: "Windows Server 2012 R2 Standard", Build: 9600, SignedInAt: at}, Services: smb("9200", before)}, "windows 8 or Server 2012"},
+		"it says another build":            {Evidence{Directory: eleven, Services: smb("26200", before)}, "windows 11 25H2"},
+		"a server":                         {Evidence{Directory: &Directory{System: "Windows Server 2016 Standard", Build: 14393, SignedInAt: at}}, "+windows Server 2016 Standard"},
+		"one release has the build":        {Evidence{Directory: &Directory{System: "Windows 10 Pro", Build: 22631, SignedInAt: at}}, "+windows 11 23H2 Pro"},
+		"a build that nobody knows":        {Evidence{Directory: &Directory{System: "Windows 11 Pro", Build: 99999, SignedInAt: at}}, ""},
+		"no server has the build":          {Evidence{Directory: &Directory{System: "Windows Server 2022 Standard", Build: 22631, SignedInAt: at}}, ""},
+		"it certainly runs something else": {Evidence{Directory: eleven, SNMP: SNMP{Description: "Alpine Linux 3.19 x86_64"}, PolledAt: before}, "linux"},
+		"a login names something else":     {Evidence{Directory: eleven, Services: []Service{{Port: 22, Protocol: "ssh", OS: "Ubuntu", Text: "SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.99", Origin: Origin{At: before}}}}, "+windows 11 24H2 Enterprise"},
+		"the directory alone":              {Evidence{Directory: &Directory{System: "Windows 11 Enterprise", Build: 26100}}, ""},
+	} {
+		tt.e.Now = after
+		got := ""
+		if f := ownSystem(tt.e); f != nil {
+			got = strings.TrimSpace(f.Value + " " + f.Version)
+			if f.Clue == ClueDirectory {
+				got = "+" + got
+			}
+			if f.Probably {
+				got += "?"
+			}
+			if (f.Clue == ClueDirectory) != (f.Rule == BySignIn) {
+				t.Errorf("%s: the rule is %q", name, f.Rule)
+			}
+		}
+		if got != tt.want {
+			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
+	}
+	// Something else that's only probable counts if it's newer, and then what goes along with it does, too.
+	linux := func(at time.Time) Evidence {
+		return Evidence{SNMP: SNMP{ObjectID: "1.3.6.1.4.1.8072.3.2.10", Description: "Attic"}, PolledAt: at, Now: after}
+	}
+	two := func(at time.Time) Evidence {
+		return Evidence{DHCP: append(dhcp("MSFT 5.0", windowsAsks, before), dhcp("dhcpcd-9.4.1:Linux-6.1.0:x86_64:x", "", at)...), Now: after}
+	}
+	if f := ownSystem(linux(after)); f == nil || !f.Probably || f.Value != "linux" {
+		t.Fatalf("that isn't a probable other system: %+v", f)
+	}
+	if f := ownSystem(two(after)); f == nil || len(f.Several) != 2 {
+		t.Fatalf("these aren't two systems: %+v", f)
+	}
+	for name, of := range map[string]func(time.Time) Evidence{"probably Linux": linux, "Windows or Linux": two} {
+		newer, older := of(after), of(before)
+		newer.Directory, older.Directory = eleven, eleven
+		if f := ownSystem(newer); f == nil || f.Value == "windows" {
+			t.Errorf("%s, and newer: %+v", name, f)
+		}
+		if f := ownSystem(older); f == nil || f.Value != "windows" || f.Version != "11 24H2 Enterprise" || f.Probably || !slices.ContainsFunc(f.Reasons, func(r FactReason) bool { return r.Says == "linux" && r.Overruled }) {
+			t.Errorf("%s, and older: %+v", name, f)
+		}
+	}
+}
+
 // Active Directory has the words for it, but only about the build that the device has.
 func TestWindowsInADirectory(t *testing.T) {
 	t.Parallel()
@@ -310,8 +385,12 @@ func TestWindowsInADirectory(t *testing.T) {
 		{17763, "Windows Server", "", "+Server 2019"},
 		{20348, "Windows Server 2022 Datacenter Azure Edition", "", "+Server 2022 Datacenter Azure Edition"},
 		{26100, "Windows Server 2025 " + strings.Repeat("x", 60), "", "+Server 2025"},
-		{26100, "Windows 11 Enterprise", "", "+11 24H2"}, {26100, "Windows 10 Pro", "", "+11 24H2"}, // many still say 10
-		{22631, "Windows 11 Pro", "", "11 23H2"}, {22631, "Windows Server 2022 Standard", "", "11 23H2"}, {20348, "Windows 11 Pro", "", "Server 2022"},
+		{26100, "Windows 11 Enterprise", "", "+11 24H2 Enterprise"}, {26100, "Windows 10 Pro", "", "+11 24H2 Pro"}, // many still say 10
+		{26100, "Windows 11 Enterprise LTSC", "", "+11 24H2 Enterprise LTSC"}, {26100, "Windows® 11  IoT Enterprise LTSC", "", "+11 24H2 IoT Enterprise LTSC"}, {17763, "Windows 10 Enterprise LTSC", "", "+10 1809 Enterprise LTSC"},
+		{26100, "Windows 11 Pro for Workstations", "", "+11 24H2 Pro for Workstations"}, {7601, "Windows 7 Professional", "", "+7 Professional"}, {9600, "Windows 8.1 Pro", "", "+8.1 Pro"},
+		{26100, "Windows 11 Pro or 10 22H2", "", "+11 24H2"}, {26100, "Windows 11 Kitchen", "", "+11 24H2"}, {26100, "Windows 11", "", "+11 24H2"}, // a computer writes that itself
+		{10240, "Windows 10 Enterprise 2015 LTSB", "", "+10 Enterprise 2015 LTSB"},
+		{22631, "Windows 11 Pro", "", "+11 23H2 Pro"}, {22631, "Windows Server 2022 Standard", "", "11 23H2"}, {20348, "Windows 11 Pro", "", "Server 2022"},
 		{14393, "Hyper-V Server", "", "10 1607 or Server 2016"}, {14393, "", "", "10 1607 or Server 2016"},
 		{14393, "Windows Server 2016 Standard", windowsServer, "+Server 2016 Standard"}, {14393, "Windows Server 2016 Standard", windowsWorkstation, "10 1607"},
 	} {
@@ -341,9 +420,9 @@ func TestWindowsInADirectory(t *testing.T) {
 		system      string
 		want        string
 	}{
-		{26100, 26200, "Windows 11 Enterprise", "+11 25H2"}, {26100, 26300, "Windows 11 Pro", "+11 26H2"}, {26100, 26100, "Windows 11 Pro", "+11 24H2"},
-		{26100, 26100, "Windows Server 2025 Standard", "+Server 2025 Standard"}, {22621, 22631, "Windows 11 Pro", "+11 23H2"}, {22621, 22621, "Windows 11 Pro", "+11 22H2"},
-		{19041, 19045, "Windows 10 Pro", "+10 22H2"},
+		{26100, 26200, "Windows 11 Enterprise", "+11 25H2 Enterprise"}, {26100, 26300, "Windows 11 Pro", "+11 26H2 Pro"}, {26100, 26100, "Windows 11 Pro", "+11 24H2 Pro"},
+		{26100, 26100, "Windows Server 2025 Standard", "+Server 2025 Standard"}, {22621, 22631, "Windows 11 Pro", "+11 23H2 Pro"}, {22621, 22621, "Windows 11 Pro", "+11 22H2 Pro"},
+		{19041, 19045, "Windows 10 Pro", "+10 22H2 Pro"}, {10240, 19045, "Windows 10 Pro", "10"},
 		{26100, 28000, "Windows 11 Pro", "11 24H2, 11 25H2, 11 26H2 or Server 2025"}, {22621, 26200, "Windows 11 Pro", "11 22H2 or 11 23H2"}, {26100, 22631, "Windows 11 Pro", "11 24H2, 11 25H2, 11 26H2 or Server 2025"},
 	} {
 		f := ownSystem(Evidence{

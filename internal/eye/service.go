@@ -231,7 +231,7 @@ func (s *service) run(ctx context.Context) (err error) {
 		}
 	}
 	s.asker = &asker{
-		ask: snmp.AskNetwork, guard: s.sentry.check, keep: s.records.snapshot,
+		ask: snmp.AskNetwork, guard: s.sentry.check, keep: s.records.stored,
 		way:  askThrough(s.sentry, collect.WayTo, s.o.AllowContainerInterfaces),
 		past: openAskLog(filepath.Join(s.o.StateDir, askedFile)), lately: openLately(filepath.Join(s.o.StateDir, latelyFile), time.Now()), log: s.log,
 	}

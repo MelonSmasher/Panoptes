@@ -131,9 +131,10 @@ func takeHarmAlong(ctx context.Context, tx db.Querier, org, space, device string
 	return nil
 }
 
-// lockBlockStateIf does that if a result can have to do with blocks, before anything of the schedule is touched.
+// lockBlockStateIf does that if a result can have to do with blocks, before anything of the schedule is touched. If the job has one, any of its results
+// can end it.
 func lockBlockStateIf(ctx context.Context, a *applier) error {
-	if !a.block {
+	if a.job.GetBlock() == nil {
 		if tracks, err := a.tracksBlocks(ctx); err != nil || !tracks {
 			return err
 		}
@@ -154,11 +155,26 @@ type covered struct {
 	full, fullBegan *time.Time
 	fullUnchecked   bool
 	fullIPs         []netip.Addr
+	// fruitless is how often in a row it was tried since without getting any further, and fruitlessAt when that was the last time.
+	fruitless   int
+	fruitlessAt *time.Time
 }
 
 func (c covered) complete(n int) bool {
 	_, last := profile.BlockBounds(n)
 	return c.to >= int(last)
+}
+
+// fruitlessTries is how often in a row a block is tried without getting any further before the others have their turn.
+const fruitlessTries = 3
+
+// turn is what decides which block is next: the one whose turn was the longest ago, and nil is before all others. waits says that nothing came of it
+// for too often. Then its last try was its turn.
+func (c covered) turn() (at *time.Time, waits bool) {
+	if c.fruitless >= fruitlessTries && c.fruitlessAt != nil && (c.at == nil || c.fruitlessAt.After(*c.at)) {
+		return c.fruitlessAt, true
+	}
+	return c.at, false
 }
 
 // loadCoverage returns the blocks of a device that anything is covered of. What was tried at an address that wasn't the
@@ -174,14 +190,14 @@ func loadCoverage(ctx context.Context, q db.Querier, org, space, device string) 
 	}
 	rows, _ := q.Query(ctx, `
 		SELECT c.block_number, c.covered_to, c.began_at, c.covered_at, c.unchecked, c.ips, c.covered_to > 0 AND `+had("c.ips", "c.began_at", "c.covered_at")+`,
-			c.full_at, c.full_began_at, c.full_unchecked, c.full_ips, c.full_at IS NOT NULL AND `+had("c.full_ips", "c.full_began_at", "c.full_at")+`
+			c.full_at, c.full_began_at, c.full_unchecked, c.full_ips, c.full_at IS NOT NULL AND `+had("c.full_ips", "c.full_began_at", "c.full_at")+`, c.fruitless, c.fruitless_at
 		FROM block_coverage c WHERE c.org_id = $1 AND c.address_space_id = $3 AND `+partOf("c.device_id", "$2")+`
 		ORDER BY c.covered_at NULLS FIRST, c.device_id`, org, device, space)
 	list := map[int]covered{}
 	var n int
 	var c covered
 	var counts, fullCounts bool
-	if _, err := pgx.ForEachRow(rows, []any{&n, &c.to, &c.began, &c.at, &c.unchecked, &c.ips, &counts, &c.full, &c.fullBegan, &c.fullUnchecked, &c.fullIPs, &fullCounts}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&n, &c.to, &c.began, &c.at, &c.unchecked, &c.ips, &counts, &c.full, &c.fullBegan, &c.fullUnchecked, &c.fullIPs, &fullCounts, &c.fruitless, &c.fruitlessAt}, func() error {
 		// Of the lines from before and after a merge, the newest counts, for each of the two.
 		best := list[n]
 		if counts {
@@ -193,7 +209,10 @@ func loadCoverage(ctx context.Context, q db.Querier, org, space, device string) 
 		if best.full == nil && best.complete(n) {
 			best.full, best.fullBegan, best.fullUnchecked, best.fullIPs = best.at, best.began, best.unchecked, best.ips
 		}
-		if best.to > 0 || best.full != nil {
+		if c.fruitlessAt != nil && (best.fruitlessAt == nil || c.fruitlessAt.After(*best.fruitlessAt)) {
+			best.fruitless, best.fruitlessAt = c.fruitless, c.fruitlessAt
+		}
+		if best.to > 0 || best.full != nil || best.fruitless > 0 {
 			list[n] = best
 		}
 		return nil
@@ -228,6 +247,9 @@ func cover(ctx context.Context, tx db.Querier, org, space, device string, g gone
 	if known && old.to >= c.to && old.at != nil && !old.at.Before(g.issued) {
 		return false, nil // the same job has been done twice
 	}
+	if known && old.began != nil && old.began.After(g.issued) {
+		return false, nil // a later job has begun with the block anew, and this says nothing about how far that is
+	}
 	if g.from > int(first) {
 		if !known || old.to < g.from-1 {
 			return false, nil // what comes before it doesn't count any more
@@ -254,7 +276,8 @@ func cover(ctx context.Context, tx db.Querier, org, space, device string, g gone
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO block_coverage (org_id, device_id, address_space_id, block_number, covered_to, began_at, covered_at, unchecked, ip, ips, full_at, full_began_at, full_unchecked, full_ips) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		ON CONFLICT (org_id, device_id, address_space_id, block_number) DO UPDATE SET covered_to = EXCLUDED.covered_to, began_at = EXCLUDED.began_at, covered_at = EXCLUDED.covered_at,
-			full_at = EXCLUDED.full_at, full_began_at = EXCLUDED.full_began_at, full_unchecked = EXCLUDED.full_unchecked, full_ips = EXCLUDED.full_ips, unchecked = EXCLUDED.unchecked, ip = EXCLUDED.ip, ips = EXCLUDED.ips, waiting_from = 0, waiting_to = 0, waiting_at = NULL, waiting_ip = NULL`,
+			full_at = EXCLUDED.full_at, full_began_at = EXCLUDED.full_began_at, full_unchecked = EXCLUDED.full_unchecked, full_ips = EXCLUDED.full_ips, unchecked = EXCLUDED.unchecked, ip = EXCLUDED.ip, ips = EXCLUDED.ips, waiting_from = 0, waiting_to = 0, waiting_at = NULL, waiting_ip = NULL,
+			fruitless = 0, fruitless_at = NULL`,
 		org, device, space, g.block, c.to, c.began, c.at, c.unchecked, g.ip, c.ips, c.full, c.fullBegan, c.fullUnchecked, c.fullIPs); err != nil {
 		return false, fmt.Errorf("results: noting how far a block has got: %w", err)
 	}
@@ -268,6 +291,18 @@ func awaitEye(ctx context.Context, tx db.Querier, org, space, device string, g g
 		ON CONFLICT (org_id, device_id, address_space_id, block_number) DO UPDATE SET waiting_from = EXCLUDED.waiting_from, waiting_to = EXCLUDED.waiting_to,
 			waiting_at = EXCLUDED.waiting_at, waiting_ip = EXCLUDED.waiting_ip`, org, device, space, g.block, g.from, g.to, g.at, g.ip); err != nil {
 		return fmt.Errorf("results: noting that a block waits for an eye: %w", err)
+	}
+	return nil
+}
+
+// noteFruitless notes that a block was tried, and that it hasn't got any further. If it had since the last such time, that's the first one: an older
+// version leaves the number as it is.
+func noteFruitless(ctx context.Context, tx db.Querier, org, space, device string, block int, at time.Time) error {
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO block_coverage AS c (org_id, device_id, address_space_id, block_number, fruitless, fruitless_at) VALUES ($1, $2, $3, $4, 1, $5)
+		ON CONFLICT (org_id, device_id, address_space_id, block_number) DO UPDATE SET fruitless = CASE WHEN c.covered_at >= c.fruitless_at THEN 1 ELSE least(c.fruitless + 1, 100) END, fruitless_at = greatest(c.fruitless_at, EXCLUDED.fruitless_at)`,
+		org, device, space, block, at); err != nil {
+		return fmt.Errorf("results: noting that a block got nowhere: %w", err)
 	}
 	return nil
 }

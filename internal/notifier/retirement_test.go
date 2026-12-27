@@ -29,7 +29,7 @@ func TestReturnDigest(t *testing.T) {
 		facts = append(facts, f.Label+": "+f.Value.Plain())
 	}
 	want := []string{"Device: 192.0.2.10, attic (2): the name attic was taken, so it's now called attic (2)", "Device: 192.0.2.11, cellar"}
-	if what.Title.Plain() != "Network gear has come back at Workshop" || !slices.Equal(facts, want) || what.Site == nil || what.Site.ID != "hq" || what.URL != "https://example.org/settings/switches" {
+	if what.Title.Plain() != "2 devices have come back into service at Workshop" || !slices.Equal(facts, want) || what.Site == nil || what.Site.ID != "hq" || what.URL != "https://example.org/settings/switches" {
 		t.Fatalf("what's back: %s, %q, %v, %s", what.Title.Plain(), facts, what.Site, what.URL)
 	}
 }

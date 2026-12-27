@@ -767,3 +767,59 @@ func TestIntegrationWhereSignInsComeFrom(t *testing.T) {
 		t.Errorf("a post says itself where it's from: %d, %q, %v", w.Code, from, err)
 	}
 }
+
+// A computer proves who it is with EAP or PEAP. What comes on the same day without that takes nothing away, whichever is first, and whether or
+// not they come together. Nobody else has such a time.
+func TestIntegrationWhenAComputerProvedIt(t *testing.T) {
+	t.Parallel()
+	day := time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour)
+	at := func(hour int) time.Time { return day.Add(time.Duration(hour) * time.Hour) }
+	one := func(number, hour int, how string) Record {
+		r := sample(at(hour))
+		r.Number, r.Account, r.SID, r.Authentication = int64(number), `EXAMPLE\PC-1$`, "S-1-5-21-1-2-3-1104", how
+		return r
+	}
+	morning, noon, evening := one(1, 8, "peap"), one(2, 12, "Unauthenticated"), one(3, 20, "EAP")
+	for name, tt := range map[string]struct {
+		posts [][]Record
+		want  time.Time
+		last  string
+	}{
+		"a proof, then none, in one post":  {[][]Record{{morning, noon}}, at(8), "Unauthenticated"},
+		"a proof, then none, in two posts": {[][]Record{{morning}, {noon}}, at(8), "Unauthenticated"},
+		"none, then a proof, in two posts": {[][]Record{{noon}, {evening}}, at(20), "EAP"},
+		"the proof comes in late":          {[][]Record{{noon}, {morning}}, at(8), "Unauthenticated"},
+		"two proofs":                       {[][]Record{{evening}, {morning}}, at(20), "EAP"},
+		"none at all":                      {[][]Record{{noon}}, time.Time{}, "Unauthenticated"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			pool := setup(t)
+			for _, records := range tt.posts {
+				p := post(t, records...)
+				p.Oldest = day
+				if _, err := Import(t.Context(), pool, "one", p, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var got *time.Time
+			var last string
+			if err := pool.QueryRow(t.Context(), `SELECT proven_at, authentication FROM signin_days WHERE kind = 'computer'`).Scan(&got, &last); err != nil {
+				t.Fatal(err)
+			}
+			if last != tt.last || (got == nil) != tt.want.IsZero() || got != nil && !got.Equal(tt.want) {
+				t.Errorf("proven at %v, and the last one by %s; want %v and %s", got, last, tt.want, tt.last)
+			}
+		})
+	}
+	pool := setup(t)
+	person := sample(at(9))
+	person.Authentication = "PEAP"
+	if _, err := Import(t.Context(), pool, "one", post(t, person), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM signin_days WHERE kind = 'person' AND proven_at IS NULL`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("a person has a time, or isn't there: %d, %v", n, err)
+	}
+}

@@ -177,7 +177,7 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
   const cut = pull.asked && pulled ? cutBy(pulled, map, root.id) : undefined;
   const pulling = cable && cable.link.cables > 1 ? `all ${cable.link.cables} cables` : "the cable";
   const what = cable ? `${pulling} to ${visible(nameOf(cable.node))}` : port !== undefined ? `port ${visible(port)}` : visible(nameOf(root));
-  const { neighbors, cables } = wiring(connections, fronts, (node) => frontOf.get(node.id), cut?.measured, (node) => beyond.get(node.id)?.length ?? 0);
+  const { neighbors, cables } = wiring(connections, fronts, (node) => frontOf.get(node.id), (node) => beyond.get(node.id)?.length ?? 0);
   // A drawing that's wider than the page hides what's at its right end, and the list hides nothing.
   const board = width >= leastDrawn ? layOutBoard({ fronts, neighbors, cables, width }) : undefined;
   const drawn = board !== undefined && board.width <= width;
@@ -465,7 +465,6 @@ function PortRow({ ports: own, connection: c, trouble: found, beyond, root, fron
             </span>
           ))}
           {off && <span>Would be cut off</span>}
-          {c && cut?.measured(c.node.id) && <span>Checked against this</span>}
           {found && !itself && (
             <span>
               Behind it: <Untrusted text={namesOf(found)} />

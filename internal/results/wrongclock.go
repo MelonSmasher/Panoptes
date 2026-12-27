@@ -117,7 +117,7 @@ var wrongTimes = []struct {
 	{"picture_settings", done("said_at")},
 	{"first_scan_allowances", done("at told_at")},
 	{"round_finds", done("found_at ended_at")},
-	{"block_coverage", done("covered_at began_at full_at waiting_at full_began_at")},
+	{"block_coverage", done("covered_at began_at full_at waiting_at full_began_at fruitless_at")},
 	{"block_harm_events", done("occurred_at")},
 	// Whatever is left alone for a while still is, for as long as it was meant, from now.
 	{"block_stops", with(done("created_at"), "until_at", `created_at > $1`, `CASE WHEN created_at > $1 THEN $3::timestamptz + (until_at - created_at) ELSE until_at END`)},
@@ -158,6 +158,7 @@ var notWrong = map[string]string{
 	"enrichment_jobs.issued_at":       "jobs from then are gone",
 	"enrichment_jobs.start_before":    "it goes by issued_at",
 	"enrichment_jobs.lost_at":         "it goes by issued_at",
+	"enrichment_jobs.waited_since":    "it goes by issued_at",
 }
 
 // notOurs are the other tables that this package writes, and why their times aren't put right here.

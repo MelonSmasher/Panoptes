@@ -74,8 +74,8 @@ test("says whose word it relies on, what's missing, and lets editors confirm rea
   const text = document.querySelector("main")!.textContent!;
   expect(text).toContain("There's no DHCP here.");
   expect(screen.getByText("There's no DHCP here.").title).toBe("kim said so 5 days ago");
-  expect(text).toContain("sam said 5 days ago that all devices here can reach each other.");
-  expect(text).toContain("Nothing here looks free yet. 7 more days still have to count. What was said about DHCP needs to be confirmed again.");
+  expect(screen.getByText("All devices here can reach each other.").title).toBe("sam said so 5 days ago");
+  expect(text).toContain("Nothing here looks free yet. 7 more days still have to count. What was said about DHCP is too old.");
   expect(row(/^192\.0\.2\.0/).textContent).toContain("No host can have it");
   expect(within(row(/^192\.0\.2\.0/)).queryByRole("button", { name: /^Reserve/ })).toBeNull();
   expect(row(/^192\.0\.2\.1/).textContent).toContain("Looks free since November 10");
@@ -249,9 +249,9 @@ test.each<[Partial<Stretch>, string]>([
   [{ state: "in_use", holder: "device", who: { id: "nb", name: "nb-1" }, lastSeen: new Date(), remembered: new Date(2025, 10, 21, 14, 18) }, "nb-1Nobody has seen the device itself since November 21, 2025"],
   [{ state: "unsure", doubt: "entered", mac: "00:00:5e:00:53:09" }, "Somebody has entered it in a router by handFor 00:00:5e:00:53:09"],
   [{ state: "unsure", doubt: "leased", on: "2026-12-20" }, "Somebody got it from DHCP, or wanted it on December 20Nobody answered"],
-  [{ state: "unsure", doubt: "asked_for", on: "2026-12-20", who: { id: "nb", name: "nb-1" } }, "nb-1 still asked for it on December 20It may be switched off"],
+  [{ state: "unsure", doubt: "asked_for", on: "2026-12-20", who: { id: "nb", name: "nb-1" } }, "nb-1 still asked for it on December 20Nobody answered"],
   [{ state: "unsure", doubt: "spoken_for" }, "Something answers there that answers for others as well"],
-  [{ state: "unsure", doubt: "left_out" }, "It's excluded, so nobody looks there"],
+  [{ state: "unsure", doubt: "left_out" }, "It's excluded"],
   [{ state: "unsure", doubt: "not_looked_at" }, "Nobody has looked there yet"],
   [{ state: "unsure", doubt: "not_looked_at", on: "2026-12-20" }, "Nobody has looked since December 20"],
 ])("%o is said as %s", (more, want) => {
@@ -445,7 +445,7 @@ test("that nobody has said what DHCP gives out is there once, with what follows 
   await screen.findByRole("heading", { level: 1 });
   const text = document.querySelector("main")!.textContent!;
   expect(text.match(/Nobody has said which addresses DHCP gives out/g)).toHaveLength(1);
-  expect(text).toContain("Until then, nothing here looks free.");
+  expect(text).toContain("Nothing here looks free yet.");
   cleanup();
   renderSearch("/range/r1", { rangeAddresses: async () => range({ dhcpPart: undefined, lacks: ["dhcp_unknown", "kept_apart"] }) });
   await screen.findByText("Nothing here looks free yet. Some devices here can't reach the eye.");

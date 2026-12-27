@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -191,28 +190,67 @@ func knownByHardware(ctx context.Context, q db.Querier, org string, ids []string
 }
 
 // returnedGear is something that has come back into service by itself.
-type returnedGear struct{ site, network, address, name, why string }
+type returnedGear struct{ id, address, why string }
 
-// tellBack tells people what's back, with one message for each site.
+const (
+	// noneSince is for how long nothing else has to come back at a site until people are told, and tellWithin how long they wait at most.
+	noneSince, tellWithin = 10 * time.Minute, time.Hour
+)
+
+// tellBack keeps what's back until people are told: see tellReturns.
 func (t *tender) tellBack(ctx context.Context) error {
-	bySite := map[string][]returnedGear{}
 	for _, g := range t.back {
-		bySite[g.site] = append(bySite[g.site], g)
+		if err := t.exec(ctx, "keeping what's back", `INSERT INTO gear_back (org_id, infrastructure_device_id, address, why, back_at) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (org_id, infrastructure_device_id) DO UPDATE SET address = EXCLUDED.address, why = EXCLUDED.why, back_at = EXCLUDED.back_at`,
+			g.id, g.address, g.why, t.at); err != nil {
+			return err
+		}
 	}
 	t.back = nil
-	var events []*eventsv1.Event
-	for _, site := range slices.Sorted(maps.Keys(bySite)) {
-		list := bySite[site]
-		q := &eventsv1.GearQuestion{Cause: "returned", SiteId: site, Network: list[0].network, Total: uint32(len(list)), Why: list[0].why} //nolint:gosec // bounded by the inventory
-		if slices.ContainsFunc(list, func(g returnedGear) bool { return g.why != list[0].why }) {
-			q.Why = "" // each has its own
+	return nil
+}
+
+// tellReturns tells people what's back, in one message for each site: the switches of a building that's connected again come back a few at a time. So it
+// waits until nothing else has come back for a while, and as long as somebody has been heard at the address of another one that's still to be asked.
+func (s *Server) tellReturns(ctx context.Context) error {
+	now := s.now()
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		rows, _ := tx.Query(ctx, `WITH due AS (
+				SELECT d.org_id, d.site_id FROM gear_back b JOIN infrastructure_devices d USING (org_id, infrastructure_device_id) GROUP BY 1, 2
+				HAVING min(b.back_at) <= $1::timestamptz - $3::interval OR max(b.back_at) > $1::timestamptz + interval '10 minutes' -- the clock was ahead
+					OR max(b.back_at) <= $1::timestamptz - $2::interval AND NOT EXISTS (
+						SELECT FROM infrastructure_devices o JOIN gear_daily g USING (org_id, infrastructure_device_id)
+						WHERE o.org_id = d.org_id AND o.site_id = d.site_id AND o.retired_after IS NOT NULL AND o.out_of_service_at IS NOT NULL AND g.last_version IS NULL AND g.heard_wait <= interval '1 hour'
+							AND EXISTS (SELECT FROM address_probes p WHERE p.org_id = o.org_id AND p.address_space_id = o.address_space_id AND p.ip = o.address
+								AND p.answered_at > greatest(o.out_of_service_at, CASE WHEN g.closed THEN g.asked_at END)))),
+			told AS (DELETE FROM gear_back b USING infrastructure_devices d, due WHERE d.org_id = b.org_id AND d.infrastructure_device_id = b.infrastructure_device_id AND due.org_id = d.org_id AND due.site_id = d.site_id
+				RETURNING d.org_id, d.site_id, b.address, d.name, b.why)
+			SELECT t.org_id, t.site_id, s.name, host(t.address), t.name, t.why FROM told t JOIN sites s USING (org_id, site_id) ORDER BY t.org_id, t.site_id COLLATE "C", t.address`, now, noneSince, tellWithin)
+		type one struct{ Org, Site, SiteName, Address, Name, Why string }
+		all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[one])
+		if err != nil {
+			return fmt.Errorf("looking what's back in service: %w", err)
 		}
-		for _, g := range list[:min(len(list), maxNamed)] {
-			q.Gear = append(q.Gear, &eventsv1.GearQuestion_Gear{Address: g.address, Name: g.name, Why: g.why})
+		var events []*eventsv1.Event
+		for len(all) > 0 {
+			first := all[0]
+			n := 1
+			for n < len(all) && all[n].Org == first.Org && all[n].Site == first.Site {
+				n++
+			}
+			list := all[:n]
+			all = all[n:]
+			q := &eventsv1.GearQuestion{Cause: "returned", SiteId: first.Site, Network: first.SiteName, Total: uint32(n), Why: first.Why} //nolint:gosec // bounded by the inventory
+			if slices.ContainsFunc(list, func(g one) bool { return g.Why != first.Why }) {
+				q.Why = "" // each has its own
+			}
+			for _, g := range list[:min(n, maxNamed)] {
+				q.Gear = append(q.Gear, &eventsv1.GearQuestion_Gear{Address: g.Address, Name: g.Name, Why: g.Why})
+			}
+			events = append(events, &eventsv1.Event{OrgId: first.Org, OccurredAt: timestamppb.New(now), Detail: &eventsv1.Event_GearQuestion{GearQuestion: q}})
 		}
-		events = append(events, &eventsv1.Event{OrgId: t.org, OccurredAt: timestamppb.New(t.at), Detail: &eventsv1.Event_GearQuestion{GearQuestion: q}})
-	}
-	return server.Tell(ctx, t.tx, events)
+		return server.Tell(ctx, tx, events)
+	})
 }
 
 // answersAgain is for something that looks like gear that Panoptes took out of service itself. Only all of it brings it back. A part can be

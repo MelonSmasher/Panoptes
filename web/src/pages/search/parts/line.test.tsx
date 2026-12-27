@@ -35,6 +35,7 @@ test.each<[string, string, Pick<Hit, "type" | "facts">]>([
   // Anything but a computer, a phone or a tablet is what it is first.
   ["TV or speaker, Android 12", "TV or speaker, Android 12", of("media device", { system: runs("Android", "android", { version: "12" }) })],
   ["Philips device", "Philips device", of("specialized", { maker: fact("Philips") })],
+  ["Philips Hue Bridge", "Hue Bridge", of("specialized", { maker: fact("Philips"), model: fact("Hue Bridge") })],
   ["Example device", "Example device", of(undefined, { maker: fact("Example") })],
   ["Example camera", "Example camera", of("webcam", { maker: fact("Example") })],
   ["Example, TV or speaker", "Example, TV or speaker", of("media device", { maker: fact("Example") })],

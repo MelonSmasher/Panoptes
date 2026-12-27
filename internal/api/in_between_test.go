@@ -230,20 +230,20 @@ func TestWhatIfPulledInBetween(t *testing.T) {
 			in.router("twin", officeNet)
 			hears(in, "twin", "1", "3")
 			in.named("192.0.2.254", "", "").virtual = true
-		}), node("north"), "at least 2 lost; to north; behind it hall 0, south 0; 7 between 192.0.2.0/24", "hall south"},
-		{"4: a real cable beside it", sites(realCable, eye), port("north", "1:2"), "at least 0 lost; behind it hall 0, south 0; 7 between 192.0.2.0/24; eye-south? hears 192.0.2.0/24 reads", "hall south eye-south"},
-		{"5: and another real one", sites(realCable, func(in *pullInput) { in.cable("north", "1:3", "south", "1:3") }), port("north", "1:2"), "at least 0 lost; 7 another way; 7 with unknown VLANs; through south 1:3 to north", ""},
-		{"6: it carries one of two VLANs", sites(oneVLAN, func(in *pullInput) { in.plugIn(6, "south", "8", officeNet, 10) }), port("north", "1:2"), "at least 5 lost; to north; behind it south 5, hall 0; 6 between 192.0.2.0/24", "south hall"},
+		}), node("north"), "2 lost; to north; to twin; behind it hall 0, south 0; 7 between 192.0.2.0/24", "hall south"},
+		{"4: a real cable beside it", sites(realCable, eye), port("north", "1:2"), "0 lost; behind it hall 0, south 0; 7 between 192.0.2.0/24; eye-south? hears 192.0.2.0/24 reads", "hall south eye-south"},
+		{"5: and another real one", sites(realCable, func(in *pullInput) { in.cable("north", "1:3", "south", "1:3") }), port("north", "1:2"), "0 lost; 7 another way; 7 with unknown VLANs; through south 1:3 to north", ""},
+		{"6: it carries one of two VLANs", sites(oneVLAN, func(in *pullInput) { in.plugIn(6, "south", "8", officeNet, 10) }), port("north", "1:2"), "5 lost; to north; behind it south 5, hall 0; 6 between 192.0.2.0/24", "south hall"},
 		{"7 with an eye, and another real cable that doesn't carry it either", sites(oneVLAN, eye, func(in *pullInput) {
 			in.eyes[0].at[0].vlan = 20
 			in.cable("north", "1:3", "south", "1:3")
 			in.vlansOn("north", "1:3", 10)
 			in.vlansOn("south", "1:3", 10)
 		}), port("north", "1:2"), "5 lost; to north; behind it south 5; no VLAN 20 on south 1:3; eye-south hears 192.0.2.0/24 reads", ""},
-		{"7: it doesn't carry theirs", sites(oneVLAN), port("north", "1:2"), "5 lost; to north; behind it south 5", ""},
-		{"8: the cable to it, at the gateway's end", sites(eye), port("north", "1:1"), "at least 0 lost; behind it hall 0, south 0, sw-far 0; 7 between 192.0.2.0/24; eye-south? hears 192.0.2.0/24 reads", "hall south sw-far eye-south"},
+		{"7: it doesn't carry theirs", sites(oneVLAN), port("north", "1:2"), "5 lost; to north; behind it south 5, hall 0", "hall"},
+		{"8: the cable to it, at the gateway's end", sites(eye), port("north", "1:1"), "0 lost; behind it hall 0, south 0, sw-far 0; 7 between 192.0.2.0/24; eye-south? hears 192.0.2.0/24 reads", "hall south sw-far eye-south"},
 		{"9: the cable at the other end", sites(), port("south", "1:22"), "7 lost; to north; behind it hall 4, south 3", ""},
-		{"11: the cable from the core to the next switch", oneSite(), between("core", "1", "b", "1"), "at least 0 lost; behind it b 0, c 0, sw-far 0; 7 between 192.0.2.0/24", "b c sw-far"},
+		{"11: the cable from the core to the next switch", oneSite(), between("core", "1", "b", "1"), "0 lost; behind it b 0, c 0, sw-far 0; 7 between 192.0.2.0/24", "b c sw-far"},
 		{"11b: and the core has no other port that's up", oneSite(func(in *pullInput) { in.states[place{"d-core", "2"}] = portState{physical: true, down: true} }), between("core", "1", "b", "1"), "at least 7 lost; to core; behind it c 4, b 3, sw-far 0", ""},
 		{"11c: the port of a firewall on the core", oneSite(func(in *pullInput) {
 			in.devices[0].typ, in.addresses = "", map[string][]spaceNet{}
@@ -256,10 +256,10 @@ func TestWhatIfPulledInBetween(t *testing.T) {
 			realCable(in)
 			in.also("both", "south", "5", officeNet, 20)
 			in.also("both", "south", "6", officeNet, 10)
-		}), port("north", "1:2"), "at least 0 lost; behind it hall 0, south 0; 1 between 192.0.2.0/24", "hall south"},
+		}), port("north", "1:2"), "0 lost; behind it hall 0, south 0; 1 between 192.0.2.0/24", "hall south"},
 		{"1 with a core that's a switch", sites(routing), node("north"), "at least 9 lost; to north; behind it hall 4, south 3, sw-far 0", ""},
-		{"4 with a core that's a switch", sites(routing, realCable), port("north", "1:2"), "at least 0 lost; behind it hall 0, south 0; 7 between 192.0.2.0/24", "hall south"},
-		{"8 with a core that's a switch", sites(routing), port("north", "1:1"), "at least 0 lost; behind it hall 0, south 0, sw-far 0; 7 between 192.0.2.0/24", "hall south sw-far"},
+		{"4 with a core that's a switch", sites(routing, realCable), port("north", "1:2"), "0 lost; behind it hall 0, south 0; 7 between 192.0.2.0/24", "hall south"},
+		{"8 with a core that's a switch", sites(routing), port("north", "1:1"), "0 lost; behind it hall 0, south 0, sw-far 0; 7 between 192.0.2.0/24", "hall south sw-far"},
 		{"9 with a core that's a switch", sites(routing), port("south", "1:22"), "7 lost; to north; behind it hall 4, south 3", ""},
 		// Whoever has a way that's read doesn't depend on it.
 		{"its cable, and there's a real one", sites(realCable), port("north", "1:1"), "0 lost", ""},
@@ -396,14 +396,14 @@ func TestWhatIfPulledSeveralGateways(t *testing.T) {
 		pull *apiv1.WhatIfPulledRequest
 		want string
 	}{
-		{"G1: one of two that are read", from(two, cable("s", "1", "g1", "1"), cable("s", "2", "g2", "1"), unread("s", "g2")), node("g1"), "at least 0 lost; 3 another gateway"},
-		{"G2: the cable to one, with the unread one as its second way", from(two, cable("s", "1", "g1", "1"), cable("s", "2", "g2", "1"), unread("s", "g2")), between("s", "2", "g2", "1"), "at least 0 lost; 3 another gateway"},
-		{"G3: the way to both", from(four, both...), between("s", "1", "b", "1"), "at least 0 lost; behind it h 0, s 0, sw-far 0; 3 between 192.0.2.0/24"},
+		{"G1: one of two that are read", from(two, cable("s", "1", "g1", "1"), cable("s", "2", "g2", "1"), unread("s", "g2")), node("g1"), "0 lost; 3 another gateway"},
+		{"G2: the cable to one, with the unread one as its second way", from(two, cable("s", "1", "g1", "1"), cable("s", "2", "g2", "1"), unread("s", "g2")), between("s", "2", "g2", "1"), "0 lost; 3 another gateway"},
+		{"G3: the way to both", from(four, both...), between("s", "1", "b", "1"), "0 lost; behind it h 0, s 0, sw-far 0; 3 between 192.0.2.0/24"},
 		{"G4: the way to both, and neither has another one", from(four, append(slices.Clone(both), only("g1", "1"), only("g2", "1"))...), node("b"), "at least 3 lost; to g1; to g2; behind it s 3, h 0, sw-far 0"},
-		{"G5: the only one that's read", from(two, cable("s", "1", "g1", "1"), unread("s", "g2")), between("s", "1", "g1", "1"), "at least 0 lost; behind it s 0; 3 between 192.0.2.0/24"},
-		{"G6: the way through the unread one", from(two, cable("s", "1", "g1", "1"), unread("s", "g2")), port("s", "7"), "at least 0 lost; 3 another gateway"},
+		{"G5: the only one that's read", from(two, cable("s", "1", "g1", "1"), unread("s", "g2")), between("s", "1", "g1", "1"), "0 lost; behind it s 0; 3 between 192.0.2.0/24"},
+		{"G6: the way through the unread one", from(two, cable("s", "1", "g1", "1"), unread("s", "g2")), port("s", "7"), "0 lost; 3 another gateway"},
 		{"G7: a detour to the unread one", from(three, cable("s", "1", "g1", "1"), cable("s", "2", "b", "1"), unread("s", "b", "g2")), between("s", "2", "b", "1"), "0 lost; behind it b 0"},
-		{"G8: a second way that's read", from(three, cable("s", "1", "g1", "1"), cable("s", "2", "b", "1"), cable("b", "2", "g1", "2"), unread("s", "g2")), between("s", "1", "g1", "1"), "at least 0 lost; 3 another way; 3 with unknown VLANs; through s 2 to b"},
+		{"G8: a second way that's read", from(three, cable("s", "1", "g1", "1"), cable("s", "2", "b", "1"), cable("b", "2", "g1", "2"), unread("s", "g2")), between("s", "1", "g1", "1"), "0 lost; 3 another way; 3 with unknown VLANs; through s 2 to b"},
 	} {
 		got, err := whatIfPulled(tt.in, tt.pull)
 		if err != nil {
@@ -415,11 +415,12 @@ func TestWhatIfPulledSeveralGateways(t *testing.T) {
 	}
 }
 
-// Two sites, and each one's core is its gateway. Whatever is pulled between them, everybody keeps their own.
+// Two sites, and each one's core is its gateway. Whatever is pulled between them, everybody keeps their own. If it was the last way, the sites lose each other.
 func TestWhatIfPulledBetweenTwoCores(t *testing.T) {
 	t.Parallel()
 	sites := func(real bool) *pullInput {
 		in := pullable("north", "n2", "south", "s2")
+		in.devices[0].site, in.devices[1].site = &apiv1.Named{Id: "hq", Name: "North"}, &apiv1.Named{Id: "hq", Name: "North"}
 		for i, id := range []string{"south", "s2"} {
 			in.devices[i+2].site = &apiv1.Named{Id: "south", Name: "South"}
 			in.spaces["d-"+id] = "lan"
@@ -458,7 +459,11 @@ func TestWhatIfPulledBetweenTwoCores(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", tt.what, err)
 		}
-		if s := outcomeOf(got); s != "0 lost" {
+		want := "0 lost"
+		if strings.Contains(tt.what, "without a real one") {
+			want += "; apart North; and South"
+		}
+		if s := outcomeOf(got); s != want {
 			t.Errorf("%s: %s", tt.what, s)
 		}
 	}

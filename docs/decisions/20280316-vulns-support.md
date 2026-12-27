@@ -19,8 +19,9 @@ migration 20280318000000 is the list. Its rules are exercised by TestIntegration
 
 | System | Cycle | Condition |
 |---|---|---|
-| Windows 11 | 21H2, 22H2, 23H2, 25H2, 26H2 | Both workstation and enterprise dates must be present and past. |
-| Windows 10 | 22H2 | Require the published extended date. |
+| Windows 11 and 10, with an edition | Each release that the list has for it, and LTSC | The date of that edition. Only a directory says the edition. |
+| Windows 11, without one | 21H2, 22H2, 23H2, 25H2, 26H2 | Both workstation and enterprise dates must be present and past. |
+| Windows 10, without one | 1511, 1903, 2004, 21H1, 22H2 | They end for all editions at once. 22H2 requires the published extended date. |
 | Windows Server | 2008 to 2025, not the annual channel | A fixed date, the end of extended support on Microsoft's own pages. Paid updates don't count. |
 | Cisco IOS XE | 17.x train | Numeric patch with optional letter. A separate firmware fact must have the same rule. |
 
@@ -29,7 +30,8 @@ particular subscription. Windows Server's dates are in windows_server_support, w
 download. Most of its builds are also a PC's. Then the date is only there if Windows says which it is, by its sysObjectID
 over SNMP, or if Active Directory has the computer: with the full name that the device says itself and a build that fits,
 at the place where DNS leads, and enabled. Before a login, 23H2 says the same build as 22H2, and 25H2 and 26H2 the same as
-24H2, so none of them has a date by that alone. Windows builds shared with LTSC, Ubuntu legacy support,
+24H2, so none of them has a date by that alone. A computer that has signed in to the network with its own account needs
+none of this. Windows builds that can be an LTSC and have no edition, Ubuntu legacy support,
 RHEL add-ons and vendor-specific appliance versions without a direct match are left out.
 FreeBSD can identify the base of an appliance. IOS XE 16 support can vary by hardware.
 Debian and OpenWrt lack reliable release evidence here. None of these are matched.

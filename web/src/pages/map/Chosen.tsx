@@ -32,6 +32,9 @@ interface CableProps {
   close(): void;
 }
 
+/** Its model and version. If nobody knows those, what it says of itself, unless it has a page for that. */
+const about = ({ model, system, description, device }: MapNode): string => [model, system].filter(Boolean).join(", ") || (device ? "" : description);
+
 /** The chosen cable: both of its ends, what it is, and who says so. */
 export function ChosenCable({ beyond, root, front, otherFront, connection, trouble, onTop, pull, close }: CableProps) {
   const { here, there, node, link } = connection;
@@ -49,24 +52,19 @@ export function ChosenCable({ beyond, root, front, otherFront, connection, troub
           </p>
         )}
         <p className="chosen__more">
-          {kinds[node.kind].one}
-          {node.description && (
-            <>
-              , <Untrusted text={node.description} />
-            </>
-          )}
-          {node.addresses.length > 0 && (
+          {about(node) ? <Untrusted text={about(node)} /> : kinds[node.kind].one}
+          {/* Anything else is on its own page, if it has one. */}
+          {!node.device && node.addresses.length > 0 && (
             <>
               , <Pivots filter="ip" of={node.addresses} />
             </>
           )}
-          {node.lastSeen && (
+          {!node.polled && node.kind !== "eye" && ", nobody reads it"}
+          {node.stale && node.lastSeen && (
             <>
               , {node.polled ? "last answered" : "last heard"} <Ago date={node.lastSeen} />
-              {node.polled && node.stale && ", so it doesn't answer now"}
             </>
           )}
-          .{!node.polled && node.kind !== "eye" && " Nobody reads it."}
         </p>
         {beyond.map(({ node: far, port }) => (
           <p key={`${far.id} ${port}`}>

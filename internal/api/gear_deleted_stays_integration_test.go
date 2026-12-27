@@ -61,6 +61,7 @@ func TestIntegrationDeletedGearDoesNotComeBack(t *testing.T) {
 		y.answers(ip, engineNo(17))
 		y.none("deleted, and it answers at " + ip)
 	}
+	y.tellsReturns()
 	if q := y.questions(); slices.Contains(q, "returned") {
 		t.Errorf("people are told that it's back: %v", q)
 	}

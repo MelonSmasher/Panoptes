@@ -24,6 +24,8 @@ import (
 // No more jobs are out than the workers have places. So nothing waits on the bus, where it couldn't be put in
 // order any more, and however many devices are due, each is one line in the schedule. One place is left to new
 // devices: everything else gets one less than there are.
+//
+// That's the order at one site. Between sites, the places are shared: see turns.go.
 
 const (
 	// live is how lately a worker has to have reported for its places to count. It does so every 20 seconds.
@@ -61,6 +63,8 @@ type out struct {
 	at                    map[lane]int
 	// since is how many jobs have been issued since the last one that went by age.
 	since int
+	// sites is how it stands with each site, if there's more than one that has somebody due.
+	sites map[string]*turn
 }
 
 // blockPlaces returns how many concurrent block jobs this circle may have out at once:
@@ -81,7 +85,8 @@ func (r *Results) out(ctx context.Context, tx pgx.Tx, org string, c *circle) (ou
 	// A job counts until it has ended, or is lost. Until then, a worker can be at it. That goes for one that a stopped
 	// worker gave back, too: see settle.
 	rows, _ := tx.Query(ctx, `SELECT address_space_id, coalesce(for_site_id, ''), count(*), count(*) FILTER (WHERE NOT goes_first), count(*) FILTER (WHERE has_block) FROM enrichment_jobs
-		WHERE org_id = $1 AND (address_space_id, coalesce(for_site_id, '')) IN (SELECT * FROM unnest($2::text[], $4::text[])) AND finished_at IS NULL AND coalesce(lost_at, start_before) > $3 GROUP BY 1, 2`, org, spaces, r.cfg.Now(), sites)
+		WHERE org_id = $1 AND (address_space_id, coalesce(for_site_id, '')) IN (SELECT * FROM unnest($2::text[], $4::text[])) AND finished_at IS NULL AND coalesce(lost_at, start_before) > $3 AND issued_at > $5 GROUP BY 1, 2`,
+		org, spaces, r.cfg.Now(), sites, r.cfg.Now().Add(-r.longestJob()))
 	var l lane
 	var all, ordinary, blocks int
 	if _, err := pgx.ForEachRow(rows, []any{&l.space, &l.site, &all, &ordinary, &blocks}, func() error {
@@ -99,55 +104,87 @@ func (r *Results) out(ctx context.Context, tx pgx.Tx, org string, c *circle) (ou
 	return o, nil
 }
 
-// choose picks the devices that are next, in this order. first are the new ones that go first, ordinary all others in
-// their order, and oldest those again, whoever has been due for longest first. A device that's picked has
-// byAge set if it's its age that got it there. It changes o.
+// choose picks the devices that are next: whose turn it is among the sites (see turns.go), and there in this order. first are the new ones that go
+// first, ordinary all others in their order, and oldest those again, whoever has been due for longest first. A device that's picked has
+// byAge set if it's its age that got it there. Whoever is in a network that nobody gets into only gets what's left. It changes o.
 func (c *circle) choose(o *out, first, ordinary, oldest []due) (picked []due) {
+	lists := map[string]*[3][]due{}
+	for i, list := range [][]due{first, ordinary, oldest} {
+		for _, d := range list {
+			if lists[d.site] == nil {
+				lists[d.site] = &[3][]due{}
+			}
+			lists[d.site][i] = append(lists[d.site][i], d)
+		}
+	}
 	taken := map[schedKey]bool{}
-	next := func(list []due) *due {
+	next := func(list []due, shut bool) *due {
 		for i := range list {
-			if d := &list[i]; !taken[d.key()] && o.at[d.lane] < c.at[d.lane] {
+			if d := &list[i]; d.shut == shut && !taken[d.key()] && o.at[d.lane] < c.at[d.lane] {
 				return d
 			}
 		}
 		return nil
 	}
-	for o.all < c.places {
-		var d *due
-		byAge := false
-		if o.ordinary < max(1, c.places-1) {
-			if o.since >= everyNth-1 {
-				d = next(oldest)
-				byAge = d != nil
-			}
-			if d == nil {
-				if d = next(ordinary); d != nil && d.reason != "requested" {
-					if f := next(first); f != nil {
-						d = f
-					}
+	find := func(shut bool) (best *candidate) {
+		free := c.free(o)
+		// Every so often, what somebody has asked for at one site doesn't come before all others.
+		everybody := free && o.since >= everyNth-1
+		for site, of := range lists {
+			d, t := next(of[0], shut), o.turn(site)
+			if free {
+				if n := next(of[1], shut); n != nil && (n.reason == "requested" || d == nil) {
+					d = n
 				}
 			}
+			if d == nil {
+				continue
+			}
+			it := candidate{due: *d, turn: t, asked: d.reason == "requested" && !everybody}
+			if everybody || free && !it.asked && t.since >= everyNth-1 {
+				if old := next(of[2], shut); old != nil {
+					it.due, it.byAge = *old, true
+				}
+			}
+			if best == nil || it.before(best) {
+				best = &it
+			}
 		}
-		if d == nil {
-			d = next(first)
+		return best
+	}
+	for o.all < c.places {
+		best := find(false)
+		if best == nil {
+			best = find(true)
 		}
-		if d == nil {
+		if best == nil {
 			return picked
 		}
-		p := *d
-		p.byAge = byAge
-		picked = append(picked, p)
-		taken[d.key()] = true
-		o.all++
-		o.at[d.lane]++
-		if !d.first {
-			o.ordinary++
-		}
-		if o.since++; byAge {
-			o.since = 0
-		}
+		picked = append(picked, best.due)
+		taken[best.key()] = true
+		o.takes(&best.due)
 	}
 	return picked
+}
+
+// free reports whether there's a place for what isn't new.
+func (c *circle) free(o *out) bool { return o.ordinary < max(1, c.places-1) }
+
+// takes counts a job for a device.
+func (o *out) takes(d *due) {
+	t := o.turn(d.site)
+	t.out, t.since = t.out+1, t.since+1
+	o.all, o.since = o.all+1, o.since+1
+	o.at[d.lane]++
+	if !d.first {
+		o.ordinary++
+	}
+	if d.round {
+		o.blocks++
+	}
+	if d.byAge {
+		o.since, t.since = 0, 0
+	}
 }
 
 // allowance is how many more new devices may go first.
@@ -253,13 +290,17 @@ func (r *Results) sort(ctx context.Context, tx pgx.Tx, org string) (more bool, e
 // everywhere stands for the whole organization among the networks.
 var everywhere = netip.PrefixFrom(netip.IPv6Unspecified(), 0)
 
+// firstNetwork is an SQL query: which network a device is in, by its first address. That's the smallest range that has it, or else a /24 or a /64.
+func firstNetwork(org, space, device string) string {
+	return `SELECT coalesce((SELECT r.cidr FROM ranges r WHERE r.org_id = b.org_id AND r.address_space_id = b.address_space_id AND r.cidr >>= b.ip ORDER BY masklen(r.cidr) DESC LIMIT 1),
+			network(set_masklen(b.ip, CASE family(b.ip) WHEN 4 THEN 24 ELSE 64 END)))
+		FROM bindings b WHERE b.org_id = ` + org + ` AND b.address_space_id = ` + space + ` AND b.device_id = ` + device + ` AND b.closed_at IS NULL
+		ORDER BY family(b.ip), b.opened_at, b.ip LIMIT 1`
+}
+
 // takeFirst reports whether a new device may go first, going by the network that it's in.
 func (r *Results) takeFirst(ctx context.Context, tx pgx.Tx, org, space, device string, all *allowance, now time.Time) (bool, error) {
-	rows, _ := tx.Query(ctx, `
-		SELECT coalesce((SELECT r.cidr FROM ranges r WHERE r.org_id = b.org_id AND r.address_space_id = b.address_space_id AND r.cidr >>= b.ip ORDER BY masklen(r.cidr) DESC LIMIT 1),
-			network(set_masklen(b.ip, CASE family(b.ip) WHEN 4 THEN 24 ELSE 64 END)))
-		FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.device_id = $3 AND b.closed_at IS NULL
-		ORDER BY family(b.ip), b.opened_at, b.ip LIMIT 1`, org, space, device)
+	rows, _ := tx.Query(ctx, firstNetwork("$1", "$2", "$3"), org, space, device)
 	networks, err := pgx.CollectRows(rows, pgx.RowTo[netip.Prefix])
 	if err != nil {
 		return false, fmt.Errorf("finding the network of a new device: %w", err)

@@ -159,6 +159,9 @@ func (o Origin) origin() Origin { return o }
 type Directory struct {
 	System string // Windows Server 2016 Standard
 	Build  int
+	// SignedInAt is when the device last signed in to the network with the account of that computer. It's zero if that isn't how it's known
+	// which computer it is, but by what it says itself.
+	SignedInAt time.Time
 }
 
 // DHCP is what a device said when it asked for an address.

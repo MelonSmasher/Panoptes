@@ -82,6 +82,29 @@ func TestMatchedFirst(t *testing.T) {
 	}
 }
 
+func TestDifferentFirst(t *testing.T) {
+	t.Parallel()
+	at := func(ip string, port int, title string) indexer.Service {
+		return indexer.Service{IP: ip, Port: port, Transport: "tcp", Protocol: "http", HTTP: &indexer.HTTP{Title: title}}
+	}
+	heard := indexer.Service{Port: 5353, Transport: "udp", Protocol: "mdns", Source: "passive"}
+	for name, tt := range map[string]struct {
+		services  []indexer.Service
+		positions []int
+		want      []int
+	}{
+		"none":                     {nil, nil, nil},
+		"the same at each address": {[]indexer.Service{at("a", 80, "x"), at("b", 80, "x"), at("c", 80, "x"), at("a", 443, "y"), at("b", 443, "y")}, []int{0, 1, 2, 3, 4}, []int{0, 3, 1}},
+		"another page":             {[]indexer.Service{at("a", 80, "x"), at("b", 80, "y")}, []int{0, 1}, []int{0, 1}},
+		"what matched comes first": {[]indexer.Service{at("a", 22, ""), at("a", 80, "x"), at("b", 80, "x")}, []int{1, 2, 0}, []int{1, 0, 2}},
+		"what was only announced":  {[]indexer.Service{heard, heard, at("a", 80, "x")}, []int{0, 1, 2}, []int{0, 1, 2}},
+	} {
+		if diff := cmp.Diff(tt.want, differentFirst(tt.services, tt.positions, 3)); diff != "" {
+			t.Errorf("%s (-want +got):\n%s", name, diff)
+		}
+	}
+}
+
 func TestLastPage(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

@@ -53,6 +53,9 @@ type pulledMAC struct {
 	cached bool
 	// foreign says that it isn't the organization's, but most likely the internet provider's.
 	foreign bool
+	// Of those whose port nobody knows: the site they're at, and the ports on which switches hear them.
+	site  string
+	heard []hearing
 }
 
 type pulledDevice struct {
@@ -128,6 +131,7 @@ type pullGraph struct {
 	legs  map[string][]int
 	legAt map[place]int
 	owner map[int]string // whose legs they are
+	hubs  map[int][]int  // the legs of each of those machines, and the machine of each leg
 	// inBetween is what between has worked out, and unseen are the points of those.
 	inBetween []string
 	unseen    map[int]bool
@@ -173,6 +177,9 @@ func (g *pullGraph) point(key string) int {
 	if !ok {
 		n = len(g.names)
 		g.at[key], g.names, g.next = n, append(g.names, key), append(g.next, nil)
+		clear(g.views) // they don't have it
+		clear(g.split)
+		g.hubs = nil
 	}
 	return n
 }
@@ -182,10 +189,11 @@ func (g *pullGraph) join(a, b int) {
 }
 
 // passes reports whether a machine passes on what others say to each other. An eye doesn't, and a router doesn't
-// within a network. One that also works as a switch isn't known as that, so then it can't be said.
+// within a network. One that also works as a switch isn't known as that, so then it can't be said. The map also draws something as a router if it only
+// doesn't say who's on it. That's no reason to take it for a gateway.
 func (g *pullGraph) passes(node string) bool {
 	d := g.m.devices[node]
-	return (d == nil || !d.eye) && g.m.nodes[node].GetKind() != apiv1.TopologyNode_KIND_ROUTER
+	return (d == nil || !d.eye) && (g.m.nodes[node].GetKind() != apiv1.TopologyNode_KIND_ROUTER || d != nil && !g.routes(node))
 }
 
 func (g *pullGraph) leg(node string, n int) {
@@ -317,6 +325,13 @@ func (g *pullGraph) settle() {
 	for at := range g.in.states {
 		if g.mlag(at) != 0 {
 			g.plug(g.m.at(at.node, at.port))
+		}
+	}
+	for _, x := range g.in.placeless {
+		for _, h := range x.heard {
+			if at := g.m.at(h.node, h.port); g.m.nodes[at.node] != nil && !g.plain(at) {
+				g.plug(at)
+			}
 		}
 	}
 }
@@ -497,8 +512,29 @@ func (g *pullGraph) parts(v view) []int {
 	return part
 }
 
+// neighbors are the points next to one. through says that routers pass on what they hear: then all legs of one hang together, as in joined.
+func (g *pullGraph) neighbors(n int, through bool) []int {
+	if !through {
+		return g.next[n]
+	}
+	if g.hubs == nil {
+		g.hubs = map[int][]int{}
+		for id, legs := range g.legs {
+			hub := g.point(nodeKey(id))
+			g.hubs[hub] = legs
+			for _, leg := range legs {
+				g.hubs[leg] = []int{hub}
+			}
+		}
+	}
+	if more := g.hubs[n]; len(more) > 0 {
+		return append(slices.Clone(g.next[n]), more...)
+	}
+	return g.next[n]
+}
+
 // path returns the shortest way between two sets of points, or nil.
-func (g *pullGraph) path(from, to []int, v view) []int {
+func (g *pullGraph) path(from, to []int, v view, through bool) []int {
 	part := g.parts(v)
 	before := map[int]int{}
 	var queue []int
@@ -517,7 +553,7 @@ func (g *pullGraph) path(from, to []int, v view) []int {
 			slices.Reverse(way)
 			return way
 		}
-		for _, next := range g.next[n] {
+		for _, next := range g.neighbors(n, through) {
 			g.steps++
 			if _, seen := before[next]; !seen && part[next] >= 0 {
 				before[next] = n
@@ -530,8 +566,8 @@ func (g *pullGraph) path(from, to []int, v view) []int {
 
 // branches says for every point through which of its neighbors everything goes from what was pulled. If that's the
 // same for two of them, no way between the two goes through it, unless it turns back. Those to the targets are one.
-func (g *pullGraph) branches(targets []int, v view) (branch []int, target int) {
-	key := fmt.Sprint(targets, v)
+func (g *pullGraph) branches(targets []int, v view, through bool) (branch []int, target int) {
+	key := fmt.Sprint(targets, v, through)
 	if branch = g.split[key]; branch != nil {
 		return branch, branch[len(g.names)]
 	}
@@ -546,9 +582,9 @@ func (g *pullGraph) branches(targets []int, v view) (branch []int, target int) {
 		case n == end:
 			return targets
 		case last[n]:
-			return append(slices.Clone(g.next[n]), end)
+			return append(slices.Clone(g.neighbors(n, through)), end)
 		}
-		return g.next[n]
+		return g.neighbors(n, through)
 	}
 	// A search in depth finds the parts that hold together without any single point. Each hangs on one point, which is
 	// where everything in it goes through.
@@ -751,7 +787,8 @@ func (g *pullGraph) spot(x pulledMAC) spot {
 
 func (g *pullGraph) findSpot(at place) spot {
 	if g.plain(at) {
-		return spot{at: at, points: []int{g.at[nodeKey(at.node)]}, twin: -1}
+		// A router passes nothing on within a network, but whoever is on it has the same ways as the router itself.
+		return spot{at: at, points: g.pointsOf(at.node), twin: -1}
 	}
 	s := spot{at: at, points: []int{g.plug(at)}, twin: -1}
 	switch near := g.near[at]; {
@@ -805,6 +842,8 @@ type pulledGateway struct {
 	named map[spaceNet]bool
 	// families is in how many IPv4 networks it is, and in how many of IPv6. An address of each is still one place.
 	families map[bool]int
+	// guessed says that it stands for the part that has most, and that the real one could be in another part.
+	guessed bool
 }
 
 // routes reports whether a machine says that it routes, by what kind of device it is or by what it says to its
@@ -839,18 +878,36 @@ type puller struct {
 	// the switches that know it.
 	on map[string]uint32
 	by map[string]bool
-	// cuts are the networks and VLANs in which somebody loses the gateway.
-	cuts map[lostIn]bool
+	// judgedIn are the networks and VLANs in which somebody loses the gateway, or may lose it.
+	judgedIn map[lostIn]bool
 	// vlans has the network of each VLAN, where everybody who has an address in it agrees.
 	vlans map[siteVLAN]spaceNet
-	// mays are the same where they may lose it.
-	mays map[lostIn]bool
 	// decided are the verdicts, goOn the names that mayGoOn returns, by VLAN and part, and left what portLeft has found out.
 	decided map[string]ruling
 	goOn    map[int]map[int]string
 	left    map[string]bool
 	// isGone is what gone has found out.
 	isGone map[*pulledGateway]bool
+	// anchored is what anchors returns, largest what bySize has found out, and weights are how many devices are on a machine.
+	anchored []*pulledGateway
+	largest  map[partOf]*pulledGateway
+	weights  map[string]int
+	// users are the devices that are known to use each gateway, and competed what compete has found out.
+	users    map[*pulledGateway]map[string]bool
+	competed map[string]theRest
+	// off are the machines that are cut off, with what's pulled itself, and maybeOff those of which it can't be said. farSide is what beyond has found
+	// out, and nodeAt are the machines by their points.
+	off, maybeOff map[string]bool
+	farSides      map[farSide]side
+	held          map[int]bool
+	fell          map[int]map[int]*apartFrom
+	joins         map[view]func(n int) int
+	nodeAt        map[int]string
+	measuredIn    map[spaceNet][]*pulledGateway
+	// lostOn are all devices that are cut off, by the group that they're in. The answer only lists some.
+	lostOn map[*apiv1.WhatIfPulledResponse_Group][]string
+	// inVLAN are the VLANs that each device is in.
+	inVLAN map[string][]uint32
 	// looks is how many times it was looked for another way, only to name it.
 	looks int
 	resp  *apiv1.WhatIfPulledResponse
@@ -969,18 +1026,6 @@ func (p *puller) findGateways() {
 	}
 }
 
-// measured returns the gateways that a network is measured against: those that somebody names. If nobody does, it's
-// those that are routers, or have an address in several networks.
-func (p *puller) measured(n spaceNet) []*pulledGateway {
-	named := slices.DeleteFunc(slices.Clone(p.gateways[n]), func(g *pulledGateway) bool { return !g.named[n] })
-	if len(named) > 0 {
-		return named
-	}
-	return slices.DeleteFunc(slices.Clone(p.gateways[n]), func(g *pulledGateway) bool {
-		return p.passes(g.GetNodeId()) && g.families[n.net.Addr().Is4()] < 2
-	})
-}
-
 // guessed reports whether a gateway is only one because it says that it routes, and is in several networks.
 func (p *puller) guessed(g *pulledGateway, n spaceNet) bool {
 	return !g.named[n] && p.passes(g.GetNodeId())
@@ -1009,7 +1054,12 @@ type verdict struct {
 	vlans bool
 	// through is the switch that nobody reads, if that's why nobody knows.
 	through string
+	// absent says that it isn't connected with anything even now, such as on a port that's down. Then it stays as it is.
+	absent bool
 }
+
+// open says that it can't be said.
+func (v verdict) open() bool { return v.outcome == unknown }
 
 func (p *puller) judge(points []int, vlan int, n spaceNet) *verdict {
 	key := fmt.Sprint(points, vlan, n)
@@ -1027,21 +1077,23 @@ type ruling struct {
 	cut, may, missing, way bool
 	targets                []int
 	read                   bool
+	// routed says that the way can go through routers.
+	routed bool
+	// guessed says that it goes by the part that has most, and that this isn't certain.
+	guessed bool
 }
 
 func (p *puller) work(points []int, vlan int, n spaceNet) *verdict {
 	d := p.decide(points, vlan, n)
-	if d.cut {
-		p.cuts[lostIn{vlan, n}] = true
-	}
-	if d.may {
-		p.mays[lostIn{vlan, n}] = true
+	p.guess(d, true)
+	if d.cut || d.may {
+		p.judgedIn[lostIn{vlan, n}] = true
 	}
 	if d.missing {
-		p.missing(points, d.targets, vlan)
+		p.missing(points, d, vlan)
 	}
 	if d.way {
-		p.way(points, d.targets, vlan, d.read)
+		p.way(points, d, vlan)
 	}
 	return &d.verdict
 }
@@ -1057,32 +1109,31 @@ func (p *puller) decide(points []int, vlan int, n spaceNet) ruling {
 	return d
 }
 
-func (p *puller) decideAnew(points []int, vlan int, n spaceNet) ruling {
+func (p *puller) decideAnew(points []int, vlan int, n spaceNet) (is ruling) {
 	cant := func(why apiv1.WhatIfPulledResponse_Unknown_Reason) ruling {
 		return ruling{verdict: verdict{outcome: unknown, reason: why}}
 	}
-	all, named := p.gateways[n], p.measured(n)
-	if len(named) == 0 {
-		return cant(apiv1.WhatIfPulledResponse_Unknown_REASON_NO_GATEWAY)
-	}
-	reaches := func(v view, list []*pulledGateway) (found []*pulledGateway) {
-		part := p.parts(v)
-		for _, g := range list {
-			if slices.ContainsFunc(g.points, func(to int) bool {
-				return part[to] >= 0 && slices.ContainsFunc(points, func(from int) bool { return part[from] == part[to] })
-			}) {
-				found = append(found, g)
-			}
+	all, own := p.gateways[n], vlan
+	against := p.restFor(points, vlan, n)
+	reaches := func(v view, list []*pulledGateway) []*pulledGateway {
+		if against.own {
+			return p.reached(points, v, list)
 		}
-		return found
+		return p.joinedWith(points, v, list)
 	}
-	before := reaches(view{vlan: vlan}, named)
-	if len(before) == 0 {
-		if !slices.ContainsFunc(named, func(g *pulledGateway) bool { return len(g.points) > 0 }) {
-			return cant(apiv1.WhatIfPulledResponse_Unknown_REASON_GATEWAY_NOT_PLACED)
+	if len(against.gateways) == 0 {
+		return ruling{verdict: verdict{absent: true}}
+	}
+	before, vlan, rest := against.gateways, against.vlan, !against.own
+	defer func() {
+		// It's all the same which of the possible gateways it is if they can all be reached, or none of them.
+		open := func(by theRest, v view) bool {
+			left := len(p.joinedWith(points, v, by.possible))
+			return by.guessed && (len(by.possible) == 0 || left > 0 && left < len(by.possible))
 		}
-		return cant(apiv1.WhatIfPulledResponse_Unknown_REASON_NO_WAY)
-	}
+		is.routed = rest
+		is.guessed = !is.may && (open(against, view{vlan: against.vlan, after: true}) || against.read != nil && open(*against.read, view{vlan: against.vlan, after: true, read: true}))
+	}()
 	pointsOf := func(list []*pulledGateway) (all []int) {
 		for _, g := range list {
 			all = append(all, g.points...)
@@ -1093,13 +1144,22 @@ func (p *puller) decideAnew(points []int, vlan int, n spaceNet) ruling {
 	// isn't needed. Only if there's none, it can make it less certain.
 	unseen, read, base := len(p.between()) > 0, false, before
 	after := reaches(view{vlan: vlan, after: true}, before)
-	lostSome := len(after) < len(before)
+	lostSome := !rest && len(after) < len(before)
 	if unseen {
-		if left := reaches(view{vlan: vlan, after: true, read: true}, before); len(left) > 0 {
-			read, base = true, reaches(view{vlan: vlan, read: true}, before)
-			lostSome = lostSome || len(left) < len(base)
-			after = left
+		known := before // those that count by what's read alone
+		if against.read != nil {
+			known = slices.DeleteFunc(slices.Clone(before), func(g *pulledGateway) bool { return !slices.Contains(against.read.gateways, g) })
 		}
+		if left := reaches(view{vlan: vlan, after: true, read: true}, known); len(left) > 0 {
+			read, base = true, reaches(view{vlan: vlan, read: true}, before)
+			lostSome = lostSome || !rest && len(left) < len(base)
+			after = left
+		} else if len(known) > 0 {
+			base = known
+		}
+	}
+	if rest && len(after) > 0 && (read || !unseen) {
+		base = after // any of them will do
 	}
 	targets := pointsOf(base)
 	// When spanning tree shows an active path to the same gateways, only branches on that active
@@ -1108,21 +1168,50 @@ func (p *puller) decideAnew(points []int, vlan int, n spaceNet) ruling {
 	if len(reaches(view{vlan: vlan, active: true, read: read}, base)) == len(base) {
 		touchView.active = true
 	}
-	untouched := func() bool { return p.pulled.point < 0 || !p.touched(points, targets, touchView) }
+	// Whoever can only reach the named gateway by the cables alone, and another router of the network in their own VLAN, uses one of the two, and
+	// nobody can tell which: a switch doesn't always list all of its VLANs. So without either one, it can't be said.
+	other, onOther := vlan, p.alsoServe(n)
+	if against.own && own != vlan {
+		if near := p.reached(points, view{vlan: own}, onOther); len(near) > 0 {
+			other, onOther = own, near
+			if len(after) > 0 && p.losesAll(points, own, near) {
+				d := cant(apiv1.WhatIfPulledResponse_Unknown_REASON_ANOTHER_ROUTER)
+				d.may = true
+				return d
+			}
+		}
+	}
+	untouched := func() bool { return p.pulled.point < 0 || !p.touched(points, targets, touchView, rest) }
+	// None of the ways has their VLAN, as far as the switches say. It must have been on the one that's pulled, since they're there. That it's on another
+	// one as well is nowhere.
+	if own != vlan && len(after) > 0 && !untouched() {
+		after, targets = nil, pointsOf(before)
+	}
 	switch {
 	case len(after) == 0:
 		if len(reaches(view{vlan: vlan, active: true}, before)) == 0 {
 			// The only mapped path was blocked by spanning tree, so the real active way isn't on the map.
 			return cant(apiv1.WhatIfPulledResponse_Unknown_REASON_NO_WAY)
 		}
-		if s := p.mayGoOn(points, vlan); s != "" && slices.ContainsFunc(before, func(g *pulledGateway) bool { return !p.gone(g) }) {
+		if s := p.mayGoOn(points, own); s != "" && slices.ContainsFunc(before, func(g *pulledGateway) bool { return !p.gone(g) }) {
 			d := cant(apiv1.WhatIfPulledResponse_Unknown_REASON_BETWEEN)
 			d.through, d.may, d.targets, d.missing = s, true, targets, true
 			return d
 		}
-		return ruling{verdict: verdict{outcome: lost, gateways: before, router: len(reaches(view{vlan: vlan, after: true}, all)) > 0}, cut: true, missing: true, targets: targets}
+		// Somebody names one gateway, and there can be another one. Whoever uses that keeps it.
+		if against.own && len(p.reached(points, view{vlan: other, after: true}, onOther)) > 0 {
+			d := cant(apiv1.WhatIfPulledResponse_Unknown_REASON_ANOTHER_ROUTER)
+			d.may = true
+			return d
+		}
+		d := ruling{verdict: verdict{outcome: lost, gateways: before, router: len(reaches(view{vlan: own, after: true}, all)) > 0}, cut: true, missing: true, targets: targets}
+		if rest {
+			d.gateways, d.router = nil, false
+		}
+		return d
 	case unseen && !read:
-		if !lostSome && untouched() {
+		// Nobody can vouch for the way that's left, so it isn't enough that one of several gateways is.
+		if len(after) == len(before) && untouched() {
 			return ruling{}
 		}
 		d := cant(apiv1.WhatIfPulledResponse_Unknown_REASON_BETWEEN)
@@ -1131,7 +1220,7 @@ func (p *puller) decideAnew(points []int, vlan int, n spaceNet) ruling {
 	case lostSome:
 		gone := slices.DeleteFunc(slices.Clone(before), func(g *pulledGateway) bool { return slices.Contains(after, g) })
 		d := ruling{verdict: verdict{outcome: anotherGateway, gateways: gone}, targets: pointsOf(after), read: read}
-		if p.pulled.point >= 0 && p.touched(points, d.targets, touchView) {
+		if p.pulled.point >= 0 && p.touched(points, d.targets, touchView, rest) {
 			d.vlans = len(reaches(view{vlan: vlan, after: true, vouched: true, read: read}, after)) == 0
 			d.way = true
 		}
@@ -1147,62 +1236,36 @@ func (p *puller) decideAnew(points []int, vlan int, n spaceNet) ruling {
 	return d
 }
 
-// readWay reports whether some points still have a way in a VLAN over what's read to any gateway of some networks. It only says no if there's something that
-// nobody reads: without that, there's nothing to doubt.
-func (p *puller) readWay(points []int, vlan int, networks []spaceNet) bool {
-	if len(p.between()) == 0 {
-		return true
-	}
-	after := p.parts(view{vlan: vlan, after: true, read: true})
-	for _, n := range networks {
-		for _, g := range p.measured(n) {
-			if slices.ContainsFunc(g.points, func(to int) bool {
-				return after[to] >= 0 && slices.ContainsFunc(points, func(from int) bool { return after[from] == after[to] })
-			}) {
-				return true
-			}
-		}
-	}
-	return false
+// losesAll reports whether none of some gateways can be reached any more, or only through a machine that nobody reads if that wasn't so before.
+func (p *puller) losesAll(points []int, vlan int, list []*pulledGateway) bool {
+	return len(p.reached(points, view{vlan: vlan, after: true}, list)) == 0 ||
+		len(p.reached(points, view{vlan: vlan, read: true}, list)) > 0 && len(p.reached(points, view{vlan: vlan, after: true, read: true}, list)) == 0
 }
 
-// mayBeCut returns the name of what nobody reads, if that's why nobody knows whether some points lose a gateway of some networks.
-func (p *puller) mayBeCut(points []int, vlan int, networks []spaceNet) string {
-	if len(p.between()) == 0 {
-		return ""
-	}
-	for _, n := range networks {
-		if d := p.decide(points, vlan, n); d.may {
-			return d.through
-		}
-	}
-	return ""
-}
-
-// touched reports whether some way from the points to the targets goes through what was pulled.
-func (p *puller) touched(points, targets []int, v view) bool {
+// touched reports whether some way from the points to the targets goes through what was pulled. through says that it can go through routers, too.
+func (p *puller) touched(points, targets []int, v view, through bool) bool {
 	if p.parts(v)[p.pulled.point] < 0 {
 		return false
 	}
 	if slices.ContainsFunc(points, func(n int) bool { return slices.Contains(targets, n) }) {
 		return false // it's right where a gateway is
 	}
-	branch, target := p.branches(targets, v)
+	branch, target := p.branches(targets, v, through)
 	return slices.ContainsFunc(points, func(n int) bool { return n == p.pulled.point || branch[n] >= 0 && target >= 0 && branch[n] != target })
 }
 
 // way notes over which cable the other way goes: the first one that the shortest way until now doesn't take.
-func (p *puller) way(points, targets []int, vlan int, read bool) {
+func (p *puller) way(points []int, d ruling, vlan int) {
 	if p.looks++; p.looks > maxPulledLooks {
 		return
 	}
-	before := p.path(points, targets, view{vlan: vlan, active: true, read: read})
+	before := p.path(points, d.targets, view{vlan: vlan, active: true, read: d.read}, d.routed)
 	if before == nil {
-		before = p.path(points, targets, view{vlan: vlan, read: read})
+		before = p.path(points, d.targets, view{vlan: vlan, read: d.read}, d.routed)
 	}
-	after := p.path(points, targets, view{vlan: vlan, after: true, sure: true, read: read})
+	after := p.path(points, d.targets, view{vlan: vlan, after: true, sure: true, read: d.read}, d.routed)
 	if after == nil {
-		after = p.path(points, targets, view{vlan: vlan, after: true, read: read})
+		after = p.path(points, d.targets, view{vlan: vlan, after: true, read: d.read}, d.routed)
 	}
 	for i, n := range after {
 		l := p.cables[n]
@@ -1234,11 +1297,11 @@ func (p *puller) way(points, targets []int, vlan int, read bool) {
 }
 
 // missing notes where there'd be another way if a VLAN were on it.
-func (p *puller) missing(points, targets []int, vlan int) {
+func (p *puller) missing(points []int, d ruling, vlan int) {
 	if p.looks++; vlan == 0 || p.looks > maxPulledLooks {
 		return
 	}
-	for _, n := range p.path(points, targets, view{after: true, read: true}) {
+	for _, n := range p.path(points, d.targets, view{after: true, read: true}, d.routed) {
 		at, ok := p.sockets[n]
 		if !ok || p.carries(at, vlan) {
 			continue
@@ -1347,10 +1410,10 @@ func (p *puller) fateOf(c connection) []fate {
 		return fate{verdict{outcome: unknown, reason: why}, s, network, c.quiet, c.cached}
 	}
 	if len(nets) == 0 {
-		return []fate{cant(apiv1.WhatIfPulledResponse_Unknown_REASON_NO_NETWORK, "")}
+		nets = []spaceNet{{}} // it's still connected with the others, or it isn't
 	}
 	if s.maybe != nil && p.pulled.node != "" && slices.Contains(s.maybe, p.pulled.node) {
-		return []fate{cant(apiv1.WhatIfPulledResponse_Unknown_REASON_BEHIND_WHICH, nets[0].net.String())}
+		return []fate{cant(apiv1.WhatIfPulledResponse_Unknown_REASON_BEHIND_WHICH, netName(nets[0]))}
 	}
 	var out []fate
 	for _, n := range nets {
@@ -1362,7 +1425,9 @@ func (p *puller) fateOf(c connection) []fate {
 			} else if s.twin >= 0 {
 				switch other := p.inVLANs(c, []int{s.twin}, n); other.outcome {
 				case stays:
-					v.outcome = onBoth
+					if !other.absent {
+						v.outcome = onBoth
+					}
 				case anotherWay, maybeWay, anotherGateway:
 					v = other // the other switch isn't certain either
 				case unknown:
@@ -1372,9 +1437,17 @@ func (p *puller) fateOf(c connection) []fate {
 				}
 			}
 		}
-		out = append(out, fate{v, s, n.net.String(), c.quiet, c.cached})
+		out = append(out, fate{v, s, netName(n), c.quiet, c.cached})
 	}
 	return out
+}
+
+// netName is "" for a network that nobody knows.
+func netName(n spaceNet) string {
+	if !n.net.IsValid() {
+		return ""
+	}
+	return n.net.String()
 }
 
 // inVLANs judges a connection in one network. If it's in several VLANs, only the network's own counts. If nobody knows
@@ -1387,11 +1460,14 @@ func (p *puller) inVLANs(c connection, points []int, n spaceNet) verdict {
 	worst, dies, lives := verdict{outcome: unknown}, false, false
 	for i, vlan := range own {
 		v := *p.judge(points, vlan, n)
-		dies, lives = dies || v.outcome == lost, lives || v.outcome != lost && v.outcome != unknown
+		dies, lives = dies || v.outcome == lost, lives || v.outcome != lost && v.outcome != unknown && !v.absent
 		// In a VLAN that isn't this network's, there can be no way to begin with.
-		if i == 0 || worst.outcome == unknown || v.outcome != unknown && v.outcome > worst.outcome {
+		if i == 0 || !v.absent && (worst.absent || worst.outcome == unknown || v.outcome != unknown && v.outcome > worst.outcome) {
 			worst = v
 		}
+	}
+	if dies && lives && !n.net.IsValid() {
+		return verdict{} // one of them is enough to stay connected
 	}
 	if dies && lives {
 		return verdict{outcome: unknown, reason: apiv1.WhatIfPulledResponse_Unknown_REASON_WHICH_VLAN}
@@ -1410,7 +1486,7 @@ func whatIfPulled(in *pullInput, req *apiv1.WhatIfPulledRequest) (*apiv1.WhatIfP
 }
 
 func newPuller(in *pullInput) *puller {
-	return &puller{pullGraph: newPullGraph(in), gateways: map[spaceNet][]*pulledGateway{}, known: map[string]*pulledGateway{}, verdicts: map[string]*verdict{}, on: map[string]uint32{}, by: map[string]bool{}, cuts: map[lostIn]bool{}, mays: map[lostIn]bool{}, decided: map[string]ruling{}, goOn: map[int]map[int]string{}, left: map[string]bool{}, isGone: map[*pulledGateway]bool{}, resp: &apiv1.WhatIfPulledResponse{}}
+	return &puller{pullGraph: newPullGraph(in), gateways: map[spaceNet][]*pulledGateway{}, known: map[string]*pulledGateway{}, verdicts: map[string]*verdict{}, on: map[string]uint32{}, by: map[string]bool{}, judgedIn: map[lostIn]bool{}, decided: map[string]ruling{}, goOn: map[int]map[int]string{}, left: map[string]bool{}, isGone: map[*pulledGateway]bool{}, largest: map[partOf]*pulledGateway{}, weights: map[string]int{}, competed: map[string]theRest{}, off: map[string]bool{}, maybeOff: map[string]bool{}, farSides: map[farSide]side{}, held: map[int]bool{}, fell: map[int]map[int]*apartFrom{}, joins: map[view]func(n int) int{}, measuredIn: map[spaceNet][]*pulledGateway{}, lostOn: map[*apiv1.WhatIfPulledResponse_Group][]string{}, inVLAN: map[string][]uint32{}, resp: &apiv1.WhatIfPulledResponse{}}
 }
 
 func (p *puller) answer(req *apiv1.WhatIfPulledRequest) (*apiv1.WhatIfPulledResponse, error) {
@@ -1422,33 +1498,46 @@ func (p *puller) answer(req *apiv1.WhatIfPulledRequest) (*apiv1.WhatIfPulledResp
 	p.findGateways()
 	connections := p.connections()
 	p.findVLANs(connections)
-	p.countDevices(connections)
+	for _, c := range connections {
+		if s := p.spot(c.pulledMAC); !c.quiet {
+			p.weights[cmp.Or(s.through, s.at.node)]++
+		}
+	}
+	p.findUsers(connections)
+	others, groups, total := p.countDevices(connections)
+	left := p.placeless(others, groups)
 	p.behind()
+	p.countPlaceless(left)
+	p.putGroups(groups, total)
+	for _, m := range p.resp.GetBehind() {
+		m.Devices = p.on[m.GetNodeId()]
+	}
 	p.countEyes()
 	p.putGateways()
 	p.goesBy(req)
 	r := p.resp
-	r.SitesRead = asCount(len(p.in.sites))
-	r.AtLeast = r.GetSitesRead() > 0 || r.GetOnlyRouterKnows() > 0 || len(r.GetUnknown())+len(r.GetGoesBy()) > 0 || slices.ContainsFunc(r.GetGateways(), func(g *apiv1.WhatIfPulledResponse_Gateway) bool { return len(g.GetGuessedFor()) > 0 }) || r.GetAnotherWay()+r.GetMaybeAnotherWay()+r.GetAnotherGateway() > 0 || slices.ContainsFunc(r.GetBehind(), func(m *apiv1.WhatIfPulledResponse_Machine) bool {
-		return !m.GetRead() && (m.GetKind() != apiv1.TopologyNode_KIND_ACCESS_POINT || m.GetDevices() == 0) || m.GetStale()
+	slices.SortFunc(r.Unknown, func(a, b *apiv1.WhatIfPulledResponse_Unknown) int {
+		return cmp.Or(cmp.Compare(b.GetDevices(), a.GetDevices()), cmp.Compare(a.GetReason(), b.GetReason()), strings.Compare(a.GetNetwork(), b.GetNetwork()), strings.Compare(a.GetThrough(), b.GetThrough()))
+	})
+	r.SitesRead, r.Apart = asCount(len(p.in.sites)), p.apart()
+	// There can be more if what's cut off doesn't say who's on it.
+	r.AtLeast = r.GetSitesRead() > 0 || r.GetOnlyRouterKnows() > 0 || len(r.GetGoesBy()) > 0 || slices.ContainsFunc(r.GetBehind(), func(m *apiv1.WhatIfPulledResponse_Machine) bool {
+		return !m.GetWayUnknown() && (!m.GetRead() && m.GetKind() != apiv1.TopologyNode_KIND_ACCESS_POINT || m.GetStale())
 	})
 	return r, nil
 }
 
-func (p *puller) countDevices(connections []connection) {
-	machines := map[string]bool{}
-	for _, n := range p.m.nodes {
-		if n.GetDevice() != nil {
-			machines[n.GetDevice().GetId()] = true
-		}
-	}
-	for _, gw := range p.in.gateways {
-		machines[gw.device] = true // it's what the others are measured against
-	}
+// countDevices returns the devices whose place is known, the groups that the lost ones are in, and how many are on each port and machine.
+func (p *puller) countDevices(connections []connection) (machines map[string]bool, groups map[string]*pulledGroup, total map[place]map[string]bool) {
+	machines, groups, total = p.machines(), map[string]*pulledGroup{}, map[place]map[string]bool{}
 	fates := map[string][]fate{}
-	total := map[place]map[string]bool{}
 	for _, x := range connections {
 		at := p.m.at(x.at.node, x.at.port)
+		for _, vlan := range x.vlans {
+			if v := asCount(vlan); v != 0 && !slices.Contains(p.inVLAN[x.device], v) {
+				p.inVLAN[x.device] = append(p.inVLAN[x.device], v)
+			}
+		}
 		for _, k := range []place{at, {node: at.node}} {
 			if total[k] == nil {
 				total[k] = map[string]bool{}
@@ -1466,7 +1555,6 @@ func (p *puller) countDevices(connections []connection) {
 	}
 
 	r := p.resp
-	groups := map[string]*pulledGroup{}
 	type why struct {
 		reason  apiv1.WhatIfPulledResponse_Unknown_Reason
 		network string
@@ -1482,7 +1570,7 @@ func (p *puller) countDevices(connections []connection) {
 			worst = list[i]
 		}
 		// Where it was last heard isn't a connection that it has, and one that depends on something else isn't certain.
-		keeps := slices.ContainsFunc(list, func(f fate) bool { return !f.quiet && (f.outcome == stays || f.outcome == onBoth) })
+		keeps := slices.ContainsFunc(list, func(f fate) bool { return !f.quiet && (f.outcome == stays && !f.absent || f.outcome == onBoth) })
 		quiet := !slices.ContainsFunc(list, func(f fate) bool { return !f.quiet })
 		if worst.outcome == lost && keeps {
 			r.AlsoElsewhere++
@@ -1499,7 +1587,7 @@ func (p *puller) countDevices(connections []connection) {
 		if i := slices.IndexFunc(list, func(f fate) bool { return f.outcome == unknown && f.through != "" && !f.quiet }); worst.outcome == lost && i >= 0 {
 			worst = list[i]
 		}
-		if worst.outcome == unknown && worst.reason == apiv1.WhatIfPulledResponse_Unknown_REASON_NO_WAY && quiet {
+		if quiet && !slices.ContainsFunc(list, func(f fate) bool { return !f.absent }) {
 			// Its port is down, so it isn't there any more. It could be anywhere.
 			gone[id] = true
 			continue
@@ -1512,6 +1600,7 @@ func (p *puller) countDevices(connections []connection) {
 		case unknown:
 			if !keeps {
 				unknowns[why{worst.reason, worst.network, worst.through}]++
+				p.list(id, worst.spot, true, groups)
 			}
 		case anotherWay, maybeWay:
 			if worst.outcome == anotherWay {
@@ -1537,7 +1626,6 @@ func (p *puller) countDevices(connections []connection) {
 		case stays:
 		}
 	}
-	p.putGroups(groups, total)
 	for w, n := range unknowns {
 		r.Unknown = append(r.Unknown, &apiv1.WhatIfPulledResponse_Unknown{Reason: w.reason, Network: w.network, Devices: n, Through: w.through})
 	}
@@ -1549,91 +1637,14 @@ func (p *puller) countDevices(connections []connection) {
 			p.in.placeless = append(p.in.placeless, c.pulledMAC)
 		}
 	}
-	p.countPlaceless(machines)
-	slices.SortFunc(r.Unknown, func(a, b *apiv1.WhatIfPulledResponse_Unknown) int {
-		return cmp.Or(cmp.Compare(b.GetDevices(), a.GetDevices()), cmp.Compare(a.GetReason(), b.GetReason()), strings.Compare(a.GetNetwork(), b.GetNetwork()), strings.Compare(a.GetThrough(), b.GetThrough()))
-	})
-}
-
-// countPlaceless counts the devices that have an address and no known place. They could be behind what's pulled if their
-// network loses its gateway for anybody there, or for a switch or a port: that nobody is known to be on it says nothing
-// about them. The others are those whose place is known.
-func (p *puller) countPlaceless(others map[string]bool) {
-	hit := map[spaceNet]bool{}
-	for c := range p.cuts {
-		hit[c.spaceNet] = true
-	}
-	for c := range p.mays {
-		hit[c.spaceNet] = true
-	}
-	var spots [][]int
-	for id := range p.m.nodes {
-		if d := p.m.devices[id]; d == nil || !d.eye {
-			spots = append(spots, p.pointsOf(id))
-		}
-	}
-	for at := range p.pulled.ports {
-		if n, ok := p.at[plugKey(p.m.at(at.node, at.port))]; ok {
-			spots = append(spots, []int{n})
-		}
-	}
-	for n, all := range p.gateways {
-		vlans := []int{0}
-		for at, own := range p.vlans {
-			if own == n {
-				vlans = append(vlans, at.vlan)
-			}
-		}
-		for _, points := range spots {
-			for _, vlan := range vlans {
-				if hit[n] {
-					break
-				}
-				_, hit[n] = p.cutOff(points, vlan, []spaceNet{n})
-			}
-		}
-		hit[n] = hit[n] || slices.ContainsFunc(all, func(g *pulledGateway) bool { return g.GetPulled() })
-	}
-	// Without a gateway to measure against, it can never be said.
-	for _, n := range p.networks {
-		hit[n] = hit[n] || !slices.ContainsFunc(p.measured(n), func(g *pulledGateway) bool { return len(g.points) > 0 })
-	}
-	type why struct {
-		foreign bool
-		network string
-	}
-	found := map[why]map[string]bool{}
-	for _, x := range p.in.placeless {
-		if others[x.device] || p.in.eyeDevices[x.device] {
-			continue
-		}
-		nets := p.netsOf(x)
-		w := why{foreign: x.foreign}
-		// The provider's are on the far side of the router, so it takes the router to cut them off.
-		if i := slices.IndexFunc(nets, func(n spaceNet) bool {
-			return hit[n] && (!x.foreign || slices.ContainsFunc(p.gateways[n], func(g *pulledGateway) bool { return g.GetPulled() }))
-		}); i >= 0 {
-			w.network = nets[i].net.String()
-		} else if len(nets) > 0 || x.foreign || others[x.device] {
-			continue
-		}
-		if found[w] == nil {
-			found[w] = map[string]bool{}
-		}
-		found[w][x.device] = true
-	}
-	for w, devices := range found {
-		reason := apiv1.WhatIfPulledResponse_Unknown_REASON_NO_PLACE
-		if w.foreign {
-			reason = apiv1.WhatIfPulledResponse_Unknown_REASON_NOT_OURS
-		}
-		p.resp.Unknown = append(p.resp.Unknown, &apiv1.WhatIfPulledResponse_Unknown{Reason: reason, Network: w.network, Devices: asCount(len(devices))})
-	}
+	return machines, groups, total
 }
 
 type pulledGroup struct {
 	*apiv1.WhatIfPulledResponse_Group
 	ports map[string]int
+	// through is the node that they're behind.
+	through string
 }
 
 // lose counts a device that has no way left.
@@ -1660,17 +1671,30 @@ func (p *puller) lose(id string, list []fate, worst fate, groups map[string]*pul
 	if router {
 		r.StillHasRouter++
 	}
-	at := worst.spot.at
-	key := at.node + " " + worst.spot.through
+	p.on[cmp.Or(worst.spot.through, worst.spot.at.node)]++
+	p.by[worst.spot.at.node] = true
+	p.list(id, worst.spot, false, groups)
+}
+
+// list puts a device among those of its switch, or of what it's behind there.
+func (p *puller) list(id string, s spot, may bool, groups map[string]*pulledGroup) {
+	d, at := p.in.owners[id], s.at
+	key := fmt.Sprint(at.node, " ", s.through, " ", may)
 	if groups[key] == nil {
-		groups[key] = &pulledGroup{&apiv1.WhatIfPulledResponse_Group{NodeId: at.node, Name: p.m.nodes[at.node].GetName(), Through: p.m.nodes[worst.spot.through].GetName()}, map[string]int{}}
+		groups[key] = &pulledGroup{&apiv1.WhatIfPulledResponse_Group{NodeId: at.node, Name: p.m.nodes[at.node].GetName(), Through: p.m.nodes[s.through].GetName(), May: may}, map[string]int{}, s.through}
 	}
-	p.on[cmp.Or(worst.spot.through, at.node)]++
-	p.by[at.node] = true
 	g := groups[key]
 	g.Devices++
-	g.ports[at.port]++
-	g.List = append(g.List, &apiv1.WhatIfPulledResponse_Device{Device: &apiv1.Named{Id: id, Name: d.name}, Critical: d.critical, Known: d.known, Port: at.port})
+	if at.port != "" {
+		g.ports[at.port]++
+	}
+	p.lostOn[g.WhatIfPulledResponse_Group] = append(p.lostOn[g.WhatIfPulledResponse_Group], id)
+	g.List = append(g.List, &apiv1.WhatIfPulledResponse_Device{Device: &apiv1.Named{Id: id, Name: d.name}, Critical: d.critical, Known: d.known, Port: at.port, Vlans: slices.Sorted(slices.Values(p.inVLAN[id]))})
+	for _, v := range p.inVLAN[id] {
+		if !slices.Contains(g.Vlans, v) {
+			g.Vlans = append(g.Vlans, v)
+		}
+	}
 }
 
 // sortPulled puts the critical ones first, and then those that somebody knows.
@@ -1692,6 +1716,13 @@ func (p *puller) putGroups(groups map[string]*pulledGroup, total map[place]map[s
 			}
 			return cmp.Or(order(a)-order(b), strings.Compare(a, b))
 		})
+		slices.Sort(g.Vlans)
+		g.ThroughNodeId, g.PortsDeviceId = g.through, p.m.nodes[g.GetNodeId()].GetDevice().GetId()
+		if through := p.m.nodes[g.through]; g.through != "" {
+			g.DeviceId = through.GetDevice().GetId()
+		} else {
+			g.DeviceId = p.m.nodes[g.GetNodeId()].GetDevice().GetId()
+		}
 		// A query finds whole ports and whole switches. It mustn't find more than what's lost.
 		if d := p.m.devices[g.GetNodeId()]; d != nil && d.device != nil {
 			whole := with("switch", d.device.GetId())
@@ -1704,7 +1735,7 @@ func (p *puller) putGroups(groups map[string]*pulledGroup, total map[place]map[s
 		p.resp.Groups = append(p.resp.Groups, g.WhatIfPulledResponse_Group)
 	}
 	slices.SortFunc(p.resp.Groups, func(a, b *apiv1.WhatIfPulledResponse_Group) int {
-		return cmp.Or(cmp.Compare(b.GetDevices(), a.GetDevices()), strings.Compare(a.GetName(), b.GetName()), strings.Compare(a.GetNodeId(), b.GetNodeId()), strings.Compare(a.GetThrough(), b.GetThrough()))
+		return cmp.Or(oldLast(!a.GetMay(), !b.GetMay()), cmp.Compare(b.GetDevices(), a.GetDevices()), strings.Compare(a.GetName(), b.GetName()), strings.Compare(a.GetNodeId(), b.GetNodeId()), strings.Compare(a.GetThrough(), b.GetThrough()))
 	})
 	var wanted []int
 	for _, g := range p.resp.GetGroups() {
@@ -1716,25 +1747,6 @@ func (p *puller) putGroups(groups map[string]*pulledGroup, total map[place]map[s
 			g.List, g.More = g.GetList()[:most], asCount(n-most)
 		}
 	}
-}
-
-// cutOff reports whether there was a way from some points to a gateway of some network, and whether there's a network
-// without one now. A gateway of another network is no way out.
-func (p *puller) cutOff(points []int, vlan int, networks []spaceNet) (had, lost bool) {
-	before, after := p.parts(view{vlan: vlan, active: true}), p.parts(view{vlan: vlan, after: true})
-	for _, n := range networks {
-		was, is := false, false
-		for _, g := range p.measured(n) {
-			for _, to := range g.points {
-				for _, n := range points {
-					was = was || before[n] >= 0 && before[n] == before[to]
-					is = is || after[n] >= 0 && after[n] == after[to]
-				}
-			}
-		}
-		had, lost = had || was, lost || was && !is
-	}
-	return had, lost
 }
 
 // between are the machines that pass on what others say, and of which nobody knows what else is connected to them: switches that nobody polls and
@@ -1854,113 +1866,44 @@ func (p *puller) portLeft(node string) bool {
 	return p.left[node]
 }
 
-// alone reports whether some points had a way to any gateway, and have none now.
-func (p *puller) alone(points []int) bool {
-	had, has := false, false
-	for n := range p.gateways {
-		was, lost := p.cutOff(points, 0, []spaceNet{n})
-		had, has = had || was, has || was && !lost
-	}
-	return had && !has
-}
-
-// maybeCutOff reports whether the full view had a way from some points to a gateway of networks,
-// the active (non-blocked) view did not, and no way is left after what was pulled. In that case the
-// active way runs off-map, or the blocked link has taken over since it was read. So Panoptes can't say whether the machine
-// would be cut off, also if the blocked link itself is what was picked.
-func (p *puller) maybeCutOff(points []int, vlan int, networks []spaceNet) bool {
-	full, active, after := p.parts(view{vlan: vlan}), p.parts(view{vlan: vlan, active: true}), p.parts(view{vlan: vlan, after: true})
-	for _, n := range networks {
-		var wasFull, wasActive, isAfter bool
-		for _, g := range p.measured(n) {
-			for _, to := range g.points {
-				for _, pt := range points {
-					wasFull = wasFull || full[pt] >= 0 && full[pt] == full[to]
-					wasActive = wasActive || active[pt] >= 0 && active[pt] == active[to]
-					isAfter = isAfter || after[pt] >= 0 && after[pt] == after[to]
-				}
-			}
-		}
-		if wasFull && !wasActive && !isAfter {
-			return true
-		}
-	}
-	return false
-}
-
-// behind lists the machines that are cut off, those whose way isn't known, and what was picked.
+// behind lists the machines that are cut off, those of which that can't be said, and what was picked.
 func (p *puller) behind() {
-	all := slices.Collect(maps.Keys(p.gateways))
-	// Between two gateways, both sides lose one of them. The side that's cut off is where somebody loses their own.
-	networks := all
-	if len(p.cuts) > 0 {
-		networks = nil
-		for c := range p.cuts {
-			networks = append(networks, c.spaceNet)
-		}
-	}
-	doubt, mays := len(p.between()) > 0, p.sortedMays()
-	judged := slices.Clone(networks)
-	if len(p.cuts) == 0 && len(mays) > 0 {
-		judged = nil
-	}
-	for _, c := range mays {
-		if !slices.Contains(judged, c.spaceNet) {
-			judged = append(judged, c.spaceNet)
-		}
-	}
+	judged := slices.SortedFunc(maps.Keys(p.judgedIn), func(a, b lostIn) int {
+		return cmp.Or(cmp.Compare(a.vlan, b.vlan), strings.Compare(a.space, b.space), strings.Compare(a.net.String(), b.net.String()))
+	})
 	for _, id := range slices.Sorted(maps.Keys(p.m.nodes)) {
 		if d := p.m.devices[id]; d != nil && d.eye {
 			continue
 		}
 		picked := id == p.pulled.node
-		_, off := p.cutOff(p.pointsOf(id), 0, networks)
-		if len(p.cuts) == 0 {
-			off = p.alone(p.pointsOf(id))
-		}
-		// What's cut off in one VLAN only matters where nobody knows who's on it, or somebody on it is lost.
-		if m := p.machine(id); !off && (m.GetDevices() > 0 || !m.GetRead() || m.GetStale()) {
-			_, off = p.cutOff(p.pointsOf(id), 0, all)
-			for c := range p.cuts {
-				_, lost := p.cutOff(p.pointsOf(id), c.vlan, []spaceNet{c.spaceNet})
-				off = off || lost
+		// It's asked as for a device on it whose network nobody knows.
+		itself := p.decide(p.pointsOf(id), 0, spaceNet{})
+		off, open, through := itself.cut, itself.open(), itself.through
+		p.guess(itself, itself.cut || itself.may)
+		// A switch can stay connected, and lose one VLAN. That only matters where somebody in it is lost, or where nobody knows who's in it.
+		if m := p.machine(id); m.GetDevices() > 0 || !m.GetRead() || m.GetStale() {
+			cut, may := false, ""
+			for _, c := range judged {
+				if m.GetDevices() > 0 || p.sharesVLAN(id, c.vlan) {
+					d := p.decide(p.pointsOf(id), c.vlan, c.spaceNet)
+					cut, may = cut || d.cut, or(may, d.through)
+				}
+			}
+			if !off && (cut || may != "") {
+				off, through = cut, may
 			}
 		}
-		// It goes by the same rules as the devices, in the VLANs in which some of them are judged. If nobody is, it's only about whether it still has a way
-		// to any gateway: that it can't reach the one of another site is nothing to it.
-		through := ""
-		switch {
-		case picked || !doubt:
-		case len(p.cuts)+len(p.mays) == 0:
-			if !p.readWay(p.pointsOf(id), 0, all) {
-				through = p.mayBeCut(p.pointsOf(id), 0, all)
-			}
-		default:
-			cut := false
-			for c := range p.cuts {
-				cut = cut || p.decide(p.pointsOf(id), c.vlan, c.spaceNet).cut
-			}
-			for _, c := range mays {
-				through = or(through, p.mayBeCut(p.pointsOf(id), c.vlan, []spaceNet{c.spaceNet}))
-			}
-			if through == "" && !cut && !p.readWay(p.pointsOf(id), 0, judged) {
-				through = p.mayBeCut(p.pointsOf(id), 0, judged)
-			}
-		}
-		// One of those itself is only in it if it has no way at all any more. It's all the same what else is connected to it.
-		if doubt && !picked && p.unseen[p.point(nodeKey(id))] {
-			if len(p.cuts)+len(p.mays) == 0 {
-				off = p.alone(p.pointsOf(id))
-			}
-			if !off {
-				through = ""
-			}
+		// One that nobody reads, and that others are connected through, is only in it if it has no way at all any more. It's all the same what else is
+		// connected to it.
+		if !picked && len(p.between()) > 0 && p.unseen[p.point(nodeKey(id))] && !itself.cut && (!itself.may || !itself.missing) {
+			continue
 		}
 		off = off && through == ""
-		wayUnknown := !picked && !off && (through != "" || p.maybeCutOff(p.pointsOf(id), 0, all))
+		wayUnknown := !picked && !off && (through != "" || open)
 		if !picked && !off && !wayUnknown {
 			continue
 		}
+		p.off[id], p.maybeOff[id] = !wayUnknown, wayUnknown
 		m := p.machine(id)
 		m.Picked = picked
 		m.WayUnknown, m.Through = wayUnknown, through
@@ -1971,18 +1914,38 @@ func (p *puller) behind() {
 	})
 }
 
-// sortedMays returns where somebody may lose a gateway, always in the same order.
-func (p *puller) sortedMays() []lostIn {
-	return slices.SortedFunc(maps.Keys(p.mays), func(a, b lostIn) int {
-		return cmp.Or(cmp.Compare(a.vlan, b.vlan), strings.Compare(a.space, b.space), strings.Compare(a.net.String(), b.net.String()))
-	})
+// guess notes that an answer goes by a side that could be the wrong one.
+func (p *puller) guess(d ruling, matters bool) {
+	p.resp.GatewaySideUnknown = p.resp.GetGatewaySideUnknown() || d.guessed && matters
 }
 
 func (p *puller) machine(id string) *apiv1.WhatIfPulledResponse_Machine {
 	n := p.m.nodes[id]
-	return &apiv1.WhatIfPulledResponse_Machine{
+	m := &apiv1.WhatIfPulledResponse_Machine{
 		NodeId: id, Name: n.GetName(), Kind: n.GetKind(), Read: p.tells(id), Stale: n.GetPolled() && n.GetStale(), LastSeenAt: n.GetLastSeenAt(), Devices: p.on[id], Critical: p.in.critical[n.GetDevice().GetId()],
+		DeviceId: n.GetDevice().GetId(),
 	}
+	if n.GetPolled() {
+		return m
+	}
+	// All that's known of where it is, is the port of the switch that hears it.
+	for at, near := range p.near {
+		on := p.m.nodes[at.node]
+		if !on.GetPolled() || !slices.Contains(near, id) || m.GetOn() != "" && cmp.Or(strings.Compare(m.GetOn(), on.GetName()), strings.Compare(m.GetPort(), at.port)) <= 0 {
+			continue
+		}
+		m.Port, m.On, m.OnDeviceId, m.Vlans = at.port, on.GetName(), on.GetDevice().GetId(), nil
+		for _, name := range append([]string{at.port}, p.members[at]...) {
+			for vlan, is := range p.in.states[place{at.node, name}].vlans {
+				if v := asCount(vlan); is && v != 0 && !slices.Contains(m.GetVlans(), v) {
+					m.Vlans = append(m.Vlans, v)
+				}
+			}
+		}
+		slices.Sort(m.Vlans)
+		m.Vlans = m.GetVlans()[:min(20, len(m.GetVlans()))]
+	}
+	return m
 }
 
 // goesBy lists the switches that this goes by and that can't be relied on, apart from those that are cut off.
@@ -1993,12 +1956,9 @@ func (p *puller) goesBy(req *apiv1.WhatIfPulledRequest) {
 			ids[id] = true
 		}
 	}
-	if p.pulled.node == "" {
+	// If a machine is at the other end of the cable, it's about that one. Otherwise only the switch can say who's on the port.
+	if at := p.m.at(req.GetNodeId(), req.GetPort()); p.pulled.node == "" && p.pulled.cable == nil && len(p.near[at]) == 0 {
 		ids[req.GetNodeId()] = true
-		// It's the same cable from either end. Whoever is on a gateway stays with it.
-		if other := req.GetOtherNodeId(); other != "" && (p.known[other] == nil || !p.known[other].GetMeasured()) {
-			ids[other] = true
-		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(ids)) {
 		if d := p.m.devices[id]; d != nil && d.eye || slices.ContainsFunc(p.resp.GetBehind(), func(m *apiv1.WhatIfPulledResponse_Machine) bool { return m.GetNodeId() == id }) {
@@ -2016,7 +1976,7 @@ func (p *puller) countEyes() {
 		if e.elsewhere {
 			continue
 		}
-		// It's cut off if it is wherever it's plugged in. It counts by the networks that it hears, if a gateway is known there.
+		// It's asked as for a device: in the networks that it hears, or as if nobody knew which that is. It's cut off if it is wherever it's plugged in.
 		var own []spaceNet
 		for _, n := range e.hears {
 			if n.net = n.net.Masked(); len(p.gateways[n]) > 0 {
@@ -2024,18 +1984,15 @@ func (p *puller) countEyes() {
 			}
 		}
 		if len(own) == 0 {
-			own = slices.Collect(maps.Keys(p.gateways))
+			own = []spaceNet{{}}
 		}
-		had, stays := false, false
+		stays, off := false, false
 		see := func(points []int, vlan int) {
-			h, lost := p.cutOff(points, vlan, own)
-			may := ""
-			if doubt := len(p.between()) > 0; doubt && p.readWay(points, vlan, own) {
-				lost = false // it still has one, and the others are at another site
-			} else if doubt {
-				may = p.mayBeCut(points, vlan, own)
+			for _, n := range own {
+				d := p.decide(points, vlan, n)
+				p.guess(d, d.cut || d.may)
+				off, stays, through[e.id] = off || d.cut, stays || !d.cut && !d.open() && !d.absent, or(through[e.id], d.through)
 			}
-			had, stays, through[e.id] = had || h, stays || h && !lost && may == "", or(through[e.id], may)
 		}
 		placed := map[int]bool{} // where it's known in which VLAN it is
 		for _, x := range e.at {
@@ -2050,7 +2007,10 @@ func (p *puller) countEyes() {
 				see([]int{n}, 0)
 			}
 		}
-		cut[e.id], unknown[e.id] = had && !stays && through[e.id] == "", !had || !stays && through[e.id] != ""
+		if stays {
+			through[e.id] = ""
+		}
+		cut[e.id], unknown[e.id] = off && !stays && through[e.id] == "", !stays && (!off || through[e.id] != "")
 	}
 	for _, e := range p.in.eyes {
 		if !cut[e.id] && !unknown[e.id] {

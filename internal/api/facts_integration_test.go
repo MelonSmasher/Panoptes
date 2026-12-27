@@ -224,6 +224,18 @@ func TestIntegrationWhatADirectorySaysHasATime(t *testing.T) {
 	if s.GetSource() != "directory" || !s.GetReadAt().AsTime().Equal(read) || s.GetVersion() != "Server 2016 Standard" || len(s.GetReasons()) != 1 || s.GetReasons()[0].GetWhy() == "" {
 		t.Errorf("the system is %v, want it as read at %v", s, read)
 	}
+	// The same if it's known by the computer's sign-in, wherever DNS leads.
+	f.exec(`DELETE FROM directory_computer_places`)
+	f.exec(`UPDATE directory_computers SET object_sid = 'S-1-5-21-1-2-3-1104'`)
+	f.exec(`UPDATE device_facts SET rule = $1, reasons = jsonb_set(reasons, '{0,rule}', to_jsonb($1::text)) WHERE device_id = 'files' AND fact = 'os'`, classify.BySignIn)
+	f.exec(`INSERT INTO signin_servers (org_id, server_id, name, key_hash) VALUES ('acme', 'east', 'East', 'east')`)
+	f.exec(`INSERT INTO signin_seen (org_id, server_id, mac, kind, identity_key, account, first_at, last_at, whole, policies) VALUES ('acme', 'east', $1::text::macaddr, 'computer', 'S-1-5-21-1-2-3-1104', 'FILES$', $2, $2, true, '{}')`, mac, read)
+	if d, err = f.as("acme-member").device("files"); err != nil {
+		t.Fatal(err)
+	}
+	if s := d.GetFacts().GetSystem(); !s.GetReadAt().AsTime().Equal(read) || len(s.GetReasons()) != 1 || s.GetReasons()[0].GetWhy() != classify.WhyBySignIn {
+		t.Errorf("by its sign-in, the system is %v, want it as read at %v", s, read)
+	}
 }
 
 func TestIntegrationSupportDates(t *testing.T) {

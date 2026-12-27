@@ -90,11 +90,11 @@ export function about(s: Stretch): { said: ReactNode; more?: ReactNode } {
         case "leased":
           return { said: `Somebody got it from DHCP, or wanted it${onDay(s.on)}`, more: "Nobody answered" };
         case "asked_for":
-          return { said: <><Who who={s.who} /> still asked for it{onDay(s.on)}</>, more: "It may be switched off" };
+          return { said: <><Who who={s.who} /> still asked for it{onDay(s.on)}</>, more: "Nobody answered" };
         case "spoken_for":
           return { said: "Something answers there that answers for others as well", more: s.on && `Last${onDay(s.on)}` };
         case "left_out":
-          return { said: "It's excluded, so nobody looks there" };
+          return { said: "It's excluded" };
         default:
           return { said: s.on ? `Nobody has looked since ${utcDayWords(date(s.on))}` : "Nobody has looked there yet" };
       }
@@ -119,7 +119,7 @@ export function lackWords(lack: Lack, daysLeft = 0): string {
     case "dhcp_unknown":
       return "Nobody has said which addresses DHCP gives out";
     case "dhcp_outdated":
-      return "What was said about DHCP needs to be confirmed again";
+      return "What was said about DHCP is too old";
     case "router_unread":
       return "A router of this network isn't read";
     case "router_startless":

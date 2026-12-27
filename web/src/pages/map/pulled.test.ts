@@ -1,198 +1,121 @@
 import { expect, test } from "vitest";
-import type { Pulled } from "./data/types";
-import { details, headline } from "./pulled";
+import type { Pulled, PulledDevice, PulledGroup, PulledMachine } from "./data/types";
+import { headline, lines, notKnown, rowsOf, vlanWords, whatTheyAre } from "./pulled";
 
 const nothing: Pulled = {
-  devices: 0, atLeast: false, critical: 0, groups: [], gateways: [], behind: [], anotherWay: 0, maybeAnotherWay: 0, ways: [], missingVlans: [], anotherGateway: 0,
+  devices: 0, atLeast: false, critical: 0, groups: [], gateways: [], behind: [], anotherWay: 0, maybeAnotherWay: 0, ways: [], missingVlans: [], anotherGateway: 0, apart: [],
   vlansUnknown: 0, quiet: 0, onlyRouterKnows: 0, goesBy: [], alsoOnAnotherSwitch: 0, alsoElsewhere: 0, stillHasRouter: 0, unknown: [], eyes: [], stack: 0, down: false,
 };
 const gateway = { name: "gw-office", address: "192.0.2.1", node: "gw", port: "", networks: ["192.0.2.0/24"], lostBy: 0, onlyFor: [], virtual: false, onlySaysSo: false, measured: true, guessedFor: [], pulled: false };
-const machine = { node: "x", name: "sw-warehouse", kind: "switch" as const, read: true, stale: false, devices: 0, picked: false, critical: false };
+const machine: PulledMachine = { node: "x", name: "sw-annex", kind: "switch", read: true, stale: false, devices: 0, picked: false, critical: false, device: "dev_x", port: "", on: "", onDevice: "", vlans: [] };
+const point = (n: number, more: Partial<PulledMachine> = {}): PulledMachine => ({ ...machine, node: `ap${n}`, name: `ap-${n}`, kind: "access_point", read: false, device: `dev_ap${n}`, port: `1:4${n}`, on: "sw-annex", onDevice: "dev_x", vlans: [30], ...more });
+const device = (name: string, more: Partial<PulledDevice> = {}): PulledDevice => ({ device: { id: name, name }, critical: false, known: false, port: "1:3", type: "printer", vlans: [10], ...more });
+const group = (list: PulledDevice[], more: Partial<PulledGroup> = {}): PulledGroup => ({ node: "x", name: "sw-annex", through: "", devices: list.length, list, more: 0, query: "", ports: ["1:3"], kinds: [{ type: "printer", devices: list.length }], vlans: [10], device: "dev_x", throughNode: "", portsOf: "dev_x", may: false, ...more });
 const way = { name: "sw-b", port: "Te1/2", to: "sw-c", workedOut: false };
+const far = { wayUnknown: true, notRead: "sw-far" };
 const long = new Date(Date.now() - 3 * 86_400_000 - 60_000);
 
-const cases: [what: string, of: Partial<Pulled>, says: string[]][] = [
-  ["who's cut off", { devices: 38, critical: 2, gateways: [{ ...gateway, lostBy: 38 }], behind: [{ ...machine, devices: 21 }], eyes: [{ name: "eye-warehouse", unknown: false, networks: ["192.0.2.0/24"], switches: [] }] }, [
-    "38 devices would be cut off from gw-office.",
-    "2 of them are tagged critical.",
-    "sw-warehouse is behind it with 21 of the 38.",
-    "eye-warehouse would be cut off too, so nobody would hear what happens in 192.0.2.0/24.",
-  ]],
-  ["a switch that nobody reads", { devices: 12, atLeast: true, behind: [{ ...machine, name: "sw-lab", read: false, devices: 12 }] }, [
-    "At least 12 devices would be cut off from their gateway.",
-    "sw-lab is behind it with all 12.",
-    "sw-lab doesn't say who's on it, so there can be more than the 12 heard there.",
-  ]],
-  ["one that nobody is known to be on", { atLeast: true, behind: [{ ...machine, name: "sw-lab", read: false }] }, [
-    "sw-lab would be cut off, and Panoptes can't tell how many devices are behind it.",
-  ]],
-  ["more of them than there's room to name", { devices: 3, atLeast: true, behind: [1, 2, 3, 4, 5].map((n) => ({ ...machine, name: `sw-${n}`, read: false, devices: n === 1 ? 3 : 0 })) }, [
-    "At least 3 devices would be cut off from their gateway.",
-    "sw-1 is behind it with all 3.",
-    "sw-1 doesn't say who's on it, so there can be more than the 3 heard there.",
-    "Panoptes can't tell how many devices are behind sw-2, sw-3, and 2 more.",
-  ]],
-  ["one that has stopped answering", { devices: 1, atLeast: true, behind: [{ ...machine, stale: true, lastSeen: long, devices: 1, picked: true }] }, [
-    "At least 1 device would be cut off from its gateway.",
-    "sw-warehouse has stopped answering. It was last read 3 days ago.",
-  ]],
-  ["what can't be said", { atLeast: true, unknown: [{ reason: "no_way", network: "192.0.2.0/24", devices: 21 }, { reason: "no_gateway", network: "198.51.100.0/24", devices: 1 }] }, [
-    "22 devices may lose their way to a gateway.",
-    "For 21 devices in 192.0.2.0/24, no way to their gateway is known even now.",
-    "For 1 device in 198.51.100.0/24, no gateway is known.",
-  ]],
-  ["what can't be said of some", { devices: 3, atLeast: true, unknown: [{ reason: "no_network", network: "", devices: 2 }] }, [
-    "At least 3 devices would be cut off from their gateway.",
-    "For 2 more devices, it isn't known which network they're in.",
-  ]],
-  ["another way", { anotherWay: 29, vlansUnknown: 29, ways: [way] }, [
-    "29 devices depend on another way.",
-    "There's another way for 29 devices, through Te1/2 of sw-b to sw-c. It depends on spanning tree, which isn't known here.",
-    "For 29 devices, it isn't known whether their VLAN is on all of the way that's left.",
-  ]],
-  ["another way held in reserve by spanning tree", { anotherWay: 6, ways: [{ ...way, stpBlocked: true }] }, [
-    "6 devices depend on another way.",
-    "There's another way for 6 devices, through Te1/2 of sw-b to sw-c. It's held in reserve.",
-  ]],
-  ["a link blocked by spanning tree", { stpBlocked: true }, [
-    "Spanning tree blocks this link, so nothing goes through it now.",
-    "Pulling it removes a backup way.",
-  ]],
-  ["a link that was blocked a while ago", { stpBlocked: true, stpReadAt: new Date(Date.now() - 40 * 60_000) }, [
-    "Spanning tree blocked this link when it was last read, 40 minutes ago.",
-    "Pulling it removes a backup way.",
-  ]],
-  ["a blocked link that's the only known way of a switch", { stpBlocked: true, stpReadAt: new Date(Date.now() - 55 * 60_000), behind: [{ ...machine, name: "sw-attic", critical: true, wayUnknown: true }] }, [
-    "sw-attic may be cut off.",
-    "Spanning tree blocked this link when it was last read, 55 minutes ago. Traffic can go through it by now.",
-    "sw-attic is tagged critical.",
-    "No active way to a gateway is known for sw-attic even now.",
-  ]],
-  ["a blocked link that's the only known way of some devices", { stpBlocked: true, unknown: [{ reason: "no_way", network: "192.0.2.0/24", devices: 6 }] }, [
-    "6 devices may lose their way to a gateway.",
-    "Spanning tree blocks this link. Traffic can go through it by now.",
-    "For 6 devices in 192.0.2.0/24, no way to their gateway is known even now.",
-  ]],
-  ["a switch whose active way isn't known", { behind: [{ ...machine, name: "sw-b", critical: true, wayUnknown: true }] }, [
-    "sw-b may be cut off.",
-    "sw-b is tagged critical.",
-    "No active way to a gateway is known for sw-b even now.",
-  ]],
-  ["devices behind a switch in between that nobody reads", {
-    atLeast: true, unknown: [{ reason: "between", network: "192.0.2.0/24", devices: 7, notRead: "sw-far" }],
-    behind: [{ ...machine, name: "core-south", wayUnknown: true, notRead: "sw-far" }, { ...machine, name: "sw-far", read: false, wayUnknown: true, notRead: "sw-far" }],
-    eyes: [{ name: "eye-south", unknown: true, networks: ["192.0.2.0/24"], switches: [], notRead: "sw-far" }],
-  }, [
-    "7 devices may lose their way to a gateway.",
-    "For 7 devices in 192.0.2.0/24, it isn't known whether sw-far has another way.",
-    "core-south and eye-south may be cut off too.",
-  ]],
-  ["others behind it, with somebody who's cut off for sure", {
-    devices: 3, atLeast: true, behind: [{ ...machine, name: "core-south", wayUnknown: true, notRead: "sw-far" }],
-    eyes: [{ name: "eye-south", unknown: true, networks: [], switches: [], notRead: "sw-far" }],
-  }, [
-    "At least 3 devices would be cut off from their gateway.",
-    "core-south and eye-south may be cut off too, if sw-far has no other way.",
-  ]],
-  ["a switch and an eye behind it, without a device", {
-    behind: [{ ...machine, name: "core-south", wayUnknown: true, notRead: "sw-far" }, { ...machine, name: "sw-far", read: false, wayUnknown: true, notRead: "sw-far" }],
-    eyes: [{ name: "eye-south", unknown: true, networks: [], switches: [], notRead: "sw-far" }],
-  }, [
-    "core-south and sw-far may be cut off.",
-    "It isn't known whether sw-far has another way.",
-    "eye-south may be cut off too.",
-  ]],
-  ["more sites than are looked at", { devices: 3, atLeast: true, sitesRead: 5 }, [
-    "At least 3 devices would be cut off from their gateway.",
-    "Only 5 sites were looked at.",
-  ]],
-  ["a switch behind it, without a device", { behind: [{ ...machine, name: "core-south", wayUnknown: true, notRead: "sw-far" }] }, [
-    "core-south may be cut off.",
-    "It isn't known whether sw-far has another way.",
-  ]],
-  ["maybe another way", { maybeAnotherWay: 7, ways: [{ ...way, workedOut: true }] }, [
-    "7 devices depend on another way.",
-    "There's maybe another way for 7 devices, through Te1/2 of sw-b to sw-c.",
-  ]],
-  ["another way that lacks a VLAN", { devices: 6, missingVlans: [{ name: "sw-b", port: "Te1/2", vlan: 20 }, { name: "sw-b", port: "Te1/2", vlan: 30 }] }, [
-    "6 devices would be cut off from their gateway.",
-    "Te1/2 of sw-b would be another way, but VLAN 20 and 30 aren't on it.",
-  ]],
-  ["the router itself", { devices: 9, gateways: [{ ...gateway, lostBy: 9, pulled: true, virtual: true, onlyFor: ["192.0.2.0/24", "198.51.100.0/24"] }] }, [
-    "9 devices would be cut off from gw-office.",
-    "gw-office is the only known gateway of 192.0.2.0/24 and 198.51.100.0/24.",
-    "Several routers share an address of gw-office, so another one may take over.",
-  ]],
-  ["another gateway", { anotherGateway: 3, gateways: [gateway, { ...gateway, name: "gw-b" }] }, [
-    "3 devices lose a gateway, and another one is left.",
-    "3 devices lose one gateway, and still have another.",
-    "Checked against gw-office and gw-b.",
-  ]],
-  ["something that only says that it routes", { devices: 3, stillHasRouter: 3, gateways: [{ ...gateway, lostBy: 3 }, { ...gateway, name: "sw-core", onlySaysSo: true, measured: false }] }, [
-    "3 devices would be cut off from gw-office.",
-    "For 3 of them, sw-core is still there, but may not be their gateway.",
-  ]],
-  ["places elsewhere", { devices: 2, alsoOnAnotherSwitch: 1, alsoElsewhere: 2 }, [
-    "2 devices would be cut off from their gateway.",
-    "1 device is also on the other switch, and not counted.",
-    "2 devices keep another connection, and aren't counted.",
-  ]],
-  ["an access point that nobody is heard behind", { devices: 1, behind: [{ ...machine, name: "ap-dock", kind: "access_point", read: false, picked: true }] }, [
-    "1 device would be cut off from its gateway.",
-    "No clients were seen behind ap-dock.",
-  ]],
-  ["the critical ones by name, and access points beside them", { devices: 5, critical: 1, behind: [{ ...machine, devices: 1 }, { ...machine, name: "ap-east", kind: "access_point", read: false }], groups: [{ node: "x", name: "sw-warehouse", through: "", devices: 5, more: 0, query: "", ports: ["1"], list: [{ device: { id: "d", name: "door" }, critical: true, known: false, port: "1" }] }] }, [
-    "5 devices would be cut off from their gateway.",
-    "1 of them is tagged critical: door.",
-    "sw-warehouse is behind it with 1 of the 5.",
-    "No clients were seen behind ap-east.",
-  ]],
-  ["whoever is quiet, and whoever nobody knows the place of", { devices: 5, atLeast: true, quiet: 1, unknown: [{ reason: "no_place", network: "192.0.2.0/24", devices: 20 }, { reason: "which_vlan", network: "192.0.2.0/24", devices: 1 }, { reason: "other_switch", network: "", devices: 2 }] }, [
-    "At least 5 devices would be cut off from their gateway.",
-    "1 of them hasn't said anything lately, and counts where it was last heard.",
-    "Where 20 more devices in 192.0.2.0/24 are plugged in isn't known, so they can be cut off too.",
-    "For 1 more device in 192.0.2.0/24, a way is left in one of their VLANs, and it isn't known whether that's their gateway's.",
-    "For 2 more devices, they're on two switches at once, and it isn't known which the other one is.",
-  ]],
-  ["whoever only a router still has", { devices: 5, atLeast: true, onlyRouterKnows: 3 }, [
-    "At least 5 devices would be cut off from their gateway.",
-    "3 more were on it before, and only a router still has their address.",
-  ]],
-  ["the same, and nobody else", { atLeast: true, onlyRouterKnows: 1 }, [
-    "No device loses its way to its gateway.",
-    "1 device was on it before, and only a router still has its address.",
-  ]],
-  ["a port of a switch that doesn't say who's on it", { atLeast: true, goesBy: [{ ...machine, name: "sw-lab", read: false }], gateways: [gateway] }, [
-    "sw-lab doesn't say who's on it, so Panoptes can't tell who would be cut off.",
-    "Checked against gw-office.",
-  ]],
-  ["a port of one that doesn't say, with a switch behind it that nobody is on", { atLeast: true, behind: [machine], goesBy: [{ ...machine, name: "gw-b", kind: "router", read: false }] }, [
-    "sw-warehouse would be cut off. No device is known to be on it.",
-    "Panoptes can't tell how many devices are behind gw-b.",
-  ]],
-  ["a gateway that's only a guess, and the provider's own router", { devices: 2, atLeast: true, gateways: [{ ...gateway, name: "sw-core", lostBy: 2, onlySaysSo: true, guessedFor: ["192.0.2.0/24"] }], unknown: [{ reason: "not_ours", network: "203.0.113.0/24", devices: 1 }] }, [
-    "At least 2 devices would be cut off from sw-core.",
-    "sw-core is taken for the gateway of 192.0.2.0/24, because it routes.",
-    "1 device in 203.0.113.0/24 is only known to a router, at an address on the internet that isn't yours.",
-  ]],
-  ["several machines, one of them critical", { devices: 42, behind: [{ ...machine, devices: 6 }, { ...machine, name: "ap-lobby", kind: "access_point", read: false, devices: 13 }, { ...machine, name: "vm-host", critical: true }] }, [
-    "42 devices would be cut off from their gateway.",
-    "vm-host, which would be cut off too, is tagged critical.",
-    "sw-warehouse is behind it with 6 of the 42, and ap-lobby with 13.",
-    "vm-host is behind it too, and no device is known to be on it.",
-  ]],
-  ["one cable of two", { lag: { cables: 2, up: 2, left: 1 } }, ["No device loses its way to its gateway.", "It's one of 2 cables that work as one. 1 of them stays up."]],
-  ["the last cable of two", { devices: 3, lag: { cables: 2, up: 1, left: 0 } }, ["3 devices would be cut off from their gateway.", "Of the 2 cables that work as one, this is the only one that's up."]],
-  ["something that's down", { down: true }, ["It's down or switched off, so nothing goes through it now."]],
-  ["a stack, and an eye that nobody finds", { stack: 3, eyes: [{ name: "eye-lab", unknown: true, networks: [], switches: [] }] }, [
-    "No device loses its way to its gateway.",
-    "Where eye-lab is plugged in isn't known, so it can be cut off too.",
-    "It's a stack of 3 switches, and this is about all of them.",
-  ]],
-  ["a hostile name", { devices: 1, gateways: [{ ...gateway, name: "gw\u202ex", lostBy: 1 }] }, ["1 device would be cut off from gw\\u202ex."]],
+const cases: [what: string, of: Partial<Pulled>, headline: string, lines?: string[], closed?: string[]][] = [
+  ["the owner's case", { devices: 9, behind: [machine, point(1), point(2), point(3)], unknown: [{ reason: "no_place", network: "", devices: 41 }] },
+    "sw-annex, 9 devices and 3 access points would be cut off", [], ["41 devices aren't counted", "They have an address, and it isn't known where they're plugged in. They could be behind this."]],
+  ["a core", { devices: 1204, behind: [{ ...machine, picked: true }, ...[1, 2, 3].map((n) => ({ ...machine, name: `sw-${n}` })), point(1)], gateways: [{ ...gateway, pulled: true, onlyFor: ["1", "2", "3", "4"] }] },
+    "1,204 devices, 1 access point and 3 switches would be cut off", ["gw-office is the only gateway of 4 networks."]],
+  ["two switches", { devices: 1, behind: [machine, { ...machine, name: "sw-b" }] }, "sw-annex, sw-b and 1 device would be cut off"],
+  ["a switch without a device", { behind: [machine] }, "sw-annex would be cut off"],
+  ["a switch that doesn't say who's on it", { devices: 12, atLeast: true, behind: [{ ...machine, read: false }] }, "sw-annex and at least 12 devices would be cut off"],
+  ["only devices", { devices: 1, atLeast: true, quiet: 1, onlyRouterKnows: 3 }, "At least 1 device would be cut off", [],
+    ["What isn't known", "3 devices were on it before, and only a router still has their addresses.", "1 of them hasn't said anything lately, and is where it was last heard."]],
+  ["only an eye", { eyes: [{ name: "eye-annex", unknown: false, networks: [], switches: [] }] }, "eye-annex would be cut off"],
+  ["nobody", { gateways: [{ ...gateway, guessedFor: ["192.0.2.0/24"] }], alsoElsewhere: 3, stillHasRouter: 2, alsoOnAnotherSwitch: 1 }, "Nobody would be cut off"],
+  ["another way", { anotherWay: 2140, ways: [way], vlansUnknown: 2140 }, "Nobody would be cut off", ["The other way is port Te1/2 of sw-b, to sw-c."],
+    ["What isn't known", "It isn't known whether every VLAN is on the other way."]],
+  ["another way, held in reserve", { anotherWay: 6, ways: [{ ...way, stpBlocked: true }] }, "Nobody would be cut off", ["The other way is port Te1/2 of sw-b, to sw-c. Spanning tree holds it in reserve."]],
+  ["another way that spanning tree says nothing about", { anotherWay: 6, ways: [{ ...way, stpUnknown: true }] }, "Nobody would be cut off", ["The other way is port Te1/2 of sw-b, to sw-c."],
+    ["What isn't known", "Whether spanning tree has the other way open isn't known."]],
+  ["a way that's only worked out", { maybeAnotherWay: 6, ways: [{ ...way, workedOut: true }] }, "Nobody would be cut off", ["There may be another way: port Te1/2 of sw-b, to sw-c."]],
+  ["another way for the others", { devices: 4, anotherWay: 5, ways: [way], missingVlans: [{ name: "sw-b", port: "Te1/2", vlan: 20 }, { name: "sw-b", port: "Te1/2", vlan: 30 }] }, "4 devices would be cut off",
+    ["For 5 other devices, there's another way: port Te1/2 of sw-b, to sw-c.", "Te1/2 of sw-b would be another way, but VLAN 20 and 30 aren't on it."]],
+  ["a switch that nobody reads", { behind: [{ ...machine, name: "core-south", ...far }, { ...machine, name: "sw-gym", ...far }, { ...machine, name: "sw-hall", ...far }, point(1, far)], unknown: [{ reason: "between", network: "192.0.2.0/24", devices: 200, notRead: "sw-far" }, { reason: "between", network: "", devices: 12, notRead: "sw-far" }] },
+    "212 devices, 1 access point and 3 switches may be cut off", ["The only other way leads through sw-far, which nobody reads."]],
+  ["some for sure, and others maybe", { devices: 5, behind: [{ ...machine, ...far }], unknown: [{ reason: "between", network: "", devices: 6, notRead: "sw-far" }] },
+    "5 devices would be cut off, and sw-annex and 6 devices may be", ["The only other way leads through sw-far, which nobody reads."]],
+  ["whoever is in doubt for another reason", { unknown: [{ reason: "which_vlan", network: "", devices: 1 }, { reason: "behind_which", network: "", devices: 6 }, { reason: "other_switch", network: "", devices: 2 }] },
+    "9 devices may be cut off", [], ["What isn't known", "6 devices are on a port with several switches behind it, and nobody knows behind which.", "1 device is in several VLANs, and nobody knows which one matters.", "2 devices are on two switches at once, and nobody knows the other one."]],
+  ["two sites", { apart: [{ id: "n", name: "North" }, { id: "s", name: "South" }] }, "Nobody would be cut off", ["North and South wouldn't be connected any more."]],
+  ["a place where nobody knows the gateway", { devices: 9, sideUnknown: true, behind: [machine, point(1)] }, "sw-annex, at least 9 devices and 1 access point would be cut off", ["It isn't known which side has the gateway."]],
+  ["the same, with nobody on the smaller side", { sideUnknown: true }, "Nobody knows who would be cut off", ["It isn't known which side has the gateway."]],
+  ["the same, with a switch that nobody is on", { sideUnknown: true, behind: [machine] }, "sw-annex would be cut off", ["It isn't known which side has the gateway."]],
+  ["a picked switch that doesn't say who's on it", { atLeast: true, behind: [{ ...machine, read: false, picked: true }] }, "Nobody knows who would be cut off", ["sw-annex doesn't say who's on it."]],
+  ["one that has stopped answering, with somebody known on it", { devices: 2, atLeast: true, behind: [{ ...machine, stale: true, lastSeen: long, picked: true }] }, "At least 2 devices would be cut off", ["sw-annex has stopped answering, and was last read 3 days ago."]],
+  ["a port of one that has stopped answering", { atLeast: true, goesBy: [{ ...machine, stale: true }] }, "Nobody knows who would be cut off", ["sw-annex has stopped answering."]],
+  ["whoever only a router still has", { atLeast: true, onlyRouterKnows: 1 }, "Nobody knows who would be cut off", [], ["What isn't known", "1 device was on it before, and only a router still has its address."]],
+  ["devices whose only known way is blocked somewhere else", { unknown: [{ reason: "no_way", network: "", devices: 6 }] }, "6 devices may be cut off", [], ["What isn't known", "6 devices are only known to have a way that spanning tree blocks."]],
+  ["another way that isn't one cable", { devices: 3, anotherWay: 4 }, "3 devices would be cut off", ["For 4 other devices, there's another way."]],
+  ["an eye that nobody finds", { eyes: [{ name: "eye-lab", unknown: true, networks: [], switches: [] }] }, "Nobody would be cut off", [], ["What isn't known", "It isn't known whether eye-lab would be cut off."]],
+  ["devices that can use another router", { unknown: [{ reason: "another_router", network: "192.0.2.0/24", devices: 9 }] }, "9 devices may be cut off", [], ["What isn't known", "9 devices are in a network with another router, and nobody knows whether they use it."]],
+  ["another gateway", { anotherGateway: 1, gateways: [{ ...gateway, pulled: true, virtual: true }] }, "Nobody would be cut off", ["Several routers share an address of gw-office, so another one may take over.", "1 device loses one gateway, and still has another."]],
+  ["one that says nothing about a port", { atLeast: true, goesBy: [{ ...machine, read: false }] }, "Nobody knows who would be cut off", ["sw-annex doesn't say who's on it."]],
+  ["a blocked link", { stpBlocked: true, stpReadAt: new Date(Date.now() - 40 * 60_000) }, "Nobody would be cut off", ["Spanning tree blocked this link when it was last read, 40 minutes ago, so nothing goes through it."]],
+  ["a blocked link that's the only known way", { stpBlocked: true, behind: [{ ...machine, wayUnknown: true }] }, "sw-annex may be cut off", ["Spanning tree blocks this link. Traffic can go through it by now."]],
+  ["something that's down", { down: true }, "Nothing goes through it now", ["It's down or switched off."]],
+  ["one cable of two", { lag: { cables: 2, up: 2, left: 1 } }, "Nobody would be cut off", ["It's one of 2 cables that work as one. 1 of them stays up."]],
+  ["the last cable of two", { lag: { cables: 2, up: 1, left: 0 } }, "Nobody would be cut off", ["Of the 2 cables that work as one, this is the only one that's up."]],
+  ["a stack, and more sites", { stack: 3, sitesRead: 5, devices: 2 }, "2 devices would be cut off", ["It's a stack of 3 switches, and this is about all of them."], ["What isn't known", "Only 5 sites were looked at."]],
+  ["more than there's room for", { devices: 9, sitesRead: 5, quiet: 2, onlyRouterKnows: 3, unknown: [{ reason: "no_place", network: "", devices: 1 }, { reason: "which_vlan", network: "", devices: 4 }] },
+    "9 devices would be cut off, and 4 devices may be", [], ["1 device isn't counted", "It has an address, and it isn't known where it's plugged in. It could be behind this.", "Only 5 sites were looked at.", "4 devices are in several VLANs, and nobody knows which one matters."]],
+  ["a hostile name", { behind: [{ ...machine, name: "sw‮x" }] }, "sw\\u202ex would be cut off"],
 ];
 
-test.each(cases)("%s", (_, of, says) => {
+test.each(cases)("%s", (_, of, says, first = [], closed) => {
   const pulled = { ...nothing, ...of };
-  expect([headline(pulled), ...details(pulled)]).toEqual(says);
+  const open = notKnown(pulled);
+  expect([headline(pulled), lines(pulled), open && [open.title, ...open.lines]]).toEqual([says, first, closed]);
+});
+
+const told = (of: Partial<Pulled>) => rowsOf({ ...nothing, ...of }).map(({ name, what, at, vlans, list, critical, may }) => [critical ? `${name}${critical === true ? "!" : ` (${critical})`}` : name, what, at ? `${at.port} of ${at.on}` : "", vlanWords(vlans), list.length, ...(may ? ["may"] : [])]);
+
+test("the table has the switch with its devices, and the access points with their ports", () => {
+  const list = [device("door", { critical: true }), device("desk", { type: "general purpose", vlans: [20] })];
+  expect(told({ devices: 2, groups: [group(list, { kinds: [{ type: "printer", devices: 1 }, { type: "general purpose", devices: 1 }], vlans: [10, 20] })], behind: [point(1), { ...machine }, point(2, { devices: 1 })] })).toEqual([
+    ["sw-annex (1)", "2 devices: 1 printer, 1 computer", "", "10, 20", 2],
+    ["ap-1", "Access point, nobody seen on it", "1:41 of sw-annex", "30", 0],
+    ["ap-2", "Access point, nobody seen on it", "1:42 of sw-annex", "30", 0],
+  ]);
+});
+
+test("critical ones come first, then those with the most devices, then whatever only may be cut off", () => {
+  const some = (n: number) => Array.from({ length: n }, (_, i) => device(`p${n}-${i}`));
+  const of = (n: number, more: Partial<PulledGroup> = {}) => group(some(n), { node: `n${n}`, name: `sw-${n}`, ...more });
+  const on = (n: number, more: Partial<PulledMachine> = {}) => ({ ...machine, node: `n${n}`, name: `sw-${n}`, ...more });
+  expect(told({ groups: [of(2), of(3), of(1), of(5, { may: true })], behind: [on(5, far), on(2), on(3), on(1, { critical: true })] }).map(([name]) => name)).toEqual(["sw-1!", "sw-3", "sw-2", "sw-5"]);
+});
+
+test("what's on the picked switch itself, behind something that says nothing, and on an eye", () => {
+  expect(told({ groups: [group([device("a")]), group([device("b"), device("c")], { through: "ap-9", throughNode: "ap9", device: "dev_ap9", kinds: [] })], behind: [{ ...machine, picked: true }], eyes: [{ name: "eye-annex", unknown: false, networks: ["192.0.2.0/24"], switches: ["sw-annex"] }] })).toEqual([
+    ["ap-9", "2 devices", "", "10", 2],
+    ["Plugged into sw-annex", "Printer", "", "10", 1],
+    ["eye-annex", "Eye, nobody else hears 192.0.2.0/24, and it reads sw-annex", "", "", 0],
+  ]);
+  expect(told({ behind: [{ ...machine, read: false }, { ...machine, node: "y", name: "sw-old", stale: true, lastSeen: long }] })).toEqual([
+    ["sw-annex", "Doesn't say who's on it", "", "", 0],
+    ["sw-old", "Nobody on it, last answered 3 days ago", "", "", 0],
+  ]);
+});
+
+test("two access points with the same name each have their own", () => {
+  const on = (n: number, count: number) => group(Array.from({ length: count }, (_, i) => device(`${n}-${i}`)), { through: "ap", throughNode: `ap${n}` });
+  expect(told({ groups: [on(1, 2), on(2, 1)], behind: [point(1, { name: "ap" }), point(2, { name: "ap" })] }).map(([name, what]) => [name, what])).toEqual([["ap", "Access point, 2 devices: 2 printers"], ["ap", "Access point, printer"]]);
+});
+
+test("a switch can have some who are cut off and others who only may be", () => {
+  expect(told({ groups: [group([device("a")]), group([device("b")], { may: true })], behind: [{ ...machine }] })).toEqual([["sw-annex", "Printer", "", "10", 1], ["sw-annex", "Printer", "", "10", 1, "may"]]);
+});
+
+test("says what devices are, and counts the rest", () => {
+  const kinds = [{ type: "VoIP phone", devices: 52 }, { type: "general purpose", devices: 41 }, { type: "printer", devices: 9 }, { type: "webcam", devices: 4 }, { type: "", devices: 14 }];
+  expect(whatTheyAre(120, kinds)).toBe("120 devices: 52 desk phones, 41 computers, 27 others");
+  expect(whatTheyAre(102, kinds.slice(0, 3))).toBe("102 devices: 52 desk phones, 41 computers, 9 printers");
+  expect(whatTheyAre(3, [{ type: "", devices: 3 }])).toBe("3 devices");
+  expect(whatTheyAre(1, [{ type: "webcam", devices: 1 }])).toBe("Camera");
+  expect(vlanWords([1, 2, 3, 4, 5, 6])).toBe("1, 2, 3 and 3 more");
 });

@@ -308,7 +308,7 @@ func (r *runner) hand(result *collect.Result) {
 	}
 	r.keep(result.ConfigVersion, s)
 	h := s.GetHeader()
-	r.log.Debug("a run is over, and what it found is stored", "method", methodName(h.GetMethod()), "target", targetName(h.GetTarget()), "complete", h.GetComplete())
+	r.log.Debug("a run is over", "method", methodName(h.GetMethod()), "target", targetName(h.GetTarget()), "complete", h.GetComplete())
 }
 
 // retry is how soon to try again after a run that failed.

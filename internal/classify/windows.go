@@ -2,6 +2,7 @@ package classify
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -90,6 +91,14 @@ func windowsBuild(v string) (int, bool) {
 	return n, err == nil
 }
 
+// windows returns the release that something says it is. All but SNMP go by what it says before a login.
+func (x said) windows() string {
+	if x.from.Clue == ClueSNMP {
+		return windowsRelease(x.says[version])
+	}
+	return releaseByChallenge(x.says[version])
+}
+
 // oneOf puts the releases of some builds together, the servers' last.
 func oneOf(builds ...int) string {
 	var clients, servers []string
@@ -158,24 +167,50 @@ func inDirectory(release, system string) string {
 	return server
 }
 
-// release returns which Windows a computer has by the directory alone. It's empty if nobody here knows the build, or if the build isn't one of
-// the system that's named.
+// release returns which Windows a computer has by the directory alone, with its edition: "11 24H2 Enterprise". It's empty if nobody here knows the
+// build, or if the build isn't one of the system that's named.
 func (d *Directory) release() string {
 	release := oneOf(d.Build)
-	if one := inDirectory(release, d.System); one != "" {
+	one := inDirectory(release, d.System)
+	if one == "" {
+		name := strings.ToLower(d.System)
+		if release == "" || strings.Contains(release, either) || !strings.HasPrefix(name, "windows") || strings.Contains(name, "server") != strings.HasPrefix(release, "Server ") {
+			return ""
+		}
+		one = release
+	}
+	if strings.HasPrefix(one, "Server ") {
 		return one
 	}
-	name := strings.ToLower(d.System)
-	if release == "" || strings.Contains(release, either) || !strings.HasPrefix(name, "windows") || strings.Contains(name, "server") != strings.HasPrefix(release, "Server ") {
-		return ""
-	}
-	return release
+	return strings.TrimSpace(one + " " + editionOf(d.System))
 }
 
-// fitsInto reports whether a release is one of those that a version leaves open. A server's can have its edition behind it, but R2 is another one.
+var (
+	// editionBehind is the edition in the name that a computer has written into the directory. That can still be "Windows 10" for an 11.
+	editionBehind = regexp.MustCompile(`^Windows (?:Vista|7|8|8\.1|10|11) (.+)$`)
+	// inEditions are all the words in Microsoft's names for them. The computer writes that text itself, so any other word makes it none.
+	inEditions = map[string]bool{
+		"Home": true, "Single": true, "Language": true, "Basic": true, "Premium": true, "Starter": true, "Ultimate": true, "Business": true, "Pro": true, "Professional": true, "Education": true,
+		"Enterprise": true, "IoT": true, "for": true, "Workstations": true, "multi-session": true, "Virtual": true, "Desktops": true, "N": true, "KN": true, "K": true, "S": true, "SE": true,
+		"LTSB": true, "LTSC": true, "2015": true, "2016": true, "2019": true, "2021": true, "2024": true, "Evaluation": true,
+	}
+)
+
+// editionOf returns the edition of a client by its name in a directory, or nothing: "Enterprise LTSC" of "Windows 11 Enterprise LTSC".
+func editionOf(system string) string {
+	m := editionBehind.FindStringSubmatch(strings.Join(strings.Fields(strings.NewReplacer("®", "", "™", "").Replace(system)), " "))
+	if m == nil || len(m[1]) > 40 || slices.ContainsFunc(strings.Fields(m[1]), func(word string) bool { return !inEditions[word] }) {
+		return ""
+	}
+	return m[1]
+}
+
+// fitsInto reports whether a release is one of those that a version leaves open. It can have its edition behind it. But R2 is another release, and
+// so is 22H2 behind a bare 10, which was the first one.
 func fitsInto(release, version string) bool {
 	return slices.ContainsFunc(releases(version), func(v string) bool {
-		return v == release || v != "" && strings.HasPrefix(release, v+" ") && !strings.HasPrefix(release, v+" R2")
+		edition, ok := strings.CutPrefix(release, v+" ")
+		return v != "" && (v == release || ok && edition != "" && !strings.HasPrefix(edition, "R2") && !strings.ContainsRune("0123456789", rune(edition[0])))
 	})
 }
 
@@ -185,7 +220,7 @@ func (m matcher) oneWindows(f *Fact, polledRelease string) {
 	if release == polledRelease { // or else it's another one by now, and hasn't been asked again
 		f.Version = whichWindows(release, m.SNMP.ObjectID)
 	}
-	if d := m.Directory; d != nil && !f.Probably {
+	if d := m.Directory; d != nil && d.SignedInAt.IsZero() && !f.Probably {
 		one := d.release()
 		if one == "" || one == f.Version || !fitsInto(one, f.Version) {
 			return // it knows no more, or the device says another one itself
@@ -193,6 +228,49 @@ func (m matcher) oneWindows(f *Fact, polledRelease string) {
 		f.Version, f.Rule, f.Clue = one, ByDirectory, ClueDirectory
 		f.Reasons = append(f.Reasons, FactReason{Rule: ByDirectory, Says: "windows", Strength: strengths["certain"], Because: []string{fmt.Sprintf("active directory %q", d.System)}})
 	}
+}
+
+// bySignIn takes a directory's word for a device that has signed in to the network with the account of one of its computers. The device needn't
+// say anything itself, and most laptops don't. But if it certainly says that it runs something else, it knows better, and so it does if it only
+// probably says so and that's newer than the sign-in. counts are the rules that are about the system it has.
+func (m matcher) bySignIn(f *Fact, all []said, counts []bool) *Fact {
+	d := m.Directory
+	if d == nil || d.SignedInAt.IsZero() {
+		return f
+	}
+	release := d.release()
+	if release == "" {
+		return f
+	}
+	fitting := func(version string) bool { return version == "" || fitsInto(release, version) }
+	if f != nil && f.Confidence >= Certainly && f.Version == release {
+		return f // it says all of that itself
+	}
+	if f != nil && (f.Value != "windows" || !fitting(f.Version)) {
+		if f.Confidence >= Certainly { // if there are two, neither is certain
+			return f
+		}
+		for i, x := range all {
+			if key := x.says[OS]; counts[i] && key != "" && x.from.At.After(d.SignedInAt) && (key != "windows" || !fitting(x.windows())) {
+				return f
+			}
+		}
+	}
+	is := &Fact{Fact: OS, Value: "windows", Confidence: strengths["certain"], Version: release, Clue: ClueDirectory, Rule: BySignIn}
+	is.Reasons = []FactReason{{Rule: BySignIn, Says: "windows", Strength: strengths["certain"], Version: release,
+		Because: []string{fmt.Sprintf("active directory %q", d.System), "signed in with the computer's own account"}}}
+	if f != nil {
+		for _, r := range f.Reasons {
+			r.Overruled = r.Overruled || r.Says != "windows"
+			is.Reasons = append(is.Reasons, r)
+		}
+	}
+	for i, x := range all {
+		if key := x.says[OS]; key != "" && key != "windows" {
+			counts[i] = false // so what it said along with that isn't about this one either
+		}
+	}
+	return is
 }
 
 // OneVersion returns a system's version if there's only one that it can be, and otherwise nothing.

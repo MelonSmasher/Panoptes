@@ -388,6 +388,51 @@ test("a probed service says what it is, what it shows and until when its certifi
   expect(within(web).getByText("Software ID (CPE)").closest("details")).not.toBeNull();
 });
 
+test("what a router says at each of its addresses is one line, on every page about it", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const web = device.services.find((s) => s.port === 443)!;
+  const services = ["192.0.2.1", "192.0.2.2", "192.0.2.3"].flatMap((ip) => [443, 8443].map((port) => ({ ...web, key: `${ip}-${port}`, ip, port })));
+  services.push({ ...web, key: "alone", ip: "192.0.2.3", port: 9443 });
+  const show = (path: string) => renderSearch(`${tank}${path}`, { device: async () => ({ ...device, services }) });
+  show("");
+  const answers = await screen.findByRole("region", { name: "What answers" });
+  expect(within(answers).getAllByRole("article").map((a) => within(a).getByRole("link", { name: /^Port / }).textContent)).toEqual(["443", "8443", "9443"]);
+  expect(screen.getByRole("link", { name: "Services 3" })).toBeTruthy();
+  cleanup();
+  show("/services#192.0.2.2-8443");
+  const table = await screen.findByRole("table", { name: "Open ports" });
+  const lines = within(table).getAllByRole("button", { name: /\/tcp$/ }).map((b) => [b.textContent, b.closest("tr")!.children[3]!.textContent, b.getAttribute("aria-expanded")]);
+  expect(lines).toEqual([["443/tcp", "3 addresses", "false"], ["8443/tcp", "3 addresses", "true"], ["9443/tcp", "192.0.2.3", "false"]]);
+  expect(factsOf(await screen.findByRole("region", { name: "Port 8443, http" }))).toMatchObject({ Addresses: "192.0.2.1, 192.0.2.2, 192.0.2.3" });
+});
+
+test("what a page is comes first, then what it's built with, and what it only fetches unfolds on the overview", async () => {
+  const user = userEvent.setup();
+  const device = await createSampleApi().device("dev_02");
+  const technologies = [["cdnjs", "CDN"], ["Google Fonts", "Font scripts"], ["jQuery", "JavaScript libraries"], ["PHP", "Programming languages"], ["WordPress", "CMS"], ["Bootstrap", "UI frameworks"]].map(([name, kind]) => ({ name: name!, kind }));
+  renderSearch(tank, { device: async () => ({ ...device, services: [{ ...device.services.find((s) => s.technologies)!, technologies }] }) });
+  const section = await screen.findByRole("region", { name: "Web technologies" });
+  const kinds = (all: Element) => [...all.querySelectorAll("dt")].map((dt) => dt.textContent);
+  expect(kinds(section)).toEqual(["CMS", "Programming languages", "UI frameworks", "JavaScript libraries", "CDN", "Font scripts"]);
+  const more = section.querySelector("details")!;
+  expect([more.open, kinds(more)]).toEqual([false, ["CDN", "Font scripts"]]);
+  await user.click(within(more).getByText(/^2 more/));
+  expect(more.open).toBe(true);
+});
+
+test("a technology that the software's own name says isn't there again", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const web = device.services.find((s) => s.technologies)!;
+  const made = (more: Partial<Service>) => ({ device: async () => ({ ...device, services: [{ ...web, technologies: [{ name: "Grafana", kind: "Dashboards" }, { name: "jQuery", kind: "JavaScript libraries" }], ...more }] }) });
+  renderSearch(tank, made({ product: "Grafana" }));
+  const section = await screen.findByRole("region", { name: "Web technologies" });
+  expect(section.textContent).toBe("Web technologiesJavaScript librariesjQuery");
+  cleanup();
+  renderSearch(tank, made({ product: "Grafana", technologies: [{ name: "Grafana", kind: "Dashboards" }] }));
+  await screen.findByRole("region", { name: "What answers" });
+  expect(screen.queryByRole("region", { name: "Web technologies" })).toBeNull();
+});
+
 test("web technologies are by kind, on the overview and with their service, and each finds who else uses it", async () => {
   const sample = createSampleApi();
   const logo = "/api/v1/logos/jquery";
@@ -398,7 +443,8 @@ test("web technologies are by kind, on the overview and with their service, and 
     const [web] = services.filter((s) => s.technologies);
     return { ...it, services: [...services, { ...web!, key: "another", port: 8443, technologies: web!.technologies!.slice(0, 1) }] };
   };
-  const kinds = ["JavaScript frameworksReact", "JavaScript librariesjQuery 3.6.0Lodash", "Network storageTamarind Station", "OthersSomething"];
+  // Its page belongs to Tamarind Station, which the overview says already.
+  const kinds = ["JavaScript frameworksReact", "JavaScript librariesjQuery 3.6.0Lodash", "OthersSomething"];
   renderSearch(tank, { device });
   const all = (await screen.findByRole("heading", { name: "Web technologies" })).closest("section")!;
   expect([...all.querySelectorAll("dl > div")].map((d) => d.textContent)).toEqual(kinds); // each once, also if two services use it

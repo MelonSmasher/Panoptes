@@ -9,8 +9,8 @@
 // the network can make it hear a lot. When there's more, the oldest of that goes first, and what
 // the eye has found itself stays.
 //
-// A message keeps its ID however often it's sent, and it's deleted once it has been delivered.
-// If the eye loses power in between, it's sent again under the same ID.
+// A message keeps its ID however often it's sent, and once it has been delivered, it's deleted with the next
+// write. If the eye loses power in between, it's sent again under the same ID.
 //
 // What the eye had collected and not written down is gone with the power, though, or if it's killed.
 // It may also know of something that's missing and can't write that down, because its disk is full. So while
@@ -51,8 +51,8 @@ const (
 	// network any more.
 	DefaultMaxAge = 7 * 24 * time.Hour
 
-	// Window is the most messages that Next returns. So after a crash, only that many at the
-	// front can have been sent already. An eye far away waits for the bus once for each of them, so
+	// Window is the most messages that Next returns, and the most that wait for being deleted. So after a crash, only
+	// twice that many at the front can have been sent already. An eye far away waits for the bus once for each of them, so
 	// with fewer it catches up more slowly. And the bus takes 250 on a subject, so more are only refused.
 	Window = 200
 
@@ -117,12 +117,22 @@ type Outbox struct {
 	dropped uint64
 	// tried are the keys of messages that may have been sent, but aren't known to have arrived.
 	tried map[uint64]bool
+	// delivered are the ones that have arrived, by their keys, and are still in the file. See Done.
+	delivered map[uint64]stored
+	// waiting is what Waiting was given.
+	waiting func() time.Time
 	// owed is what was lost without a marker, because nothing could be written.
 	owed *loss
 	// finished says that nothing more is to come, so there's no note.
 	finished bool
 	// problem is why the last write failed.
 	problem error
+}
+
+// stored is a message in the file: its ID and its size there.
+type stored struct {
+	id   string
+	size int64
 }
 
 // totals are about what's in the outbox.
@@ -168,7 +178,7 @@ func Open(path string, opts Options) (*Outbox, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("outbox: %w", err)
 	}
-	o := &Outbox{opts: opts, added: make(chan struct{}, 1), tried: map[uint64]bool{}}
+	o := &Outbox{opts: opts, added: make(chan struct{}, 1), tried: map[uint64]bool{}, delivered: map[uint64]stored{}}
 	err := o.load(path)
 	if err == nil {
 		if o.owed != nil {
@@ -193,7 +203,7 @@ func Open(path string, opts Options) (*Outbox, error) {
 		return nil, fmt.Errorf("outbox: %w, and moving it away failed: %w", damaged, err)
 	}
 	opts.Log.Error("the outbox is damaged, so what was in it is lost", "error", err, "moved_to", aside)
-	o = &Outbox{opts: opts, added: make(chan struct{}, 1), tried: map[uint64]bool{}, owed: &loss{interrupted: true}}
+	o = &Outbox{opts: opts, added: make(chan struct{}, 1), tried: map[uint64]bool{}, delivered: map[uint64]stored{}, owed: &loss{interrupted: true}}
 	o.owed.unknown(opts.Now().Add(-opts.MaxAge), opts.Now())
 	if err := o.load(path); err != nil {
 		return nil, fmt.Errorf("outbox: %w", err)
@@ -293,7 +303,7 @@ func (o *Outbox) load(path string) (err error) {
 			if m.Kind != envelopev1.Kind_KIND_GAP {
 				o.track(o.clock.added(m))
 			}
-			if o.messages++; o.messages <= Window {
+			if o.messages++; o.messages <= 2*Window {
 				o.tried[m.key] = true
 			}
 			o.bytes += int64(len(v))
@@ -325,7 +335,7 @@ func (o *Outbox) Finish() error {
 }
 
 func (o *Outbox) finish() error {
-	if o.finished {
+	if o.finished && len(o.delivered) == 0 {
 		return nil
 	}
 	return o.update(func(c *change) error {
@@ -435,6 +445,9 @@ func (o *Outbox) NextFew(maxBytes, most int) ([]Message, error) {
 			if err != nil {
 				return err
 			}
+			if o.delivered[m.key].id == m.ID {
+				continue
+			}
 			marker := m.Kind == envelopev1.Kind_KIND_GAP
 			m.Added = o.clock.added(m)
 			if !marker && m.Added.Before(now.Add(-o.opts.MaxAge)) {
@@ -469,24 +482,57 @@ func (o *Outbox) NextFew(maxBytes, most int) ([]Message, error) {
 	return out, nil
 }
 
-// Done deletes messages that have been delivered.
+// Done says that messages have been delivered. Next doesn't return them any more, and the next write deletes them. There's one at least
+// every minute, see Tidy. Each write waits for the disk, and there would be twice as many if each delivery was one.
+//
+// From Window of them on, it writes by itself. If that fails, these ones don't count as delivered and are sent again, so what's
+// remembered never gets larger, and Open knows how many can have been sent.
 func (o *Outbox) Done(messages ...Message) error {
 	if len(messages) == 0 {
 		return nil
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return o.update(func(c *change) error {
+	more := map[uint64]stored{}
+	err := o.db.View(func(tx *bolt.Tx) error {
+		queue := tx.Bucket(queueBucket)
 		for _, m := range messages {
+			if o.delivered[m.key].id == m.ID {
+				continue
+			}
 			// A marker may have taken its place since.
-			if now := c.get(m.key); now != nil && now.ID == m.ID {
-				if err := c.remove(m.key); err != nil {
-					return err
+			k := binary.BigEndian.AppendUint64(nil, m.key)
+			if v := queue.Get(k); v != nil {
+				if now, err := decode(k, v); err == nil && now.ID == m.ID {
+					more[m.key] = stored{m.ID, int64(len(v))}
 				}
 			}
 		}
 		return nil
 	})
+	if err != nil {
+		return fmt.Errorf("outbox: %w", err)
+	}
+	if len(o.delivered)+len(more) < Window {
+		maps.Copy(o.delivered, more)
+		return nil
+	}
+	return o.update(func(c *change) error {
+		for key := range more {
+			if err := c.remove(key); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Waiting has the outbox ask since when something waits that is to be added, by the clock of then. It's zero if nothing does. After a crash, what may be
+// missing goes back to that, also if the clock has jumped in between.
+func (o *Outbox) Waiting(since func() time.Time) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.waiting = since
 }
 
 // Reject drops a message that the bus will never take. A gap marker replaces it. A marker
@@ -531,14 +577,21 @@ type Health struct {
 func (o *Outbox) Health() Health {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	h := Health{Messages: o.messages, Bytes: o.bytes, MaxBytes: o.opts.MaxBytes, Dropped: o.dropped, Problem: o.problem}
+	h := Health{Messages: o.messages - len(o.delivered), Bytes: o.bytes, MaxBytes: o.opts.MaxBytes, Dropped: o.dropped, Problem: o.problem}
+	for _, m := range o.delivered {
+		h.Bytes -= m.size
+	}
 	err := o.db.View(func(tx *bolt.Tx) error {
-		if k, v := tx.Bucket(queueBucket).Cursor().First(); k != nil {
+		c := tx.Bucket(queueBucket).Cursor()
+		for k, v := c.First(); k != nil; k, v = c.Next() {
 			m, err := decode(k, v)
 			if err != nil {
 				return err
 			}
-			h.Oldest = o.clock.added(m)
+			if o.delivered[m.key].id != m.ID {
+				h.Oldest = o.clock.added(m)
+				return nil
+			}
 		}
 		return nil
 	})
@@ -562,11 +615,16 @@ type change struct {
 	finished bool
 }
 
-// update makes a change to the file, and then to the totals, or none at all.
+// update makes a change to the file, and then to the totals, or none at all. Whatever has been delivered goes first.
 func (o *Outbox) update(f func(*change) error) error {
 	c := &change{Outbox: o, totals: o.totals, finished: o.finished}
 	err := o.db.Update(func(tx *bolt.Tx) error {
 		c.queue = tx.Bucket(queueBucket)
+		for key := range o.delivered {
+			if err := c.remove(key); err != nil {
+				return err
+			}
+		}
 		sample, err := o.sample()
 		if err != nil {
 			return err
@@ -585,7 +643,13 @@ func (o *Outbox) update(f func(*change) error) error {
 		case c.finished:
 			return meta.Delete(sinceKey)
 		default:
-			return note(meta, o.opts.Now())
+			until := o.opts.Now()
+			if o.waiting != nil {
+				if since := o.waiting(); !since.IsZero() && since.Before(until) {
+					until = since
+				}
+			}
+			return note(meta, until)
 		}
 	})
 	o.problem = err
@@ -593,6 +657,7 @@ func (o *Outbox) update(f func(*change) error) error {
 		return fmt.Errorf("outbox: %w", err)
 	}
 	o.totals = c.totals
+	clear(o.delivered)
 	o.dropped += c.dropped
 	for _, key := range c.gone {
 		delete(o.tried, key)

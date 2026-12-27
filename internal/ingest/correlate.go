@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -138,6 +139,12 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 				return err
 			}
 		}
+		slices.SortStableFunc(t.sweeps, func(a, b *run) int { return cmp.Or(cmp.Compare(a.rng.ID, b.rng.ID), a.started.Compare(b.started)) })
+		for _, r := range t.sweeps {
+			if err := learnWhoIsAround(ctx, tx, i.log, r, func(m identity.MAC) bool { return t.evidence.proxies[place{r.rng.Space, m}] }); err != nil {
+				return err
+			}
+		}
 		for _, r := range t.looks {
 			if err := noteLook(ctx, tx, r); err != nil {
 				return err
@@ -205,6 +212,8 @@ type taking struct {
 	polls []*run
 	// looks are the ones at single addresses. What they're worth is only known after the sightings that came with them.
 	looks []*run
+	// sweeps are the complete ones that eyes have done with ARP, to learn from once the inventory is written.
+	sweeps []*run
 	// tips are for the eyes that poll what others have just swept.
 	tips []tip
 	// contacts are what it says about getting through to polled devices, by their IDs.
@@ -467,6 +476,9 @@ func (t *taking) takeRun(ctx context.Context, r *run) error {
 	}
 	if err := t.noteLookedAt(ctx, r); err != nil {
 		return err
+	}
+	if r.header.GetMethod() == envelopev1.Method_METHOD_ARP_SWEEP && r.header.GetComplete() {
+		t.sweeps = append(t.sweeps, r)
 	}
 	if err := t.lookForGear(ctx, r); err != nil {
 		return err

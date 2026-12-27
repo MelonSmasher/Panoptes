@@ -15,7 +15,7 @@ know aren't kept.
 
 4. Check the address that it shows, and paste the key.
 
-It makes a task that sends the leases every 15 minutes.
+It makes a task that sends the leases every 15 minutes, and once a day which DNS servers and gateways the devices of each network are given.
 
 | To | Do this |
 |---|---|

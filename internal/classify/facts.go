@@ -72,6 +72,12 @@ const ByDirectory = "windows-by-directory"
 // WhyByDirectory is why that's right.
 const WhyByDirectory = "Active Directory has a computer with the full name that it says itself, and a build that fits."
 
+// BySignIn is the same for a device that has signed in to the network as a computer of the directory, and WhyBySignIn why that's right.
+const (
+	BySignIn    = "windows-by-sign-in"
+	WhyBySignIn = "Active Directory says so, and the computer has signed in to the network with its own account."
+)
+
 // ToldOverMED is what the IDs of the rules begin with that take something from LLDP-MED.
 const ToldOverMED = "tells-its-switch-"
 
@@ -135,6 +141,7 @@ func facts(m matcher, all []said, typ string) ([]Fact, time.Time) {
 		}
 	}
 	system, counts, again := weighSystems(m, all, typ)
+	system = m.bySignIn(system, all, counts)
 	// What was said along with another system isn't about this one. If it says two things, nobody knows whose that is.
 	var rest []said
 	two := system != nil && len(system.Several) > 0
@@ -634,8 +641,8 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 					raw = x.says[Firmware]
 				}
 				v := systemVersion(k, raw)
-				if k == "windows" && x.from.Clue != ClueSNMP { // all others go by what it says before a login
-					v = releaseByChallenge(raw)
+				if k == "windows" {
+					v = x.windows()
 				}
 				if v != "" {
 					f.Reasons[len(f.Reasons)-1].Version = v

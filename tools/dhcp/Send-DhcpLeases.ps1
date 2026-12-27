@@ -39,7 +39,7 @@ function ConvertTo-NetworkText($address, $mask) {
     return '{0}/{1}' -f $address, $bits
 }
 
-# Takes over only what Panoptes needs. Descriptions, policies and DNS settings stay where they are.
+# Takes over only what Panoptes needs. Descriptions stay where they are.
 function ConvertTo-LeaseEntry($lease, $network) {
     $state = switch ([string]$lease.AddressState) {
         'Active' { 'active' }
@@ -80,47 +80,140 @@ function Read-DhcpLeaseList {
     return @{ Networks = $networks; Unread = $unread.ToArray(); Leases = $entries.ToArray(); Scopes = $scopes.ToArray() }
 }
 
-# How full the networks are. It runs beside the script, so that a server that takes too long with it still sends its leases.
+# How full the networks are, and what else is said about them. It runs beside the script, so that a server that takes too long with it still
+# sends its leases. What's most important comes first, and it ends at the first error. Nothing here changes anything on the server.
+#
 # First come the plain numbers of all networks. Then those that have a failover partner get the totals of the pair: all in one call,
 # or one at a time if that fails. The call with -Failover would fail for all of them if just one had no partner, so it only names those.
 $readScopeUse = {
+    param([string[]]$ask)
     $ErrorActionPreference = 'Stop'
     function ConvertTo-ScopeUse($statistics, $failover, $counted) {
         foreach ($one in $statistics) {
-            @{ id = [string]$one.ScopeId; in_use = [int]$one.AddressesInUse; free = [int]$one.AddressesFree; reserved = [int]$one.ReservedAddress
+            @{ what = 'use'; id = [string]$one.ScopeId; in_use = [int]$one.AddressesInUse; free = [int]$one.AddressesFree; reserved = [int]$one.ReservedAddress
                 failover = $failover -contains [string]$one.ScopeId; counted = $counted }
         }
     }
     $plain = @(Get-DhcpServerv4ScopeStatistics)
     $ids = @(Get-DhcpServerv4Failover | ForEach-Object -Process { $_.ScopeId } | ForEach-Object -Process { [string]$_ })
     ConvertTo-ScopeUse $plain $ids 'server'
-    if (-not $ids.Count) { return }
-    try { $both = @(Get-DhcpServerv4ScopeStatistics -ScopeId $ids -Failover) }
-    catch {
-        $both = $null
-        foreach ($id in $ids) { try { ConvertTo-ScopeUse @(Get-DhcpServerv4ScopeStatistics -ScopeId $id -Failover) $ids 'pair' } catch { continue } }
+    if ($ids.Count) {
+        try { $both = @(Get-DhcpServerv4ScopeStatistics -ScopeId $ids -Failover) }
+        catch {
+            $both = $null
+            foreach ($id in $ids) { try { ConvertTo-ScopeUse @(Get-DhcpServerv4ScopeStatistics -ScopeId $id -Failover) $ids 'pair' } catch { continue } }
+        }
+        if ($both) { ConvertTo-ScopeUse $both $ids 'pair' }
     }
-    if ($both) { ConvertTo-ScopeUse $both $ids 'pair' }
+
+    # What the server leaves out in its networks.
+    $ranges = @{}
+    foreach ($range in @(Get-DhcpServerv4ExclusionRange -ErrorAction Stop)) {
+        $id = [string]$range.ScopeId
+        if (-not $ranges.ContainsKey($id)) { $ranges[$id] = New-Object 'Collections.Generic.List[object]' }
+        $ranges[$id].Add(@{ from = [string]$range.StartRange; to = [string]$range.EndRange })
+    }
+    foreach ($one in $plain) {
+        $id = [string]$one.ScopeId
+        @{ what = 'excluded'; id = $id; ranges = @(if ($ranges.ContainsKey($id)) { $ranges[$id].ToArray() }) }
+    }
+
+    # Which gateways (3) and DNS servers (6) devices are given: by the network, or else by the server. Asking for one of them by its number
+    # is an error if it isn't set, and then the other one doesn't come either. So this asks for all, and takes these two.
+    if (-not $ask) { return }
+    function Read-OptionSet([hashtable]$level) {
+        $set = @{}
+        try { $all = @(Get-DhcpServerv4OptionValue @level -Brief -ErrorAction Stop) }
+        catch {
+            if ($_.FullyQualifiedErrorId -like 'DHCP 20010,*') { return $set } # nothing is set there
+            throw
+        }
+        foreach ($option in $all) { if ($option.OptionId -eq 3 -or $option.OptionId -eq 6) { $set[[int]$option.OptionId] = [string[]]@($option.Value) } }
+        return $set
+    }
+    # Policies give some devices others. What one says only comes if it's asked for by the policy's name.
+    function Read-PolicySet([hashtable]$level) {
+        foreach ($policy in @(Get-DhcpServerv4Policy @level -ErrorAction Stop)) { if ($policy.Enabled) { Read-OptionSet ($level + @{ PolicyName = [string]$policy.Name }) } }
+    }
+    $server = Read-OptionSet @{}
+    $everywhere = @(Read-PolicySet @{})
+    foreach ($id in $ask) {
+        @{ what = 'asked'; id = $id }
+        $level = @{ ScopeId = $id }
+        try {
+            $own = Read-OptionSet $level
+            $others = $everywhere + @(Read-PolicySet $level)
+        } catch {
+            if ($_.FullyQualifiedErrorId -notlike 'DHCP 20005,*') { throw }
+            @{ what = 'through'; id = $id } # the network is gone since
+            continue
+        }
+        $given = @{}
+        $differ = $false
+        foreach ($number in 3, 6) {
+            $given[$number] = [string[]]@(if ($own.ContainsKey($number)) { $own[$number] } elseif ($server.ContainsKey($number)) { $server[$number] })
+            foreach ($other in $others) { if ($other.ContainsKey($number) -and ($other[$number] -join ' ') -ne ($given[$number] -join ' ')) { $differ = $true } }
+        }
+        @{ what = 'given'; id = $id; gateways = $given[3]; dns = $given[6]; some_differ = $differ }
+        @{ what = 'through'; id = $id }
+    }
 }
 
-# Adds that to the networks, as far as it came in time. Later answers for a network take the place of earlier ones.
-function Add-ScopeUse($scopes, [int]$seconds) {
+# Adds that to the networks, as far as it came in time. Later answers for a network take the place of earlier ones. What didn't come isn't
+# said, which is something else than an empty list. It also returns which of the networks to ask about were asked and got through, and what
+# still runs.
+function Add-ScopeUse($scopes, [int]$seconds, [string[]]$ask) {
     $reader = [PowerShell]::Create()
     $answers = New-Object 'Management.Automation.PSDataCollection[psobject]'
     $nothing = New-Object 'Management.Automation.PSDataCollection[psobject]'
     $nothing.Complete()
-    $waiting = $reader.AddScript($readScopeUse.ToString()).BeginInvoke($nothing, $answers)
-    # Never wait for it to stop: a command that hangs doesn't.
+    $waiting = $reader.AddScript($readScopeUse.ToString()).AddArgument($ask).BeginInvoke($nothing, $answers)
+    # Never wait for it to stop: a command that hangs doesn't. The end of the script takes care of that.
     if ($waiting.AsyncWaitHandle.WaitOne($seconds * 1000)) { $reader.Dispose() } else { $null = $reader.BeginStop($null, $null) }
-    $uses = @{}
-    foreach ($answer in $answers.ReadAll()) { $uses[$answer.id] = $answer }
-    if (-not $uses.Count) { return }
-    foreach ($scope in $scopes) {
-        $use = $uses[$scope.id]
+    $said = @{ use = @{}; excluded = @{}; given = @{}; asked = @{}; through = @{} }
+    foreach ($answer in $answers.ReadAll()) { $said[$answer.what][$answer.id] = $answer }
+    $told = @(foreach ($scope in $scopes) {
+        if (-not $said.use.Count) { break }
+        $use = $said.use[$scope.id]
         if ($use) { foreach ($name in 'in_use','free','reserved','failover','counted') { $scope[$name] = $use[$name] } }
+        # Made anew, because Windows PowerShell can write a list that comes from elsewhere in another way.
+        $left = $said.excluded[$scope.id]
+        if ($left) { $scope.excluded = [object[]]@(foreach ($range in $left.ranges) { @{ from = $range.from; to = $range.to } }) }
+        $given = $said.given[$scope.id]
+        if ($given) { $scope.given = @{ dns = [string[]]@($given.dns); gateways = [string[]]@($given.gateways); some_differ = [bool]$given.some_differ } }
         $scope.Remove('id')
         $scope
+    })
+    return @{ Scopes = $told; Asked = $said.asked; Through = $said.through; Reading = $waiting }
+}
+
+# What devices are given hardly changes, so it's asked once a day. The receipt of the last list says when that was, or at which network to go
+# on, if not all of them got through. It's empty after an update. By hand there's none, and nobody may be able to read it now.
+function Read-Receipt([string]$file) {
+    try { return [IO.File]::ReadAllText($file) } catch { return '' }
+}
+
+# The networks to ask about, by their IDs.
+function Get-OptionTurn([string[]]$ids, [string]$receipt) {
+    $last = [datetime]::MinValue
+    $style = [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal'
+    if ([datetime]::TryParseExact($receipt, 'yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture, $style, [ref]$last)) {
+        $hours = ([datetime]::UtcNow - $last).TotalHours
+        if ($hours -ge 0 -and $hours -lt 24) { return }
     }
+    $first = [Math]::Max(0, [Array]::IndexOf($ids, $receipt))
+    for ($i = $first; $i -lt $ids.Length; $i++) { $ids[$i] }
+}
+
+# What the next run finds: the time if all are through, or the first one that isn't. One that was the first to be asked and failed waits for the
+# next day, or nobody would ever get to those after it.
+function Get-NextReceipt([string[]]$ask, $run, [string]$receipt, [string]$now) {
+    if (-not $ask) { return $receipt }
+    $next = 0
+    while ($next -lt $ask.Length -and $run.Through.ContainsKey($ask[$next])) { $next++ }
+    if ($next -eq 0 -and $run.Asked.ContainsKey($ask[0])) { $next = 1 }
+    if ($next -lt $ask.Length) { return $ask[$next] }
+    return $now
 }
 
 # Splits the list into posts of a size that proxies let through.
@@ -208,6 +301,8 @@ $null = $guard.AddScript({
 }.ToString()).AddArgument($ended).AddArgument($MostSeconds * 1000)
 $null = $guard.BeginInvoke()
 $lock = $null
+$run = $null
+$code = 1
 try {
     if ($Scheduled) {
         if (-not $StateDirectory -or $null -eq $Key -or $CountOnly) { throw 'The task needs its key and state directory.' }
@@ -221,7 +316,14 @@ try {
     $sentAt = ConvertTo-UtcText ([datetime]::UtcNow)
     try { $list = Read-DhcpLeaseList } catch { if ($Scheduled) { return 10 }; throw }
     if ($CheckOnly -and $list.Unread.Length) { return 10 }
-    if (-not $CheckOnly) { $list.Scopes = @(Add-ScopeUse $list.Scopes 20) }
+    $receipt = ''
+    if (-not $CheckOnly) {
+        if ($Scheduled) { $receipt = Read-Receipt "$StateDirectory/last-send" }
+        $ask = @(Get-OptionTurn @(foreach ($scope in $list.Scopes) { $scope.id }) $receipt)
+        $run = Add-ScopeUse $list.Scopes 20 $ask
+        $list.Scopes = $run.Scopes
+        $receipt = Get-NextReceipt $ask $run $receipt $sentAt
+    }
     if (-not $Scheduled) {
         Write-Output "$($list.Leases.Length) leases in $($list.Networks) networks, of which $($list.Unread.Length) couldn't be read."
     }
@@ -252,15 +354,25 @@ try {
         else { $posts = New-PostList $list $sentAt 5000 }
         foreach ($post in $posts) {
             $result = Send-LeasePost $client $Endpoint $post
-            if ($result -ne 0) { return $result }
+            if ($result -ne 0) { $code = $result; return $result }
         }
         if ($Scheduled) {
-            [IO.File]::WriteAllText("$StateDirectory/last-send", '')
+            [IO.File]::WriteAllText("$StateDirectory/last-send", $receipt)
+            $code = 0
             return 0
         }
         Write-Output 'Each part was accepted.'
     } finally { $client.Dispose() }
 } finally {
-    $null = $ended.Set()
+    $hangs = $run -and -not $run.Reading.IsCompleted
+    # While a command hangs, a process doesn't end by itself, not even with "exit". The thread above goes on, in case that this doesn't
+    # get past it either.
+    if (-not $hangs -or -not $Scheduled) { $null = $ended.Set() }
     if ($lock) { $lock.Dispose() }
+    if ($hangs -and $Scheduled) {
+        # Nothing may be left for the next run to add to. Whoever has started this doesn't get to note the error any more.
+        if ($code -ne 0) { [IO.File]::WriteAllBytes("$StateDirectory/last-error", [BitConverter]::GetBytes([int]$code)) }
+        [Environment]::Exit($code)
+    }
+    if ($hangs) { Write-Output 'A command of the DHCP server is still running.' }
 }

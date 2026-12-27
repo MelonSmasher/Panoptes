@@ -282,7 +282,7 @@ export function said({ type, device, site, detail }: Event): Said {
         const one = detail.total === 1 && detail.gear[0];
         return {
           who: one ? <Untrusted text={one.name || one.address} /> : site ? "Network gear" : <Untrusted text={detail.network} />,
-          what: <>{one ? "Is" : `${counted(detail.total, "device")} are`} back in service{one && detail.why && <>. <Untrusted text={capital(detail.why)} /></>}</>,
+          what: <>{one ? "Is" : `${counted(detail.total, "device")} are`} back <Link to="/settings/switches">in service</Link>{one && detail.why && <>. <Untrusted text={capital(detail.why)} /></>}</>,
         };
       }
       const [first] = detail.gear;

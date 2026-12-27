@@ -104,6 +104,16 @@ func TestAnOrdinaryRestartLeavesNoGap(t *testing.T) {
 // next one only knows that something may be missing since the last time that something could be written.
 func TestALossThatCannotBeWritten(t *testing.T) {
 	t.Parallel()
+	deliver := func(t *testing.T, b *box, works func()) {
+		t.Helper()
+		works()
+		before := b.writes(t)
+		b.done(t, b.next(t)...)
+		if wrote := b.writes(t) > before; wrote != (len(b.held(t)) == 0) {
+			t.Errorf("it was written: %v, and %d messages are in the file", wrote, len(b.held(t)))
+		}
+		b.crash(t)
+	}
 	for name, tt := range map[string]struct {
 		end  func(t *testing.T, b *box, works func())
 		want string
@@ -118,13 +128,8 @@ func TestALossThatCannotBeWritten(t *testing.T) {
 			works()
 			b.reopen(t)
 		}, "OUTBOX_SIZE 600 to 600"},
-		"something is delivered first": {func(t *testing.T, b *box, works func()) {
-			t.Helper()
-			works()
-			list := b.next(t)
-			b.done(t, list...)
-			b.crash(t)
-		}, "INTERRUPTED 240 to 1200"},
+		"something is delivered first":                      {deliver, "INTERRUPTED 240 to 1200"},
+		"so much is delivered first that it's written down": {deliver, "INTERRUPTED 240 to 1200"},
 		"it's killed": {func(t *testing.T, b *box, works func()) {
 			t.Helper()
 			works()
@@ -143,7 +148,12 @@ func TestALossThatCannotBeWritten(t *testing.T) {
 			t.Parallel()
 			b := newBox(t, Options{})
 			b.clk.now = t0.Add(5 * time.Minute)
-			b.add(t, arp(b.clk.now, 10))
+			written := name == "so much is delivered first that it's written down"
+			if b.add(t, arp(b.clk.now, 10)); written {
+				for range Window - 1 {
+					b.add(t, arp(b.clk.now, 10))
+				}
+			}
 			b.clk.now = t0.Add(10 * time.Minute)
 			works := b.fillDisk()
 			if err := b.Add(arp(b.clk.now, 10)); err == nil {
@@ -155,7 +165,7 @@ func TestALossThatCannotBeWritten(t *testing.T) {
 			b.clk.now = t0.Add(20 * time.Minute)
 			tt.end(t, b, works)
 			want := []string{"KIND_PASSIVE", tt.want}
-			if name == "something is delivered first" {
+			if written {
 				want = want[1:]
 			}
 			b.want(t, "what arrives", want...)

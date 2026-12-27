@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 import { SelectField, TextField } from "../../parts/fields";
-import { useSettled } from "../../parts/useSettled";
+import { useTyped } from "../../parts/useTyped";
 import { visible } from "../../text/untrusted";
 import { sitesQuery, useMapApi } from "../map/data/source";
 import type { Named } from "../search/data/types";
@@ -86,16 +85,4 @@ function VlanField({ value, onChange }: { value: string; onChange(value: string)
   const [text, setText] = useTyped(value, onChange, isVlan);
   const wrong = text.trim() !== "" && !isVlan(text.trim());
   return <TextField label="VLAN" name="vlan" type="search" inputMode="numeric" placeholder="1 to 4094" value={text} aria-invalid={wrong || undefined} hint={wrong ? "A number from 1 to 4094" : undefined} onChange={(event) => setText(event.target.value)} />;
-}
-
-/** What's being typed, which only counts once it makes sense. When the address changes, such as with the back button, the field follows. */
-function useTyped(value: string, onChange: (value: string) => void, makesSense: (text: string) => boolean = () => true): [string, (text: string) => void] {
-  const [text, setText] = useState(value);
-  const settled = useSettled(text, 300).trim();
-  useEffect(() => {
-    if (settled !== value && (settled === "" || makesSense(settled))) onChange(settled);
-    // Only what's typed here changes it.
-  }, [settled]);
-  useEffect(() => setText((text) => (text.trim() === value ? text : value)), [value]);
-  return [text, setText];
 }

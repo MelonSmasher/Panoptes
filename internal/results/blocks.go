@@ -655,17 +655,19 @@ func startOf(n int, c covered) uint16 {
 	return first
 }
 
-// nextDaily returns the block of a day: one that has been begun, or else the one that was covered the longest ago.
+// nextDaily returns the block of a day: one that has been begun, or else the one that was covered the longest ago. One that's cut off again and
+// again without getting any further has its next turn after all others.
 func nextDaily(have map[int]covered) (int, uint16) {
 	best := 0
 	for n := range profile.BlockCount {
 		c := have[n]
-		if c.to > 0 && !c.complete(n) {
+		at, waits := c.turn()
+		if c.to > 0 && !c.complete(n) && !waits {
 			return n, startOf(n, c)
 		}
-		switch oldest := have[best]; {
-		case oldest.at == nil:
-		case c.at == nil || c.at.Before(*oldest.at):
+		switch oldest, _ := have[best].turn(); {
+		case oldest == nil:
+		case at == nil || at.Before(*oldest):
 			best = n
 		}
 	}
@@ -896,16 +898,18 @@ func (r *Results) roundsDue(ctx context.Context, tx pgx.Tx, org string, lanes []
 	}
 	spaces, _ := split(lanes)
 	inLine, args := at.inLine(lanes, 5)
-	rows, _ := tx.Query(ctx, `
-		SELECT s.device_id, s.address_space_id, s.at_site, s.reason, coalesce(e.profile, 'default'), coalesce(e.off, false)
-		FROM device_block_state b JOIN enrichment_schedule s USING (org_id, device_id, address_space_id) LEFT JOIN enrichment_choices e USING (org_id, device_id)
+	from := `device_block_state b JOIN enrichment_schedule s USING (org_id, device_id, address_space_id) LEFT JOIN devices d USING (org_id, device_id) LEFT JOIN enrichment_choices e USING (org_id, device_id)
 		WHERE b.org_id = $1 AND b.address_space_id = ANY ($2) AND b.manual_next_block IS NOT NULL AND b.round_at <= $3
-			AND s.due_at > $3 AND NOT `+issued+` AND (s.asked_at IS NULL OR s.asked_at <= s.issued_at) AND `+inLine+`
-		ORDER BY b.round_at, b.device_id, b.address_space_id LIMIT $4 FOR UPDATE OF b, s SKIP LOCKED`, append([]any{org, spaces, now, most}, args...)...)
+			AND s.due_at > $3 AND NOT ` + issued + ` AND (s.asked_at IS NULL OR s.asked_at <= s.issued_at) AND ` + inLine
+	rows, _ := tx.Query(ctx, `
+		SELECT s.device_id, s.address_space_id, s.at_site, s.reason, coalesce(e.profile, 'default'), coalesce(e.off, false), coalesce(d.site_id, ''), b.round_at, (`+firstNetwork("$1", "s.address_space_id", "s.device_id")+`)
+		FROM `+from+` AND (b.device_id, b.address_space_id) IN (SELECT x.device_id, x.address_space_id FROM (
+				SELECT b.device_id, b.address_space_id, row_number() OVER (PARTITION BY d.site_id ORDER BY b.round_at, b.device_id, b.address_space_id) AS turn FROM `+from+`) x WHERE x.turn <= $4)
+		ORDER BY b.round_at, b.device_id, b.address_space_id FOR UPDATE OF b, s SKIP LOCKED`, append([]any{org, spaces, now, most}, args...)...)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (due, error) {
 		d := due{round: true}
 		var site *string
-		err := row.Scan(&d.device, &d.space, &site, &d.reason, &d.profile, &d.off)
+		err := row.Scan(&d.device, &d.space, &site, &d.reason, &d.profile, &d.off, &d.site, &d.dueAt, &d.network)
 		d.lane = at.laneOf(d.space, site)
 		return d, err
 	})
@@ -915,18 +919,27 @@ func (r *Results) roundsDue(ctx context.Context, tx pgx.Tx, org string, lanes []
 	return list, nil
 }
 
-// chooseRounds takes places for blocks of manual rounds, and never more than half of them.
+// chooseRounds takes places for blocks of manual rounds, and never more than half of them. The sites take turns here, too.
 func (c *circle) chooseRounds(o *out, rounds []due, otherDue bool) (picked []due) {
-	for _, d := range rounds {
-		if o.all >= c.places || o.ordinary >= max(1, c.places-1) || o.blocks >= c.blockPlaces(otherDue) {
+	taken := map[schedKey]bool{}
+	for o.all < c.places && c.free(o) && o.blocks < c.blockPlaces(otherDue) {
+		var best *candidate
+		seen := map[string]bool{}
+		for _, d := range rounds {
+			if taken[d.key()] || seen[d.site] || o.at[d.lane] >= c.at[d.lane] {
+				continue
+			}
+			seen[d.site] = true
+			if it := (candidate{due: d, turn: o.turn(d.site)}); best == nil || it.before(best) {
+				best = &it
+			}
+		}
+		if best == nil {
 			return picked
 		}
-		if o.at[d.lane] >= c.at[d.lane] {
-			continue
-		}
-		picked = append(picked, d)
-		o.all, o.ordinary, o.blocks, o.since = o.all+1, o.ordinary+1, o.blocks+1, o.since+1
-		o.at[d.lane]++
+		picked = append(picked, best.due)
+		taken[best.key()] = true
+		o.takes(&best.due)
 	}
 	return picked
 }
@@ -1041,52 +1054,36 @@ func (r *Results) settleBlock(ctx context.Context, a *applier, have *run) error 
 		}
 		return nil
 	}
-	if have.looked && !a.deleted {
-		if err := set(`last_block_at = greatest(last_block_at, $4::timestamptz)`, at); err != nil {
-			return err
-		}
+	forward, waiting, err := r.takeBlockIn(ctx, a, have)
+	if err != nil {
+		return err
 	}
-
-	// What was found at an address that has become somebody else's says nothing about this device, and if a part is missing,
-	// nobody knows what was in it.
-	forward, waiting := false, false
-	if !a.deleted && have.used && !have.blockLost && !have.spoiled && !have.blockTakesEverything && have.blockIP != nil {
-		g := goneOver{block: int(b.GetNumber()), from: int(b.GetStartPort()), issued: a.issued, at: at, ip: *have.blockIP, unchecked: have.blockUnchecked}
-		switch {
-		case have.blockCoveredTo > 0:
-			g.to = int(have.blockCoveredTo)
-			var err error
-			if forward, err = cover(ctx, a.Tx, org, space, device, g); err != nil {
-				return err
-			}
-		case have.blockTriedTo > 0 && !have.stopped:
-			g.to, waiting = int(have.blockTriedTo), true
-			if err := awaitEye(ctx, a.Tx, org, space, device, g); err != nil {
-				return err
-			}
-		}
+	if before, _, err := a.blockDone(ctx); err != nil || before {
+		return err // the second delivery can be refused twice, and the first one can have more to say after that
 	}
+	over := have.over()
 	if have.delivery > 1 && !have.looked && !a.deleted {
-		// The worker that had the job before may have been killed in the middle of the block, and then nobody knows how the device took it. So
-		// silence after this is no sleep, and with a round by hand, a usual scan has to find the device well first.
-		if err := set(`last_stopped_at = greatest(last_stopped_at, $4::timestamptz), unanswered = true, scanned_at = CASE WHEN $5 THEN NULL ELSE scanned_at END`, at, b.GetOnly()); err != nil {
-			return err
+		// Whoever had the job first may have said what became of the block before it gave the job back. If all of that has arrived, it's in already,
+		// see settle, and decides how a round by hand goes on.
+		var said, all bool
+		if err := a.QueryRow(ctx, `
+			SELECT count(*) > 0, coalesce(bool_or(counts AND block_covered_to > 0), false), coalesce(bool_or(counts AND block_covered_to = 0 AND block_tried_to > 0), false), coalesce(bool_or(is_block AND block_takes_everything), false)
+			FROM (SELECT *, is_block AND used AND NOT spoiled AND NOT block_lost AND NOT block_takes_everything AS counts FROM enrichment_runs
+				WHERE org_id = $1 AND job_id = $2 AND given_back AND NOT stopped AND delivery = 1 AND cardinality(parts) >= expected) r`, org, a.job.GetJobId()).Scan(&said, &forward, &waiting, &all); err != nil {
+			return fail(err)
 		}
-	}
-	over := have.stopped || have.blockTakesEverything || have.blockEndedBy > 0
-	if have.blockTakesEverything {
-		if err := set(`takes_everything_at = $4`, at); err != nil {
-			return err
-		}
-	}
-	if forward && !over {
-		if err := roundOver(ctx, a, at); err != nil {
-			return err
-		}
-	}
-	if !a.deleted && have.used && have.answered && have.blockIP != nil {
-		if err := a.refreshLastServicesBlock(ctx, *have.blockIP); err != nil {
-			return err
+		over = over || all
+		if !said {
+			// The worker that had the job before may have been killed in the middle of the block, and then nobody knows how the device took it. So
+			// silence after this is no sleep, and with a round by hand, a usual scan has to find the device well first.
+			if err := set(`last_stopped_at = greatest(last_stopped_at, $4::timestamptz), unanswered = true, scanned_at = CASE WHEN $5 THEN NULL ELSE scanned_at END`, at, b.GetOnly()); err != nil {
+				return err
+			}
+			if !b.GetOnly() && !a.cancelled {
+				if err := noteFruitless(ctx, a.Tx, org, space, device, int(b.GetNumber()), at); err != nil {
+					return err
+				}
+			}
 		}
 	}
 
@@ -1131,6 +1128,77 @@ func (r *Results) settleBlock(ctx context.Context, a *applier, have *run) error 
 	}
 	return nil
 }
+
+// takeBlockIn takes in what a block has come to, whether it got to its end or its worker gave it back. forward says that the device's ports are covered
+// further than before, and waiting that this takes an eye. The job goes on being underway.
+func (r *Results) takeBlockIn(ctx context.Context, a *applier, have *run) (forward, waiting bool, err error) {
+	b, org, space, device, at := a.job.GetBlock(), string(a.org), a.space, a.job.GetDeviceId(), have.end.at
+	if a.deleted {
+		return false, false, nil
+	}
+	set := func(sql string) error {
+		if _, err := a.Exec(ctx, `UPDATE device_block_state SET `+sql+` WHERE org_id = $1 AND device_id = $2 AND address_space_id = $3`, org, device, space, at); err != nil {
+			return fmt.Errorf("results: noting what came of a block of device %s: %w", device, err)
+		}
+		return nil
+	}
+	if have.looked {
+		if err := set(`last_block_at = greatest(last_block_at, $4::timestamptz)`); err != nil {
+			return false, false, err
+		}
+	}
+	// What was found at an address that has become somebody else's says nothing about this device, and if a part is missing,
+	// nobody knows what was in it.
+	if have.used && !have.blockLost && !have.spoiled && !have.blockTakesEverything && have.blockIP != nil {
+		g := goneOver{block: int(b.GetNumber()), from: int(b.GetStartPort()), issued: a.issued, at: at, ip: *have.blockIP, unchecked: have.blockUnchecked}
+		switch {
+		case have.blockCoveredTo > 0: // and it's one of the job's ports, see contract.CheckAnswers
+			g.to = int(have.blockCoveredTo)
+			if forward, err = cover(ctx, a.Tx, org, space, device, g); err != nil {
+				return false, false, err
+			}
+		case have.blockTriedTo > 0 && !have.stopped:
+			g.to, waiting = int(have.blockTriedTo), true
+			if err := awaitEye(ctx, a.Tx, org, space, device, g); err != nil {
+				return false, false, err
+			}
+		case have.looked && !have.over() && !have.blockStopped && !a.cancelled && !b.GetOnly(): // a manual round counts for itself, see roundTries
+			if counted, _, err := a.blockDone(ctx); err != nil || counted {
+				return false, false, err // the second delivery was there first
+			}
+			if err := noteFruitless(ctx, a.Tx, org, space, device, int(b.GetNumber()), at); err != nil {
+				return false, false, err
+			}
+		}
+	}
+	if have.blockTakesEverything {
+		if err := set(`takes_everything_at = $4`); err != nil {
+			return false, false, err
+		}
+	}
+	if forward && !have.over() {
+		if err := roundOver(ctx, a, at); err != nil {
+			return false, false, err
+		}
+	}
+	if have.used && have.answered && have.blockIP != nil {
+		if err := a.refreshLastServicesBlock(ctx, *have.blockIP); err != nil {
+			return false, false, err
+		}
+	}
+	return forward, waiting, nil
+}
+
+// blockDone reports whether it's settled what became of the job's block, and whether the job was kept underway for that. See keepForBlock.
+func (a *applier) blockDone(ctx context.Context) (done, kept bool, err error) {
+	if err := a.QueryRow(ctx, `SELECT block_done, phase1_done FROM enrichment_jobs WHERE org_id = $1 AND job_id = $2`, a.org, a.job.GetJobId()).Scan(&done, &kept); err != nil {
+		return false, false, fmt.Errorf("results: looking whether a job's block is over: %w", err)
+	}
+	return done, kept, nil
+}
+
+// over reports whether a block has come to something that ends it, and all others of its device for now.
+func (r *run) over() bool { return r.stopped || r.blockTakesEverything || r.blockEndedBy > 0 }
 
 // goOn has the next block of a manual round come right after this one, or ends the round.
 func (r *Results) goOn(ctx context.Context, a *applier, at time.Time) error {

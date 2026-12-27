@@ -492,6 +492,7 @@ var pullSeed = []string{
 	`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) SELECT 'acme', 'sw1', 'lan', ip::inet, i, 12 FROM (VALUES ('10.31.255.1', 1), ('10.47.255.1', 2)) x (ip, i) WHERE $1::integer > 0`,
 	`INSERT INTO addresses (org_id, address_space_id, ip, router_device_id) SELECT 'acme', 'lan', ip::inet, 'sw1-device' FROM (VALUES ('10.31.255.1'), ('10.47.255.1')) x (ip) WHERE $1::integer > 0`,
 	`UPDATE infrastructure_neighbors SET capabilities = '{bridge,router}' WHERE remote_device_id = 'sw1' AND $1::integer > 0`,
+	`INSERT INTO eye_gateways (org_id, eye_id, interface, ip, mac, said_at, device_id) SELECT 'acme', 'east', 'eth0', '10.31.255.1'::inet, '00:00:5e:00:53:01'::macaddr, now(), 'sw1-device' WHERE $1::integer > 0`,
 	`INSERT INTO device_tags (org_id, device_id, tag) SELECT 'acme', 'd' || i || '-1', 'critical' FROM generate_series(1, $1::integer, 10) i`,
 	`INSERT INTO forwarding_runs (org_id, infrastructure_device_id, mac, vlan, port, first_at)
 		SELECT 'acme', 'sw' || i, ('00:00:' || to_hex(o / 256) || ':' || to_hex(o % 256) || ':00:' || to_hex(p))::macaddr, 1 + p % 40, 'GigabitEthernet1/0/' || CASE WHEN o > i THEN 49 WHEN o < i THEN 50 ELSE p END, now()

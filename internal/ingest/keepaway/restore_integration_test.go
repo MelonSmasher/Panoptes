@@ -194,7 +194,7 @@ var since = []struct {
 		`SELECT coalesce(string_agg(wanted, ','), '') FROM gear_choices WHERE about = '10.1.0.5'`, "leave", false},
 	// The message bus only hears of keys that were shut out lately. So that's from the restore on, whenever it was.
 	{"an eye was shut out days ago", []string{`UPDATE eye_keys SET revoked_at = now() - interval '3 days' WHERE eye_id = 'south'`},
-		`SELECT concat(revoked_at > now() - interval '1 minute', ' ', enrolled_again, ' ', (SELECT count(*) FROM eye_addresses)) FROM eye_keys WHERE eye_id = 'south'`, "t f 0", false},
+		`SELECT concat(revoked_at > now() - interval '1 minute', ' ', enrolled_again, ' ', (SELECT count(*) FROM eye_addresses), (SELECT count(*) FROM eye_networks)) FROM eye_keys WHERE eye_id = 'south'`, "t f 00", false},
 	{"a worker was shut out days ago", []string{`UPDATE worker_keys SET revoked_at = now() - interval '3 days' WHERE worker_id = 'w'`},
 		`SELECT concat(revoked_at > now() - interval '1 minute', ' ', enrolled_again) FROM worker_keys WHERE worker_id = 'w'`, "t f", false},
 	{"an eye has enrolled again, and then somebody has shut it out", []string{`UPDATE eye_keys SET revoked_at = now() WHERE eye_id = 'lost'`,
@@ -328,6 +328,8 @@ func TestIntegrationARestoreBringsBackWhatKeepsAway(t *testing.T) {
 	}
 	live.sync(f)
 	back.do(`INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', 'south', 'eth0', '10.0.0.5', 24, true, false, now())`,
+		`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) SELECT org_id, 'around', site_id, 'lan', eye_id, 'attached', '10.0.0.0/24', 'eth0' FROM eyes WHERE eye_id = 'south'`,
+		`INSERT INTO eye_networks (org_id, range_id, eye_id, cidr, since) VALUES ('acme', 'around', 'south', '10.0.0.0/24', now())`,
 		`INSERT INTO eye_heartbeats (org_id, eye_id, received_at, eye_clock, guard_state, config_behind_since) VALUES ('acme', 'east', now(), now(), 'ok', now() - interval '1 hour')`,
 		`INSERT INTO outbox (id, org_id, subject, latest_only, shard, payload) VALUES ('old', 'acme', '$KV.eye-config.acme.east', true, 0, 'x')`)
 	for _, s := range since {

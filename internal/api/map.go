@@ -91,7 +91,9 @@ type mapCount struct {
 
 // mapInput is all that a map is made of.
 type mapInput struct {
-	site    *apiv1.Named
+	site *apiv1.Named
+	// facts are what the inventory knows of the polled devices, by their devices.
+	facts   map[string]map[string]string
 	devices []mapDevice
 	ports   []mapPort
 	carries []mapCarry
@@ -643,6 +645,9 @@ func (m *mapMaker) known(id string) {
 	}
 	d := m.devices[id]
 	n := &apiv1.TopologyNode{NodeId: id, Name: d.name, Kind: apiv1.TopologyNode_KIND_EYE, Polled: !d.eye, Device: d.device, LastSeenAt: timestamp(d.lastSeen), Stale: d.stale, Description: d.says}
+	if facts := m.in.facts[d.device.GetId()]; facts != nil {
+		n.Model, n.Os, n.Version = facts["model"], facts["os"], facts["firmware"]
+	}
 	if d.address != "" {
 		n.Addresses = []string{d.address}
 	}

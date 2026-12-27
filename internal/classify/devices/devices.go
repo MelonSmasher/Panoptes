@@ -21,7 +21,7 @@
 //   - Names count if a user gave them, or the device did. The DNS doesn't, because it isn't known
 //     who writes it.
 //   - A directory only counts for which Windows it is, and only if the device says that computer's full name itself, and
-//     a build that fits. See inDirectory.
+//     a build that fits, or has signed in to the network with that computer's own account. See inDirectory and bySignIn.
 //
 // Whoever can take over a device's hardware address is that device, for the network and for this.
 //
@@ -300,6 +300,12 @@ func (e *Engine) decide(ctx context.Context, tx *inventory.Tx, j job, now time.T
 	}
 	ev.Now = now
 	d := e.rules.Classify(ev)
+	if ev.Directory != nil && !ev.Directory.SignedInAt.IsZero() {
+		// Nothing says when that's too old. A device that's off keeps it, so it's looked at once a day from then on.
+		if soon := later(ev.Directory.SignedInAt.Add(signInCounts), now.Add(24*time.Hour)); d.Again.IsZero() || soon.Before(d.Again) {
+			d.Again = soon
+		}
+	}
 	if soon := now.Add(movedAgain); moved && (d.Again.IsZero() || soon.Before(d.Again)) {
 		d.Again = soon
 	}
@@ -551,7 +557,10 @@ func evidence(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.De
 	if e.Units, err = units(ctx, tx, org, id); err != nil {
 		return fail("what it's made of", err)
 	}
-	if e.Directory, err = inDirectory(ctx, tx, org, id, e.Services); err != nil {
+	if e.Directory, err = inDirectory(ctx, tx, org, id, e.Services); err == nil && e.Directory == nil {
+		e.Directory, err = bySignIn(ctx, tx, org, id, now)
+	}
+	if err != nil {
 		return e, false, err
 	}
 	return e, moved, nil

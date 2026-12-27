@@ -60,6 +60,7 @@ func TestIntegrationRetiredHardwareReturns(t *testing.T) {
 			y.says(1, ip, ip)
 			y.tend()
 			requireBack(t, y.fixture, id, name, ip)
+			y.tellsReturns()
 			if !slices.Contains(y.questions(), "returned") {
 				t.Error("missing return message")
 			}

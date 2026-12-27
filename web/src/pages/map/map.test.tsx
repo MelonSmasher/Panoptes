@@ -80,7 +80,7 @@ describe("a cable", () => {
     const said = screen.getByRole("region", { name: "The cable between sw-office and ap-west" });
     expect(said.textContent).toContain("Worked out from where addresses are seen.");
     expect(said.textContent).toContain("A port that isn't known");
-    expect(said.textContent).toContain("Nobody reads it.");
+    expect(said.textContent).toContain("Access point, nobody reads it");
   });
 
   test("that's blocked by spanning tree is drawn with a break, named in the legend, and says so when chosen or pulled", async () => {
@@ -95,7 +95,7 @@ describe("a cable", () => {
     await user.click(within(said).getByRole("button", { name: /^What if I pull this/ }));
     const pulled = await screen.findByRole("region", { name: "If you pull the cable to sw-lab" });
     // It's the only cable to sw-lab on the map. So it isn't just a backup, whatever spanning tree said.
-    expect(pulled.textContent).toContain("sw-lab may be cut off.");
+    expect(pulled.textContent).toContain("sw-lab may be cut off");
     expect(pulled.textContent).toContain("Spanning tree blocks this link.");
     expect(pulled.textContent).not.toMatch(/backup|nothing goes through it/);
     expect((await neighbor("sw-lab")).textContent).not.toContain("would be cut off");
@@ -722,20 +722,27 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     await user.click(await neighbor("sw-warehouse"));
     await user.click(await button(/^What if I pull this/));
     const said = await answer("the cable to sw-warehouse");
-    await waitFor(() => expect(said.textContent).toMatch(/^At least \d+ devices would be cut off from gw-office\./));
+    await waitFor(() => expect(said.textContent).toMatch(/^sw-warehouse, at least \d+ devices and 2 access points would be cut off/));
     expect(document.activeElement).toBe(said);
     // There's one way back, in the bar that stays in sight.
     expect(await screen.findAllByRole("button", { name: "Put it back" })).toHaveLength(1);
-    expect(said.textContent).toMatch(/sw-warehouse has stopped answering\. It was last read 2 hours ago/);
-    expect(said.textContent).toContain("eye-warehouse would be cut off too, so nobody would hear what happens in 198.51.100.0/24.");
+    const table = within(said).getByRole("table", { name: "Cut off" });
+    const row = (name: RegExp) => within(table).getByRole("rowheader", { name }).closest("tr")!.textContent;
+    expect(row(/^sw-warehouse/)).toMatch(/last answered 2 hours ago/);
+    expect(row(/^eye-warehouse/)).toContain("nobody else hears 198.51.100.0/24");
     expect((await neighbor("sw-warehouse")).getAttribute("class")).toContain("neighbor__button");
     expect((await neighbor("sw-warehouse")).textContent).toContain("would be cut off");
     expect((await neighbor("ap-lobby")).textContent).not.toContain("cut off");
-    expect((await neighbor("gw-office")).parentElement!.textContent).toContain("Checked against this");
-    // The numbers beside the switches are those of the list.
-    const [, total] = /^At least (\d+) devices/.exec(said.textContent!)!;
-    const each = within(said).getAllByRole("group").map((g) => Number(/(\d+) devices?( through [\w-]+)?, on/.exec(g.textContent!)![1]));
+    // The numbers in the table add up to the one above it, and a row opens to its devices, which lead to their pages.
+    const [, total] = /at least (\d+) devices/.exec(said.textContent!)!;
+    const each = within(table).getAllByRole("row").map((tr) => Number(/(\d+) devices/.exec(tr.textContent!)?.[1] ?? 0));
     expect(each.reduce((a, b) => a + b, 0)).toBe(Number(total));
+    const opens = within(table).getByRole("button", { name: /^sw-warehouse/ });
+    // There are only a few, so it's open from the start.
+    expect(opens.getAttribute("aria-expanded")).toBe("true");
+    const on = within(said).getByRole("table", { name: "On sw-warehouse" });
+    expect(within(on).getAllByRole("link")[0]!.getAttribute("href")).toMatch(/^\/device\//);
+    expect(within(on).getAllByRole("link", { name: /of sw-warehouse$/ })[0]!.getAttribute("href")).toMatch(/switch\.port/);
 
     // Escape goes back to where it was asked, and the map is whole again.
     await user.keyboard("{Escape}");
@@ -765,7 +772,7 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     await waitFor(async () => expect((await wrong()).length).toBeGreaterThan(0));
     const before = await wrong();
     await user.click(await button(/^What if I pull this/));
-    await within(await answer("sw-office")).findByText(/would be cut off from|loses its way/);
+    await waitFor(async () => expect((await answer("sw-office")).textContent).toMatch(/devices and \d+ access points would be cut off/));
     expect(await wrong()).toEqual(before);
     // The eye is cut off with it, and it's a machine of its own.
     expect((await neighbor("eye-office")).textContent).toContain("would be cut off");
@@ -790,7 +797,7 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     expect(asked).toHaveBeenCalledTimes(1);
     await user.click(await button(/^What if I pull this/));
     const said = await answer("the cable to ap-lobby");
-    await within(said).findByText(/^13 devices would be cut off from/);
+    await within(said).findByText(/^13 devices and 1 access point would be cut off$/);
     expect(asked.mock.calls[1]![0]).toMatchObject({ node: "sw_office", port: "Gi1/0/24", other: { node: "ap1", port: "eth0" } });
   });
 
@@ -800,7 +807,7 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     await user.click(await button(/^What if I pull this/));
     const said = await answer("sw-office");
     await within(said).findByRole("alert");
-    expect(said.textContent).not.toContain("loses its way");
+    expect(said.textContent).not.toMatch(/would be cut off|Nobody/);
     expect((await board()).textContent).not.toContain("would be cut off");
   });
 });

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/melonsmasher/panoptes/internal/db"
@@ -89,7 +90,7 @@ func One(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.T
 		if err != nil {
 			return fmt.Errorf("whose: reading the MAC addresses of some devices: %w", err)
 		}
-		if err := noteOn(ctx, pool, org, macs, now.UTC()); err != nil {
+		if err := givingWay(ctx, pool, func(tx pgx.Tx) error { return noteOn(ctx, tx, org, macs, now.UTC()) }); err != nil {
 			return err
 		}
 		if _, err := work(ctx, pool, store, org, some, now.UTC()); err != nil {
@@ -140,7 +141,7 @@ func alone(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID) (*db.Loc
 // Both are about facts: whatever is still there can be gone through again, and comes to the same.
 func see(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.Time, trusted clock) error {
 	last := time.Unix(0, 0) // when the days were last thrown away
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	err := givingWay(ctx, pool, func(tx pgx.Tx) error {
 		var seen time.Time
 		if err := tx.QueryRow(ctx, `SELECT seen_at, pruned_at FROM whose_runs WHERE org_id = $1`, org).Scan(&seen, &last); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("whose: reading when the last run was: %w", err)
@@ -193,6 +194,36 @@ func see(ctx context.Context, pool *pgxpool.Pool, org identity.OrgID, now time.T
 	return nil
 }
 
+// errGaveWay is for a run that has written nothing down. The next one goes on from where the last one that did was.
+var errGaveWay = errors.New("others were at work on the same devices all the time, so this waits for the next run")
+
+// givingWay runs a transaction that puts many devices into the queue of package devices, in one order. Whoever deletes or merges a device can hold
+// one of them already and want another one that this holds. This can begin anew at any time, and they can't, so it only waits for a short while:
+// well below the second after which Postgres looks for a deadlock, and ends one of the two.
+func givingWay(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) error {
+	const tries = 8
+	for n := 1; ; n++ {
+		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '300ms'`); err != nil {
+				return fmt.Errorf("whose: %w", err)
+			}
+			return fn(tx)
+		})
+		var pe *pgconn.PgError
+		if !errors.As(err, &pe) || pe.Code != "55P03" && pe.Code != "40P01" { // it hasn't waited too long, and there was no deadlock
+			return err
+		}
+		if n == tries {
+			return fmt.Errorf("whose: %w: %w", errGaveWay, err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(n) * 50 * time.Millisecond):
+		}
+	}
+}
+
 // noteAll writes down who and what has signed in where, on all MAC addresses of an organization, by the days since some time.
 func noteAll(ctx context.Context, q db.Querier, org identity.OrgID, since, now time.Time) error {
 	return note(ctx, q, "last_at >= $3", org, now.Add(ahead), since)
@@ -208,19 +239,26 @@ func noteOn(ctx context.Context, q db.Querier, org identity.OrgID, macs []string
 
 // note is for these two: which days it goes by is always said.
 func note(ctx context.Context, q db.Querier, which string, args ...any) error {
-	// Two servers and the import can write at the same time, so the rows are taken in one order.
+	// Two servers and the import can write at the same time, so the rows are taken in one order. What a directory says about a computer counts for
+	// the device on which it has signed in (package devices, bySignIn), so that's looked at again at a computer's first sign-in of each day, and
+	// at the first proven one. So are all others with the same account, or with that of another computer there: each of them counts for the rest.
 	if _, err := q.Exec(ctx, `
-		INSERT INTO signin_seen AS s (org_id, server_id, mac, kind, identity_key, account, first_at, last_at, whole, policies)
+		WITH noted AS (INSERT INTO signin_seen AS s (org_id, server_id, mac, kind, identity_key, account, first_at, last_at, whole, policies, proven_at)
 				SELECT org_id, server_id, mac, kind, identity_key, (array_agg(account ORDER BY last_at DESC, account))[1], min(first_at), max(last_at), true,
-					coalesce(jsonb_object_agg(policy, day) FILTER (WHERE kind = 'person'), '{}')
+					coalesce(jsonb_object_agg(policy, day) FILTER (WHERE kind = 'person'), '{}'), max(proven_at)
 				FROM (SELECT org_id, server_id, mac, kind, CASE WHEN kind = 'hint' THEN '' ELSE identity_key END AS identity_key, policy, max(day) AS day, (array_agg(account ORDER BY last_at DESC, account))[1] AS account,
-						min(first_at) AS first_at, max(last_at) AS last_at
+						min(first_at) AS first_at, max(last_at) AS last_at, max(proven_at) AS proven_at
 					FROM signin_days WHERE org_id = $1 AND last_at <= $2 AND `+which+` GROUP BY 1, 2, 3, 4, 5, 6) d
 				GROUP BY org_id, server_id, mac, kind, identity_key ORDER BY server_id, mac, kind, identity_key
 			ON CONFLICT (org_id, server_id, mac, kind, identity_key) DO UPDATE SET account = CASE WHEN EXCLUDED.last_at >= s.last_at THEN EXCLUDED.account ELSE s.account END,
 				first_at = least(s.first_at, EXCLUDED.first_at), last_at = greatest(s.last_at, EXCLUDED.last_at),
+				proven_at = greatest(s.proven_at, EXCLUDED.proven_at),
 				policies = (SELECT coalesce(jsonb_object_agg(k, greatest(s.policies ->> k, EXCLUDED.policies ->> k)), '{}') FROM jsonb_object_keys(s.policies || EXCLUDED.policies) k)
-			WHERE EXCLUDED.first_at < s.first_at OR EXCLUDED.last_at > s.last_at OR EXCLUDED.last_at = s.last_at AND EXCLUDED.account <> s.account OR NOT s.policies @> EXCLUDED.policies`, args...); err != nil {
+			WHERE EXCLUDED.first_at < s.first_at OR EXCLUDED.last_at > s.last_at OR EXCLUDED.last_at = s.last_at AND EXCLUDED.account <> s.account OR NOT s.policies @> EXCLUDED.policies OR EXCLUDED.proven_at > coalesce(s.proven_at, '-infinity')
+			RETURNING new.kind, new.mac, new.identity_key, (old.last_at AT TIME ZONE 'UTC')::date AS was, (new.last_at AT TIME ZONE 'UTC')::date AS now,
+				(old.proven_at AT TIME ZONE 'UTC')::date AS proven, (new.proven_at AT TIME ZONE 'UTC')::date AS proven_now)
+		SELECT classify_again($1, ARRAY(SELECT same_computers($1, x.macs, x.accounts))) FROM (SELECT array_agg(mac) AS macs, array_agg(identity_key) AS accounts FROM noted
+			WHERE kind = 'computer' AND (was, proven) IS DISTINCT FROM (now, proven_now)) x WHERE x.macs IS NOT NULL`, args...); err != nil {
 		return fmt.Errorf("whose: writing down who has signed in: %w", err)
 	}
 	return nil

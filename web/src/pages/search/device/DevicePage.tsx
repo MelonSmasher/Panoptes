@@ -15,6 +15,7 @@ import { useSearchApi } from "../data/context";
 import { deviceQuery, likelySameQuery, vulnerabilitiesQuery } from "../data/queries";
 import type { Device, SearchGap, SpeaksForOthers } from "../data/types";
 import { Ago } from "../parts/Ago";
+import { alike } from "../parts/alike";
 import { Pivot } from "../parts/Pivot";
 import { Absence, isHere, nobodyLooks, notItself } from "../parts/presence";
 import { RuleTags } from "../parts/RuleTags";
@@ -255,7 +256,7 @@ function Loaded({ device, tab, deciding, onDeleted }: { device: Device; tab: str
   const count = (name: string, n?: number) => (n ? `${name} ${n.toLocaleString("en")}` : name);
   const tabs = [
     { to: base, name: "Overview", end: true },
-    { to: `${base}/services`, name: `${count("Services", device.services.length)}${wasCut(device.services) ? "+" : ""}` },
+    { to: `${base}/services`, name: `${count("Services", alike(device.services).length)}${wasCut(device.services) ? "+" : ""}` },
     { to: `${base}/vulnerabilities`, name: count("Vulnerabilities", vulnerabilities && openCount(vulnerabilities.found)) },
     ...(hasNetwork ? [{ to: `${base}/network`, name: "Network" }] : []),
     { to: `${base}/timeline`, name: "Timeline" },

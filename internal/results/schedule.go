@@ -150,8 +150,13 @@ type due struct {
 	// cancelled is when the next look is if somebody has cancelled the last one, and it's lost: nobody has said that it ended.
 	// Nil: it wasn't cancelled, or somebody has asked for another one since.
 	cancelled *time.Time
-	// lane is where its job goes.
-	lane lane
+	// lane is where its job goes, site where the device is, network which one it's in there, and dueAt since when it waits.
+	lane    lane
+	site    string
+	network *netip.Prefix
+	dueAt   time.Time
+	// shut says that nobody has got into its network lately, and that it's another one's turn to try.
+	shut bool
 	// lost says that the last job is lost, and nobody has asked for another one since.
 	lost bool
 }
@@ -220,35 +225,23 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 			free = append(free, l)
 		}
 	}
-	open, _ := split(free)
-	inLine, lineArgs := at.inLine(free, 6)
-	var lists [3][]due
-	for i, sql := range []string{
-		`s.goes_first ORDER BY s.reason = 'requested' DESC, s.due_at`,
-		`s.goes_first IS NOT TRUE ORDER BY CASE s.reason WHEN 'requested' THEN 0 WHEN 'address_changed' THEN 1 ELSE 2 END, s.due_at`,
-		`s.goes_first IS NOT TRUE ORDER BY s.due_at`,
-	} {
-		rows, _ := tx.Query(ctx, `
-			SELECT s.device_id, s.address_space_id, s.at_site, s.reason, coalesce(e.profile, 'default'), coalesce(e.off, false), coalesce(s.goes_first, false),
-				(SELECT j.cancelled_at + coalesce(e.every, $5) FROM enrichment_jobs j WHERE j.org_id = s.org_id AND j.job_id = s.job_id AND j.finished_at IS NULL AND NOT j.block_only AND (s.asked_at > s.issued_at) IS NOT TRUE),
-				coalesce(`+issued+` AND (s.asked_at > s.issued_at) IS NOT TRUE, false)
-			FROM enrichment_schedule s LEFT JOIN enrichment_choices e USING (org_id, device_id)
-			WHERE s.org_id = $1 AND s.address_space_id = ANY($2) AND s.due_at <= $3 AND `+inLine+` AND `+sql+`, s.device_id, s.address_space_id LIMIT $4 FOR UPDATE OF s SKIP LOCKED`,
-			append([]any{org, open, now, room, r.cfg.Every}, lineArgs...)...)
-		if lists[i], err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (d due, err error) {
-			var site *string
-			err = row.Scan(&d.device, &d.space, &site, &d.reason, &d.profile, &d.off, &d.first, &d.cancelled, &d.lost)
-			d.lane = at.laneOf(d.space, site)
-			return d, err
-		}); err != nil {
-			return false, err
-		}
+	closed, err := r.closedNetworks(ctx, tx, org, c, now)
+	if err != nil {
+		return false, err
+	}
+	onlyFirst := !c.free(&o)
+	waits := func(most int, without map[schedKey]bool) (*waiting, error) {
+		return r.dueBySite(ctx, tx, org, free, at, most, onlyFirst, closed, without, now)
+	}
+	lists, err := waits(room, nil)
+	if err != nil {
+		return false, err
 	}
 	blocksOn, err := WholeBlocksEnabled(ctx, tx, identity.OrgID(org))
 	if err != nil {
 		return false, err
 	}
-	otherDue := len(lists[0])+len(lists[1]) > 0 || o.all > 0
+	otherDue := lists.n() > 0 || o.all > 0
 	// The usual scans come first. While one of them has been waiting for more than an hour, nobody gets a block, whoever asked for it.
 	late := false
 	if blocksOn {
@@ -265,14 +258,29 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 		return false, err
 	}
 	// They come first, but only on their own places. The rest is for everybody else.
+	for _, d := range rounds {
+		lists.at(d.site, d.dueAt)
+	}
+	if err := r.share(ctx, tx, org, c, &o, lists.since, now); err != nil {
+		return false, err
+	}
 	list := c.chooseRounds(&o, rounds, otherDue)
-	list = append(list, c.choose(&o, lists[0], lists[1], lists[2])...)
+	usual, err := r.pick(ctx, tx, org, c, &o, lists, func(without map[schedKey]bool, many bool) (*waiting, error) {
+		if many {
+			return waits(holdMany, without)
+		}
+		return waits(room, without)
+	}, now)
+	if err != nil {
+		return false, err
+	}
+	list = append(list, usual...)
 	chosen := len(list)
 	if list, err = at.sure(ctx, tx, org, list); err != nil {
 		return false, err
 	}
 	moved := len(list) < chosen
-	otherDue = len(lists[0])+len(lists[1]) > 1 || o.all > 1
+	otherDue = lists.n() > 1 || o.all > 1
 	if len(list) == 0 {
 		return moved, nil
 	}
@@ -446,8 +454,8 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 		}
 		lost := job.GetStartBefore().AsTime().Add(totalLimit + lostAfter)
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO enrichment_jobs (org_id, job_id, device_id, address_space_id, issued_at, start_before, job, goes_first, by_age, lost_at, screen_grant, camera_grant, screen_ports, camera_ports, has_block, block_only, web_pictures, for_site_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, `+grantSQL("$3", "vnc")+`, `+grantSQL("$3", "camera")+`, $11, $12, $13, $14, $15, $16)`,
-			org, job.GetJobId(), d.device, d.space, now, job.GetStartBefore().AsTime(), stored, d.first, d.byAge, lost, screens, cameras, hasBlock, blockOnly, len(job.GetUploads()) > 0, orNull(d.lane.site)); err != nil {
+			INSERT INTO enrichment_jobs (org_id, job_id, device_id, address_space_id, issued_at, start_before, job, goes_first, by_age, lost_at, screen_grant, camera_grant, screen_ports, camera_ports, has_block, block_only, web_pictures, for_site_id, waited_since, turn_site, network) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, `+grantSQL("$3", "vnc")+`, `+grantSQL("$3", "camera")+`, $11, $12, $13, $14, $15, $16, least($17::timestamptz, $5), $18, $19)`,
+			org, job.GetJobId(), d.device, d.space, now, job.GetStartBefore().AsTime(), stored, d.first, d.byAge, lost, screens, cameras, hasBlock, blockOnly, len(job.GetUploads()) > 0, orNull(d.lane.site), d.dueAt, d.site, d.network); err != nil {
 			return false, err
 		}
 		// The next block of a round can come in the same moment in which the one before it ended.

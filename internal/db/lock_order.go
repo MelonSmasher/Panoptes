@@ -21,6 +21,7 @@ package db
 //     enrichment_schedule by
 //     (device_id, address_space_id), web_pages by (address_space_id, ip, port).
 //     Then dhcp_leases, lease_names and lease_parts, as a deletion does.
+//     Then eye_networks by range_id: ingest learns there from sweeps, and a deletion takes devices out of it.
 //     Then dhcp_scopes, dhcp_scope_days and dhcp_scopes_full, each by network.
 //     For silence, lock infrastructure_devices by ID, then infrastructure_contact by ID,
 //     then infrastructure_silent_days by ID and day. The timer also takes the switches lock.
@@ -33,6 +34,9 @@ package db
 //     devices in a transaction of their own.
 //  7. clock_state, a single row for the whole installation. Whoever looks at the clock (observe_clock) does it in
 //     a statement of its own and holds nothing. After it, there's only what's logged or queued.
+//  8. classify_queue by device_id, with classify_again: a statement brings all of its devices at once, and never one
+//     row after the other. A transaction with several such statements can still meet the hourly run of package whose,
+//     which brings all devices of its computers. That one gives way (whose.givingWay).
 //
 // Whoever writes gear_tries holds switches (3): ingest notes what a first look
 // has found, and the api starts and ends tries. So nobody waits for its rows

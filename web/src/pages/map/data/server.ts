@@ -13,6 +13,7 @@ import {
   type WhatIfPulledResponse_Machine,
   WhatIfPulledResponse_Unknown_Reason as Reason,
 } from "../../../gen/panoptes/api/v1/topology_pb";
+import { systemName } from "../../search/parts/systems";
 import type * as t from "./types";
 
 /** Asks the server. This is the only place that knows the messages it speaks in. */
@@ -57,6 +58,7 @@ const node = (from: TopologyNode): t.MapNode => ({
   lastSeen: from.lastSeenAt && timestampDate(from.lastSeenAt),
   stale: from.stale,
   description: from.description,
+  model: from.model || undefined, system: [from.os && systemName(from.os), from.version].filter(Boolean).join(" ") || undefined,
   addresses: from.addresses,
   mac: from.mac,
   devices: from.devices,
@@ -99,17 +101,19 @@ const reasons: Partial<Record<Reason, t.Pulled["unknown"][number]["reason"]>> = 
   [Reason.OTHER_SWITCH]: "other_switch",
   [Reason.NOT_OURS]: "not_ours",
   [Reason.BETWEEN]: "between",
+  [Reason.ANOTHER_ROUTER]: "another_router",
 };
 
 const machine = (m: WhatIfPulledResponse_Machine): t.PulledMachine => ({
   node: m.nodeId, name: m.name, kind: kinds[m.kind] ?? "unknown", read: m.read, stale: m.stale, lastSeen: m.lastSeenAt && timestampDate(m.lastSeenAt), devices: m.devices, picked: m.picked, critical: m.critical, wayUnknown: m.wayUnknown, notRead: m.through || undefined,
+  device: m.deviceId, port: m.port, on: m.on, onDevice: m.onDeviceId, vlans: m.vlans,
 });
 
 const pulled = ({ devices, atLeast, critical, anotherWay, maybeAnotherWay, anotherGateway, alsoOnAnotherSwitch, alsoElsewhere, stillHasRouter, stack, down, stpBlocked, lag, quiet, onlyRouterKnows, ...from }: WhatIfPulledResponse): t.Pulled => ({
-  devices, atLeast, critical, anotherWay, maybeAnotherWay, anotherGateway, alsoOnAnotherSwitch, alsoElsewhere, stillHasRouter, stack, down, stpBlocked, stpReadAt: from.stpReadAt && timestampDate(from.stpReadAt), quiet, onlyRouterKnows, vlansUnknown: from.anotherWayVlansUnknown, sitesRead: from.sitesRead || undefined,
+  devices, atLeast, critical, anotherWay, maybeAnotherWay, anotherGateway, alsoOnAnotherSwitch, alsoElsewhere, stillHasRouter, stack, down, stpBlocked, stpReadAt: from.stpReadAt && timestampDate(from.stpReadAt), quiet, onlyRouterKnows, vlansUnknown: from.anotherWayVlansUnknown, sitesRead: from.sitesRead || undefined, apart: from.apart.map(named), sideUnknown: from.gatewaySideUnknown || undefined,
   groups: from.groups.map((g) => ({
-    node: g.nodeId, name: g.name, through: g.through, devices: g.devices, more: g.more, query: g.query, ports: g.ports,
-    list: g.list.map((d) => ({ device: named(d.device), critical: d.critical, known: d.known, port: d.port })),
+    node: g.nodeId, name: g.name, through: g.through, devices: g.devices, more: g.more, query: g.query, ports: g.ports, vlans: g.vlans, device: g.deviceId, throughNode: g.throughNodeId, portsOf: g.portsDeviceId, may: g.may, kinds: g.kinds.map(({ type, devices: n }) => ({ type, devices: n })),
+    list: g.list.map((d) => ({ device: named(d.device), critical: d.critical, known: d.known, port: d.port, type: d.type, vlans: d.vlans })),
   })),
   gateways: from.gateways.map((g) => ({ name: g.name, address: g.address, node: g.nodeId, port: g.port, networks: g.networks, lostBy: g.lostBy, onlyFor: g.onlyFor, virtual: g.virtual, onlySaysSo: g.onlySaysSo, measured: g.measured, guessedFor: g.guessedFor, pulled: g.pulled })),
   behind: from.behind.map(machine),

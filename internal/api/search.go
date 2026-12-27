@@ -578,7 +578,7 @@ func hit(d indexer.Document, matches []hostindex.Match, marks *hostindex.Highlig
 			Ip: b.IP, AddressSpace: named(&b.Space), LastKnown: b.State == hostindex.StateLastKnown, Contested: b.Contested, Matched: ok,
 		})
 	}
-	for _, i := range matchedFirst(len(d.Services), matched[query.Service], hitServices) {
+	for _, i := range differentFirst(d.Services, matchedFirst(len(d.Services), matched[query.Service], len(d.Services)), hitServices) {
 		m, ok := matched[query.Service][i]
 		h.Services = append(h.Services, &apiv1.HitService{
 			Service: service(d.Services[i]), Matched: ok,
@@ -783,6 +783,33 @@ func matchedFirst(n int, matched map[int]hostindex.Match, most int) []int {
 		}
 	}
 	all := append(first, rest...)
+	return all[:min(len(all), most)]
+}
+
+// differentFirst returns the first few of some services by their positions, with those last that only say again what one before them
+// says, at another address. A router has the same page at each of its own.
+func differentFirst(services []indexer.Service, positions []int, most int) []int {
+	type what struct {
+		port                                        int
+		transport, protocol, product, version, page string
+	}
+	seen := map[what]bool{}
+	var first, again []int
+	for _, i := range positions {
+		s := services[i]
+		w := what{port: s.Port, transport: s.Transport, protocol: s.Protocol, product: s.Product, version: s.Version}
+		if s.HTTP != nil {
+			w.page = s.HTTP.Title
+		}
+		// What was only announced has no address.
+		if s.IP != "" && seen[w] {
+			again = append(again, i)
+			continue
+		}
+		seen[w] = true
+		first = append(first, i)
+	}
+	all := append(first, again...)
 	return all[:min(len(all), most)]
 }
 

@@ -128,7 +128,6 @@ export function Board({ beyond, root, fronts, board, all, connections, trouble, 
                 </span>
                 <span className="visually-hidden">, {wired(own)}{off && ", would be cut off"}</span>
               </button>
-              {cut?.measured(node.id) && <span className="neighbor__measured">Checked against this</span>}
               {wrong && <span className="neighbor__wrong">{wrong}</span>}
               {behind.slice(0, mostBeyond).map(({ node: far, port }) => (
                 <button key={`${far.id} ${port}`} className="neighbor__beyond" type="button" onClick={() => onTop(far)}>

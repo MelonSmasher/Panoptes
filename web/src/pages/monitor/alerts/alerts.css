@@ -86,15 +86,6 @@
   font-weight: 700;
 }
 
-/* A name that wraps goes on below its first letter, and not below the triangle. */
-:is(.alerts, .alerts__nobody) .opening__name {
-  padding-left: var(--space-4);
-}
-
-:is(.alerts, .alerts__nobody) .opening__name::before {
-  margin-left: calc(-1 * var(--space-4));
-}
-
 .alerts__nobody > .opening--open {
   grid-column: 1 / -1;
 }

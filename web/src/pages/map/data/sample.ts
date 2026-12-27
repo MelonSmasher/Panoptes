@@ -139,14 +139,16 @@ export function createSampleMap({ now = Date.now(), empty = false, full = false 
         // The machine that an eye runs on isn't counted.
         if (!gone || here.size === 0 || nodes.get(behind ?? "")?.kind === "eye") continue;
         const key = `${sw.id} ${own ?? ""}`;
-        const group = groups.get(key) ?? { node: sw.id, name: sw.name, through: own ?? "", devices: 0, list: [], more: 0, query: "", ports: [] };
+        const group = groups.get(key) ?? { node: sw.id, name: sw.name, through: own ?? "", devices: 0, list: [], more: 0, query: "", ports: [], kinds: [], vlans: [], device: (own ? nodes.get(behind ?? "") : sw)?.device?.id ?? "", throughNode: own ? behind! : "", portsOf: sw.device!.id, may: false };
         group.devices += here.size;
         group.ports.push(p.name);
         for (const device of here.values()) {
           const known = devices.find((d) => d.id === device.id);
-          group.list.push({ device, critical: known?.edits.tags.includes("critical") ?? false, known: known?.edits.known ?? false, port: p.name });
+          group.list.push({ device, critical: known?.edits.tags.includes("critical") ?? false, known: known?.edits.known ?? false, port: p.name, type: known?.kind.type ?? "", vlans: p.untagged });
         }
         group.list.sort((a, b) => Number(b.critical) - Number(a.critical) || Number(b.known) - Number(a.known) || a.device.name.localeCompare(b.device.name));
+        group.kinds = [...Map.groupBy(group.list, (d) => d.type)].map(([type, of]) => ({ type, devices: of.length })).sort((a, b) => Number(a.type === "") - Number(b.type === "") || b.devices - a.devices);
+        group.vlans = [...new Set(group.list.flatMap((d) => d.vlans))].sort((a, b) => a - b);
         group.query = group.ports.length === 1 ? `switch:${sw.name} switch.port:${p.name}` : "";
         groups.set(key, group);
       }
@@ -158,15 +160,21 @@ export function createSampleMap({ now = Date.now(), empty = false, full = false 
       { name: "eye-office", on: "eye", networks: ["192.0.2.0/24"], switches: ["sw-office"] },
       { name: "eye-warehouse", on: "sw_warehouse", networks: ["198.51.100.0/24"], switches: ["sw-warehouse"] },
     ];
+    // Where something is that nobody reads.
+    const socketOf = (n: MapNode) => {
+      const [end] = n.polled ? [] : links.flatMap(ends).filter(([a, b]) => b.node === n.id && nodes.get(a.node)?.polled).map(([a]) => a);
+      const on = nodes.get(end?.node ?? "");
+      return { port: end?.port ?? "", on: on?.name ?? "", onDevice: on?.device?.id ?? "", vlans: read(on?.device?.id ?? "").find((p) => p.name === end?.port)?.untagged ?? [] };
+    };
     return {
       devices: lost, groups: list, critical: list.flatMap((g) => g.list).filter((d) => d.critical).length,
       atLeast: cut.some((n) => n.stale || (!n.polled && n.kind === "switch")),
       gateways: [{ name: "gw-office", address: "192.0.2.1", node: "gw", port: "", networks: ["192.0.2.0/24", "198.51.100.0/24"], lostBy: lost, onlyFor: whole && picked === "gw" ? ["192.0.2.0/24", "198.51.100.0/24"] : [], virtual: false, onlySaysSo: false, measured: true, guessedFor: [], pulled: whole && picked === "gw" }],
       behind: cut.map((n) => ({
-        node: n.id, name: n.name, kind: n.kind, read: n.polled, stale: n.stale, lastSeen: n.lastSeen, picked: whole && n.id === picked, critical: false, wayUnknown: !(whole && n.id === picked) && !before.has(n.id),
+        node: n.id, name: n.name, kind: n.kind, read: n.polled, stale: n.stale, lastSeen: n.lastSeen, picked: whole && n.id === picked, critical: false, wayUnknown: !(whole && n.id === picked) && !before.has(n.id), device: n.device?.id ?? "", ...socketOf(n),
         devices: list.filter((g) => (g.node === n.id && n.polled) || g.through === n.name).reduce((sum, g) => sum + g.devices, 0),
       })),
-      anotherWay: 0, maybeAnotherWay: 0, ways: [], missingVlans: [], vlansUnknown: 0, quiet: 0, onlyRouterKnows: 0, goesBy: [], anotherGateway: 0, alsoOnAnotherSwitch: 0, alsoElsewhere: 0, stillHasRouter: 0, unknown: [],
+      anotherWay: 0, maybeAnotherWay: 0, ways: [], missingVlans: [], vlansUnknown: 0, quiet: 0, onlyRouterKnows: 0, goesBy: [], anotherGateway: 0, alsoOnAnotherSwitch: 0, alsoElsewhere: 0, stillHasRouter: 0, unknown: [], apart: [],
       eyes: eyes.filter((e) => !reached.has(e.on)).map(({ name, networks, switches }) => ({ name, unknown: false, networks, switches })),
       lag: lag && { cables: lag.members.length, up: lag.members.length, left }, stack: full && whole && picked === "sw_office" ? 2 : 0, down: false, stpBlocked,
     };

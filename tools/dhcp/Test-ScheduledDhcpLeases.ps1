@@ -49,8 +49,24 @@ function Start-TestInstallation {
     finally { Pop-Location }
 }
 
-# Runs a task now and looks at the list that it sends.
-function Assert-TestList($Task, $What) {
+# What a list says of a network: what the server leaves out there, and what devices are given, or a dash if it doesn't say.
+function Get-TestSaid($Scope) {
+    $names = if ($Scope -is [Collections.IDictionary]) { $Scope.Keys } else { $Scope.PSObject.Properties.Name }
+    $left = $given = '-'
+    if ($names -contains 'excluded') {
+        if ($Scope.excluded -isnot [array]) { throw "What it leaves out is no list: $($Scope | ConvertTo-Json -Depth 5 -Compress)" }
+        $left = @($Scope.excluded | ForEach-Object -Process { "$($_.from)-$($_.to)" }) -join '+'
+    }
+    if ($names -contains 'given') {
+        $it = $Scope.given
+        if ($it.dns -isnot [array] -or $it.gateways -isnot [array] -or $it.some_differ -isnot [bool]) { throw "What devices are given has another form: $($Scope | ConvertTo-Json -Depth 5 -Compress)" }
+        $given = "$($it.dns -join '+') $($it.gateways -join '+') $($it.some_differ)"
+    }
+    "$left | $given"
+}
+
+# Runs a task now and looks at the list that it sends. Once a day, it also says what devices are given.
+function Assert-TestList($Task, $What, [bool]$Asked = $true) {
     $have = $receiver.Posts().Length
     $null = $Task.Run($null)
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -71,6 +87,11 @@ function Assert-TestList($Task, $What) {
     if ($scopes.Count -ne 2 -or $scopes[0].network -ne '192.0.2.0/24' -or $scopes[0].from -ne '192.0.2.10' -or $scopes[0].to -ne '192.0.2.59' -or -not $scopes[0].active -or
         $scopes[0].in_use -notin 1,2 -or $scopes[0].in_use + $scopes[0].free -ne 50 -or $scopes[0].failover -or $scopes[1].network -ne '198.51.100.0/25' -or $scopes[1].active) {
         throw "${What}: the networks are wrong"
+    }
+    $want = if ($Asked) { ' | 192.0.2.53+192.0.2.54 192.0.2.1 True', '198.51.100.10-198.51.100.19 | 198.51.100.53  False' } else { ' | -', '198.51.100.10-198.51.100.19 | -' }
+    for ($i = 0; $i -lt 2; $i++) {
+        $said = Get-TestSaid $scopes[$i]
+        if ($said -cne $want[$i]) { throw "${What}: of $($scopes[$i].network) it says '$said' instead of '$($want[$i])'" }
     }
 }
 
@@ -95,6 +116,32 @@ Add-DhcpServerv4Scope -Name 'Test' -StartRange 192.0.2.10 -EndRange 192.0.2.59 -
 Add-DhcpServerv4Scope -Name 'Off' -StartRange 198.51.100.1 -EndRange 198.51.100.99 -SubnetMask 255.255.255.128 -State InActive -ErrorAction Stop
 Add-DhcpServerv4Lease -ScopeId 192.0.2.0 -IPAddress 192.0.2.10 -ClientId '00-00-5e-00-53-0a' -HostName 'pc1.example.org' -LeaseExpiryTime ([datetime]::Now.AddDays(1)) -ErrorAction Stop
 Add-DhcpServerv4Reservation -ScopeId 192.0.2.0 -IPAddress 192.0.2.20 -ClientId '00-00-5e-00-53-0b' -Name 'Typed in by somebody' -ErrorAction Stop
+
+# What the reading makes of a server on which nothing is set, and of a network that isn't there: neither ends it.
+$tree = [Management.Automation.Language.Parser]::ParseFile("$PSScriptRoot/Send-DhcpLeases.ps1", [ref]$null, [ref]$null)
+. ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Add-ScopeUse' }, $true).Extent.Text))
+. ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.AssignmentStatementAst] -and "$($node.Left)" -eq '$readScopeUse' }, $true).Extent.Text))
+function Get-TestReading {
+    $run = Add-ScopeUse @(@{ id = '192.0.2.0' }, @{ id = '198.51.100.0' }, @{ id = '203.0.113.0' }) 60 @('203.0.113.0', '192.0.2.0', '198.51.100.0')
+    if ($run.Through.Count -ne 3) { throw "It only got through $($run.Through.Keys)" }
+    @($run.Scopes | ForEach-Object -Process { Get-TestSaid $_ }) -join ', '
+}
+$bare = Get-TestReading
+if ($bare -cne ' |   False,  |   False, - | -') { throw "A server on which nothing is set: $bare" }
+
+# DNS servers for all networks, one network with its own, a gateway, and a policy that gives some devices others. Another one gives nothing.
+Set-DhcpServerv4OptionValue -OptionId 6 -Value '192.0.2.53', '192.0.2.54' -Force -ErrorAction Stop
+Set-DhcpServerv4OptionValue -ScopeId 192.0.2.0 -OptionId 3 -Value 192.0.2.1 -Force -ErrorAction Stop
+Set-DhcpServerv4OptionValue -ScopeId 198.51.100.0 -OptionId 6 -Value 198.51.100.53 -Force -ErrorAction Stop
+Add-DhcpServerv4ExclusionRange -ScopeId 198.51.100.0 -StartRange 198.51.100.10 -EndRange 198.51.100.19 -ErrorAction Stop
+foreach ($network in '192.0.2.0', '198.51.100.0') { Add-DhcpServerv4Policy -Name 'Phones' -ScopeId $network -Condition OR -MacAddress EQ, '00005E*' -ErrorAction Stop }
+Set-DhcpServerv4OptionValue -ScopeId 192.0.2.0 -PolicyName 'Phones' -OptionId 6 -Value 192.0.2.99 -Force -ErrorAction Stop
+$said = Get-TestReading
+Write-Host "What it reads: $said"
+Set-DhcpServerv4Policy -Name 'Phones' -ScopeId 192.0.2.0 -Enabled $false -ErrorAction Stop
+$off = Get-TestReading
+if ($off -cne ' | 192.0.2.53+192.0.2.54 192.0.2.1 False, 198.51.100.10-198.51.100.19 | 198.51.100.53  False, - | -') { throw "With a policy that is off: $off" }
+Set-DhcpServerv4Policy -Name 'Phones' -ScopeId 192.0.2.0 -Enabled $true -ErrorAction Stop
 
 Add-Type -Path "$PSScriptRoot/TestLeaseReceiver.cs" -ErrorAction Stop
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope Process -Force -ErrorAction Stop
@@ -128,6 +175,7 @@ try {
     $task = Get-SenderTask $scheduler $base
     if ($task.Definition.Settings.Priority -ne 8 -or $task.NextRunTime -gt [datetime]::Now.AddMinutes(16)) { throw "Priority $($task.Definition.Settings.Priority), next run $($task.NextRunTime)" }
     Assert-TestList $task 'Installed'
+    Assert-TestList $task 'The next list of the day' $false
     $status = & "$download/panoptes-leases/Get-PanoptesDhcpLeases.ps1"
     if (-not $status.Working -or $status.LastError) { throw "The status after a run is $($status | Out-String)" }
     $typed = ''

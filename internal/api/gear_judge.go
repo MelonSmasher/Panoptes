@@ -125,8 +125,8 @@ func (e *gearRound) refusingIn(ctx context.Context, tx pgx.Tx, orgID string, now
 	is := map[string]map[string]time.Time{}
 	rows, _ := tx.Query(ctx, `SELECT r.management_network_id, r.login_id, host(r.ip), coalesce(r.mac::text, host(r.ip)), r.ended_at
 		FROM gear_tries r JOIN snmp_logins l ON l.org_id = r.org_id AND l.login_id = r.login_id AND l.entered_at = r.login_entered_at
-			-- Whoever has it tried again by hand means that too.
-			LEFT JOIN gear_pauses p ON p.org_id = r.org_id AND p.management_network_id = r.management_network_id AND p.login_id = r.login_id
+			-- Whoever has it tried again by hand means that too. A pause from a time when the clock was ahead says nothing.
+			LEFT JOIN gear_pauses p ON p.org_id = r.org_id AND p.management_network_id = r.management_network_id AND p.login_id = r.login_id AND p.since <= $3
 		WHERE `+aboutNewGear+` AND r.ended_at > $2 AND r.ended_at <= $3 AND r.ended_at > coalesce(p.until, 'epoch') ORDER BY r.ended_at DESC, r.try_id`, orgID, now.Add(-refusedWithin), now.Add(farAhead))
 	var network, login, ip, mac string
 	var at time.Time
@@ -530,7 +530,10 @@ func (n *gearNetwork) seesLittle(ctx context.Context, tx pgx.Tx, orgID string) (
 	return "no eye scans this network, so gear with nothing but SNMPv2c is only listed if a neighbor names it. Add the network under Ranges to see all of it", nil
 }
 
-func (l *gearLogin) paused(now time.Time) bool { return now.Before(l.pausedUntil) }
+// paused says whether new gear has to wait for it. A pause that began while the server's clock was ahead doesn't count, or it would last until then.
+func (l *gearLogin) paused(now time.Time) bool {
+	return now.Before(l.pausedUntil) && !future(l.pausedSince, now)
+}
 
 // gearChoice is what somebody has said about something in the list.
 type gearChoice struct {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/oklog/ulid/v2"
+	bolt "go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -213,6 +214,202 @@ func TestMessagesStayUntilTheyAreDelivered(t *testing.T) {
 	if h := b.Health(); h.Messages != 0 || h.Bytes != 0 || !h.Oldest.IsZero() || h.Problem != nil {
 		t.Errorf("an empty outbox says %+v", h)
 	}
+}
+
+// writes is how often the file has been written.
+func (b *box) writes(t testing.TB) (n int) {
+	t.Helper()
+	if err := b.db.View(func(tx *bolt.Tx) error { n = tx.ID(); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Each write waits for the disk. So what was delivered is only deleted with the next one, and nobody gets to see it until then.
+func TestDeliveriesShareAWrite(t *testing.T) {
+	t.Parallel()
+	b := newBox(t, Options{})
+	before := b.writes(t)
+	for n := range 50 {
+		b.add(t, arp(t0, 10))
+		list := b.next(t)
+		if len(list) != 1 {
+			t.Fatalf("round %d: %d messages are sent, want the new one", n, len(list))
+		}
+		b.done(t, list...)
+		if h := b.Health(); h.Messages != 0 || h.Bytes != 0 || !h.Oldest.IsZero() {
+			t.Fatalf("round %d: everything has arrived, and it says %+v", n, h)
+		}
+	}
+	if n := b.writes(t) - before; n != 50 {
+		t.Errorf("50 messages that arrived took %d writes", n)
+	}
+	if err := b.Tidy(); err != nil {
+		t.Fatal(err)
+	}
+	if held := b.held(t); len(held) != 0 {
+		t.Errorf("%d messages that arrived are still in the file", len(held))
+	}
+	// If nothing comes after them, there are never more than this in the file.
+	for range 2 * Window {
+		b.add(t, arp(t0, 10))
+	}
+	before = b.writes(t)
+	for range 8 {
+		list, err := b.NextFew(1<<20, Window/4)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.done(t, list...)
+		if n := len(b.held(t)) - b.Health().Messages; n >= Window {
+			t.Errorf("%d messages that arrived are still in the file", n)
+		}
+	}
+	if n := b.writes(t) - before; n != 2 {
+		t.Errorf("%d deliveries took %d writes, want 2", 8, n)
+	}
+}
+
+// After a crash, what was delivered since the last write comes again, under the same ID. After a stop, it doesn't.
+func TestWhatWasDeliveredBeforeACrash(t *testing.T) {
+	t.Parallel()
+	b := newBox(t, Options{})
+	_, list := sweep(t0, 3, 10)
+	b.add(t, list...)
+	b.done(t, b.next(t)...)
+	b.crash(t)
+	var again []string
+	for _, m := range b.next(t) {
+		if m.Kind != envelopev1.Kind_KIND_GAP {
+			again = append(again, m.ID)
+		}
+	}
+	if !slices.Equal(again, ids(list)) {
+		t.Errorf("after a crash, %v come again, want %v", again, ids(list))
+	}
+	b.drain(t)
+	b.reopen(t)
+	if left := b.next(t); len(left) != 0 {
+		t.Errorf("after a stop, %d messages come again", len(left))
+	}
+	// An eye that stops says first that nothing more is to come, and delivers what it can after that.
+	b.add(t, arp(t0, 10))
+	if err := b.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	b.done(t, b.next(t)...)
+	b.reopen(t)
+	if left := b.next(t); len(left) != 0 {
+		t.Errorf("%d messages come again that were delivered while it stopped", len(left))
+	}
+}
+
+// readOnly has every write fail, as on a full disk, until the function that it returns is called. What's in the file can still be read.
+func (b *box) readOnly(t testing.TB) (works func()) {
+	t.Helper()
+	swap := func(o *bolt.Options) {
+		t.Helper()
+		if err := b.db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		db, err := bolt.Open(b.path, 0o600, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db.NoSync, b.db = true, db
+	}
+	swap(&bolt.Options{ReadOnly: true})
+	return func() { swap(nil) }
+}
+
+// The disk is full while the outbox is delivered. What can't be deleted is sent again, and nothing that comes after it until there's room. Otherwise more
+// and more would be remembered, and after a crash, nobody would know how much can have been sent.
+func TestDeliveriesOnAFullDisk(t *testing.T) {
+	t.Parallel()
+	b := newBox(t, Options{})
+	for range 3 * Window {
+		b.add(t, arp(t0, 10))
+	}
+	few, err := b.NextFew(1<<20, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.done(t, few...)
+	works := b.readOnly(t)
+	var first []Message
+	for n := range 5 {
+		list := b.next(t)
+		if first == nil {
+			first = list
+		}
+		if len(list) != Window || list[0].ID != first[0].ID {
+			t.Fatalf("round %d: %d are sent, and not from the same one on", n, len(list))
+		}
+		if err := b.Done(list...); err == nil {
+			t.Fatal("it could be written on a full disk")
+		}
+		if h := b.Health(); h.Messages != 3*Window-10 {
+			t.Errorf("round %d: %d messages wait, want %d", n, h.Messages, 3*Window-10)
+		}
+		b.done(t, few...) // that they've been delivered is known already
+	}
+	works()
+	b.done(t, b.next(t)...)
+	if held := len(b.held(t)); held != 2*Window-10 {
+		t.Errorf("there's room again, and %d messages are in the file, want %d", held, 2*Window-10)
+	}
+}
+
+// The clock jumps ahead by two hours while something is only in memory. After a crash, that's in the gap all the same.
+func TestTheClockJumpsWhileSomethingWaits(t *testing.T) {
+	t.Parallel()
+	b := newBox(t, Options{})
+	var since time.Time
+	b.Waiting(func() time.Time { return since })
+	b.clk.now = t0.Add(10 * time.Minute)
+	since = b.clk.now
+	b.clk.now = b.clk.now.Add(2 * time.Hour)
+	if err := b.Tidy(); err != nil {
+		t.Fatal(err)
+	}
+	b.crash(t)
+	b.want(t, "it was killed", "INTERRUPTED 540 to 7800")
+	since = time.Time{}
+	b.Waiting(func() time.Time { return since })
+	b.clk.now = b.clk.now.Add(time.Hour)
+	if err := b.Tidy(); err != nil {
+		t.Fatal(err)
+	}
+	b.crash(t)
+	b.want(t, "nothing waited", "INTERRUPTED 11340 to 11400")
+}
+
+// What was delivered and what was on its way can both be at the front after a crash. If a part of a snapshot is among that and the rest is dropped,
+// the marker has to say that it's broken.
+func TestAfterACrashAnythingAtTheFrontCanHaveBeenSent(t *testing.T) {
+	t.Parallel()
+	b := newBox(t, Options{MaxAge: time.Hour})
+	for range 2*Window - 2 {
+		b.add(t, arp(t0, 10))
+	}
+	id, parts := sweep(t0, 2, 10)
+	b.add(t, parts...)
+	first, err := b.NextFew(1<<20, Window-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.done(t, first...)
+	if on := b.next(t); len(on) != Window || on[len(on)-1].ID != parts[0].GetMessageId() {
+		t.Fatalf("%d are on their way, and the last one isn't the first part, so this shows nothing", len(on))
+	}
+	b.crash(t)
+	b.clk.now = b.clk.now.Add(2 * time.Hour)
+	for _, env := range b.drain(t) {
+		if slices.Contains(env.GetGap().GetBrokenSnapshotIds(), id) {
+			return
+		}
+	}
+	t.Error("nobody is told that the snapshot is broken")
 }
 
 func TestAFullOutboxDropsTheOldestAndSaysSo(t *testing.T) {

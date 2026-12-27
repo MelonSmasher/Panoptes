@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/api/v1/topology.proto.
  */
 export const file_panoptes_api_v1_topology: GenFile = /*@__PURE__*/
-  fileDesc("Ch5wYW5vcHRlcy9hcGkvdjEvdG9wb2xvZ3kucHJvdG8SD3Bhbm9wdGVzLmFwaS52MSIaChhMaXN0VG9wb2xvZ3lTaXRlc1JlcXVlc3QiSQoZTGlzdFRvcG9sb2d5U2l0ZXNSZXNwb25zZRIsCgVzaXRlcxgBIAMoCzIdLnBhbm9wdGVzLmFwaS52MS5Ub3BvbG9neVNpdGUiVQoMVG9wb2xvZ3lTaXRlEiQKBHNpdGUYASABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSDgoGcG9sbGVkGAIgASgNEg8KB2RldmljZXMYAyABKA0iJQoSR2V0VG9wb2xvZ3lSZXF1ZXN0Eg8KB3NpdGVfaWQYASABKAkigQIKE0dldFRvcG9sb2d5UmVzcG9uc2USJAoEc2l0ZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIsCgVub2RlcxgCIAMoCzIdLnBhbm9wdGVzLmFwaS52MS5Ub3BvbG9neU5vZGUSLAoFbGlua3MYAyADKAsyHS5wYW5vcHRlcy5hcGkudjEuVG9wb2xvZ3lMaW5rEiwKBXZsYW5zGAQgAygLMh0ucGFub3B0ZXMuYXBpLnYxLlRvcG9sb2d5VmxhbhISCgptb3JlX25vZGVzGAUgASgNEhIKCm1vcmVfbGlua3MYBiABKA0SEgoKbW9yZV92bGFucxgHIAEoDSLYBAoMVG9wb2xvZ3lOb2RlEg8KB25vZGVfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIwCgRraW5kGAMgASgOMiIucGFub3B0ZXMuYXBpLnYxLlRvcG9sb2d5Tm9kZS5LaW5kEg4KBnBvbGxlZBgEIAEoCBImCgZkZXZpY2UYBSABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSKgoKb3RoZXJfc2l0ZRgGIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIwCgxsYXN0X3NlZW5fYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBXN0YWxlGAggASgIEhMKC2Rlc2NyaXB0aW9uGAkgASgJEhQKDGNhcGFiaWxpdGllcxgKIAMoCRIRCglhZGRyZXNzZXMYCyADKAkSCwoDbWFjGAwgASgJEg8KB2RldmljZXMYDSABKA0SDQoFcXVlcnkYDiABKAkSLAoFcG9ydHMYDyADKAsyHS5wYW5vcHRlcy5hcGkudjEuVG9wb2xvZ3lQb3J0EhIKCm1vcmVfcG9ydHMYECABKA0SLAoFdmxhbnMYESADKAsyHS5wYW5vcHRlcy5hcGkudjEuVG9wb2xvZ3lWbGFuEhIKCm1vcmVfdmxhbnMYEiABKA0iYwoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASDwoLS0lORF9TV0lUQ0gQARIPCgtLSU5EX1JPVVRFUhACEhUKEUtJTkRfQUNDRVNTX1BPSU5UEAMSDAoIS0lORF9FWUUQBCKgAQoMVG9wb2xvZ3lQb3J0EgwKBHBvcnQYASABKAkSDQoFYWxpYXMYAiABKAkSDwoHZGV2aWNlcxgDIAEoDRINCgVxdWVyeRgEIAEoCRIsCgV2bGFucxgFIAMoCzIdLnBhbm9wdGVzLmFwaS52MS5Ub3BvbG9neVZsYW4SEQoJbmVpZ2hib3JzGAYgAygJEhIKCm1vcmVfdmxhbnMYByABKA0iWAoMVG9wb2xvZ3lWbGFuEhEKBHZsYW4YASABKA1IAIgBARIMCgRuYW1lGAIgASgJEg8KB2RldmljZXMYAyABKA0SDQoFcXVlcnkYBCABKAlCBwoFX3ZsYW4isAUKDFRvcG9sb2d5TGluaxIsCgFhGAEgASgLMiEucGFub3B0ZXMuYXBpLnYxLlRvcG9sb2d5TGluay5FbmQSLAoBYhgCIAEoCzIhLnBhbm9wdGVzLmFwaS52MS5Ub3BvbG9neUxpbmsuRW5kEjAKBHNlZW4YAyABKA4yIi5wYW5vcHRlcy5hcGkudjEuVG9wb2xvZ3lMaW5rLlNlZW4SDwoHc291cmNlcxgEIAMoCRIOCgZjYWJsZXMYBSABKA0SMQoNZmlyc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF9zZWVuX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdjdXJyZW50GAggASgIEjkKCXN0cF9zdGF0ZRgJIAEoDjImLnBhbm9wdGVzLmFwaS52MS5Ub3BvbG9neUxpbmsuU3RwU3RhdGUSEgoKYmxvY2tlZF9ieRgKIAEoCRIvCgtzdHBfcmVhZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAaSAoDRW5kEg8KB25vZGVfaWQYASABKAkSDAoEcG9ydBgCIAEoCRIPCgdtZW1iZXJzGAMgAygJEhEKCXNwZWVkX2JwcxgEIAEoBCJtCghTdHBTdGF0ZRIZChVTVFBfU1RBVEVfVU5TUEVDSUZJRUQQABIYChRTVFBfU1RBVEVfRk9SV0FSRElORxABEhUKEVNUUF9TVEFURV9CTE9DS0VEEAISFQoRU1RQX1NUQVRFX1VOS05PV04QAyJCCgRTZWVuEhQKEFNFRU5fVU5TUEVDSUZJRUQQABISCg5TRUVOX0JPVEhfRU5EUxABEhAKDFNFRU5fT05FX0VORBACIoMBChNXaGF0SWZQdWxsZWRSZXF1ZXN0Eg8KB3NpdGVfaWQYASABKAkSDwoHbm9kZV9pZBgCIAEoCRIRCglkZXZpY2VfaWQYAyABKAkSDAoEcG9ydBgEIAEoCRIVCg1vdGhlcl9ub2RlX2lkGAUgASgJEhIKCm90aGVyX3BvcnQYBiABKAki1xMKFFdoYXRJZlB1bGxlZFJlc3BvbnNlEg8KB2RldmljZXMYASABKA0SEAoIYXRfbGVhc3QYAiABKAgSEAoIY3JpdGljYWwYAyABKA0SDQoFa25vd24YBCABKA0SOwoGZ3JvdXBzGAUgAygLMisucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlc3BvbnNlLkdyb3VwEj8KCGdhdGV3YXlzGAYgAygLMi0ucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlc3BvbnNlLkdhdGV3YXkSPQoGYmVoaW5kGAcgAygLMi0ucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlc3BvbnNlLk1hY2hpbmUSEwoLYW5vdGhlcl93YXkYCCABKA0SGQoRbWF5YmVfYW5vdGhlcl93YXkYCSABKA0SNwoEd2F5cxgKIAMoCzIpLnBhbm9wdGVzLmFwaS52MS5XaGF0SWZQdWxsZWRSZXNwb25zZS5XYXkSSAoNbWlzc2luZ192bGFucxgLIAMoCzIxLnBhbm9wdGVzLmFwaS52MS5XaGF0SWZQdWxsZWRSZXNwb25zZS5NaXNzaW5nVmxhbhIXCg9hbm90aGVyX2dhdGV3YXkYDCABKA0SHgoWYWxzb19vbl9hbm90aGVyX3N3aXRjaBgNIAEoDRIWCg5hbHNvX2Vsc2V3aGVyZRgOIAEoDRI+Cgd1bmtub3duGA8gAygLMi0ucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlc3BvbnNlLlVua25vd24SNwoEZXllcxgQIAMoCzIpLnBhbm9wdGVzLmFwaS52MS5XaGF0SWZQdWxsZWRSZXNwb25zZS5FeWUSOwoDbGFnGBEgASgLMikucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlc3BvbnNlLkxhZ0gAiAEBEg0KBXN0YWNrGBIgASgNEgwKBGRvd24YEyABKAgSGAoQc3RpbGxfaGFzX3JvdXRlchgUIAEoDRINCgVxdWlldBgVIAEoDRIhChlhbm90aGVyX3dheV92bGFuc191bmtub3duGBYgASgNEj4KB2dvZXNfYnkYFyADKAsyLS5wYW5vcHRlcy5hcGkudjEuV2hhdElmUHVsbGVkUmVzcG9uc2UuTWFjaGluZRIZChFvbmx5X3JvdXRlcl9rbm93cxgYIAEoDRITCgtzdHBfYmxvY2tlZBgZIAEoCBIvCgtzdHBfcmVhZF9hdBgaIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKc2l0ZXNfcmVhZBgbIAEoDRpfCgZEZXZpY2USJgoGZGV2aWNlGAEgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEhAKCGNyaXRpY2FsGAIgASgIEg0KBWtub3duGAMgASgIEgwKBHBvcnQYBCABKAkasAEKBUdyb3VwEg8KB25vZGVfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIPCgd0aHJvdWdoGAMgASgJEg8KB2RldmljZXMYBCABKA0SOgoEbGlzdBgFIAMoCzIsLnBhbm9wdGVzLmFwaS52MS5XaGF0SWZQdWxsZWRSZXNwb25zZS5EZXZpY2USDAoEbW9yZRgGIAEoDRINCgVxdWVyeRgHIAEoCRINCgVwb3J0cxgIIAMoCRraAQoHR2F0ZXdheRIMCgRuYW1lGAEgASgJEg8KB2FkZHJlc3MYAiABKAkSDwoHbm9kZV9pZBgDIAEoCRIMCgRwb3J0GAQgASgJEhAKCG5ldHdvcmtzGAUgAygJEg8KB2xvc3RfYnkYBiABKA0SEAoIb25seV9mb3IYByADKAkSDwoHdmlydHVhbBgIIAEoCBIUCgxvbmx5X3NheXNfc28YCSABKAgSDgoGcHVsbGVkGAogASgIEhAKCG1lYXN1cmVkGAsgASgIEhMKC2d1ZXNzZWRfZm9yGAwgAygJGoICCgdNYWNoaW5lEg8KB25vZGVfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIwCgRraW5kGAMgASgOMiIucGFub3B0ZXMuYXBpLnYxLlRvcG9sb2d5Tm9kZS5LaW5kEgwKBHJlYWQYBCABKAgSDQoFc3RhbGUYBSABKAgSMAoMbGFzdF9zZWVuX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdkZXZpY2VzGAcgASgNEg4KBnBpY2tlZBgIIAEoCBIQCghjcml0aWNhbBgJIAEoCBITCgt3YXlfdW5rbm93bhgKIAEoCBIPCgd0aHJvdWdoGAsgASgJGpMBCgNXYXkSDwoHbm9kZV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBHBvcnQYAyABKAkSCgoCdG8YBCABKAkSEgoKd29ya2VkX291dBgFIAEoCBIVCg12bGFuc191bmtub3duGAYgASgIEhMKC3N0cF9ibG9ja2VkGAcgASgIEhMKC3N0cF91bmtub3duGAggASgIGjcKC01pc3NpbmdWbGFuEgwKBG5hbWUYASABKAkSDAoEcG9ydBgCIAEoCRIMCgR2bGFuGAMgASgNGowDCgdVbmtub3duEkQKBnJlYXNvbhgBIAEoDjI0LnBhbm9wdGVzLmFwaS52MS5XaGF0SWZQdWxsZWRSZXNwb25zZS5Vbmtub3duLlJlYXNvbhIPCgduZXR3b3JrGAIgASgJEg8KB2RldmljZXMYAyABKA0SDwoHdGhyb3VnaBgEIAEoCSKHAgoGUmVhc29uEhYKElJFQVNPTl9VTlNQRUNJRklFRBAAEhUKEVJFQVNPTl9OT19ORVRXT1JLEAESFQoRUkVBU09OX05PX0dBVEVXQVkQAhIdChlSRUFTT05fR0FURVdBWV9OT1RfUExBQ0VEEAMSEQoNUkVBU09OX05PX1dBWRAEEhcKE1JFQVNPTl9CRUhJTkRfV0hJQ0gQBRITCg9SRUFTT05fTk9fUExBQ0UQBhIVChFSRUFTT05fV0hJQ0hfVkxBThAHEhcKE1JFQVNPTl9PVEhFUl9TV0lUQ0gQCBITCg9SRUFTT05fTk9UX09VUlMQCRISCg5SRUFTT05fQkVUV0VFThAKGlkKA0V5ZRIMCgRuYW1lGAEgASgJEg8KB3Vua25vd24YAiABKAgSEAoIbmV0d29ya3MYAyADKAkSEAoIc3dpdGNoZXMYBCADKAkSDwoHdGhyb3VnaBgFIAEoCRovCgNMYWcSDgoGY2FibGVzGAEgASgNEgoKAnVwGAIgASgNEgwKBGxlZnQYAyABKA1CBgoEX2xhZzK0AgoPVG9wb2xvZ3lTZXJ2aWNlEmoKEUxpc3RUb3BvbG9neVNpdGVzEikucGFub3B0ZXMuYXBpLnYxLkxpc3RUb3BvbG9neVNpdGVzUmVxdWVzdBoqLnBhbm9wdGVzLmFwaS52MS5MaXN0VG9wb2xvZ3lTaXRlc1Jlc3BvbnNlElgKC0dldFRvcG9sb2d5EiMucGFub3B0ZXMuYXBpLnYxLkdldFRvcG9sb2d5UmVxdWVzdBokLnBhbm9wdGVzLmFwaS52MS5HZXRUb3BvbG9neVJlc3BvbnNlElsKDFdoYXRJZlB1bGxlZBIkLnBhbm9wdGVzLmFwaS52MS5XaGF0SWZQdWxsZWRSZXF1ZXN0GiUucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlc3BvbnNlQsEBChNjb20ucGFub3B0ZXMuYXBpLnYxQg1Ub3BvbG9neVByb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9hcGkvdjE7YXBpdjGiAgNQQViqAg9QYW5vcHRlcy5BcGkuVjHKAg9QYW5vcHRlc1xBcGlcVjHiAhtQYW5vcHRlc1xBcGlcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6QXBpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
+  fileDesc("Ch5wYW5vcHRlcy9hcGkvdjEvdG9wb2xvZ3kucHJvdG8SD3Bhbm9wdGVzLmFwaS52MSIaChhMaXN0VG9wb2xvZ3lTaXRlc1JlcXVlc3QiSQoZTGlzdFRvcG9sb2d5U2l0ZXNSZXNwb25zZRIsCgVzaXRlcxgBIAMoCzIdLnBhbm9wdGVzLmFwaS52MS5Ub3BvbG9neVNpdGUiVQoMVG9wb2xvZ3lTaXRlEiQKBHNpdGUYASABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSDgoGcG9sbGVkGAIgASgNEg8KB2RldmljZXMYAyABKA0iJQoSR2V0VG9wb2xvZ3lSZXF1ZXN0Eg8KB3NpdGVfaWQYASABKAkigQIKE0dldFRvcG9sb2d5UmVzcG9uc2USJAoEc2l0ZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIsCgVub2RlcxgCIAMoCzIdLnBhbm9wdGVzLmFwaS52MS5Ub3BvbG9neU5vZGUSLAoFbGlua3MYAyADKAsyHS5wYW5vcHRlcy5hcGkudjEuVG9wb2xvZ3lMaW5rEiwKBXZsYW5zGAQgAygLMh0ucGFub3B0ZXMuYXBpLnYxLlRvcG9sb2d5VmxhbhISCgptb3JlX25vZGVzGAUgASgNEhIKCm1vcmVfbGlua3MYBiABKA0SEgoKbW9yZV92bGFucxgHIAEoDSKEBQoMVG9wb2xvZ3lOb2RlEg8KB25vZGVfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIwCgRraW5kGAMgASgOMiIucGFub3B0ZXMuYXBpLnYxLlRvcG9sb2d5Tm9kZS5LaW5kEg4KBnBvbGxlZBgEIAEoCBImCgZkZXZpY2UYBSABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSKgoKb3RoZXJfc2l0ZRgGIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIwCgxsYXN0X3NlZW5fYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBXN0YWxlGAggASgIEhMKC2Rlc2NyaXB0aW9uGAkgASgJEhQKDGNhcGFiaWxpdGllcxgKIAMoCRIRCglhZGRyZXNzZXMYCyADKAkSCwoDbWFjGAwgASgJEg8KB2RldmljZXMYDSABKA0SDQoFcXVlcnkYDiABKAkSLAoFcG9ydHMYDyADKAsyHS5wYW5vcHRlcy5hcGkudjEuVG9wb2xvZ3lQb3J0EhIKCm1vcmVfcG9ydHMYECABKA0SLAoFdmxhbnMYESADKAsyHS5wYW5vcHRlcy5hcGkudjEuVG9wb2xvZ3lWbGFuEhIKCm1vcmVfdmxhbnMYEiABKA0SDQoFbW9kZWwYEyABKAkSCgoCb3MYFCABKAkSDwoHdmVyc2lvbhgVIAEoCSJjCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABIPCgtLSU5EX1NXSVRDSBABEg8KC0tJTkRfUk9VVEVSEAISFQoRS0lORF9BQ0NFU1NfUE9JTlQQAxIMCghLSU5EX0VZRRAEIqABCgxUb3BvbG9neVBvcnQSDAoEcG9ydBgBIAEoCRINCgVhbGlhcxgCIAEoCRIPCgdkZXZpY2VzGAMgASgNEg0KBXF1ZXJ5GAQgASgJEiwKBXZsYW5zGAUgAygLMh0ucGFub3B0ZXMuYXBpLnYxLlRvcG9sb2d5VmxhbhIRCgluZWlnaGJvcnMYBiADKAkSEgoKbW9yZV92bGFucxgHIAEoDSJYCgxUb3BvbG9neVZsYW4SEQoEdmxhbhgBIAEoDUgAiAEBEgwKBG5hbWUYAiABKAkSDwoHZGV2aWNlcxgDIAEoDRINCgVxdWVyeRgEIAEoCUIHCgVfdmxhbiKwBQoMVG9wb2xvZ3lMaW5rEiwKAWEYASABKAsyIS5wYW5vcHRlcy5hcGkudjEuVG9wb2xvZ3lMaW5rLkVuZBIsCgFiGAIgASgLMiEucGFub3B0ZXMuYXBpLnYxLlRvcG9sb2d5TGluay5FbmQSMAoEc2VlbhgDIAEoDjIiLnBhbm9wdGVzLmFwaS52MS5Ub3BvbG9neUxpbmsuU2VlbhIPCgdzb3VyY2VzGAQgAygJEg4KBmNhYmxlcxgFIAEoDRIxCg1maXJzdF9zZWVuX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxsYXN0X3NlZW5fYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB2N1cnJlbnQYCCABKAgSOQoJc3RwX3N0YXRlGAkgASgOMiYucGFub3B0ZXMuYXBpLnYxLlRvcG9sb2d5TGluay5TdHBTdGF0ZRISCgpibG9ja2VkX2J5GAogASgJEi8KC3N0cF9yZWFkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBpICgNFbmQSDwoHbm9kZV9pZBgBIAEoCRIMCgRwb3J0GAIgASgJEg8KB21lbWJlcnMYAyADKAkSEQoJc3BlZWRfYnBzGAQgASgEIm0KCFN0cFN0YXRlEhkKFVNUUF9TVEFURV9VTlNQRUNJRklFRBAAEhgKFFNUUF9TVEFURV9GT1JXQVJESU5HEAESFQoRU1RQX1NUQVRFX0JMT0NLRUQQAhIVChFTVFBfU1RBVEVfVU5LTk9XThADIkIKBFNlZW4SFAoQU0VFTl9VTlNQRUNJRklFRBAAEhIKDlNFRU5fQk9USF9FTkRTEAESEAoMU0VFTl9PTkVfRU5EEAIigwEKE1doYXRJZlB1bGxlZFJlcXVlc3QSDwoHc2l0ZV9pZBgBIAEoCRIPCgdub2RlX2lkGAIgASgJEhEKCWRldmljZV9pZBgDIAEoCRIMCgRwb3J0GAQgASgJEhUKDW90aGVyX25vZGVfaWQYBSABKAkSEgoKb3RoZXJfcG9ydBgGIAEoCSLpFgoUV2hhdElmUHVsbGVkUmVzcG9uc2USDwoHZGV2aWNlcxgBIAEoDRIQCghhdF9sZWFzdBgCIAEoCBIQCghjcml0aWNhbBgDIAEoDRINCgVrbm93bhgEIAEoDRI7CgZncm91cHMYBSADKAsyKy5wYW5vcHRlcy5hcGkudjEuV2hhdElmUHVsbGVkUmVzcG9uc2UuR3JvdXASPwoIZ2F0ZXdheXMYBiADKAsyLS5wYW5vcHRlcy5hcGkudjEuV2hhdElmUHVsbGVkUmVzcG9uc2UuR2F0ZXdheRI9CgZiZWhpbmQYByADKAsyLS5wYW5vcHRlcy5hcGkudjEuV2hhdElmUHVsbGVkUmVzcG9uc2UuTWFjaGluZRITCgthbm90aGVyX3dheRgIIAEoDRIZChFtYXliZV9hbm90aGVyX3dheRgJIAEoDRI3CgR3YXlzGAogAygLMikucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlc3BvbnNlLldheRJICg1taXNzaW5nX3ZsYW5zGAsgAygLMjEucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlc3BvbnNlLk1pc3NpbmdWbGFuEhcKD2Fub3RoZXJfZ2F0ZXdheRgMIAEoDRIeChZhbHNvX29uX2Fub3RoZXJfc3dpdGNoGA0gASgNEhYKDmFsc29fZWxzZXdoZXJlGA4gASgNEj4KB3Vua25vd24YDyADKAsyLS5wYW5vcHRlcy5hcGkudjEuV2hhdElmUHVsbGVkUmVzcG9uc2UuVW5rbm93bhI3CgRleWVzGBAgAygLMikucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlc3BvbnNlLkV5ZRI7CgNsYWcYESABKAsyKS5wYW5vcHRlcy5hcGkudjEuV2hhdElmUHVsbGVkUmVzcG9uc2UuTGFnSACIAQESDQoFc3RhY2sYEiABKA0SDAoEZG93bhgTIAEoCBIYChBzdGlsbF9oYXNfcm91dGVyGBQgASgNEg0KBXF1aWV0GBUgASgNEiEKGWFub3RoZXJfd2F5X3ZsYW5zX3Vua25vd24YFiABKA0SPgoHZ29lc19ieRgXIAMoCzItLnBhbm9wdGVzLmFwaS52MS5XaGF0SWZQdWxsZWRSZXNwb25zZS5NYWNoaW5lEhkKEW9ubHlfcm91dGVyX2tub3dzGBggASgNEhMKC3N0cF9ibG9ja2VkGBkgASgIEi8KC3N0cF9yZWFkX2F0GBogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpzaXRlc19yZWFkGBsgASgNEiUKBWFwYXJ0GBwgAygLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEhwKFGdhdGV3YXlfc2lkZV91bmtub3duGB0gASgIGnwKBkRldmljZRImCgZkZXZpY2UYASABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSEAoIY3JpdGljYWwYAiABKAgSDQoFa25vd24YAyABKAgSDAoEcG9ydBgEIAEoCRIMCgR0eXBlGAUgASgJEg0KBXZsYW5zGAYgAygNGiUKBEtpbmQSDAoEdHlwZRgBIAEoCRIPCgdkZXZpY2VzGAIgASgNGswCCgVHcm91cBIPCgdub2RlX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDwoHdGhyb3VnaBgDIAEoCRIPCgdkZXZpY2VzGAQgASgNEjoKBGxpc3QYBSADKAsyLC5wYW5vcHRlcy5hcGkudjEuV2hhdElmUHVsbGVkUmVzcG9uc2UuRGV2aWNlEgwKBG1vcmUYBiABKA0SDQoFcXVlcnkYByABKAkSDQoFcG9ydHMYCCADKAkSOQoFa2luZHMYCSADKAsyKi5wYW5vcHRlcy5hcGkudjEuV2hhdElmUHVsbGVkUmVzcG9uc2UuS2luZBINCgV2bGFucxgKIAMoDRIRCglkZXZpY2VfaWQYCyABKAkSCwoDbWF5GAwgASgIEhcKD3Rocm91Z2hfbm9kZV9pZBgNIAEoCRIXCg9wb3J0c19kZXZpY2VfaWQYDiABKAka2gEKB0dhdGV3YXkSDAoEbmFtZRgBIAEoCRIPCgdhZGRyZXNzGAIgASgJEg8KB25vZGVfaWQYAyABKAkSDAoEcG9ydBgEIAEoCRIQCghuZXR3b3JrcxgFIAMoCRIPCgdsb3N0X2J5GAYgASgNEhAKCG9ubHlfZm9yGAcgAygJEg8KB3ZpcnR1YWwYCCABKAgSFAoMb25seV9zYXlzX3NvGAkgASgIEg4KBnB1bGxlZBgKIAEoCBIQCghtZWFzdXJlZBgLIAEoCBITCgtndWVzc2VkX2ZvchgMIAMoCRrUAgoHTWFjaGluZRIPCgdub2RlX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSMAoEa2luZBgDIAEoDjIiLnBhbm9wdGVzLmFwaS52MS5Ub3BvbG9neU5vZGUuS2luZBIMCgRyZWFkGAQgASgIEg0KBXN0YWxlGAUgASgIEjAKDGxhc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHZGV2aWNlcxgHIAEoDRIOCgZwaWNrZWQYCCABKAgSEAoIY3JpdGljYWwYCSABKAgSEwoLd2F5X3Vua25vd24YCiABKAgSDwoHdGhyb3VnaBgLIAEoCRIRCglkZXZpY2VfaWQYDCABKAkSDAoEcG9ydBgNIAEoCRIKCgJvbhgOIAEoCRIUCgxvbl9kZXZpY2VfaWQYDyABKAkSDQoFdmxhbnMYECADKA0akwEKA1dheRIPCgdub2RlX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEcG9ydBgDIAEoCRIKCgJ0bxgEIAEoCRISCgp3b3JrZWRfb3V0GAUgASgIEhUKDXZsYW5zX3Vua25vd24YBiABKAgSEwoLc3RwX2Jsb2NrZWQYByABKAgSEwoLc3RwX3Vua25vd24YCCABKAgaNwoLTWlzc2luZ1ZsYW4SDAoEbmFtZRgBIAEoCRIMCgRwb3J0GAIgASgJEgwKBHZsYW4YAyABKA0apwMKB1Vua25vd24SRAoGcmVhc29uGAEgASgOMjQucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlc3BvbnNlLlVua25vd24uUmVhc29uEg8KB25ldHdvcmsYAiABKAkSDwoHZGV2aWNlcxgDIAEoDRIPCgd0aHJvdWdoGAQgASgJIqICCgZSZWFzb24SFgoSUkVBU09OX1VOU1BFQ0lGSUVEEAASFQoRUkVBU09OX05PX05FVFdPUksQARIVChFSRUFTT05fTk9fR0FURVdBWRACEh0KGVJFQVNPTl9HQVRFV0FZX05PVF9QTEFDRUQQAxIRCg1SRUFTT05fTk9fV0FZEAQSFwoTUkVBU09OX0JFSElORF9XSElDSBAFEhMKD1JFQVNPTl9OT19QTEFDRRAGEhUKEVJFQVNPTl9XSElDSF9WTEFOEAcSFwoTUkVBU09OX09USEVSX1NXSVRDSBAIEhMKD1JFQVNPTl9OT1RfT1VSUxAJEhIKDlJFQVNPTl9CRVRXRUVOEAoSGQoVUkVBU09OX0FOT1RIRVJfUk9VVEVSEAsaWQoDRXllEgwKBG5hbWUYASABKAkSDwoHdW5rbm93bhgCIAEoCBIQCghuZXR3b3JrcxgDIAMoCRIQCghzd2l0Y2hlcxgEIAMoCRIPCgd0aHJvdWdoGAUgASgJGi8KA0xhZxIOCgZjYWJsZXMYASABKA0SCgoCdXAYAiABKA0SDAoEbGVmdBgDIAEoDUIGCgRfbGFnMrQCCg9Ub3BvbG9neVNlcnZpY2USagoRTGlzdFRvcG9sb2d5U2l0ZXMSKS5wYW5vcHRlcy5hcGkudjEuTGlzdFRvcG9sb2d5U2l0ZXNSZXF1ZXN0GioucGFub3B0ZXMuYXBpLnYxLkxpc3RUb3BvbG9neVNpdGVzUmVzcG9uc2USWAoLR2V0VG9wb2xvZ3kSIy5wYW5vcHRlcy5hcGkudjEuR2V0VG9wb2xvZ3lSZXF1ZXN0GiQucGFub3B0ZXMuYXBpLnYxLkdldFRvcG9sb2d5UmVzcG9uc2USWwoMV2hhdElmUHVsbGVkEiQucGFub3B0ZXMuYXBpLnYxLldoYXRJZlB1bGxlZFJlcXVlc3QaJS5wYW5vcHRlcy5hcGkudjEuV2hhdElmUHVsbGVkUmVzcG9uc2VCwQEKE2NvbS5wYW5vcHRlcy5hcGkudjFCDVRvcG9sb2d5UHJvdG9QAVo9Z2l0aHViLmNvbS9tZWxvbnNtYXNoZXIvcGFub3B0ZXMvZ2VuL2dvL3Bhbm9wdGVzL2FwaS92MTthcGl2MaICA1BBWKoCD1Bhbm9wdGVzLkFwaS5WMcoCD1Bhbm9wdGVzXEFwaVxWMeICG1Bhbm9wdGVzXEFwaVxWMVxHUEJNZXRhZGF0YeoCEVBhbm9wdGVzOjpBcGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
 
 /**
  * @generated from message panoptes.api.v1.ListTopologySitesRequest
@@ -268,6 +268,23 @@ export type TopologyNode = Message<"panoptes.api.v1.TopologyNode"> & {
    * @generated from field: uint32 more_vlans = 18;
    */
   moreVlans: number;
+
+  /**
+   * What the inventory knows of it, if it's read: its model, the key of its system and the version of that. Only GetTopology says so.
+   *
+   * @generated from field: string model = 19;
+   */
+  model: string;
+
+  /**
+   * @generated from field: string os = 20;
+   */
+  os: string;
+
+  /**
+   * @generated from field: string version = 21;
+   */
+  version: string;
 };
 
 /**
@@ -690,7 +707,7 @@ export type WhatIfPulledResponse = Message<"panoptes.api.v1.WhatIfPulledResponse
   known: number;
 
   /**
-   * They're listed by the switch that they're on, up to 1000 of them.
+   * They're listed by the switch that they're on, up to 1000 of them. So are those that may be cut off.
    *
    * @generated from field: repeated panoptes.api.v1.WhatIfPulledResponse.Group groups = 5;
    */
@@ -853,6 +870,21 @@ export type WhatIfPulledResponse = Message<"panoptes.api.v1.WhatIfPulledResponse
    * @generated from field: uint32 sites_read = 27;
    */
   sitesRead: number;
+
+  /**
+   * Nobody is cut off by that, but these sites aren't connected with each other any more. Each keeps a gateway of its own.
+   *
+   * @generated from field: repeated panoptes.api.v1.Named apart = 28;
+   */
+  apart: Named[];
+
+  /**
+   * Nobody knows a gateway there, and what's pulled takes the network apart. The answer takes the part that has most for the rest, and the gateway
+   * could be in another one.
+   *
+   * @generated from field: bool gateway_side_unknown = 29;
+   */
+  gatewaySideUnknown: boolean;
 };
 
 /**
@@ -882,9 +914,23 @@ export type WhatIfPulledResponse_Device = Message<"panoptes.api.v1.WhatIfPulledR
   known: boolean;
 
   /**
+   * Empty if it's only known to be on that switch or behind it.
+   *
    * @generated from field: string port = 4;
    */
   port: string;
+
+  /**
+   * What kind of device it is, as in the inventory. Empty if that isn't known.
+   *
+   * @generated from field: string type = 5;
+   */
+  type: string;
+
+  /**
+   * @generated from field: repeated uint32 vlans = 6;
+   */
+  vlans: number[];
 };
 
 /**
@@ -893,6 +939,30 @@ export type WhatIfPulledResponse_Device = Message<"panoptes.api.v1.WhatIfPulledR
  */
 export const WhatIfPulledResponse_DeviceSchema: GenMessage<WhatIfPulledResponse_Device> = /*@__PURE__*/
   messageDesc(file_panoptes_api_v1_topology, 10, 0);
+
+/**
+ * @generated from message panoptes.api.v1.WhatIfPulledResponse.Kind
+ */
+export type WhatIfPulledResponse_Kind = Message<"panoptes.api.v1.WhatIfPulledResponse.Kind"> & {
+  /**
+   * As in Device. Empty for all of which it isn't known.
+   *
+   * @generated from field: string type = 1;
+   */
+  type: string;
+
+  /**
+   * @generated from field: uint32 devices = 2;
+   */
+  devices: number;
+};
+
+/**
+ * Describes the message panoptes.api.v1.WhatIfPulledResponse.Kind.
+ * Use `create(WhatIfPulledResponse_KindSchema)` to create a new message.
+ */
+export const WhatIfPulledResponse_KindSchema: GenMessage<WhatIfPulledResponse_Kind> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_topology, 10, 1);
 
 /**
  * @generated from message panoptes.api.v1.WhatIfPulledResponse.Group
@@ -947,6 +1017,44 @@ export type WhatIfPulledResponse_Group = Message<"panoptes.api.v1.WhatIfPulledRe
    * @generated from field: repeated string ports = 8;
    */
   ports: string[];
+
+  /**
+   * What all of them are, the most first, and the VLANs that they're in.
+   *
+   * @generated from field: repeated panoptes.api.v1.WhatIfPulledResponse.Kind kinds = 9;
+   */
+  kinds: WhatIfPulledResponse_Kind[];
+
+  /**
+   * @generated from field: repeated uint32 vlans = 10;
+   */
+  vlans: number[];
+
+  /**
+   * That switch in the inventory. Empty if it isn't there.
+   *
+   * @generated from field: string device_id = 11;
+   */
+  deviceId: string;
+
+  /**
+   * Whether they're cut off can't be said. They aren't in devices of the answer, and unknown says why.
+   *
+   * @generated from field: bool may = 12;
+   */
+  may: boolean;
+
+  /**
+   * The node that through is, and the switch in the inventory that the ports are on.
+   *
+   * @generated from field: string through_node_id = 13;
+   */
+  throughNodeId: string;
+
+  /**
+   * @generated from field: string ports_device_id = 14;
+   */
+  portsDeviceId: string;
 };
 
 /**
@@ -954,7 +1062,7 @@ export type WhatIfPulledResponse_Group = Message<"panoptes.api.v1.WhatIfPulledRe
  * Use `create(WhatIfPulledResponse_GroupSchema)` to create a new message.
  */
 export const WhatIfPulledResponse_GroupSchema: GenMessage<WhatIfPulledResponse_Group> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_topology, 10, 1);
+  messageDesc(file_panoptes_api_v1_topology, 10, 2);
 
 /**
  * @generated from message panoptes.api.v1.WhatIfPulledResponse.Gateway
@@ -1045,7 +1153,7 @@ export type WhatIfPulledResponse_Gateway = Message<"panoptes.api.v1.WhatIfPulled
  * Use `create(WhatIfPulledResponse_GatewaySchema)` to create a new message.
  */
 export const WhatIfPulledResponse_GatewaySchema: GenMessage<WhatIfPulledResponse_Gateway> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_topology, 10, 2);
+  messageDesc(file_panoptes_api_v1_topology, 10, 3);
 
 /**
  * @generated from message panoptes.api.v1.WhatIfPulledResponse.Machine
@@ -1120,6 +1228,37 @@ export type WhatIfPulledResponse_Machine = Message<"panoptes.api.v1.WhatIfPulled
    * @generated from field: string through = 11;
    */
   through: string;
+
+  /**
+   * Itself in the inventory. Empty if it isn't there.
+   *
+   * @generated from field: string device_id = 12;
+   */
+  deviceId: string;
+
+  /**
+   * The port that it's connected to, and on which switch, if that's all that's known of where it is. on_device_id is the switch in the inventory.
+   *
+   * @generated from field: string port = 13;
+   */
+  port: string;
+
+  /**
+   * @generated from field: string on = 14;
+   */
+  on: string;
+
+  /**
+   * @generated from field: string on_device_id = 15;
+   */
+  onDeviceId: string;
+
+  /**
+   * The VLANs on that port, up to 20.
+   *
+   * @generated from field: repeated uint32 vlans = 16;
+   */
+  vlans: number[];
 };
 
 /**
@@ -1127,7 +1266,7 @@ export type WhatIfPulledResponse_Machine = Message<"panoptes.api.v1.WhatIfPulled
  * Use `create(WhatIfPulledResponse_MachineSchema)` to create a new message.
  */
 export const WhatIfPulledResponse_MachineSchema: GenMessage<WhatIfPulledResponse_Machine> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_topology, 10, 3);
+  messageDesc(file_panoptes_api_v1_topology, 10, 4);
 
 /**
  * @generated from message panoptes.api.v1.WhatIfPulledResponse.Way
@@ -1189,7 +1328,7 @@ export type WhatIfPulledResponse_Way = Message<"panoptes.api.v1.WhatIfPulledResp
  * Use `create(WhatIfPulledResponse_WaySchema)` to create a new message.
  */
 export const WhatIfPulledResponse_WaySchema: GenMessage<WhatIfPulledResponse_Way> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_topology, 10, 4);
+  messageDesc(file_panoptes_api_v1_topology, 10, 5);
 
 /**
  * @generated from message panoptes.api.v1.WhatIfPulledResponse.MissingVlan
@@ -1216,7 +1355,7 @@ export type WhatIfPulledResponse_MissingVlan = Message<"panoptes.api.v1.WhatIfPu
  * Use `create(WhatIfPulledResponse_MissingVlanSchema)` to create a new message.
  */
 export const WhatIfPulledResponse_MissingVlanSchema: GenMessage<WhatIfPulledResponse_MissingVlan> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_topology, 10, 5);
+  messageDesc(file_panoptes_api_v1_topology, 10, 6);
 
 /**
  * @generated from message panoptes.api.v1.WhatIfPulledResponse.Unknown
@@ -1252,7 +1391,7 @@ export type WhatIfPulledResponse_Unknown = Message<"panoptes.api.v1.WhatIfPulled
  * Use `create(WhatIfPulledResponse_UnknownSchema)` to create a new message.
  */
 export const WhatIfPulledResponse_UnknownSchema: GenMessage<WhatIfPulledResponse_Unknown> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_topology, 10, 6);
+  messageDesc(file_panoptes_api_v1_topology, 10, 7);
 
 /**
  * @generated from enum panoptes.api.v1.WhatIfPulledResponse.Unknown.Reason
@@ -1334,13 +1473,20 @@ export enum WhatIfPulledResponse_Unknown_Reason {
    * @generated from enum value: REASON_BETWEEN = 10;
    */
   BETWEEN = 10,
+
+  /**
+   * The gateway that somebody names for their network is gone, and another router of that network is left. It isn't known whether they use that one.
+   *
+   * @generated from enum value: REASON_ANOTHER_ROUTER = 11;
+   */
+  ANOTHER_ROUTER = 11,
 }
 
 /**
  * Describes the enum panoptes.api.v1.WhatIfPulledResponse.Unknown.Reason.
  */
 export const WhatIfPulledResponse_Unknown_ReasonSchema: GenEnum<WhatIfPulledResponse_Unknown_Reason> = /*@__PURE__*/
-  enumDesc(file_panoptes_api_v1_topology, 10, 6, 0);
+  enumDesc(file_panoptes_api_v1_topology, 10, 7, 0);
 
 /**
  * @generated from message panoptes.api.v1.WhatIfPulledResponse.Eye
@@ -1385,7 +1531,7 @@ export type WhatIfPulledResponse_Eye = Message<"panoptes.api.v1.WhatIfPulledResp
  * Use `create(WhatIfPulledResponse_EyeSchema)` to create a new message.
  */
 export const WhatIfPulledResponse_EyeSchema: GenMessage<WhatIfPulledResponse_Eye> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_topology, 10, 7);
+  messageDesc(file_panoptes_api_v1_topology, 10, 8);
 
 /**
  * @generated from message panoptes.api.v1.WhatIfPulledResponse.Lag
@@ -1412,7 +1558,7 @@ export type WhatIfPulledResponse_Lag = Message<"panoptes.api.v1.WhatIfPulledResp
  * Use `create(WhatIfPulledResponse_LagSchema)` to create a new message.
  */
 export const WhatIfPulledResponse_LagSchema: GenMessage<WhatIfPulledResponse_Lag> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_topology, 10, 8);
+  messageDesc(file_panoptes_api_v1_topology, 10, 9);
 
 /**
  * TopologyService says how the switches, routers and access points of a site are wired, and how

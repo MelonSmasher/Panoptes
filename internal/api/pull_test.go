@@ -167,6 +167,12 @@ func outcomeOf(r *apiv1.WhatIfPulledResponse) string {
 		out = append(out, fmt.Sprintf("LAG %d/%d/%d", l.GetCables(), l.GetUp(), l.GetLeft()))
 	}
 	add(r.GetStack(), "a stack of %d", r.GetStack())
+	if r.GetGatewaySideUnknown() {
+		out = append(out, "which side has the gateway?")
+	}
+	for i, site := range r.GetApart() {
+		out = append(out, []string{"apart ", "and "}[min(i, 1)]+site.GetName())
+	}
 	if r.GetDown() {
 		out = append(out, "down")
 	}
@@ -211,34 +217,34 @@ func TestWhatIfPulled(t *testing.T) {
 		{"a switch in a chain", chain, node("b"), "7 lost; to a; behind it c 4"},
 		{"the last one", chain, node("c"), "4 lost; to a"},
 		{"a port with devices", chain, port("b", "9"), "3 lost; to a"},
-		{"a port that's down already", func(in *pullInput) { chain(in); in.down("a", "1") }, port("a", "1"), "at least 0 lost; 7 no_way 192.0.2.0/24; down"},
+		{"a port that's down already", func(in *pullInput) { chain(in); in.down("a", "1") }, port("a", "1"), "0 lost; down"},
 
 		// Everything in a ring has a way both around, so all of it depends on spanning tree.
-		{"a cable in a ring", ring, between("a", "1", "b", "1"), "at least 0 lost; 7 another way; 7 with unknown VLANs; through b 2 to c"},
-		{"a switch in a ring", ring, node("b"), "at least 3 lost; to a; 4 another way; 4 with unknown VLANs"},
+		{"a cable in a ring", ring, between("a", "1", "b", "1"), "0 lost; 7 another way; 7 with unknown VLANs; through b 2 to c"},
+		{"a switch in a ring", ring, node("b"), "3 lost; to a; 4 another way; 4 with unknown VLANs"},
 		{"a ring that's open already", func(in *pullInput) { ring(in); in.down("c", "2") }, between("a", "1", "b", "1"), "7 lost; to a; behind it c 4, b 3"},
 		{"a ring that's switched off at the other end", func(in *pullInput) { ring(in); in.down("a", "2") }, node("b"), "7 lost; to a; behind it c 4"},
 		{"something beside a ring", func(in *pullInput) {
 			ring(in)
 			in.cable("a", "3", "d", "1")
 			in.plugIn(5, "d", "9", officeNet, 1)
-		}, between("a", "1", "b", "1"), "at least 0 lost; 7 another way; 7 with unknown VLANs; through b 2 to c"},
+		}, between("a", "1", "b", "1"), "0 lost; 7 another way; 7 with unknown VLANs; through b 2 to c"},
 
 		{"a second way that has the VLAN", func(in *pullInput) {
 			ring(in)
 			for _, p := range []string{"b 2", "c 1", "c 2", "a 2"} {
 				in.vlansOn(p[:1], p[2:], 1)
 			}
-		}, between("a", "1", "b", "1"), "at least 0 lost; 7 another way; through b 2 to c with its VLANs"},
+		}, between("a", "1", "b", "1"), "0 lost; 7 another way; through b 2 to c with its VLANs"},
 		// The next cable lists it, and the one after that says nothing.
 		{"a second way of which only the first cable says its VLANs", func(in *pullInput) {
 			ring(in)
 			in.vlansOn("b", "2", 1)
 			in.vlansOn("c", "1", 1)
-		}, between("a", "1", "b", "1"), "at least 0 lost; 7 another way; 7 with unknown VLANs; through b 2 to c with its VLANs"},
+		}, between("a", "1", "b", "1"), "0 lost; 7 another way; 7 with unknown VLANs; through b 2 to c with its VLANs"},
 		{"in two VLANs, of which the wrong one has a way left", func(in *pullInput) {
 			inTwoVLANs(in)
-		}, between("a", "1", "b", "1"), "at least 0 lost; through b 2 to c with its VLANs; no VLAN 10 on b 2; 1 which_vlan 192.0.2.0/24"},
+		}, between("a", "1", "b", "1"), "0 lost; through b 2 to c with its VLANs; no VLAN 10 on b 2; 1 which_vlan 192.0.2.0/24"},
 		{"in two VLANs, and it's known which is the network's", func(in *pullInput) {
 			inTwoVLANs(in)
 			in.plugIn(2, "a", "9", officeNet, 10)
@@ -248,7 +254,7 @@ func TestWhatIfPulled(t *testing.T) {
 			ring(in)
 			in.vlansOn("c", "2", 1)
 			in.plugIn(6, "b", "8", officeNet, 20)
-		}, between("a", "1", "b", "1"), "at least 6 lost; to a; behind it b 6; 7 another way; 7 with unknown VLANs; through b 2 to c; no VLAN 20 on c 2"},
+		}, between("a", "1", "b", "1"), "6 lost; to a; behind it b 6; 7 another way; 7 with unknown VLANs; through b 2 to c; no VLAN 20 on c 2"},
 		{"a VLAN that a switch doesn't list, and has somebody in", func(in *pullInput) { chain(in); in.vlansOn("b", "9", 7) }, node("b"), "7 lost; to a; behind it c 4"},
 
 		{"one cable of a LAG with two up", func(in *pullInput) { lagged(in) }, port("a", "1"), "0 lost; LAG 2/2/1"},
@@ -280,14 +286,14 @@ func TestWhatIfPulled(t *testing.T) {
 			in.carry("c", "2", "b")
 			in.carry("b", "1", "c")
 			in.plugIn(3, "c", "9", officeNet, 1)
-		}, port("c", "1"), "at least 0 lost; 3 another gateway"},
-		{"one of two routers", func(in *pullInput) { twoRouters(in) }, node("a"), "at least 0 lost; 3 another gateway"},
+		}, port("c", "1"), "0 lost; 3 another gateway"},
+		{"one of two routers", func(in *pullInput) { twoRouters(in) }, node("a"), "0 lost; 3 another gateway"},
 		{"the way to both routers", func(in *pullInput) { twoRouters(in) }, node("c"), "3 lost; to a; to b"},
 		{"a router that an eye names, and another one", func(in *pullInput) {
 			twoRouters(in)
 			in.gateways = []namedGateway{{spaceAddress: spaceAddress{"lan", netip.MustParseAddr("192.0.2.1")}, node: "d-a"}}
-		}, node("a"), "3 lost; to a; behind it c 3, b 0; 3 with a router"},
-		{"a virtual gateway", func(in *pullInput) { twoRouters(in); in.named("192.0.2.254", "", "").virtual = true }, node("a"), "at least 0 lost; 3 another gateway"},
+		}, node("a"), "0 lost; behind it b 0, c 0; 3 another_router 192.0.2.0/24"},
+		{"a virtual gateway", func(in *pullInput) { twoRouters(in); in.named("192.0.2.254", "", "").virtual = true }, node("a"), "0 lost; 3 another gateway"},
 		{"the router itself", func(in *pullInput) { chain(in); in.gets("a", labNet); in.plugIn(5, "c", "8", labNet, 2) }, node("a"), "14 lost; to a; behind it c 9, b 3"},
 
 		// It would still have a way to itself, and so would everybody behind it.
@@ -305,19 +311,19 @@ func TestWhatIfPulled(t *testing.T) {
 			in.devices[0].typ, in.addresses = "", map[string][]spaceNet{}
 			in.gets("b", officeNet)
 			in.talkers[0].capabilities = []string{"bridge", "router"}
-		}, between("a", "1", "b", "1"), "at least 0 lost; 9 no_gateway 192.0.2.0/24"},
+		}, between("a", "1", "b", "1"), "2 lost; behind it a 2; which side has the gateway?"},
 		{"the same with an IPv6 address too", func(in *pullInput) {
 			chain(in)
 			in.devices[0].typ, in.addresses = "", map[string][]spaceNet{}
 			in.gets("b", officeNet, "2001:db8::/64")
 			in.talkers[0].capabilities = []string{"bridge", "router"}
-		}, between("a", "1", "b", "1"), "at least 0 lost; 9 no_gateway 192.0.2.0/24"},
+		}, between("a", "1", "b", "1"), "2 lost; behind it a 2; which side has the gateway?"},
 		{"a switch that routes between networks, and nobody names a gateway", func(in *pullInput) {
 			chain(in)
 			in.devices[0].typ, in.addresses = "", map[string][]spaceNet{}
 			in.gets("a", officeNet, labNet)
 			in.talkers[1].capabilities = []string{"bridge", "router"}
-		}, between("a", "1", "b", "1"), "at least 7 lost; to a; behind it c 4, b 3"},
+		}, between("a", "1", "b", "1"), "2 lost; behind it a 2; which side has the gateway?"},
 		{"a router isn't a way through", func(in *pullInput) {
 			chain(in)
 			in.router("d")
@@ -341,7 +347,7 @@ func TestWhatIfPulled(t *testing.T) {
 		}, node("d"), "at least 2 lost; to a"},
 		{"the port of a router that somebody else is behind", func(in *pullInput) { beyondRouter(in) }, port("a", "5"), "7 lost; to d; behind it b 5, a 2"},
 		{"the cable in it", func(in *pullInput) { beyondRouter(in) }, between("a", "5", "d", "1"), "7 lost; to d; behind it b 5, a 2"},
-		{"the router's own end of it", func(in *pullInput) { beyondRouter(in) }, port("d", "1"), "at least 7 lost; to d; behind it b 5, a 2; going by d"},
+		{"the router's own end of it", func(in *pullInput) { beyondRouter(in) }, port("d", "1"), "7 lost; to d; behind it b 5, a 2"},
 		{"that router", func(in *pullInput) { beyondRouter(in) }, node("d"), "at least 10 lost; to d; behind it b 5, a 2"},
 		{"a gateway of another network behind it", func(in *pullInput) {
 			chain(in)
@@ -355,7 +361,7 @@ func TestWhatIfPulled(t *testing.T) {
 			in.router("d", labNet)
 			in.cable("d", "1", "b", "5")
 			in.eyes = []pulledEye{{id: "x", name: "eye-x", at: []pulledMAC{{at: place{"d-c", "7"}, vlan: 1}}, hears: []spaceNet{{"lan", netip.MustParsePrefix(officeNet)}}}}
-		}, port("b", "5"), "0 lost"},
+		}, port("b", "5"), "0 lost; behind it d 0"},
 
 		{"a gateway that isn't polled", func(in *pullInput) {
 			in.cable("a", "1", "b", "1")
@@ -372,18 +378,18 @@ func TestWhatIfPulled(t *testing.T) {
 			in.cable("a", "1", "b", "1")
 			in.named("192.0.2.1", "", "")
 			in.plugIn(3, "b", "9", officeNet, 1)
-		}, node("a"), "at least 0 lost; 3 gateway_not_placed 192.0.2.0/24"},
-		{"no gateway", func(in *pullInput) { chain(in); in.plugIn(6, "b", "7", labNet, 2) }, node("b"), "at least 7 lost; to a; behind it c 4; 6 no_gateway 198.51.100.0/24"},
+		}, node("a"), "0 lost"},
+		{"no gateway", func(in *pullInput) { chain(in); in.plugIn(6, "b", "7", labNet, 2) }, node("b"), "13 lost; to a; behind it c 4"},
 		{"no address", func(in *pullInput) {
 			chain(in)
 			in.macs[3].addresses, in.macs[3].vlan = nil, 0
-		}, node("b"), "at least 6 lost; to a; behind it c 4; 1 no_network"},
+		}, node("b"), "7 lost; to a; behind it c 4"},
 		{"no address, in a VLAN where all others are in one network", func(in *pullInput) { chain(in); in.macs[3].addresses = nil }, node("b"), "7 lost; to a; behind it c 4"},
 		{"no address, in a VLAN with two networks", func(in *pullInput) {
 			chain(in)
 			in.macs[3].addresses = nil
 			in.plugIn(1, "a", "9", labNet, 1)
-		}, node("b"), "at least 6 lost; to a; behind it c 4; 1 no_network; 1 no_gateway 198.51.100.0/24"},
+		}, node("b"), "7 lost; to a; behind it c 4"},
 
 		// Whoever hangs on it has the others on the same port, so there's no cable on the map at all.
 		{"somebody quiet", func(in *pullInput) { chain(in); in.macs[2].quiet = true }, port("b", "9"), "3 lost; to a; 1 quiet"},
@@ -397,15 +403,15 @@ func TestWhatIfPulled(t *testing.T) {
 		{"somebody whose place nobody knows", func(in *pullInput) {
 			chain(in)
 			in.placeless = []pulledMAC{{device: "phone", addresses: in.macs[0].addresses}, {device: "far", addresses: []spaceAddress{{"lan", netip.MustParseAddr("198.51.100.9")}}}}
-		}, port("b", "9"), "at least 3 lost; to a; 1 no_place 192.0.2.0/24; 1 no_place 198.51.100.0/24"},
-		{"a switch that only somebody without a place could be on", func(in *pullInput) { onlyPlaceless(in) }, between("a", "1", "b", "1"), "at least 0 lost; behind it b 0; 1 no_place 192.0.2.0/24"},
-		{"that switch itself", func(in *pullInput) { onlyPlaceless(in) }, node("b"), "at least 0 lost; 1 no_place 192.0.2.0/24"},
-		{"a port that nobody is known to be on", func(in *pullInput) { onlyPlaceless(in); in.lag("b", "7") }, port("b", "7"), "at least 0 lost; 1 no_place 192.0.2.0/24"},
+		}, port("b", "9"), "3 lost; to a; 2 no_place"},
+		{"a switch that only somebody without a place could be on", func(in *pullInput) { onlyPlaceless(in) }, between("a", "1", "b", "1"), "0 lost; behind it b 0; 1 no_place"},
+		{"that switch itself", func(in *pullInput) { onlyPlaceless(in) }, node("b"), "0 lost; 1 no_place"},
+		{"a port that nobody is known to be on", func(in *pullInput) { onlyPlaceless(in); in.lag("b", "7") }, port("b", "7"), "0 lost; 1 no_place"},
 		{"a port that nobody can be on", func(in *pullInput) { onlyPlaceless(in); in.lag("b", "7"); in.down("b", "7") }, port("b", "7"), "0 lost; down"},
 		{"somebody without a place in a network without a known gateway", func(in *pullInput) {
 			onlyPlaceless(in)
 			in.placeless[0].addresses[0].ip = netip.MustParseAddr("198.51.100.77")
-		}, node("d"), "at least 0 lost; 1 no_place 198.51.100.0/24"},
+		}, node("d"), "0 lost; 1 no_place"},
 		{"the same address in another space", func(in *pullInput) {
 			onlyPlaceless(in)
 			in.networks = append(in.networks, spaceNet{"dmz", netip.MustParsePrefix(officeNet)})
@@ -416,7 +422,7 @@ func TestWhatIfPulled(t *testing.T) {
 		{"the same with nobody cut off", func(in *pullInput) {
 			ring(in)
 			in.placeless = []pulledMAC{{device: "phone", addresses: in.macs[0].addresses}}
-		}, between("a", "1", "b", "1"), "at least 0 lost; 7 another way; 7 with unknown VLANs; through b 2 to c"},
+		}, between("a", "1", "b", "1"), "0 lost; 7 another way; 7 with unknown VLANs; through b 2 to c"},
 		{"the same VLAN at another site", func(in *pullInput) {
 			chain(in)
 			in.devices[2].site = &apiv1.Named{Id: "annex"}
@@ -425,7 +431,7 @@ func TestWhatIfPulled(t *testing.T) {
 					in.macs[i].addresses = nil
 				}
 			}
-		}, node("b"), "at least 3 lost; to a; behind it c 0; 4 no_network"},
+		}, node("b"), "7 lost; to a; behind it c 4"},
 
 		{"a silent switch in the middle", func(in *pullInput) {
 			in.router("a", officeNet)
@@ -437,28 +443,28 @@ func TestWhatIfPulled(t *testing.T) {
 				}
 				in.plugIn(3, id, "9", officeNet, 1)
 			}
-		}, node("a"), "at least 3 lost; to a; 6 no_way 192.0.2.0/24"},
+		}, node("a"), "3 lost; to a"},
 		{"a switch that nobody reads", func(in *pullInput) {
 			chain(in)
 			in.stranger("c", "5", "lldp", mac, "7", "sw-lab", "bridge")
 			in.plugIn(12, "c", "5", officeNet, 1)
 		}, port("c", "5"), "at least 12 lost; to a; behind it sw-lab 12"},
 		{"one that has stopped answering", func(in *pullInput) { chain(in); in.devices[2].stale = true }, node("b"), "at least 7 lost; to a; behind it c 4"},
-		{"a cable to one in a ring that doesn't say who's on it", func(in *pullInput) { quietRing(in) }, between("a", "2", "c", "2"), "at least 0 lost; going by c"},
-		{"the same cable from the other end", func(in *pullInput) { quietRing(in) }, between("c", "2", "a", "2"), "at least 0 lost; going by c"},
+		{"a cable to one in a ring that doesn't say who's on it", func(in *pullInput) { quietRing(in) }, between("a", "2", "c", "2"), "0 lost; 3 another way; 3 with unknown VLANs"},
+		{"the same cable from the other end", func(in *pullInput) { quietRing(in) }, between("c", "2", "a", "2"), "0 lost; 3 another way; 3 with unknown VLANs"},
 		{"a cable to a gateway", func(in *pullInput) { chain(in); in.devices[0].learned = false }, between("b", "1", "a", "1"), "7 lost; to a; behind it c 4, b 3"},
 		{"a gateway that was down already", func(in *pullInput) {
 			in.cable("a", "1", "b", "1")
 			in.named("192.0.2.1", "a", "5").virtual = true
 			in.down("a", "5")
 			in.placeless = []pulledMAC{{device: "tablet", addresses: []spaceAddress{{"lan", netip.MustParseAddr("192.0.2.77")}}}}
-		}, node("d"), "0 lost"},
+		}, node("d"), "0 lost; 1 no_place"},
 		{"a port of one that has stopped answering", func(in *pullInput) { chain(in); in.devices[2].stale = true }, port("c", "9"), "at least 4 lost; to a; going by c"},
 		{"a port of one that doesn't say who's on it", func(in *pullInput) { chain(in); in.devices[2].learned = false; in.macs = in.macs[:5]; in.lag("c", "9") }, port("c", "9"), "at least 0 lost; going by c"},
 		{"an access point that nobody is heard behind", func(in *pullInput) {
 			chain(in)
 			in.stranger("b", "5", "lldp", mac, "1", "ap", "bridge", "wlan_access_point")
-		}, port("b", "5"), "at least 0 lost; behind it ap 0"},
+		}, port("b", "5"), "0 lost; behind it ap 0"},
 		{"a server that says it's a bridge, and the way that's left lacks its VLAN", func(in *pullInput) {
 			ring(in)
 			in.vlansOn("c", "2", 1)
@@ -477,30 +483,30 @@ func TestWhatIfPulled(t *testing.T) {
 			in.stranger("c", "5", "lldp", mac, "1", "ap", "bridge", "wlan_access_point")
 			in.stranger("c", "5", "lldp", "00:00:5e:00:53:02", "1", "ap2", "bridge", "wlan_access_point")
 			in.plugIn(6, "c", "5", officeNet, 1)
-		}, &apiv1.WhatIfPulledRequest{NodeId: "ap"}, "at least 0 lost; 6 behind_which 192.0.2.0/24"},
+		}, &apiv1.WhatIfPulledRequest{NodeId: "ap"}, "0 lost; 6 behind_which 192.0.2.0/24"},
 
 		{"a stack", func(in *pullInput) { chain(in); in.stacks["d-b"] = 3 }, node("b"), "7 lost; to a; behind it c 4; a stack of 3"},
 		{"a port of a stack", func(in *pullInput) { chain(in); in.stacks["d-b"] = 3 }, port("b", "9"), "3 lost; to a"},
 
-		{"a server on two switches", func(in *pullInput) { mlagged(in, true) }, node("b"), "at least 2 lost; to a; 2 another way; 2 with unknown VLANs"},
+		{"a server on two switches", func(in *pullInput) { mlagged(in, true) }, node("b"), "2 lost; to a; 2 another way; 2 with unknown VLANs"},
 		{"its port on one of them", func(in *pullInput) { mlagged(in, true) }, port("b", "lag7"), "0 lost; 1 on another switch"},
 		{"the way to both of them", func(in *pullInput) { mlagged(in, true) }, node("a"), "4 lost; to a; behind it b 3, c 1"},
-		{"a server on two switches, of which one isn't known", func(in *pullInput) { mlagged(in, false) }, node("b"), "at least 2 lost; to a; 1 other_switch 192.0.2.0/24"},
+		{"a server on two switches, of which one isn't known", func(in *pullInput) { mlagged(in, false) }, node("b"), "2 lost; to a; 1 other_switch 192.0.2.0/24"},
 
 		{"a server on two switches, of which one has no way", func(in *pullInput) {
 			mlagged(in, true)
 			in.states[place{"d-c", "lag9"}] = portState{mlag: 7, down: true}
-		}, node("b"), "at least 3 lost; to a; 1 another way; 1 with unknown VLANs"},
+		}, node("b"), "3 lost; to a; 1 another way; 1 with unknown VLANs"},
 		{"a server on two switches, of which the other one depends on another way", func(in *pullInput) {
 			mlagged(in, true)
 			in.macs = slices.DeleteFunc(in.macs, func(x pulledMAC) bool { return x.at.node == "d-c" })
 			in.router("d", officeNet)
 			in.cable("d", "1", "b", "2")
-		}, between("a", "1", "b", "1"), "at least 0 lost; 3 another way; 3 with unknown VLANs; through b 2 to d"},
+		}, between("a", "1", "b", "1"), "0 lost; 3 another way; 3 with unknown VLANs; through b 2 to d"},
 		{"a server on two switches, and the way from one of them", func(in *pullInput) {
 			mlagged(in, true)
 			in.macs = in.macs[3:]
-		}, node("b"), "at least 0 lost; 1 another way; 1 with unknown VLANs"},
+		}, node("b"), "0 lost; 1 another way; 1 with unknown VLANs"},
 		{"a server on two switches, of which one isn't known, and the router", func(in *pullInput) { mlagged(in, false) }, node("a"), "4 lost; to a; behind it b 3, c 1"},
 
 		{"a cable that only one end reports", func(in *pullInput) {
@@ -524,7 +530,7 @@ func TestWhatIfPulled(t *testing.T) {
 			chain(in)
 			in.carry("c", "2", "a")
 			in.carry("a", "2", "c")
-		}, between("a", "1", "b", "1"), "at least 0 lost; 7 maybe; 7 with unknown VLANs; through b 2 to c"},
+		}, between("a", "1", "b", "1"), "0 lost; 7 maybe; 7 with unknown VLANs; through b 2 to c"},
 
 		{"a device on two ports", func(in *pullInput) { chain(in); in.also("pc0000", "c", "8", officeNet, 1) }, node("c"), "4 lost; to a; 1 elsewhere too"},
 		{"a device that was on another port before", func(in *pullInput) {
@@ -543,15 +549,15 @@ func TestWhatIfPulled(t *testing.T) {
 			in.cable("b", "2", "c", "2")
 			in.plugIn(1, "b", "9", officeNet, 1)
 			in.also("pc0000", "c", "9", officeNet, 1)
-		}, node("b"), "at least 0 lost; 1 another way; 1 with unknown VLANs"},
+		}, node("b"), "0 lost; 1 another way; 1 with unknown VLANs"},
 		{"a device on two ports, of which one has another gateway left", func(in *pullInput) {
 			twoRouters(in)
 			in.also("pc0000", "a", "8", officeNet, 1)
 			in.cable("a", "7", "d", "1")
 			in.also("pc0000", "d", "8", officeNet, 1)
-		}, node("a"), "at least 0 lost; behind it d 0; 3 another gateway"},
-		{"somebody quiet on a port that's down", func(in *pullInput) { chain(in); in.macs[2].quiet = true; in.macs = in.macs[:3]; in.down("b", "9") }, node("d"), "0 lost"},
-		{"the same, and its network is cut off", func(in *pullInput) { chain(in); in.macs[2].quiet = true; in.macs = in.macs[:3]; in.down("b", "9") }, between("a", "1", "b", "1"), "at least 0 lost; behind it b 0, c 0; 1 no_place 192.0.2.0/24"},
+		}, node("a"), "0 lost; behind it d 0; 3 another gateway"},
+		{"somebody quiet on a port that's down", func(in *pullInput) { chain(in); in.macs[2].quiet = true; in.macs = in.macs[:3]; in.down("b", "9") }, node("d"), "0 lost; 1 no_place"},
+		{"the same, and its network is cut off", func(in *pullInput) { chain(in); in.macs[2].quiet = true; in.macs = in.macs[:3]; in.down("b", "9") }, between("a", "1", "b", "1"), "0 lost; behind it b 0, c 0; 1 no_place"},
 		{"a device on two ports that both go", func(in *pullInput) { chain(in); in.also("pc0002", "c", "8", officeNet, 1) }, node("b"), "7 lost; to a; behind it c 4"},
 		{"a device in two networks on one port", func(in *pullInput) {
 			chain(in)
@@ -609,8 +615,21 @@ func TestWhatIfPulled(t *testing.T) {
 			t.Errorf("%s:\ngot  %s\nwant %s", tt.what, s, tt.want)
 		}
 		listed := uint32(0)
+		may := uint32(0)
 		for _, g := range got.GetGroups() {
-			listed += asCount(len(g.GetList())) + g.GetMore()
+			if n := asCount(len(g.GetList())) + g.GetMore(); g.GetMay() {
+				may += n
+			} else {
+				listed += n
+			}
+		}
+		for _, u := range got.GetUnknown() {
+			if u.GetReason() != apiv1.WhatIfPulledResponse_Unknown_REASON_NO_PLACE {
+				may -= u.GetDevices()
+			}
+		}
+		if may != 0 {
+			t.Errorf("%s: %d more may be cut off than are listed", tt.what, -may)
 		}
 		if listed != got.GetDevices() {
 			t.Errorf("%s: %d are listed, and %d counted", tt.what, listed, got.GetDevices())

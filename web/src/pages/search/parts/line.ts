@@ -68,7 +68,8 @@ function inWords({ type, facts }: Pick<Hit, "type" | "facts">, short: boolean, n
   else if (model) {
     // Who made it goes with the model, unless only the model is certain.
     const by = maker && !sameName && maker.probably === model.probably ? `${maker.words} ` : "";
-    words.push(maybe({ ...model, words: by + model.words }), says || kind);
+    // A model says more than that it has a single purpose.
+    words.push(maybe({ ...model, words: by + model.words }), says || (type === "specialized" ? "" : kind));
   } else if (runs) words.push(says || oneThing.includes(facts.system!.key) ? runs : kind, runs);
   else if (maker && !maker.probably) words.push(machine ? maker.words : made(maker.words, kind, type));
   else words.push(kind, maker && maybe(maker));

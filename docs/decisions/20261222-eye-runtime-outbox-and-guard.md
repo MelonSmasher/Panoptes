@@ -8,6 +8,11 @@ at any time. The central services have to know what its silence means.
 - **Everything an eye collects goes through an outbox on disk,** `outbox.db` in its state
   directory, in the format of bbolt. It holds 512 MB and a week by default. `Nats-Msg-Id` is the
   envelope's ID, and it stays the same however often a message is sent.
+- **The outbox is written every five seconds at most,** because each write waits for the disk, and an SD card wears out. After a
+  quiet moment, it's written at once. What was delivered is deleted with the next write. So if the power fails, the last seconds are
+  lost, and a gap marker says so. What was delivered in the last minute is sent again.
+- **Everything is written in the order in which it was collected,** also what's large. So once something has arrived, whatever was lost
+  before it is in a marker that has arrived too.
 - **When the outbox drops data, it writes a gap marker in the same transaction,** in the place
   of what it dropped. Markers for the same reason are merged, under a new ID. Nothing is sent
   after a marker until the bus has it.

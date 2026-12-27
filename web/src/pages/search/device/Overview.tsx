@@ -11,6 +11,7 @@ import type { Location, OwnWifi } from "../data/network";
 import { portsQuery } from "../data/queries";
 import type { Device, Service } from "../data/types";
 import { Ago, shortTime } from "../parts/Ago";
+import { alike } from "../parts/alike";
 import { excerpt } from "../parts/excerpt";
 import { inShort, isSure, Point, pointOf, SawItThere, SignedIn, Vlan } from "../parts/accessPoints";
 import { OnTheNetwork } from "../parts/OnTheNetwork";
@@ -21,7 +22,7 @@ import { isHere } from "../parts/presence";
 import { protocolName } from "../parts/protocols";
 import type { Deciding } from "../parts/Same";
 import { Thumbnail, pictured } from "../parts/Screenshot";
-import { Technologies } from "../parts/Technologies";
+import { isIt, Technologies } from "../parts/Technologies";
 import { about, isBad, PortPlate, ServiceName } from "../results/ServiceLine";
 import { Belongs } from "./Belongs";
 import { ConnectedInShort } from "./Connected";
@@ -122,11 +123,11 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
 
 /** What its web pages are made with, all of them together. */
 function MadeWith({ services }: { services: Service[] }) {
-  if (!services.some((s) => s.technologies)) return null;
+  if (!services.some((s) => s.technologies?.some((t) => !isIt(s, t)))) return null;
   return (
     <section className="made-with" aria-labelledby="made-with">
       <h2 id="made-with">Web technologies</h2>
-      <Technologies of={services} />
+      <Technologies of={services} most={mostFew} />
     </section>
   );
 }
@@ -472,9 +473,12 @@ function Answers({ device, title, exploited }: { device: Device; title: string; 
   const announced = device.services.filter((s) => s.source === "passive");
   const bad = (s: Service) => exploited.has(s.port) || isBad(s);
   const talks = (s: Service) => s.data !== "" || s.product !== undefined || bad(s) || about(s).length > 0;
+  const each = alike(active).map(({ service }) => service);
   // A port that only answered has nothing to say besides its number.
-  const [said, quiet] = [active.filter((s) => talks(s)), active.filter((s) => !talks(s))];
-  const sorted = said.toSorted((a, b) => Number(exploited.has(b.port)) - Number(exploited.has(a.port)) || Number(isBad(b)) - Number(isBad(a)) || a.port - b.port);
+  const [said, quiet] = [each.filter((s) => talks(s)), each.filter((s) => !talks(s))];
+  // The same on one port over TCP and over UDP, as DNS is, would look like two of the same.
+  const once = [...Map.groupBy(said, (s) => JSON.stringify([s.port, s.protocol, s.product, s.version, s.data])).values()].map(([first]) => first!);
+  const sorted = once.toSorted((a, b) => Number(exploited.has(b.port)) - Number(exploited.has(a.port)) || Number(isBad(b)) - Number(isBad(a)) || a.port - b.port);
   const path = `/device/${encodeURIComponent(device.id)}/services`;
   // All of this is from when somebody last saw it.
   const was = !isHere(device);
@@ -534,7 +538,7 @@ function Answers({ device, title, exploited }: { device: Device; title: string; 
       {device.services.length > 0 && (
         <p className="answers__more">
           <Link className="word" to={path}>
-            {said.length > mostAnswers || quiet.length > 0 ? `All ${counted(active.length, "port")}` : "Everything it said"}
+            {once.length > mostAnswers || quiet.length > 0 ? `All ${counted(each.length, "port")}` : "Everything it said"}
           </Link>
         </p>
       )}

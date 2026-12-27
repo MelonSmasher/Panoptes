@@ -1,10 +1,11 @@
-// What to say about something that's pulled. Somebody may be holding the cable while they read it, so it never
-// says more than is known, and what isn't known is never left out.
+// What to say about something that's pulled. Somebody may be holding the cable while they read it: who's cut off comes first, then what they are and
+// where. What isn't known about them comes last, and nothing is said about anybody else.
 
-import { called, counted, list } from "../../parts/words";
+import { capital, counted, list } from "../../parts/words";
 import { visible } from "../../text/untrusted";
 import { forHowLong } from "../search/parts/Ago";
-import type { Pulled, PulledMachine, PulledWay } from "./data/types";
+import { devicesOf } from "../search/parts/names";
+import type { Pulled, PulledDevice, PulledGroup, PulledMachine, PulledWay } from "./data/types";
 
 /** Names in a sentence. The rest is counted. */
 function names(all: string[], more = "more", most = 3): string {
@@ -12,187 +13,226 @@ function names(all: string[], more = "more", most = 3): string {
   return list(shown.map(visible));
 }
 
-const nameOf = (m: PulledMachine) => m.name || (m.kind === "access_point" ? "an access point" : "a switch");
-const cutOff = ({ behind }: Pulled) => behind.filter((m) => !m.picked && !m.wayUnknown);
-const unsureMachines = ({ behind }: Pulled) => behind.filter((m) => !m.picked && m.wayUnknown);
-const cant = (p: Pulled) => p.unknown.reduce((n, u) => n + u.devices, 0);
-const others = (p: Pulled) => p.anotherWay + p.maybeAnotherWay;
+const nameOf = (m: { name: string; kind: PulledMachine["kind"] }) => m.name || (m.kind === "access_point" ? "an access point" : "a switch");
 const it = (n: number, one: string, many: string) => (n === 1 ? one : many);
+const isPoint = (m: PulledMachine) => m.kind === "access_point";
 
 /** Nobody knows who's on it. For access points, that's said in words of its own. */
-const doesntSay = (m: PulledMachine) => m.kind !== "access_point" && !m.read && !m.stale && m.devices === 0;
+const doesntSay = (m: PulledMachine) => !isPoint(m) && !m.read && !m.stale;
 
-const share = (n: number, all: number, whole: boolean) => (n === all ? (n === 1 ? "that one" : `all ${n.toLocaleString("en")}`) : `${n.toLocaleString("en")}${whole ? ` of the ${all.toLocaleString("en")}` : ""}`);
+/** Those that this goes by, and that can't say who's on them: nobody reads them, or they've stopped answering. */
+const silent = (p: Pulled) => [...p.behind.filter((m) => m.picked), ...p.goesBy].filter((m) => doesntSay(m) || m.stale);
 
-/** The gateways that somebody loses, the one that most lose first. */
-const lostTo = ({ gateways }: Pulled) => gateways.filter((g) => g.lostBy > 0).map((g) => g.name || g.address);
+/** The machines that are cut off, or that may be. What's picked itself isn't one of them: whoever pulls it knows that. */
+const machines = ({ behind }: Pulled, may: boolean) => behind.filter((m) => !m.picked && Boolean(m.wayUnknown) === may);
+
+/** Of the reasons, the one that isn't about what's cut off: it only says that somebody could be. */
+const uncounted = (p: Pulled) => p.unknown.filter((u) => u.reason === "no_place").reduce((n, u) => n + u.devices, 0);
+const doubtful = (p: Pulled) => p.unknown.filter((u) => u.reason !== "no_place").reduce((n, u) => n + u.devices, 0);
 
 /** The blocked link is the only known way of somebody. So it can have taken over since that was read, and isn't just a backup. */
-const onlyWay = (p: Pulled) => p.stpBlocked === true && (unsureMachines(p).length > 0 || p.unknown.some((u) => u.reason === "no_way" && u.devices > 0));
+const onlyWay = (p: Pulled) => p.stpBlocked === true && (machines(p, true).length > 0 || doubtful(p) > 0);
 
-/** What comes of it, in one sentence. */
-export function headline(p: Pulled): string {
-  if (p.down) return "It's down or switched off, so nothing goes through it now.";
-  if (p.stpBlocked && !onlyWay(p)) {
-    return p.stpReadAt
-      ? `Spanning tree blocked this link when it was last read, ${forHowLong(p.stpReadAt)} ago.`
-      : "Spanning tree blocks this link, so nothing goes through it now.";
-  }
-  if (p.devices > 0) {
-    const to = lostTo(p);
-    return `${p.atLeast ? "At least " : ""}${counted(p.devices, "device")} would be cut off from ${to.length > 0 ? names(to, "more gateways") : it(p.devices, "its gateway", "their gateway")}.`;
-  }
-  if (cant(p) > 0) return `${counted(cant(p), "device")} may lose ${it(cant(p), "its", "their")} way to a gateway.`;
-  const cut = cutOff(p);
-  const mute = cut.filter(doesntSay);
-  if (mute.length > 0) return `${names(mute.map(nameOf))} would be cut off, and Panoptes can't tell how many devices are behind ${it(mute.length, "it", "them")}.`;
-  if (cut.length > 0) return `${names(cut.map(nameOf))} would be cut off. No device is known to be on ${it(cut.length, "it", "them")}.`;
-  const untold = p.goesBy.filter(doesntSay);
-  if (untold.length > 0) return `${names(untold.map(nameOf))} ${it(untold.length, "doesn't", "don't")} say who's on ${it(untold.length, "it", "them")}, so Panoptes can't tell who would be cut off.`;
-  const unsure = unsureMachines(p);
-  if (unsure.length > 0) return `${names(unsure.map(nameOf))} may be cut off.`;
-  if (p.anotherGateway > 0) return `${counted(p.anotherGateway, "device loses", "devices lose")} a gateway, and another one is left.`;
-  if (others(p) > 0) return `${counted(others(p), "device depends", "devices depend")} on another way.`;
-  return "No device loses its way to its gateway.";
+/** Who it is, as in "sw-annex, 9 devices and 3 access points". */
+function who(p: Pulled, may: boolean): string | undefined {
+  const all = machines(p, may);
+  const switches = all.filter((m) => !isPoint(m));
+  const points = all.length - switches.length;
+  const devices = may ? doubtful(p) : p.devices;
+  const eyes = p.eyes.filter((e) => (may ? e.unknown && e.notRead : !e.unknown));
+  const named = switches.length <= 2 ? switches.map((m) => visible(nameOf(m))) : [];
+  const parts = [
+    ...named,
+    ...(devices > 0 ? [`${!may && (p.atLeast || p.sideUnknown) ? "at least " : ""}${counted(devices, "device")}`] : []),
+    ...(points > 0 ? [counted(points, "access point")] : []),
+    ...(switches.length > 2 ? [counted(switches.length, "switch", "switches")] : []),
+  ];
+  if (parts.length === 0) parts.push(...(eyes.length > 2 ? [counted(eyes.length, "eye")] : eyes.map((e) => visible(e.name))));
+  if (parts.length === 0) return undefined;
+  // A name stays as it is, whatever it begins with.
+  const first = named.length > 0 || devices === 0 ? parts[0]! : capital(parts[0]!);
+  return enumerate([first, ...parts.slice(1)]);
 }
 
-/** Everything else there is to say, what matters most first. */
-export function details(p: Pulled): string[] {
+/** "9 devices and 3 access points", and with more of them, a comma between the others. */
+const enumerate = (parts: string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
+
+/** What comes of it, in one line. */
+export function headline(p: Pulled): string {
+  if (p.down) return "Nothing goes through it now";
+  const cut = who(p, false);
+  const may = who(p, true);
+  if (cut && may) return `${cut} would be cut off, and ${may} may be`;
+  if (cut) return `${cut} would be cut off`;
+  if (may) return `${may} may be cut off`;
+  // That nobody would be takes a gateway that's known, or a side that's clearly the rest.
+  if (silent(p).length > 0 || p.onlyRouterKnows > 0 || p.sideUnknown) return "Nobody knows who would be cut off";
+  return "Nobody would be cut off";
+}
+
+/** What there is to know at once: what saves the others, or why it isn't certain. */
+export function lines(p: Pulled): string[] {
   const out: string[] = [];
   const say = (when: unknown, text: () => string) => when && out.push(text());
+  const some = p.devices > 0 || machines(p, false).length > 0;
 
-  say(p.critical > 0, () => {
-    // Not all are listed if there are very many, but these are the first of each switch.
-    const listed = p.groups.flatMap((g) => g.list).filter((d) => d.critical).map((d) => called(d.device));
-    return `${p.critical.toLocaleString("en")} of them ${it(p.critical, "is", "are")} tagged critical${listed.length === p.critical ? `: ${names(listed)}` : ""}.`;
-  });
-  const cut = cutOff(p);
-  const critical = cut.filter((m) => m.critical);
-  say(critical.length > 0, () => `${names(critical.map(nameOf))}, which would be cut off too, ${it(critical.length, "is", "are")} tagged critical.`);
-  const full = cut.filter((m) => m.devices > 0);
-  const parts = full.slice(0, 3).map((m, i) => `${visible(nameOf(m))} ${i === 0 ? "is behind it with" : "with"} ${share(m.devices, p.devices, i === 0)}`);
-  say(full.length > 0, () => `${parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : parts[0]}.`);
-  say(full.length > 3, () => `${counted(full.length - 3, "more machine")} with devices ${it(full.length - 3, "is", "are")} behind it.`);
-  const empty = cut.filter((m) => m.devices === 0 && m.kind !== "access_point" && !doesntSay(m));
-  say(p.devices > 0 && empty.length > 0, () => `${names(empty.map(nameOf))} ${it(empty.length, "is", "are")} behind it too, and no device is known to be on ${it(empty.length, "it", "them")}.`);
-  say(p.quiet > 0, () => `${p.quiet.toLocaleString("en")} of them ${it(p.quiet, "hasn't", "haven't")} said anything lately, and ${it(p.quiet, "counts", "count")} where ${it(p.quiet, "it was", "they were")} last heard.`);
+  say(p.down, () => "It's down or switched off.");
+  const blocked = p.stpReadAt ? `Spanning tree blocked this link when it was last read, ${forHowLong(p.stpReadAt)} ago` : "Spanning tree blocks this link";
+  say(p.stpBlocked && !p.down, () => (onlyWay(p) ? `${blocked}. Traffic can go through it by now.` : `${blocked}, so nothing goes through it.`));
+  const [mute, gone] = [silent(p).filter((m) => !m.stale), silent(p).filter((m) => m.stale)];
+  say(mute.length > 0, () => `${names(mute.map(nameOf))} ${it(mute.length, "doesn't", "don't")} say who's on ${it(mute.length, "it", "them")}.`);
+  for (const m of gone) say(true, () => `${visible(nameOf(m))} has stopped answering${m.lastSeen ? `, and was last read ${forHowLong(m.lastSeen)} ago` : ""}.`);
 
-  say(p.onlyRouterKnows > 0, () => `${p.onlyRouterKnows.toLocaleString("en")} ${p.devices > 0 ? "more" : it(p.onlyRouterKnows, "device", "devices")} ${it(p.onlyRouterKnows, "was", "were")} on it before, and only a router still has ${it(p.onlyRouterKnows, "its", "their")} address.`);
+  say(p.sideUnknown && !p.down, () => "It isn't known which side has the gateway.");
 
-  // Why it's only "at least". What's picked has a part in it, whether or not it's cut off itself.
-  const involved = [...p.behind.filter((m) => !m.wayUnknown), ...p.goesBy];
-  const mute = involved.filter((m) => m.kind !== "access_point" && !m.read && !m.stale);
-  const some = mute.filter((m) => m.devices > 0);
-  const none = mute.filter((m) => m.devices === 0);
-  say(some.length > 0, () => `${names(some.map(nameOf))} ${it(some.length, "doesn't", "don't")} say who's on ${it(some.length, "it", "them")}, so there can be more than the ${some.reduce((n, m) => n + m.devices, 0).toLocaleString("en")} heard there.`);
-  // The headline has said it if that's all there is.
-  say(none.length > 0 && (p.devices > 0 || cant(p) > 0 || none.some((m) => m.picked) || (cut.length > 0 && p.goesBy.some(doesntSay))), () => `Panoptes can't tell how many devices are behind ${names(none.map(nameOf))}.`);
-  const stale = involved.filter((m) => m.stale);
-  const oldest = stale.flatMap((m) => m.lastSeen ?? []).toSorted((a, b) => a.getTime() - b.getTime())[0];
-  say(stale.length > 0, () => `${names(stale.map(nameOf))} ${it(stale.length, "has", "have")} stopped answering${oldest ? `. ${it(stale.length, "It was last read", "The first of them was last read")} ${forHowLong(oldest)} ago` : ""}.`);
-  const silent = p.behind.filter((m) => m.kind === "access_point" && m.devices === 0);
-  say(silent.length > 0, () => `No clients were seen behind ${names(silent.map(nameOf))}.`);
-
-  for (const e of p.eyes.filter((e) => !e.unknown)) {
-    const also = p.devices > 0 ? " too" : "";
-    say(true, () => `${visible(e.name)} would be cut off${also}${e.networks.length > 0 ? `, so nobody would hear what happens in ${names(e.networks, "more networks")}` : ""}.${e.switches.length > 0 ? ` It's the one that reads ${names(e.switches, "more")}.` : ""}`);
+  const others = p.anotherWay + p.maybeAnotherWay;
+  say(others > 0 && p.ways.length === 0, () => (some ? `For ${counted(others, "other device")}, there's another way.` : p.anotherWay > 0 ? "There's another way." : "There may be another way."));
+  if (others > 0 && p.ways.length > 0) {
+    const [first, ...more] = [...p.ways.filter((w) => !w.workedOut), ...p.ways.filter((w) => w.workedOut)];
+    const reserve = first!.stpBlocked ? ". Spanning tree holds it in reserve" : "";
+    const start = some ? `For ${counted(others, "other device")}, there's ${first!.workedOut ? "maybe " : ""}another way:` : first!.workedOut ? "There may be another way:" : more.length > 0 ? "The other ways are" : "The other way is";
+    say(true, () => `${start} ${list([first!, ...more].slice(0, 2).map(way))}${reserve}.`);
   }
-  for (const g of p.gateways.filter((g) => g.pulled)) {
-    say(g.onlyFor.length > 0, () => `${visible(g.name)} is the only known gateway of ${names(g.onlyFor, "more networks")}.`);
-    say(g.virtual, () => `Several routers share an address of ${visible(g.name)}, so another one may take over.`);
-  }
-  for (const g of p.gateways.filter((g) => g.guessedFor.length > 0)) {
-    say(true, () => `${visible(g.name)} is taken for the gateway of ${names(g.guessedFor, "more networks")}, because it routes.`);
-  }
-  say(p.stillHasRouter > 0, () => {
-    // Only those in a network where somebody loses the gateway can be meant.
-    const lost = new Set(p.gateways.filter((g) => g.lostBy > 0).flatMap((g) => g.networks));
-    const routers = p.gateways.filter((g) => g.lostBy === 0 && !g.pulled && g.networks.some((n) => lost.has(n))).map((g) => g.name);
-    return `For ${p.stillHasRouter.toLocaleString("en")} of them, ${routers.length > 0 ? names(routers) : "something"} ${it(Math.max(1, routers.length), "is still there, but may not be their gateway", "are still there, but may not be their gateways")}.`;
-  });
-  say(p.anotherGateway > 0, () => `${counted(p.anotherGateway, "device loses", "devices lose")} one gateway, and still ${it(p.anotherGateway, "has", "have")} another.`);
-
-  say(onlyWay(p), () => {
-    const says = p.stpReadAt ? `Spanning tree blocked this link when it was last read, ${forHowLong(p.stpReadAt)} ago.` : "Spanning tree blocks this link.";
-    return `${says} Traffic can go through it by now.`;
-  });
-  say(p.stpBlocked && !onlyWay(p) && p.devices === 0, () => "Pulling it removes a backup way.");
-  say(p.anotherWay > 0, () => {
-    const ways = p.ways.filter((w) => !w.workedOut);
-    const tail =
-      ways.length > 0 && ways.every((w) => w.stpBlocked)
-        ? " It's held in reserve."
-        : ways.length > 0 && ways.every((w) => w.stpUnknown === false && !w.stpBlocked)
-          ? ""
-          : " It depends on spanning tree, which isn't known here.";
-    return `There's another way for ${counted(p.anotherWay, "device")}${through(ways)}.${tail}`;
-  });
-  say(p.maybeAnotherWay > 0, () => `There's maybe another way for ${counted(p.maybeAnotherWay, "device")}${through(p.ways.filter((w) => w.workedOut))}.`);
-  say(p.vlansUnknown > 0, () => `For ${counted(p.vlansUnknown, "device")}, it isn't known whether ${it(p.vlansUnknown, "its", "their")} VLAN is on all of the way that's left.`);
-  for (const [where, those] of Map.groupBy(p.missingVlans, port)) {
+  for (const [where, those] of [...Map.groupBy(p.missingVlans, port)].slice(0, 2)) {
     say(true, () => `${where} would be another way, but VLAN ${list(those.map((v) => String(v.vlan)))} ${it(those.length, "isn't", "aren't")} on it.`);
   }
-  say(p.alsoOnAnotherSwitch > 0, () => `${counted(p.alsoOnAnotherSwitch, "device is", "devices are")} also on the other switch, and not counted.`);
-  say(p.alsoElsewhere > 0, () => `${counted(p.alsoElsewhere, "device keeps", "devices keep")} another connection, and ${it(p.alsoElsewhere, "isn't", "aren't")} counted.`);
-  // If nobody is known to lose anything, the headline has the number already.
-  const more = p.devices > 0 ? " more" : "";
-  for (const u of p.unknown) {
-    const where = u.network ? ` in ${visible(u.network)}` : "";
-    say(u.reason === "no_place", () => `Where ${u.devices.toLocaleString("en")}${more} ${it(u.devices, "device", "devices")}${where} ${it(u.devices, "is", "are")} plugged in isn't known, so ${it(u.devices, "it", "they")} can be cut off too.`);
-    say(u.reason === "not_ours", () => `${counted(u.devices, "device", "devices")}${where} ${it(u.devices, "is", "are")} only known to a router, at an address on the internet that isn't yours.`);
-    say(u.reason === "between", () => `For ${u.devices.toLocaleString("en")}${more} ${it(u.devices, "device", "devices")}${where}, it isn't known whether ${unread(u.notRead)} has another way.`);
-    say(u.reason !== "no_place" && u.reason !== "not_ours" && u.reason !== "between", () => `For ${u.devices.toLocaleString("en")}${more} ${it(u.devices, "device", "devices")}${where}, ${why[u.reason as keyof typeof why]}.`);
+  for (const through of new Set([...p.unknown.map((u) => u.notRead), ...machines(p, true).map((m) => m.notRead), ...p.eyes.map((e) => e.notRead)])) {
+    say(through, () => `The only other way leads through ${visible(through!)}, which nobody reads.`);
   }
-  const unsure = unsureMachines(p);
-  const unsureCritical = unsure.filter((m) => m.critical);
-  say(unsureCritical.length > 0, () => `${names(unsureCritical.map(nameOf))} ${it(unsureCritical.length, "is", "are")} tagged critical.`);
-  const unsureInHeadline = p.devices === 0 && cant(p) === 0 && cut.length === 0 && !p.goesBy.some(doesntSay);
-  const [between, lost] = [unsure.filter((m) => m.notRead), unsure.filter((m) => !m.notRead)];
-  say(lost.length > 0 && !unsureInHeadline, () => `${names(lost.map(nameOf))} may be cut off too, because no active way to a gateway is known for ${it(lost.length, "it", "them")} even now.`);
-  say(lost.length > 0 && unsureInHeadline, () => `No active way to a gateway is known for ${names(lost.map(nameOf))} even now.`);
-  // Machines and eyes that stay connected to a switch that nobody reads. Whether that one has another way is only said once.
-  const unsureEyes = p.eyes.filter((e) => e.unknown);
-  for (const notRead of new Set([...between, ...unsureEyes].flatMap((m) => m.notRead ?? []))) {
-    const machines = between.filter((m) => m.notRead === notRead);
-    const asked = unsureInHeadline && machines.length > 0;
-    say(asked, () => `It isn't known whether ${unread(notRead)} has another way.`);
-    // The headline has them. That one itself is only worth a word if nobody else is behind it.
-    const others = asked ? [] : machines.filter((m) => m.name !== notRead);
-    const who = [...others.map(nameOf), ...unsureEyes.filter((e) => e.notRead === notRead).map((e) => e.name)];
-    if (who.length === 0 && !asked) who.push(notRead);
-    const said = asked || p.unknown.some((u) => u.reason === "between" && u.notRead === notRead);
-    say(who.length > 0, () => `${names(who, "more", 4)} may be cut off too${said ? "" : `, if ${unread(notRead)} has no other way`}.`);
+  for (const g of p.gateways.filter((g) => g.pulled)) {
+    say(some && g.onlyFor.length > 0, () => `${visible(g.name || g.address)} is the only gateway of ${g.onlyFor.length > 3 ? counted(g.onlyFor.length, "network") : names(g.onlyFor)}.`);
+    say(g.virtual, () => `Several routers share an address of ${visible(g.name || g.address)}, so another one may take over.`);
   }
-  for (const e of unsureEyes.filter((e) => !e.notRead)) say(true, () => `Where ${visible(e.name)} is plugged in isn't known, so it can be cut off too.`);
-
-  say(p.sitesRead, () => `Only ${p.sitesRead} sites were looked at.`);
+  say(p.anotherGateway > 0, () => `${counted(p.anotherGateway, "device loses", "devices lose")} one gateway, and still ${it(p.anotherGateway, "has", "have")} another.`);
+  say(p.apart.length > 1, () => `${list(p.apart.map((s) => visible(s.name)))} wouldn't be connected any more.`);
 
   const { lag } = p;
   say(lag && lag.left > 0, () => `It's one of ${lag!.cables} cables that work as one. ${lag!.left} of them ${it(lag!.left, "stays", "stay")} up.`);
   say(lag && lag.left === 0 && lag.up > 1, () => `This is about all ${lag!.cables} cables that work as one.`);
   say(lag && lag.left === 0 && lag.up === 1 && !p.down, () => `Of the ${lag!.cables} cables that work as one, this is the only one that's up.`);
   say(p.stack > 1, () => `It's a stack of ${p.stack} switches, and this is about all of them.`);
-  // If somebody loses it, the headline names it.
-  const measured = p.gateways.filter((g) => g.measured);
-  say(p.devices === 0 && measured.length > 0, () => `Checked against ${names(measured.map((g) => g.name || g.address), "more gateways")}.`);
   return out;
 }
 
-/** A switch that nobody reads, and that others are connected through. */
-const unread = (name = "") => (name ? visible(name) : "a switch that no eye reads");
+/** As much as there's room for. What most devices are in comes first, after whatever says that the number above isn't all. */
+const mostUnknown = 3;
 
-const why: Record<Exclude<Pulled["unknown"][number]["reason"], "between">, string> = {
-  no_place: "it isn't known where they're plugged in",
-  not_ours: "only a router knows them",
-  no_network: "it isn't known which network they're in",
-  no_gateway: "no gateway is known",
-  gateway_not_placed: "it isn't known where their gateway is plugged in",
-  no_way: "no way to their gateway is known even now",
-  behind_which: "it isn't known what on their port they're behind",
-  which_vlan: "a way is left in one of their VLANs, and it isn't known whether that's their gateway's",
-  other_switch: "they're on two switches at once, and it isn't known which the other one is",
-  other: "something isn't known",
+/** What isn't known about this, for whoever opens it. */
+export function notKnown(p: Pulled): { title: string; lines: string[] } | undefined {
+  const always: string[] = [];
+  const out: [devices: number, line: string][] = [];
+  const say = (n: number, line: (n: string) => string) => n > 0 && out.push([n, line(n.toLocaleString("en"))]);
+  const left = uncounted(p);
+  if (left > 0) always.push(`${it(left, "It has", "They have")} an address, and it isn't known where ${it(left, "it's", "they're")} plugged in. ${it(left, "It", "They")} could be behind this.`);
+  if (p.sitesRead) always.push(`Only ${p.sitesRead} sites were looked at.`);
+  const eyes = p.eyes.filter((e) => e.unknown && !e.notRead);
+  if (eyes.length > 0) always.push(`It isn't known whether ${names(eyes.map((e) => e.name))} would be cut off.`);
+  say(p.onlyRouterKnows, (n) => `${n} ${it(p.onlyRouterKnows, "device was", "devices were")} on it before, and only a router still has ${it(p.onlyRouterKnows, "its address", "their addresses")}.`);
+  say(p.quiet, (n) => `${n} of them ${it(p.quiet, "hasn't", "haven't")} said anything lately, and ${it(p.quiet, "is", "are")} where ${it(p.quiet, "it was", "they were")} last heard.`);
+  for (const [reason, why] of Object.entries(whyNot)) {
+    if (reason === "no_way" && onlyWay(p)) continue; // that's said above
+    const n = p.unknown.filter((u) => u.reason === reason).reduce((sum, u) => sum + u.devices, 0);
+    if (n > 0) always.push(`${n.toLocaleString("en")} ${it(n, "device is", "devices are")} ${why}.`); // the headline counts them
+  }
+  const open = p.ways.filter((w) => w.stpUnknown && !w.workedOut).length > 0;
+  if (p.anotherWay > 0 && open) out.push([1, "Whether spanning tree has the other way open isn't known."]);
+  say(p.vlansUnknown, () => "It isn't known whether every VLAN is on the other way.");
+  if (always.length + out.length === 0) return undefined;
+  const more = out.toSorted(([a], [b]) => b - a).slice(0, Math.max(0, mostUnknown - always.length)).map(([, line]) => line);
+  return { title: left > 0 ? `${counted(left, "device")} ${it(left, "isn't", "aren't")} counted` : "What isn't known", lines: [...always, ...more] };
+}
+
+/** Of those that may be cut off, if it isn't because of a switch that nobody reads. That's said above. */
+const whyNot: Partial<Record<Pulled["unknown"][number]["reason"], string>> = {
+  no_way: "only known to have a way that spanning tree blocks",
+  behind_which: "on a port with several switches behind it, and nobody knows behind which",
+  which_vlan: "in several VLANs, and nobody knows which one matters",
+  other_switch: "on two switches at once, and nobody knows the other one",
+  another_router: "in a network with another router, and nobody knows whether they use it",
 };
 
-const port = (w: { name: string; port: string }) => (w.port ? `${visible(w.port)} of ${visible(w.name)}` : `a port of ${visible(w.name)}`);
-const through = (ways: PulledWay[]) => (ways.length > 0 ? `, through ${list(ways.map((w) => `${port(w)} to ${visible(w.to)}`))}` : "");
+const port = (w: { name: string; port: string }) => (w.port ? `${visible(w.port)} of ${visible(w.name)}` : `A port of ${visible(w.name)}`);
+const way = (w: PulledWay) => `${w.port ? `port ${visible(w.port)}` : "a port"} of ${visible(w.name)}, to ${visible(w.to)}`;
+
+/** A line of the table: a switch, an access point or an eye that's cut off, with whoever is on it. */
+export interface Row {
+  key: string;
+  name: string;
+  /** In the inventory. */
+  device: string;
+  /** The switch that its devices' ports are on, and that one's name. */
+  portsOf: string;
+  portsOn: string;
+  /** It is itself, or so many of the devices on it are. */
+  critical: boolean | number;
+  may: boolean;
+  /** Where it's plugged in, if that's known. */
+  at?: { port: string; on: string; device: string };
+  what: string;
+  vlans: number[];
+  list: PulledDevice[];
+  /** How many of them aren't listed. */
+  more: number;
+  query: string;
+}
+
+/** What the devices of a row are, as in "9 devices: 4 desk phones, 3 computers, 2 printers". */
+export function whatTheyAre(devices: number, kinds: { type: string; devices: number }[]): string {
+  const known = kinds.filter((k) => k.type !== "");
+  const shown = known.length > 3 ? known.slice(0, 2) : known;
+  const rest = devices - shown.reduce((n, k) => n + k.devices, 0);
+  if (shown.length === 0) return counted(devices, "device");
+  const parts = [...shown.map((k) => `${k.devices.toLocaleString("en")} ${devicesOf(k.type, k.devices) ?? visible(k.type)}`), ...(rest > 0 ? [counted(rest, "other")] : [])];
+  return devices === 1 ? capital(parts[0]!.replace(/^1 /, "")) : `${counted(devices, "device")}: ${parts.join(", ")}`;
+}
+
+export function rowsOf(p: Pulled): Row[] {
+  const rows: Row[] = [];
+  const left = new Set(p.groups);
+  for (const m of p.behind) {
+    const own = p.groups.filter((g) => (g.through ? g.throughNode : g.node) === m.node);
+    if (m.picked && own.length === 0) continue;
+    // Some of its devices can be cut off, and others only may be, if they're in different VLANs.
+    const parts = own.length > 0 ? [...Map.groupBy(own, (g) => g.may).values()] : [[]];
+    for (const groups of parts) {
+      for (const g of groups) left.delete(g);
+      const may = groups[0]?.may ?? Boolean(m.wayUnknown);
+      const devices = groups.reduce((n, g) => n + g.devices, 0);
+      const notes = [
+        ...(isPoint(m) ? ["Access point"] : []),
+        devices > 0 ? whatTheyAre(devices, sum(groups.flatMap((g) => g.kinds))) : isPoint(m) ? "nobody seen on it" : doesntSay(m) ? "" : "Nobody on it",
+        ...(doesntSay(m) ? ["doesn't say who's on it"] : []),
+        ...(m.stale ? [m.lastSeen ? `last answered ${forHowLong(m.lastSeen)} ago` : "doesn't answer"] : []),
+      ].filter(Boolean);
+      rows.push({
+        key: `${m.node} ${may}`, name: m.picked ? `Plugged into ${nameOf(m)}` : nameOf(m), device: m.device, portsOf: groups[0]?.portsOf ?? "", portsOn: groups[0]?.name ?? "", critical: m.critical || criticalIn(groups), may,
+        at: m.port ? { port: m.port, on: m.on, device: m.onDevice } : undefined, what: capital(notes.map((n, i) => (i === 0 ? n : uncapitalOne(n))).join(", ")),
+        vlans: groups.length > 0 ? all(groups.flatMap((g) => g.vlans)) : m.vlans, list: groups.flatMap((g) => g.list), more: groups.reduce((n, g) => n + g.more, 0), query: groups.length === 1 ? groups[0]!.query : "",
+      });
+    }
+  }
+  for (const g of left) {
+    rows.push({
+      key: `${g.node} ${g.through} ${g.may}`, name: g.through || `Plugged into ${g.name}`, device: g.device, portsOf: g.portsOf, portsOn: g.name, critical: criticalIn([g]), may: g.may, what: whatTheyAre(g.devices, g.kinds), vlans: g.vlans, list: g.list, more: g.more, query: g.query,
+    });
+  }
+  for (const e of p.eyes.filter((e) => !e.unknown || e.notRead)) {
+    const does = [...(e.networks.length > 0 ? [`nobody else hears ${names(e.networks, "more networks")}`] : []), ...(e.switches.length > 0 ? [`it reads ${names(e.switches)}`] : [])];
+    rows.push({ key: `eye ${e.name}`, name: e.name, device: "", portsOf: "", portsOn: "", critical: false, may: e.unknown, what: does.length > 0 ? `Eye, ${does.join(", and ")}` : "Eye", vlans: [], list: [], more: 0, query: "" });
+  }
+  const devices = (r: Row) => r.list.length + r.more;
+  return rows.toSorted((a, b) => Number(a.may) - Number(b.may) || Number(Boolean(b.critical)) - Number(Boolean(a.critical)) || devices(b) - devices(a));
+}
+
+const criticalIn = (groups: PulledGroup[]) => groups.reduce((n, g) => n + g.list.filter((d) => d.critical).length, 0);
+const uncapitalOne = (note: string) => (/^\d/.test(note) ? note : note.charAt(0).toLowerCase() + note.slice(1));
+const all = (vlans: number[]) => [...new Set(vlans)].toSorted((a, b) => a - b);
+
+function sum(kinds: { type: string; devices: number }[]) {
+  const count = new Map<string, number>();
+  for (const { type, devices } of kinds) count.set(type, (count.get(type) ?? 0) + devices);
+  return [...count].map(([type, devices]) => ({ type, devices })).toSorted((a, b) => b.devices - a.devices);
+}
+
+/** Up to four VLANs, and how many more. */
+export const vlanWords = (vlans: number[]): string => (vlans.length > 4 ? `${vlans.slice(0, 3).join(", ")} and ${vlans.length - 3} more` : vlans.join(", "));

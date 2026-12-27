@@ -139,7 +139,35 @@ func loadMap(ctx context.Context, q db.Querier, orgID, siteID string, now time.T
 	if err := in.findAnnounced(ctx, q, orgID); err != nil {
 		return nil, err
 	}
+	if err := in.sayWhatTheyRun(ctx, q, orgID); err != nil {
+		return nil, err
+	}
 	return in, countForMap(ctx, q, orgID, siteID, in)
+}
+
+// sayWhatTheyRun reads the model of each polled device, and which version of which system is on it.
+func (in *mapInput) sayWhatTheyRun(ctx context.Context, q db.Querier, orgID string) error {
+	in.facts = map[string]map[string]string{}
+	var ids []string
+	for _, d := range in.devices {
+		if d.device != nil {
+			ids = append(ids, d.device.GetId())
+		}
+	}
+	rows, _ := q.Query(ctx, `SELECT device_id, fact, value FROM device_facts_now WHERE org_id = $1 AND device_id = ANY ($2) AND fact IN ('model', 'os', 'firmware') AND NOT probably AND value <> '' ORDER BY 1, 2, 3`, orgID, ids)
+	var id, fact, value string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &fact, &value}, func() error {
+		if in.facts[id] == nil {
+			in.facts[id] = map[string]string{}
+		}
+		if in.facts[id][fact] == "" {
+			in.facts[id][fact] = value
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("reading what the switches are: %w", err)
+	}
+	return nil
 }
 
 // loadWiring reads how the polled devices and the eyes of some sites are connected, and with whom. The first site

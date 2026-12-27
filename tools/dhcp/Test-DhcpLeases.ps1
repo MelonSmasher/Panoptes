@@ -11,7 +11,8 @@ if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
 
 # It calls nothing but these. Whoever adds a command has to think about it here.
 $allowed = 'Get-DhcpServerv4Scope', 'Get-DhcpServerv4Lease', 'New-Object', 'Add-Type', 'ConvertTo-Json', 'ConvertFrom-Json',
-    'Read-Host', 'Write-Output', 'Set-StrictMode', 'Start-Sleep', 'ForEach-Object', 'Get-DhcpServerv4ScopeStatistics', 'Get-DhcpServerv4Failover'
+    'Read-Host', 'Write-Output', 'Set-StrictMode', 'Start-Sleep', 'ForEach-Object', 'Get-DhcpServerv4ScopeStatistics', 'Get-DhcpServerv4Failover',
+    'Get-DhcpServerv4ExclusionRange', 'Get-DhcpServerv4OptionValue', 'Get-DhcpServerv4Policy'
 $own = @($tree.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $true))
 foreach ($function in $own) {
     if ($function.Name -notmatch '^[A-Z][a-z]+-[A-Z][A-Za-z0-9]{4,}$') { throw "A short name: $($function.Name)" }
@@ -141,7 +142,7 @@ if ($done.Code -ne 0 -or $done.Output -notmatch 'still here') { throw "It ended 
 # The whole way, to a server on this computer. Only for this, the script may send without HTTPS, and waits a second.
 if ((Get-RetryDelay 503 1) -ne 5 -or (Get-RetryDelay 429 2) -ne 30 -or (Get-RetryDelay 503 3) -ne 0 -or (Get-RetryDelay 401 1) -ne 0) { throw 'How long it waits' }
 $source = [IO.File]::ReadAllText($file)
-foreach ($change in @(("-ne 'https'", "-ne 'http'"), ('{ return 5 }', '{ return 1 }'), ('{ return 30 }', '{ return 1 }'))) {
+foreach ($change in @(("-ne 'https'", "-ne 'http'"), ('{ return 5 }', '{ return 1 }'), ('{ return 30 }', '{ return 1 }'), ('$list.Scopes 20 $ask', '$list.Scopes 3 $ask'))) {
     if (-not $source.Contains($change[0])) { throw "The script has no $($change[0])" }
     $source = $source.Replace($change[0], $change[1])
 }
@@ -154,10 +155,11 @@ $listener = [Net.HttpListener]::new()
 $listener.Prefixes.Add($address)
 $listener.Start()
 # Runs the script against a list of answers, and returns how it ended and what came.
-function Test-Upload([int]$count, [int[]]$answers, [string]$Mode = '', [string]$Reply = '{"accepted":true}') {
+function Test-Upload([int]$count, [int[]]$answers, [string]$Mode = '', [string]$Reply = '{"accepted":true}', [string]$Module = '') {
     $scheduled = $Mode -ne ''
     $options = $prefix = ''
-    $after = ''
+    # Somebody's own window goes on after the script. With a blocked command, it wouldn't end by itself.
+    $after = if ($Module) { "; Write-Output 'The window is still there.'; [Environment]::Exit(0)" } else { '' }
     $denied = ''
     if ($scheduled) {
         $options = "-Scheduled -StateDirectory '$folder'"
@@ -180,6 +182,8 @@ function Test-Upload([int]$count, [int[]]$answers, [string]$Mode = '', [string]$
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
+    # Commands that run beside the script are only found in a module.
+    if ($Module) { $start.EnvironmentVariables['PSModulePath'] = $Module + [IO.Path]::PathSeparator + $env:PSModulePath }
     $process = [Diagnostics.Process]::Start($start)
     $output = $process.StandardOutput.ReadToEndAsync()
     $errors = $process.StandardError.ReadToEndAsync()
@@ -202,7 +206,7 @@ function Test-Upload([int]$count, [int[]]$answers, [string]$Mode = '', [string]$
     if ($extra.IsCompleted) { throw "It sends more than $($answers.Count) times" }
     $listener.Stop(); $listener.Start() # nobody waits for the extra one any more
     $code = $process.ExitCode
-    if ($scheduled) {
+    if ($scheduled -and -not $Module) {
         if ($code -ne 0 -or $output.Result.Trim() -notmatch '^Result=([0-9]+)$') { throw "No task result: $($errors.Result)" }
         $code = [int]$Matches[1]
     }
@@ -231,6 +235,26 @@ try {
     if ($run.Code -ne 0 -or -not [IO.File]::Exists("$folder/last-send") -or $run.Came[1].Post.leases.Count -ne 1) {
         throw "Scheduled list: $($run.Code), $($run.Errors)"
     }
+    # A command of the server blocks, and nothing can stop it. The list goes out, and then nothing of it is left: neither the process, which
+    # says how it went, nor the lock. In somebody's own window, it only says so. This waits for the process, so it would see one that goes on.
+    $blocking = Join-Path $folder 'modules'
+    $null = [IO.Directory]::CreateDirectory("$blocking/DhcpServer")
+    [IO.File]::WriteAllText("$blocking/DhcpServer/DhcpServer.psm1", 'function Get-DhcpServerv4ScopeStatistics { [CmdletBinding()] param($ScopeId, [switch]$Failover) $null = [Threading.ManualResetEvent]::new($false).WaitOne() }')
+    foreach ($case in @(@{ Answers = , 200; Code = 0 }, @{ Answers = , 401; Code = 401 })) {
+        [IO.File]::Delete("$folder/last-error")
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $run = Test-Upload 2 $case.Answers 'scheduled' '{"accepted":true}' $blocking
+        # Outside Windows, a code has only 8 bits.
+        if ($run.Code -ne $case.Code -and $run.Code -ne $case.Code % 256) { throw "A blocked command: $($run.Code) instead of $($case.Code), $($run.Errors)" }
+        if ($run.Output -match 'Result=') { throw 'It went on although a command was blocked' }
+        if ($timer.Elapsed.TotalSeconds -gt 30) { throw "A blocked command held it up for $($timer.Elapsed.TotalSeconds) s" }
+        if ([IO.File]::Exists("$folder/last-send") -ne ($case.Code -eq 0)) { throw 'The receipt of a list with a blocked command' }
+        if ($case.Code -and [BitConverter]::ToInt32([IO.File]::ReadAllBytes("$folder/last-error"), 0) -ne $case.Code) { throw 'What the task says about its error' }
+        [IO.File]::Open("$folder/sender.lock", 'OpenOrCreate', 'ReadWrite', 'None').Dispose()
+    }
+    $run = Test-Upload 2 @(200) '' '{"accepted":true}' $blocking
+    if ($run.Output -notmatch 'Each part was accepted\.\s+A command of the DHCP server is still running\.\s+The window is still there\.') { throw "By hand, with a blocked command: $($run.Output) $($run.Errors)" }
+
     $run = Test-Upload 5001 @(200, 503, 200)
     if ($run.Code -ne 0 -or $run.Output -notmatch 'Each part was accepted\.') { throw "It didn't get through: $($run.Errors)" }
     foreach ($one in $run.Came) {

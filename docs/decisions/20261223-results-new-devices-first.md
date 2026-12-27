@@ -11,6 +11,15 @@ for, and the ones that waited on the bus couldn't be put in another order any mo
 - **New is a device that has never been scanned, and whose arrival was news.** The reason in the schedule doesn't say
   that: a new device is often heard before it has an address, and then its first address counts as a change. What's
   there when a network, an eye or a router is new isn't news. A job that was refused is no scan.
+- **Sites take turns.** All of this is the order at one site. A free place goes to the site that has the fewest jobs out,
+  and if that's the same, to the one whose jobs have taken the least time for as long as somebody has been waiting
+  there. A site that begins to wait starts level with the one that has had the least, and changes nothing between the
+  others. So a new site with a thousand devices doesn't keep them waiting, and neither does one whose scans take long.
+  Jobs that are out aren't interrupted, so there's a wait for the first of them to end. If only one site has devices
+  that are due, it gets all places. What a person asked for comes before all sites, but for one job in five.
+- **A network that nobody gets into** is one whose last five jobs were refused. Those come back at once, so its site
+  would always have the fewest jobs out. Its devices get what everybody else leaves, and one of them has its turn every
+  two minutes. The site's other networks go on.
 - **No more jobs are out than the workers have places,** and what isn't new gets one place less than there are, but
   at least one. So everything that waits is one line in the schedule and nothing waits on the bus. That's also the
   ceiling for all that waits. As soon as a job has ended, the next one goes out.

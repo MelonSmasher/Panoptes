@@ -26,10 +26,10 @@ func TestIntegrationSitesOfAWebServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, device := range []string{"proxy", "pair", "was"} {
+		f.device("acme", device, "active")
+	}
 	for ip, device := range map[string]string{"192.0.2.10": "proxy", "192.0.2.11": "proxy", "192.0.2.12": "pair", "192.0.2.13": "was"} {
-		if device != "proxy" || ip == "192.0.2.10" {
-			f.device("acme", device, "active")
-		}
 		f.bind("acme", device, "lan", ip, noon.Add(-24*time.Hour), "", time.Time{})
 		f.exec(`INSERT INTO active_services (org_id, address_space_id, ip, transport, port, generation, device_id, protocol, service, worker_id, first_seen, since, last_seen)
 			VALUES ('acme', 'lan', $1, 'tcp', 443, 1, $2, 'http', $3, 'w-lan', $4, $4, $4)`, ip, device, web, noon)

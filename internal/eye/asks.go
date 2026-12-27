@@ -349,7 +349,7 @@ func (a *asker) once(ctx context.Context, r *asking) time.Time {
 	if to := c.GetHeader().GetTarget().GetRange(); to != nil && missed {
 		to.AskedAll = proto.Bool(false)
 	}
-	a.keep(version, c)
+	a.keep(version, c) // it's on the disk after that, or a crash would lose it, and nobody would ask again before tomorrow: see end
 	if look := c.GetHeader().GetTarget().GetAddresses(); done != nil {
 		for _, b := range slices.Concat(look.GetAskedIps(), look.GetUnsettledIps()) {
 			if ip, ok := netip.AddrFromSlice(b); ok {

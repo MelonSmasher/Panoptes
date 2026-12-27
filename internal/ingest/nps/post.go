@@ -121,6 +121,15 @@ func (r *Record) passedOn() bool {
 	return strings.Contains(provider, "radius") || strings.Contains(provider, "proxy")
 }
 
+// proven reports whether somebody has checked a password or a certificate: with 802.1X, that's EAP or PEAP. A server can also be told to let
+// everybody in, and then an account is only a name.
+//
+// Not settled: with PEAP, a client can send another name on the outside than the one that it proves. If the server's log has the outer one,
+// somebody with an account of their own could give their own device the Windows of another computer. That's all they could do.
+func (r *Record) proven() bool {
+	return strings.EqualFold(r.Authentication, "EAP") || strings.EqualFold(r.Authentication, "PEAP")
+}
+
 func (r *Record) classify() (kind, key string) {
 	// Before anything can refuse the record, and never a reason to: at worst, nobody knows the Wi-Fi's name. What isn't a
 	// name goes, because records wait in the database, which doesn't take every character.
