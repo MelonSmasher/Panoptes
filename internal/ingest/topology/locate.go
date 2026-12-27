@@ -78,6 +78,21 @@ func Locate(runs []Run, view View) (found []Location, waiting bool) {
 		k := table{r.Device, r.VLAN}
 		tables[k] = append(tables[k], r)
 	}
+	// Only edge ports can interrupt a stay from another table. Collect them
+	// once, and only if a gap needs checking. An address can have thousands
+	// of runs on uplinks, none of which can settle that question.
+	var edges []Run
+	edgeRuns := func() []Run {
+		if edges == nil {
+			edges = []Run{}
+			for _, r := range runs {
+				if view.Role(r.Device, r.Port) == Edge {
+					edges = append(edges, r)
+				}
+			}
+		}
+		return edges
+	}
 	for k, list := range tables {
 		// A switch has an address on one port at a time, so only the newest run says anything
 		// about now. If that's on an uplink, the address isn't here.
@@ -96,12 +111,14 @@ func Locate(runs []Run, view View) (found []Location, waiting bool) {
 			Location: Location{VLAN: k.vlan, Place: view.Place(newest.Device, newest.Port), Since: newest.First, Last: newest.Last},
 			current:  newest.Current, fresh: newest.Polled.Sub(newest.Last) <= Linger && heard.Sub(newest.Last) <= Linger,
 		}
-		c.Since = stayedSince(list, runs, c.Location, view)
 		if role == Uplink {
-			c.on, c.port, c.to = newest.Device, newest.Port, view.LeadsTo(newest.Device, newest.Port)
-			passing = append(passing, c)
+			if c.current {
+				c.on, c.port, c.to = newest.Device, newest.Port, view.LeadsTo(newest.Device, newest.Port)
+				passing = append(passing, c)
+			}
 			continue
 		}
+		c.Since = stayedSince(list, edgeRuns, c.Location, view)
 		perVLAN[k.vlan] = append(perVLAN[k.vlan], c)
 	}
 
@@ -110,6 +127,13 @@ func Locate(runs []Run, view View) (found []Location, waiting bool) {
 		best[vlan] = pick(list, view)
 	}
 	if len(best) == 0 && !waiting {
+		// Only now can an uplink be a location. Keep all the runs for
+		// checking what the switch at the other end has heard.
+		for i, c := range passing {
+			if c.to != "" {
+				passing[i].Since = stayedSince(tables[table{c.on, c.VLAN}], edgeRuns, c.Location, view)
+			}
+		}
 		for _, c := range between(passing, runs, heard, view) {
 			best[c.VLAN] = c
 		}
@@ -170,8 +194,11 @@ func between(passing []candidate, runs []Run, heard time.Time, view View) []cand
 // the switch had it on another port, or in which it came to and went from another place where
 // hosts are plugged in. Of two VLANs on one port, neither says anything about the other.
 //
-// table has its runs in the same table, and all of them are its runs anywhere.
-func stayedSince(table, all []Run, at Location, view View) time.Time {
+// table has its runs in the same table, edgeRuns those on edge ports anywhere.
+func stayedSince(table []Run, edgeRuns func() []Run, at Location, view View) time.Time {
+	if len(table) == 1 {
+		return at.Since
+	}
 	here := slices.DeleteFunc(slices.Clone(table), func(r Run) bool { return view.Place(r.Device, r.Port) != at.Place })
 	slices.SortFunc(here, func(a, b Run) int { return cmp.Or(b.Last.Compare(a.Last), b.First.Compare(a.First)) })
 	since := at.Since
@@ -180,10 +207,14 @@ func stayedSince(table, all []Run, at Location, view View) time.Time {
 			break
 		}
 		elsewhere := func(o Run) bool { return view.Place(o.Device, o.Port) != at.Place }
-		if slices.ContainsFunc(table, func(o Run) bool { return o.Last.After(r.Last) && o.First.Before(since) && elsewhere(o) }) ||
-			slices.ContainsFunc(all, func(o Run) bool {
-				return o.First.After(r.Last) && o.Last.Before(since) && elsewhere(o) && view.Role(o.Device, o.Port) == Edge
-			}) {
+		if len(here) != len(table) && slices.ContainsFunc(table, func(o Run) bool {
+			return o.Last.After(r.Last) && o.First.Before(since) && elsewhere(o)
+		}) {
+			break
+		}
+		if r.Last.Before(since) && slices.ContainsFunc(edgeRuns(), func(o Run) bool {
+			return o.First.After(r.Last) && o.Last.Before(since) && elsewhere(o)
+		}) {
 			break
 		}
 		if r.First.Before(since) {
