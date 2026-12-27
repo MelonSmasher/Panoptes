@@ -157,11 +157,12 @@ test("says who was refused on it, why and where, and leads to the rest", async (
   signIns.refused.mockResolvedValue({ refusals: [one, { ...one, id: "2", kind: "unknown", account: "", reason: "wrong password", times: 1 }, ...["3", "4", "5", "6"].map((id) => ({ ...one, id, fullName: "Sam Rivers" }))], next: "", onlyCounted: 0 });
   show({});
   const refused = await screen.findByRole("region", { name: "Refused sign-ins" });
-  const rows = within(refused).getAllByRole("listitem");
-  expect(rows).toHaveLength(5);
-  expect(rows[0]!.textContent).toBe("Password expired 1 day ago, 3 timesEXAMPLE\\sam, at ap-lobby, Wi-Fi Staff");
-  expect(rows[1]!.textContent).toBe("Wrong name or password 1 day agoAn unknown name, at ap-lobby, Wi-Fi Staff");
-  expect(rows[2]!.textContent).toContain("Sam Rivers (EXAMPLE\\sam), at ap-lobby");
+  // Sam was refused five times for the same reason, which is one line.
+  const rows = within(refused).getAllByRole("row").slice(1).map((r) => [...r.children].map((c) => c.textContent));
+  expect(rows).toEqual([
+    ["Password expired", "EXAMPLE\\sam", "ap-lobby, Wi-Fi Staff", "15", "1 day ago"],
+    ["Wrong name or password", "An unknown name", "ap-lobby, Wi-Fi Staff", "1", "1 day ago"],
+  ]);
   expect(within(refused).getByRole("link", { name: "See them all" }).getAttribute("href")).toBe("/monitor/refused?device=dev_02");
   expect(signIns.refused).toHaveBeenCalledWith({ deviceId: "dev_02", accountId: undefined }, "", expect.anything());
 });

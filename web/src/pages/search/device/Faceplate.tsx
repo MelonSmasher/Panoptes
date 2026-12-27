@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useId, useMemo, useRef } from "react";
+import { useId, useMemo, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useSession } from "../../../auth/SessionGate";
 import { frontOf } from "../../../parts/Face";
-import { errorsSaid, powerSaid, unitsSaid } from "../../../parts/portHealth";
+import { errorsSaid, powerSaid } from "../../../parts/portHealth";
 import { FactList, Table } from "../../../parts/Table";
 import { useArrival, useShown } from "../../../parts/useShown";
 import { called, counted, speed } from "../../../parts/words";
@@ -11,20 +11,35 @@ import { ErrorNotice } from "../../../shell/Notice";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
-import type { Attached, SwitchPort, SwitchPorts } from "../data/network";
+import type { SwitchPort, SwitchPorts } from "../data/network";
 import { portsQuery } from "../data/queries";
 import { PullButton, PulledAnswer, usePull } from "../../map/Pulled";
 import { Ago, shortTime } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
 import { otherEnds } from "../parts/otherEnds";
-import { onOrBehind, onPort } from "../parts/ports";
-import { namesOf, troubleOn, useDevicesOn, type Trouble } from "../parts/trouble";
+import { onPort } from "../parts/ports";
+import { troubleOn, useDevicesOn, type Trouble } from "../parts/trouble";
 import { searchPath } from "../query/build";
 import { Neighbors } from "./Network";
+import { InTrouble, look, looks, state, unreadOn, untaggedOn, type Look } from "./portState";
+import { isWrong, PortTable, worstFirst } from "./PortTable";
+import { SwitchFacts } from "./SwitchFacts";
 import { Vlans } from "./Vlans";
 
+/** On a new installation, everybody is new. */
+const mostWrong = 10;
+
+interface Props {
+  /** Of the switch, as a device. */
+  id: string;
+  /** For the overview: only the front and the ports with something wrong. The front of a stack fills a phone, so there it's the list first. */
+  brief?: "front first" | "list first";
+  /** What else there is to say about it, below the heading. */
+  children?: ReactNode;
+}
+
 /** The front of a switch: every port, how it is, and what's behind it. */
-export function Faceplate({ id }: { id: string }) {
+export function Faceplate({ id, brief, children }: Props) {
   const { data, error, refetch } = useQuery(portsQuery(useSearchApi(), id));
   const place = useRef<HTMLElement>(null);
   const { chosen, choose, close } = useShown(place);
@@ -37,21 +52,36 @@ export function Faceplate({ id }: { id: string }) {
   if (!data) return error ? <ErrorNotice error={error} onRetry={() => void refetch()} /> : <p role="status">Loading its ports…</p>;
   const physical = data.ports.filter((p) => p.physical);
   const others = data.ports.filter((p) => !p.physical);
+  // What's plugged into the cables of a LAG is listed on the LAG.
+  const listed = [...physical, ...others.filter((p) => p.role !== "uplink" && p.attachedCount > 0)];
+  const wrong = listed.filter((p) => isWrong(p, trouble));
   const port = data.ports.find((p) => p.name === chosen);
+  const list = (
+    <>
+      <PortTable id={id} ports={brief ? worstFirst(wrong, trouble).slice(0, mostWrong) : listed} trouble={trouble} chosen={chosen} onChoose={choose} />
+      {brief && wrong.length > mostWrong && (
+        <p>
+          <Link className="word" to={`/device/${encodeURIComponent(id)}/network`}>
+            All {wrong.length.toLocaleString("en")} ports with something new or wrong
+          </Link>
+        </p>
+      )}
+    </>
+  );
   // They're wider everywhere that this switch is drawn.
   const wide = new Set(frontOf(data.ports).uplinks.map((p) => p.name));
   return (
     <section ref={place} className="network" aria-labelledby={`${detailsId}-title`}>
-      <h2 id={`${detailsId}-title`}>Its ports</h2>
-      <About ports={data} />
-      {chosen === undefined && !pull.asked && (
-        <p>
-          <PullButton pull={pull} />
-        </p>
-      )}
+      <div className="network__head">
+        <h2 id={`${detailsId}-title`}>Its ports</h2>
+        {!brief && chosen === undefined && <PullButton pull={pull} />}
+      </div>
+      {children}
+      {!brief && <SwitchFacts of={data} />}
       {pull.asked && chosen === undefined && <PulledAnswer pick={{ deviceId: id }} what={visible(data.name)} close={pull.close} />}
       {missing && <p className="entry__alarm">{missing}</p>}
       {looking && <p className="quiet" role="status">Looking for what's new or wrong…</p>}
+      {brief === "list first" && list}
       <div className="faceplates">
         {groups(physical).map(([prefix, ports]) => (
           <div key={prefix} className="faceplate" role="group" aria-label={`Ports ${visible(prefix)}`}>
@@ -104,10 +134,20 @@ export function Faceplate({ id }: { id: string }) {
         </p>
       )}
       <div id={detailsId}>{port && <Details key={port.name} id={id} port={port} trouble={trouble.get(port.name)} vlans={data.vlans} multipleTrees={data.spanningTree?.multipleTrees ?? false} pull={pull} close={close} />}</div>
-      <Leads ports={physical} chosen={chosen} onChoose={choose} />
-      <Vlans vlans={data.vlans} />
-      <OnPorts id={id} ports={data.ports} trouble={trouble} chosen={chosen} onChoose={choose} />
-      {others.length > 0 && (
+      {!brief && (
+        <>
+          <Leads ports={physical} chosen={chosen} onChoose={choose} />
+          <Vlans vlans={data.vlans} />
+        </>
+      )}
+      {brief === "front first" && list}
+      {!brief && listed.length > 0 && (
+        <section className="on-ports">
+          <h3>What's in each port</h3>
+          {list}
+        </section>
+      )}
+      {!brief && others.length > 0 && (
         <details className="service__more">
           <summary>{counted(others.length, "other interface")}, such as LAGs and VLANs</summary>
           <Table label="Other interfaces" columns={["Name", "How it is", "On it"]}>
@@ -126,100 +166,6 @@ export function Faceplate({ id }: { id: string }) {
         </details>
       )}
     </section>
-  );
-}
-
-function About({ ports: { description, location, contact, portsRead, hostsRead, spanningTree, ports, powerUnits } }: { ports: SwitchPorts }) {
-  return (
-    <>
-      {description && (
-        <p>
-          <Untrusted text={description} />
-        </p>
-      )}
-      {(location || contact) && (
-        <p>
-          {location && (
-            <>
-              At <Untrusted text={location} />
-            </>
-          )}
-          {location && contact && ". "}
-          {contact && (
-            <>
-              Contact: <Untrusted text={contact} />
-            </>
-          )}
-        </p>
-      )}
-      {powerUnits && powerUnits.length > 0 && <p>{unitsSaid(powerUnits)}</p>}
-      {spanningTree && (
-        <p>
-          {spanningTree.isRoot ? (
-            // With several trees, only one of them is read that far.
-            spanningTree.multipleTrees ? "This switch is the root of one of its spanning trees." : "This switch is the spanning tree root."
-          ) : spanningTree.root ? (
-            <>
-              Spanning tree root:{" "}
-              {spanningTree.root.id ? (
-                <Link to={`/device/${encodeURIComponent(spanningTree.root.id)}/network`}>
-                  <Untrusted text={called(spanningTree.root, "switch")} />
-                </Link>
-              ) : (
-                <Untrusted text={spanningTree.root.name} />
-              )}
-              {spanningTree.rootPort && (
-                <>
-                  , through port <Untrusted text={spanningTree.rootPort} />
-                </>
-              )}
-              .
-            </>
-          ) : spanningTree.rootMac ? (
-            <>
-              Spanning tree root: <Untrusted text={spanningTree.rootMac} />
-              {spanningTree.rootPort && (
-                <>
-                  , through port <Untrusted text={spanningTree.rootPort} />
-                </>
-              )}
-              .
-            </>
-          ) : null}
-          {spanningTree.topologyChanged && (
-            <>
-              {" "}
-              Topology last changed <Ago date={spanningTree.topologyChanged} />.
-            </>
-          )}
-          {spanningTree.multipleTrees && " Runs several spanning trees."}
-          {spanningTree.readAt && (
-            <>
-              {" "}
-              As of <Ago date={spanningTree.readAt} />.
-            </>
-          )}
-        </p>
-      )}
-      <p className="network__aside">
-        {portsRead ? (
-          <>
-            Its ports were read <Ago date={portsRead} />
-          </>
-        ) : (
-          "Its ports haven't been read yet"
-        )}
-        {hostsRead ? (
-          <>
-            , and what's plugged in <Ago date={hostsRead} />.
-          </>
-        ) : ports.length > 0 ? (
-          ". It hasn't said yet what's plugged in."
-        ) : (
-          "."
-        )}
-      </p>
-    </>
   );
 }
 
@@ -254,94 +200,6 @@ function Leads({ ports, chosen, onChoose }: { ports: SwitchPort[]; chosen?: stri
       </Table>
     </section>
   );
-}
-
-const mostNames = 3;
-
-/** Who's plugged in, port by port. There can be many on one: behind an access point, or another box. */
-function OnPorts({ id, ports, trouble, chosen, onChoose }: { id: string; ports: SwitchPort[]; trouble: Map<string, Trouble>; chosen?: string; onChoose(name: string): void }) {
-  const used = ports.filter((p) => p.role !== "uplink" && p.attachedCount > 0);
-  if (used.length === 0) return null;
-  const listed = (devices: Attached[]) =>
-    devices.map(({ device, mac }, i) => (
-      <Fragment key={mac}>
-        {i > 0 && ", "}
-        {device.id ? (
-          <Link to={`/device/${encodeURIComponent(device.id)}`}>
-            <Untrusted text={device.name || mac} />
-          </Link>
-        ) : (
-          <Pivot filter="mac" value={mac} />
-        )}
-      </Fragment>
-    ));
-  return (
-    <section className="on-ports">
-      <h3>{used.some((p) => onOrBehind(p).behind.length > 0) ? "What's plugged in, or somewhere behind" : "What's plugged in"}</h3>
-      <Table label="What's plugged in" columns={["Port", "Devices", "Who"]}>
-        {used.map((p) => {
-          const { on, behind, somewhere } = onOrBehind(p);
-          const first = on.slice(0, mostNames);
-          const then = behind.slice(0, mostNames - first.length);
-          const more = Math.max(0, p.attachedCount - mostNames);
-          return (
-            <tr key={p.name}>
-              <th scope="row">
-                <button className="faceplate__name" type="button" aria-pressed={p.name === chosen} onClick={() => onChoose(p.name)}>
-                  <Untrusted text={p.name} />
-                </button>
-              </th>
-              <td className="num" data-label="Devices">
-                {p.attachedCount.toLocaleString("en")}
-              </td>
-              <td>
-                {listed(first)}
-                {then.length > 0 && (first.length === 0 ? "Somewhere behind it: " : somewhere ? ", and somewhere behind it " : ", and behind it ")}
-                {listed(then)}
-                {more > 0 && (
-                  <>
-                    {" and "}
-                    <Link to={searchPath(onPort(id, p.name))} aria-label={`${more} more on ${visible(p.name)}`}>
-                      {more.toLocaleString("en")} more
-                    </Link>
-                  </>
-                )}
-                {trouble.has(p.name) && <InTrouble trouble={trouble.get(p.name)!} alone={p.attachedCount === 1} />}
-              </td>
-            </tr>
-          );
-        })}
-      </Table>
-    </section>
-  );
-}
-
-/** What's new or wrong on a port, and with whom if there's more than one. */
-function InTrouble({ trouble, alone = false }: { trouble: Trouble; alone?: boolean }) {
-  return (
-    <span className="faceplate__trouble">
-      <span className="flag">{trouble.why}</span>
-      {!alone && <Untrusted text={namesOf(trouble)} />}
-    </span>
-  );
-}
-
-type Look = "up" | "down" | "off" | "unknown";
-
-function look({ admin, status }: SwitchPort): Look {
-  if (admin === "down") return "off";
-  if (status === "up") return "up";
-  return status === "" || status === "unknown" ? "unknown" : "down";
-}
-
-const looks: Record<Look, string> = { up: "Up", down: "Down", off: "Switched off", unknown: "It doesn't say" };
-
-const state = (port: SwitchPort) => looks[look(port)];
-
-/** The switch on a port that nobody reads, by its name if there's only one. */
-function unreadOn(port: SwitchPort): string {
-  const [end, ...others] = otherEnds(port).filter((e) => !e.read);
-  return end && others.length === 0 ? `${visible(end.name)}, which no eye reads` : "a switch that no eye reads";
 }
 
 /** Everything that the look of a port says, in words. */
@@ -386,7 +244,7 @@ const stpLabels: Record<NonNullable<SwitchPort["spanningTree"]>["state"], string
   unknown: "Not known",
 };
 
-function stpFact(port: SwitchPort, multipleTrees: boolean): React.ReactNode {
+function stpFact(port: SwitchPort, multipleTrees: boolean): ReactNode {
   const st = port.spanningTree!;
   const other = port.leadsTo ? (
     <Link to={`/device/${encodeURIComponent(port.leadsTo.id)}/network`}>
@@ -395,7 +253,7 @@ function stpFact(port: SwitchPort, multipleTrees: boolean): React.ReactNode {
   ) : port.neighbors[0]?.name ? (
     <Untrusted text={port.neighbors[0].name} />
   ) : null;
-  let words: React.ReactNode;
+  let words: ReactNode;
   if (st.state === "blocking") {
     words = other ? <>Blocked by spanning tree: a second way to {other}</> : "Blocked by spanning tree";
   } else if (st.state === "forwarding" && st.rootPort) {
@@ -424,7 +282,7 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
     return name ? `${vlan} (${name})` : String(vlan);
   };
   const several = (ids: number[]) => `${ids.slice(0, mostVlans).map(named).join(", ")}${ids.length > mostVlans ? ` and ${ids.length - mostVlans} more` : ""}`;
-  const untagged = port.untagged.length > 0 ? port.untagged : port.pvid !== undefined ? [port.pvid] : [];
+  const untagged = untaggedOn(port);
   const why = reasons[port.roleReason];
   const power = port.power && powerSaid(port.power);
   return (
@@ -448,12 +306,12 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
                   "VLANs",
                   <Untrusted key="vlans" text={[untagged.length > 0 && several(untagged), port.tagged.length > 0 && `tagged: ${several(port.tagged)}`].filter(Boolean).join("; ")} />,
                 ],
-              ] as [string, React.ReactNode][])
+              ] as [string, ReactNode][])
             : []),
-          ...(port.errors ? ([["Errors", errorsSaid(port.errors)]] as [string, React.ReactNode][]) : []),
-          ...(power ? ([["Power", power]] as [string, React.ReactNode][]) : []),
-          ...(port.lag ? ([["Part of", <Untrusted key="lag" text={port.lag} />]] as [string, React.ReactNode][]) : []),
-          ...(port.spanningTree ? ([["Spanning tree", stpFact(port, multipleTrees)]] as [string, React.ReactNode][]) : []),
+          ...(port.errors ? ([["Errors", errorsSaid(port.errors)]] as [string, ReactNode][]) : []),
+          ...(power ? ([["Power", power]] as [string, ReactNode][]) : []),
+          ...(port.lag ? ([["Part of", <Untrusted key="lag" text={port.lag} />]] as [string, ReactNode][]) : []),
+          ...(port.spanningTree ? ([["Spanning tree", stpFact(port, multipleTrees)]] as [string, ReactNode][]) : []),
           [
             "What it's for",
             <>

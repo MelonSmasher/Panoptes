@@ -783,6 +783,37 @@
   = app:grafana -app.version:13.4.1
   service[app:grafana -app.version:13.4.1]
 
+# A name with its version, by what it begins with. The name alone is any version of it.
+
+> http.component:jquery
+  = http.component:jquery
+  service[http.component:jquery]
+
+> http.component:"jQuery 3.6.0"
+  = http.component:"jQuery 3.6.0"
+  service[http.component:"jQuery 3.6.0"]
+
+> http.component:"jquery 3",php
+  = http.component:"jquery 3",php
+  service[http.component:"jquery 3",php]
+
+> http.component_version:"jQuery 3.6.0"
+  = http.component_version:"jQuery 3.6.0"
+  service[http.component_version:"jQuery 3.6.0"]
+
+> http.component_version:"jquery 3" -http.component_version:"jquery 3.7"
+  = http.component_version:"jquery 3" -http.component_version:"jquery 3.7"
+  service[http.component_version:"jquery 3" -http.component_version:"jquery 3.7"]
+
+> http.component_version:jquery
+  = http.component_version:jquery
+  service[http.component_version:jquery]
+
+> http.component_version:jquery*
+  warning 23-30 wildcard: * isn't a wildcard, so it's taken as it is (http.component_version:"jquery 3" also finds 3.6.0)
+  = http.component_version:"jquery*"
+  service[http.component_version:"jquery*"]
+
 # What a device says of itself.
 
 > self.model:"play:3" self.maker:sonos

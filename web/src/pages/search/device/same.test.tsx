@@ -268,7 +268,7 @@ test("the timeline says who decided that, and who took it back", async () => {
   const entries = what.flatMap((w, i) => [false, true].map((undone) => ({ kind: "decided" as const, at, what: w, other: i === 0 && !undone ? part : other, by: i < 4 ? "sam" : undefined, undone })));
   renderSearch(`/device/${cable}/timeline`, { timeline: () => Promise.resolve({ entries }) });
   await screen.findByText(/said that it isn't/);
-  const said = screen.getAllByRole("listitem").map((li) => li.textContent!).filter((t) => /sam|Somebody/.test(t)).map((t) => t.replace(/^.*?(?=sam|Somebody)/, ""));
+  const said = [...document.querySelectorAll(".timeline__what")].map((what) => what.textContent!);
   expect(said.map((t) => t.trim())).toEqual([
     expect.stringMatching(/^sam merged den.* into it$/),
     "sam undid the merge with hall, so they're two devices again",
@@ -304,7 +304,7 @@ test("the timeline doesn't say that somebody did it, either", async () => {
   const entries = [{ kind: "decided" as const, at: new Date(2026, 10, 20), what: "merged" as const, other: { id: "", name: "den" }, undone: false, itself: true }];
   renderSearch(`/device/${cable}/timeline`, { timeline: () => Promise.resolve({ entries }) });
   await screen.findByText("den");
-  expect(screen.getAllByRole("listitem").map((li) => li.textContent!).filter((t) => t.includes("merged"))).toEqual([expect.stringMatching(/Panoptes merged den into it$/)]);
+  expect([...document.querySelectorAll(".timeline__what")].map((what) => what.textContent)).toEqual(["Panoptes merged den into it"]);
 });
 
 test("in the sample, both timelines tell of it", async () => {

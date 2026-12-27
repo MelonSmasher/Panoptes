@@ -30,10 +30,13 @@ export function why({ kind, reason, code }: Pick<Refusal, "kind" | "reason" | "c
 }
 
 /** The access point or the switch, the Wi-Fi or the port there, and the server's policy. */
-export function Where({ of: { at, wifi, port, portNumber, policy } }: { of: Refusal }) {
+export const Where = ({ of }: { of: Refusal }) => <>at <Place of={of} /></>;
+
+/** The same where the name of the column says that it's a place. */
+export function Place({ of: { at, wifi, port, portNumber, policy } }: { of: Refusal }) {
   return (
     <>
-      {port ? <>at <Untrusted text={at || "an unnamed access point"} /></> : "at other places"}
+      {port ? <Untrusted text={at || "an unnamed access point"} /> : "other places"}
       {port && wifi && <>, Wi-Fi <Untrusted text={wifi} /></>}
       {port && portNumber > 0 && `, port ${portNumber}`}
       {policy && <>, policy <Untrusted text={policy} /></>}

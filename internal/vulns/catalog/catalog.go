@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
 	"github.com/melonsmasher/panoptes/internal/vulns/feed"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
 	"github.com/melonsmasher/panoptes/internal/vulns/vendor"
@@ -69,7 +70,7 @@ func New(pool *pgxpool.Pool, cfg Config) *Catalog {
 		cfg.Alarm = 0.5
 	}
 	if cfg.Least == nil {
-		cfg.Least = map[string]int{Support: 800, NVD: 250_000, Exploited: 1000, Scores: 250_000}
+		cfg.Least = map[string]int{Support: 800, NVD: 250_000, Exploited: 1000, Scores: 250_000, Debian: 20, Ubuntu: 20}
 	}
 	if cfg.Piece <= 0 {
 		cfg.Piece = 1000
@@ -92,6 +93,8 @@ const (
 	Support   = "endoflife"
 	Exploited = "kev"
 	Scores    = "epss"
+	Debian    = "debian"
+	Ubuntu    = "ubuntu"
 )
 
 // shrink is how much smaller data can be than what it replaces. More than that is no change, but
@@ -1223,4 +1226,105 @@ func indexedDates(ctx context.Context, tx pgx.Tx) (map[supportKey]dates, error) 
 	var d dates
 	_, err = pgx.ForEachRow(rows, []any{&k.org, &k.id, &d.regular, &d.end}, func() error { out[k] = d; return nil })
 	return out, err
+}
+
+// ApplyDistroFixes replaces the package-level repair verdicts for one distribution (or for the
+// releases listed in f.Releases). Devices with affected products are queued for re-matching; the
+// first load or a large change counts as bulk so nothing floods alerts.
+func (c *Catalog) ApplyDistroFixes(ctx context.Context, f *feed.DistroFixes) (*Outcome, error) {
+	if err := f.Check(); err != nil {
+		return nil, refuse("%v", err)
+	}
+	n := len(f.Entries)
+	releases, pkgs, cves, statuses, fixed := make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+	products := map[cpe.Product]bool{}
+	for i, e := range f.Entries {
+		releases[i], pkgs[i], cves[i], statuses[i], fixed[i] = e.Release, e.Package, e.CVE, e.Status, e.FixedVersion
+		if p := (cpe.DistroKey{Distro: f.Distro, Release: e.Release, Package: e.Package}).Product(); p.Name != "" {
+			products[p] = true
+		}
+	}
+	var out *Outcome
+	err := pgx.BeginFunc(ctx, c.db, func(tx pgx.Tx) error {
+		kept := 0
+		if len(f.Releases) > 0 {
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM vuln_distro_fixes WHERE distro = $1 AND release <> ALL ($2)`, f.Distro, f.Releases).Scan(&kept); err != nil {
+				return err
+			}
+		}
+		total := kept + n
+		out = &Outcome{Records: total}
+		first, err := c.replaceable(ctx, tx, f.Distro, total, f.AsOf)
+		if err != nil {
+			return err
+		}
+		scope := len(f.Releases) > 0
+		rows, _ := tx.Query(ctx, `
+			WITH incoming AS (
+				SELECT * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS n (release, package, cve_id, status, fixed_version)
+			),
+			gone AS (
+				DELETE FROM vuln_distro_fixes o
+				WHERE o.distro = $1 AND (NOT $7::boolean OR o.release = ANY ($8::text[]))
+					AND NOT EXISTS (SELECT 1 FROM incoming i WHERE (i.release, i.package, i.cve_id) = (o.release, o.package, o.cve_id))
+				RETURNING o.cve_id
+			),
+			written AS (
+				INSERT INTO vuln_distro_fixes AS o (distro, release, package, cve_id, status, fixed_version)
+				SELECT $1, release, package, cve_id, status, fixed_version FROM incoming
+				ON CONFLICT (distro, release, package, cve_id) DO UPDATE SET status = EXCLUDED.status, fixed_version = EXCLUDED.fixed_version
+				WHERE o.status IS DISTINCT FROM EXCLUDED.status OR o.fixed_version IS DISTINCT FROM EXCLUDED.fixed_version
+				RETURNING o.cve_id
+			)
+			SELECT DISTINCT cve_id FROM (SELECT cve_id FROM gone UNION ALL SELECT cve_id FROM written) u`,
+			f.Distro, releases, pkgs, cves, statuses, fixed, scope, append([]string{}, f.Releases...))
+		changed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		if err := c.applied(ctx, tx, f.Distro, f.Version, f.AsOf, total); err != nil {
+			return err
+		}
+		if len(changed) == 0 || len(products) == 0 {
+			return nil
+		}
+		vendors, prodNames := make([]string, 0, len(products)), make([]string, 0, len(products))
+		for p := range products {
+			vendors, prodNames = append(vendors, p.Vendor), append(prodNames, p.Name)
+		}
+		var hasProduct bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM vuln_device_products d
+				JOIN unnest($1::text[], $2::text[]) AS p (vendor, product) USING (vendor, product)
+			)`, vendors, prodNames).Scan(&hasProduct); err != nil {
+			return err
+		}
+		if !hasProduct {
+			return nil
+		}
+		out.Changed = len(changed)
+		out.Bulk = first || out.Changed > c.cfg.Bulk
+		var devices []device
+		if out.Bulk {
+			devices, err = devicesOf(ctx, tx, `
+				SELECT DISTINCT d.org_id, d.device_id, '{}'::text[]
+				FROM vuln_device_products d
+				JOIN unnest($1::text[], $2::text[]) AS p (vendor, product) USING (vendor, product)`, vendors, prodNames)
+		} else {
+			devices, err = devicesOf(ctx, tx, `
+				SELECT DISTINCT d.org_id, d.device_id, $3::text[]
+				FROM vuln_device_products d
+				JOIN unnest($1::text[], $2::text[]) AS p (vendor, product) USING (vendor, product)`, vendors, prodNames, changed)
+		}
+		if err != nil {
+			return err
+		}
+		out.Devices = len(devices)
+		return enqueue(ctx, tx, devices, true, true, out.Bulk)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("catalog: applying %s package fixes: %w", f.Distro, err)
+	}
+	return out, nil
 }

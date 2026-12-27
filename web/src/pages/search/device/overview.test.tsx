@@ -175,7 +175,7 @@ test("a switch says for how long it's been running", async () => {
   const sample = createSampleApi();
   const running = async (started?: Date) => {
     renderSearch("/device/dev_sw_office", { switchPorts: async (id) => ({ ...(await sample.switchPorts(id)), started }) });
-    const { textContent } = await screen.findByRole("region", { name: "Its ports" });
+    const { textContent } = (await screen.findByRole("link", { name: /ports in use$/ })).closest("div")!;
     cleanup();
     return textContent;
   };
@@ -190,6 +190,23 @@ test("a switch shows its own ports there", async () => {
   renderSearch("/device/dev_sw_office");
   const ports = await screen.findByRole("region", { name: "Its ports" });
   expect(within(ports).getByRole("link", { name: /^\d+ of \d+ ports in use$/ }).getAttribute("href")).toBe("/device/dev_sw_office/network");
+  // Its front is there, and of the list only what somebody has to look at.
+  expect(within(ports).getByRole("button", { name: /^Gi1\/0\/3, up/ })).toBeTruthy();
+  await within(ports).findAllByText("Likely affected");
+  const rows = within(within(ports).getByRole("table", { name: "What's in each port" })).getAllByRole("row").slice(1).map((r) => r.textContent!);
+  expect(rows[0]).toContain("tankLikely affected");
+  expect(rows.filter((r) => !/Likely affected|New in 24 hours|errors/.test(r))).toEqual([]);
+  expect(within(ports).queryByRole("link", { name: /something new or wrong/ })).toBeNull();
+});
+
+test("a switch with many wrong ports shows ten there, and leads to the others", async () => {
+  const front = await createSampleApi().switchPorts("dev_sw_office");
+  const switchPorts = async () => ({ ...front, ports: front.ports.map((p, i) => (p.physical && i < 30 ? { ...p, errors: { count: 5, damaged: 0 } } : p)) });
+  renderSearch("/device/dev_sw_office", { switchPorts });
+  const ports = await screen.findByRole("region", { name: "Its ports" });
+  await within(ports).findAllByText("Likely affected");
+  expect(within(within(ports).getByRole("table")).getAllByRole("row")).toHaveLength(11);
+  expect(within(ports).getByRole("link", { name: /^All \d+ ports with something new or wrong$/ }).getAttribute("href")).toBe("/device/dev_sw_office/network");
 });
 
 describe("what answers", () => {

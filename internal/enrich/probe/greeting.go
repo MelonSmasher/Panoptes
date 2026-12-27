@@ -61,6 +61,8 @@ type greeter struct {
 	servers  []software
 }
 
+func re(s string) *regexp.Regexp { return regexp.MustCompile(`(?i)` + s) }
+
 var greeters = []greeter{
 	{"vnc", re(`\ARFB \d{3}\.\d{3}\n`), nil},
 	{"rsync", re(`\A@RSYNCD: ([\d.]+)`), []software{sw(`@RSYNCD`, "rsync", "", "", "")}},

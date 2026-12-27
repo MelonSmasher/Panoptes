@@ -1,0 +1,316 @@
+# Web technologies that give themselves away on a page that a worker fetches from a web server anyway. Nothing is asked for them, and all that
+# fit a page count. The list is our own: each one is from its maker's documentation or source code, which "source" names.
+#
+# A technology:
+#   name, kinds   what people call it, and what it is
+#   app           the rule in internal/enrich/about/rules.yaml that recognizes it, for an application that has one
+#   file          for a library: what its file is called, without its version and its ending. That finds jquery-3.6.0.min.js,
+#                 jquery/3.6.0/jquery.min.js and jquery@3.6.0/dist/jquery.min.js, with the version, and jquery.min.js without one.
+#   folder        what the library's folder is called, if that's something else
+#   versioned     other things have files with this name too, so it only counts with a version
+#   signs         one of them is enough, and everything in it has to fit. A group in a pattern is the version.
+#   source        where all of this is from
+#   pages         examples, and everything that's found on them. The tests run the whole list over all of them, and over those of
+#                 internal/enrich/about, so a page mustn't have anything that isn't under "has".
+#
+# Places: title, html (the first 64 KB of the page), generator, script (the address of a script, a style sheet or an icon), cookie (the name
+# of one) and header. All are regular expressions in Go's syntax. A number after a question mark is mostly the page's own, to get past a
+# cache, so it's no version. Wrong is worse than missing.
+format: 1
+technologies:
+  # Languages and frameworks of servers.
+  - name: PHP
+    kinds: [Programming languages]
+    signs:
+      - header: {X-Powered-By: '(?i)\bphp(?:/(\d[0-9.]+))?'}
+      - cookie: '^PHPSESSID$'
+    source: php.net/manual, expose_php and session.name
+    pages:
+      - header: {X-Powered-By: PHP/8.3.1}
+        has: [PHP 8.3.1]
+      - header: {Set-Cookie: PHPSESSID=1; path=/}
+        has: [PHP]
+
+  - name: Express
+    kinds: [Web frameworks]
+    signs:
+      - header: {X-Powered-By: '^Express$'}
+    source: expressjs/express, lib/application.js
+    pages:
+      - header: {X-Powered-By: Express}
+        has: [Express]
+
+  - name: Next.js
+    kinds: [Web frameworks]
+    signs:
+      - header: {X-Powered-By: '^Next\.js(?: (\d[0-9.]+))?'}
+      - script: '/_next/static/'
+    source: vercel/next.js, packages/next/src/server/send-payload.ts, and nextjs.org/docs, assetPrefix
+    pages:
+      - header: {X-Powered-By: Next.js}
+        has: [Next.js]
+      - html: <script src="/_next/static/chunks/webpack-0a1b2c3d4e5f6071.js" async=""></script>
+        has: [Next.js]
+
+  - name: ASP.NET
+    kinds: [Web frameworks]
+    signs:
+      - header: {X-AspNet-Version: '^(\d[0-9.]+)$'}
+      - header: {X-Powered-By: '^ASP\.NET$'}
+      - cookie: '^ASP\.NET_SessionId$'
+      - html: '<input type="hidden" name="__VIEWSTATE"'
+    source: learn.microsoft.com, httpRuntime enableVersionHeader, sessionState cookieName, and Page.ViewState
+    pages:
+      - header: {X-AspNet-Version: 4.0.30319, X-Powered-By: ASP.NET}
+        has: [ASP.NET 4.0.30319]
+      - header: {X-Powered-By: ASP.NET}
+        has: [ASP.NET]
+      - header: {Set-Cookie: ASP.NET_SessionId=1; path=/; HttpOnly}
+        has: [ASP.NET]
+      - html: <form method="post" action="./login.aspx" id="form1"><input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="1" />
+        has: [ASP.NET]
+
+  - name: Java
+    kinds: [Programming languages]
+    signs:
+      - cookie: '^JSESSIONID$'
+    source: Jakarta Servlet specification, 7.1.1 Cookies
+    pages:
+      - header: {Set-Cookie: JSESSIONID=1; Path=/; HttpOnly}
+        has: [Java]
+
+  - name: Laravel
+    kinds: [Web frameworks]
+    signs:
+      - cookie: '^laravel[_-]session$'
+    source: laravel/laravel, config/session.php, 10 and 12
+    pages:
+      - header: {Set-Cookie: laravel_session=1; path=/; httponly}
+        has: [Laravel]
+      - header: {Set-Cookie: laravel-session=1; path=/; httponly}
+        has: [Laravel]
+
+  - name: Django
+    kinds: [Web frameworks]
+    signs:
+      - cookie: '^csrftoken$'
+      - html: '<input type="hidden" name="csrfmiddlewaretoken"'
+    source: django/django, django/conf/global_settings.py and django/template/defaulttags.py
+    pages:
+      - header: {Set-Cookie: csrftoken=1; Path=/; SameSite=Lax}
+        has: [Django]
+      - html: <form method="post"><input type="hidden" name="csrfmiddlewaretoken" value="1">
+        has: [Django]
+
+  # Between the browser and the application.
+  - name: Varnish
+    kinds: [Caching]
+    signs:
+      - header: {X-Varnish: '^\d'}
+    source: varnish-cache.org/docs, X-Varnish
+    pages:
+      - header: {X-Varnish: '1'}
+        has: [Varnish]
+
+  - name: Basic
+    kinds: [Authentication]
+    signs:
+      - header: {WWW-Authenticate: '(?i)^basic\b'}
+    source: RFC 7617
+    pages:
+      - header: {WWW-Authenticate: Basic realm="lab"}
+        has: [Basic]
+
+  - name: Digest
+    kinds: [Authentication]
+    signs:
+      - header: {WWW-Authenticate: '(?i)^digest\b'}
+    source: RFC 7616
+    pages:
+      - header: {WWW-Authenticate: 'Digest realm="lab", nonce="1"'}
+        has: [Digest]
+
+  # Sites and wikis.
+  - name: WordPress
+    kinds: [CMS]
+    signs:
+      - generator: '^WordPress(?: (\d[0-9.]+))?'
+      - script: '/wp-(?:content|includes)/'
+    source: WordPress/WordPress, wp-includes/general-template.php and script-loader.php
+    pages:
+      - html: <meta name="generator" content="WordPress 6.4.2" />
+        has: [WordPress 6.4.2]
+      - html: <script src="https://www.example.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1" id="jquery-core-js"></script><script src="https://www.example.com/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1" id="jquery-migrate-js"></script>
+        has: [WordPress, jQuery 3.7.1]
+
+  - name: Drupal
+    kinds: [CMS]
+    signs:
+      - header: {X-Generator: '^Drupal(?: (\d+))?'}
+      - generator: '^Drupal(?: (\d+))?'
+    source: drupal/drupal, core/modules/system and FinishResponseSubscriber.php
+    pages:
+      - header: {X-Generator: 'Drupal 10 (https://www.drupal.org)'}
+        has: [Drupal 10]
+      - html: <meta name="Generator" content="Drupal 11 (https://www.drupal.org)" />
+        has: [Drupal 11]
+
+  - name: Joomla
+    kinds: [CMS]
+    signs:
+      - generator: '^Joomla!(?: - Open Source Content Management(?: - Version (\d[0-9.]+))?)?'
+    source: joomla/joomla-cms, libraries/src/Application/SiteApplication.php
+    pages:
+      - html: <meta name="generator" content="Joomla! - Open Source Content Management">
+        has: [Joomla]
+      - html: <meta name="generator" content="Joomla! - Open Source Content Management - Version 5.0.1">
+        has: [Joomla 5.0.1]
+
+  - name: Ghost
+    kinds: [CMS]
+    signs:
+      - generator: '^Ghost (\d[0-9.]*)$'
+    source: TryGhost/Ghost, ghost_head.js
+    pages:
+      - html: <meta name="generator" content="Ghost 5.75">
+        has: [Ghost 5.75]
+
+  - name: Hugo
+    kinds: [Static site generator]
+    signs:
+      - generator: '^Hugo (\d[0-9.]+)'
+    source: gohugo.io/functions/hugo/generator
+    pages:
+      - html: <meta name="generator" content="Hugo 0.121.1">
+        has: [Hugo 0.121.1]
+
+  - name: Jekyll
+    kinds: [Static site generator]
+    signs:
+      - generator: '^Jekyll(?: v(\d[0-9.]+))?$'
+    source: jekyll/jekyll-seo-tag, lib/template.html
+    pages:
+      - html: <meta name="generator" content="Jekyll v4.3.2" />
+        has: [Jekyll 4.3.2]
+
+  - name: MediaWiki
+    kinds: [Wikis]
+    signs:
+      - generator: '^MediaWiki(?: (\d[0-9.]+))?'
+    source: wikimedia/mediawiki, includes/Output/OutputPage.php
+    pages:
+      - html: <meta name="generator" content="MediaWiki 1.41.0"/>
+        has: [MediaWiki 1.41.0]
+
+  - name: DokuWiki
+    kinds: [Wikis]
+    signs:
+      - generator: '^DokuWiki$'
+    source: dokuwiki/dokuwiki, inc/template.php
+    pages:
+      - html: <meta name="generator" content="DokuWiki"/>
+        has: [DokuWiki]
+
+  # What runs in the browser.
+  - name: jQuery
+    kinds: [JavaScript libraries]
+    file: jquery
+    signs:
+      - script: '/wp-includes/js/jquery/jquery(?:\.min)?\.js\?ver=(\d+\.\d+\.\d+)$' # WordPress has its own copy, with its version there
+      - script: '(?i)(?:^|/)jquery[.-][a-z][\w.-]*\.js(?:\?|$)' # its plugins, which need it
+    source: jquery.com/download, learn.jquery.com/plugins, and WordPress/WordPress, wp-includes/script-loader.php
+    pages:
+      - html: <script src="https://code.jquery.com/jquery-3.6.0.min.js" crossorigin="anonymous"></script>
+        has: [jQuery 3.6.0]
+      - html: <script src="//ajax.googleapis.com/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
+        has: [jQuery 1.12.4]
+      - html: <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+        has: [jQuery 3.7.1]
+      - html: <script src="https://cdn.jsdelivr.net/npm/jquery@3/dist/jquery.min.js"></script><script src="/js/jquery.min.js?v=8.2.1"></script>
+        has: [jQuery]
+      - html: <script src="/static/js/jquery.validate.min.js"></script>
+        has: [jQuery]
+      - html: <script src="/wp-includes/js/jquery/jquery.min.js?ver=3.6.4"></script>
+        has: [jQuery 3.6.4, WordPress]
+
+  - name: Bootstrap
+    kinds: [UI frameworks]
+    file: bootstrap(?:\.bundle)?
+    folder: bootstrap
+    versioned: true
+    signs:
+      - script: '(?i)/bootstrap(?:\.bundle)?(?:\.min\.(?:js|css)|\.css)(?:\?|$)' # bootstrap.js alone is what others call the start of theirs
+    source: getbootstrap.com/docs, Download
+    pages:
+      - html: <link rel="stylesheet" href="/assets/bootstrap-5.3.2-dist/css/bootstrap.min.css">
+        has: [Bootstrap 5.3.2]
+      - html: <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+        has: [Bootstrap 5.3.2]
+      - html: <link rel="stylesheet" href="/css/bootstrap.min.css?v=1700000000">
+        has: [Bootstrap]
+      - html: <script src="/app/bootstrap.js"></script>
+        has: []
+
+  - name: React
+    kinds: [JavaScript frameworks]
+    file: react(?:-dom)?
+    signs:
+      - html: '<div id="(?:root|app)" data-reactroot="">'
+    source: legacy.reactjs.org/docs/cdn-links.html, and facebook/react 16, ReactDOMServer
+    pages:
+      - html: <script crossorigin src="https://unpkg.com/react@18.2.0/umd/react.production.min.js"></script>
+        has: [React 18.2.0]
+      - html: <script src="/js/react-dom.production.min.js"></script>
+        has: [React]
+      - html: <div id="root" data-reactroot="">
+        has: [React]
+
+  - name: Vue.js
+    kinds: [JavaScript frameworks]
+    file: vue(?:\.runtime)?
+    signs:
+      - html: '<div id="app" data-(?:v-app=""|server-rendered="true")'
+    source: vuejs.org/guide, Using Vue from CDN, and vuejs/core, runtime-dom
+    pages:
+      - html: <script src="https://unpkg.com/vue@3.4.0/dist/vue.global.prod.js"></script>
+        has: [Vue.js 3.4.0]
+      - html: <div id="app" data-server-rendered="true">
+        has: [Vue.js]
+
+  - name: Angular
+    kinds: [JavaScript frameworks]
+    signs:
+      - html: '<[a-z][\w-]* [^>]{0,300}\bng-version="(\d[0-9.]+)'
+    source: angular/angular, packages/core/src/render3/component_ref.ts
+    pages:
+      - html: <app-root _nghost-ng-c1 ng-version="17.0.8" ng-server-context="ssg">
+        has: [Angular 17.0.8]
+
+  - name: AngularJS
+    kinds: [JavaScript frameworks]
+    file: angular
+    folder: angular(?:\.?js)?
+    source: docs.angularjs.org/misc/downloading
+    pages:
+      - html: <script src="//ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+        has: [AngularJS 1.8.2]
+      - html: <script src="/js/angular.min.js"></script>
+        has: [AngularJS]
+
+  - name: Font Awesome
+    kinds: [Font scripts]
+    file: font-?awesome
+    signs:
+      - script: '(?i)/(?:fontawesome-(?:free|pro)[@-])v?(\d+\.\d+\.\d+)[^/]*/'
+      - script: '^https?://use\.fontawesome\.com/releases/v(\d+\.\d+\.\d+)/'
+      - script: '^https?://kit\.fontawesome\.com/'
+    source: docs.fontawesome.com, Web, Host Yourself and Use a Kit
+    pages:
+      - html: <link rel="stylesheet" href="/font-awesome-4.7.0/css/font-awesome.min.css">
+        has: [Font Awesome 4.7.0]
+      - html: <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
+        has: [Font Awesome 6.4.0]
+      - html: <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css">
+        has: [Font Awesome 5.15.4]
+      - html: <script src="https://kit.fontawesome.com/0a1b2c3d4e.js" crossorigin="anonymous"></script>
+        has: [Font Awesome]

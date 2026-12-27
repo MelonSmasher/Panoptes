@@ -46,6 +46,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/outbox"
 	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
+	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
 	"github.com/melonsmasher/panoptes/internal/vulns/feed"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
 )
@@ -780,6 +781,8 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 	first := map[string]int{} // the first of these with this software
 	var different []int       // these
 	vendors, products = []string{}, []string{}
+	seenDistro := map[cpe.DistroKey]bool{}
+	var distroKeys []cpe.DistroKey
 	for n, i := range some {
 		key := software[i].Key()
 		if k, ok := first[key]; ok {
@@ -788,10 +791,18 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 		}
 		first[key], result[n] = n, map[string]found{}
 		different = append(different, n)
+		if dp, ok := software[i].DistroPackage(); ok && !seenDistro[dp.DistroKey] {
+			seenDistro[dp.DistroKey] = true
+			distroKeys = append(distroKeys, dp.DistroKey)
+		}
 		for _, name := range names[i] {
 			vendor, product, _ := strings.Cut(name, ":")
 			vendors, products = append(vendors, vendor), append(products, product)
 		}
+	}
+	distroFixes, err := v.loadDistroFixes(ctx, distroKeys)
+	if err != nil {
+		return false, false, err
 	}
 	rows, _ := v.Query(ctx, `
 		SELECT c.cve_id, left(c.description, 600), c.published_at, c.configurations, c.vendor_configurations, w.products, k.cve_id IS NOT NULL FROM (
@@ -816,6 +827,9 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 				if m, ok = software[i].Speaking(m.Reconsider(c.words), c.words); !ok {
 					continue
 				}
+				if m, ok = software[i].ByDistro(m, c.id, distroFixes); !ok {
+					continue
+				}
 				if c.exploited && m.WithoutRepair() {
 					m.Confidence = match.Likely // attackers don't wait until somebody names one
 				}
@@ -830,6 +844,46 @@ func (v *visit) compare(ctx context.Context) (changed, over bool, err error) {
 	v.spent /= written
 	changed, err = v.replace(ctx, some, result, over)
 	return changed, over, err
+}
+
+// loadDistroFixes fetches the published package-level repair rows for one device's exact Debian/Ubuntu banners.
+func (v *visit) loadDistroFixes(ctx context.Context, keys []cpe.DistroKey) (map[cpe.DistroKey]match.PackageFixes, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	distros, releases, pkgs := make([]string, len(keys)), make([]string, len(keys)), make([]string, len(keys))
+	for i, k := range keys {
+		distros[i], releases[i], pkgs[i] = k.Distro, k.Release, k.Package
+	}
+	stale := map[string]bool{}
+	srows, _ := v.Query(ctx, `SELECT source, as_of FROM vuln_sources WHERE source = ANY ($1)`, distros)
+	var src string
+	var asOf *time.Time
+	if _, err := pgx.ForEachRow(srows, []any{&src, &asOf}, func() error {
+		stale[src] = asOf == nil || v.now.Sub(asOf.UTC()) > 7*24*time.Hour
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading distro source freshness: %w", err)
+	}
+	rows, _ := v.Query(ctx, `
+		SELECT f.distro, f.release, f.package, f.cve_id, f.status, f.fixed_version
+		FROM vuln_distro_fixes f
+		JOIN (SELECT DISTINCT * FROM unnest($1::text[], $2::text[], $3::text[]) AS k (distro, release, package)) k
+			USING (distro, release, package)`, distros, releases, pkgs)
+	grouped := map[cpe.DistroKey][]match.PackageFixRow{}
+	var k cpe.DistroKey
+	var r match.PackageFixRow
+	if _, err := pgx.ForEachRow(rows, []any{&k.Distro, &k.Release, &k.Package, &r.CVE, &r.Status, &r.FixedVersion}, func() error {
+		grouped[k] = append(grouped[k], r)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading distro package fixes: %w", err)
+	}
+	out := make(map[cpe.DistroKey]match.PackageFixes, len(grouped))
+	for k, list := range grouped {
+		out[k] = match.BuildPackageFixes(list, stale[k.Distro])
+	}
+	return out, nil
 }
 
 // A saved service and a live one can have the same address and port. Each has its own turn.

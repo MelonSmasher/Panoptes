@@ -6,8 +6,8 @@ the result.
 
 **Decision.**
 
-- **Ten tables have no `org_id`:** `vuln_sources`, `vuln_bundle`, `vuln_cves`, `vuln_support`,
-  `vuln_cve_products`, `vuln_cve_named`, `vuln_kev`, `vuln_epss`, `vuln_nvd_load` and `vuln_nvd_incoming`. They're
+- **Eleven tables have no `org_id`:** `vuln_sources`, `vuln_bundle`, `vuln_cves`, `vuln_support`,
+  `vuln_distro_fixes`, `vuln_cve_products`, `vuln_cve_named`, `vuln_kev`, `vuln_epss`, `vuln_nvd_load` and `vuln_nvd_incoming`. They're
   copies of public data, and how far each copy has got. The rule about `org_id` is there to keep
   one organization's data from another, and a public CVE belongs to nobody. `internal/db` lists
   them by name, with a reason for each.
@@ -15,7 +15,8 @@ the result.
 - **Only the role `vulndata` writes those tables.** Its login belongs to `panoptes_vulndata`, which
   can do all that `panoptes_app` can, and that. Every other process only reads them.
 - **`vulndata` is the only one that connects to the internet,** and only to
-  `services.nvd.nist.gov`, `www.cisa.gov` and `epss.empiricalsecurity.com`, over HTTPS. So it runs in
+  `services.nvd.nist.gov`, `www.cisa.gov`, `epss.empiricalsecurity.com`, `endoflife.date`,
+  `security-tracker.debian.org` and `security-metadata.canonical.com`, over HTTPS. So it runs in
   a process of its own, and only when it's asked for.
 - **New data counts only when it's whole.** It's checked first, and then replaces the old in one
   transaction. A load of the NVD takes many requests, so it's kept aside until the last one, and
@@ -70,7 +71,7 @@ the result.
 - **What's on a switch or a camera is its maker's, and no distribution's.** OpenSSH 8.0 without another word is Red Hat's on a computer,
   and on a switch it's what the maker has put there. So the matcher asks who has made the device, once that's certain. Makers that also sell
   computers don't count, and whatever names its distribution itself is still that one's.
-- **What to do is one line for each piece of software:** "Update X to at least Y." Y isn't the highest version in the
+- **What to do is one line for each piece of software:** "Update X to Y." Y isn't the highest version in the
   list, but the lowest one that no record about the product is sure about, so that nobody updates and finds the next
   list. `match.RepairOf` asks the matcher itself, once for each version that a record names, so everything that holds for
   a match holds here. It's worked out when somebody opens the page. If the records of a branch all begin after this version,
@@ -93,6 +94,17 @@ the result.
 - **It's only a doubt while somebody repairs it.** `match/repairs.go` has Debian's releases, by the versions that only
   they had, with the end of their long-term support. What was published later is likely, although some pay
   for longer support. Ubuntu's longer support is free for a few machines, so it isn't in there, and neither is Red Hat's.
+- **When a Debian or Ubuntu SSH banner names its exact package revision, its distribution's tracker decides.**
+  `vulndata` mirrors Debian's Security Tracker JSON and Canonical's per-release Ubuntu CVE OVAL once a day at a
+  random minute (conditionally, one at a time, streaming, filtered to `openssh`), and offline bundles carry them too.
+  Package versions are compared by Debian Policy 5.6.12, with the epoch (`1:`) that the banner leaves out. An entry with
+  another epoch decides nothing. Debian 13's sshd says 10.0p2 and its package is called 10.0p1, so `cpe/dpkg.go` has both
+  for each release. Repaired and explicitly `not_affected` CVEs disappear; confirmed unrepaired CVEs lose the
+  `packaged` caveat and become `likely` (for Debian `open` entries without a fix version, only when urgency is `low`,
+  `medium` or `high`, there is no `nodsa`, and the NVD's version range matches too). Release-day builds, backports,
+  FIPS, Raspbian, ignored/postponed/undetermined entries and any CVE missing from a feed stay `possible`. After seven days without news from a feed, only what was repaired still counts. If a
+  scan has just seen that Terrapin is possible, the banner doesn't change that. The first load
+  and rule bumps route into the digest so nothing floods alerts.
 - **OpenSSH for Windows from GitHub is what its makers have released,** because Windows doesn't update it. Its banner is the
   same for 9.8.1, 9.8.2 and 9.8.3, so a repair that only came with one of those looks as if it were missing.
 - **Some packages take over their makers' new versions:** MariaDB, MySQL and PostgreSQL. If a newer version of the

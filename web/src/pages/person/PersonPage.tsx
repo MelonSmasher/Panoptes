@@ -5,8 +5,11 @@ import { Link, useSearchParams } from "react-router";
 import { allTimes, fewTimes, personConnectionsQuery, useConnections } from "../../api/connections";
 import { dayOf, useWhose, type HasDevice, type Person } from "../../api/whose";
 import { useSession } from "../../auth/SessionGate";
+import { momentWords } from "../../parts/dates";
 import { DeviceName } from "../../parts/DeviceName";
 import { RefusedLately } from "../../parts/RefusedLately";
+import { Table } from "../../parts/Table";
+import { capital } from "../../parts/words";
 import { ErrorNotice, Notice } from "../../shell/Notice";
 import { TopBar } from "../../shell/TopBar";
 import { useTitle } from "../../shell/useTitle";
@@ -67,13 +70,6 @@ function Loaded({ person: { name, fullName, department, goneAt, accountId, count
   const others = devices.filter((d) => !d.theirs);
   // A device can be somebody's by their account, or by their name if somebody typed that before they ever signed in.
   const search = termFor("person.id", accountId || name) + (accountId && `,${writeValue(name)}`);
-  const more = (shown: number, of: number) =>
-    shown < of && (
-      <p className="somebody__more">
-        <span className="quiet">{shown.toLocaleString("en")} of {of.toLocaleString("en")}</span>{" "}
-        <button className="word" type="button" disabled={waits} onClick={onMore}>Show more</button>
-      </p>
-    );
   return (
     <article className="somebody">
       <header className="device__head">
@@ -114,16 +110,14 @@ function Loaded({ person: { name, fullName, department, goneAt, accountId, count
         )}
       </header>
       {accountId && <RefusedLately accountId={accountId} />}
-      <Part title="Their devices" empty="No device is known to be theirs." devices={theirs}>
+      <Part title="Their devices" empty="No device is known to be theirs." devices={theirs} total={total} theirs waits={waits} onMore={onMore}>
         {theirs.length > 0 && (
           <p className="somebody__search">
-            <Link to={searchPath(search)}>Show in the search</Link> <span className="quiet">only those seen lately</span>
+            <Link to={searchPath(search)}>Show in the search</Link>
           </p>
         )}
       </Part>
-      {more(theirs.length, total)}
-      {others.length > 0 && <Part title="Also signed in on" devices={others} />}
-      {more(others.length, totalOthers)}
+      {others.length > 0 && <Part title="Also signed in on" devices={others} total={totalOthers} waits={waits} onMore={onMore} />}
       <Times accountId={accountId} name={name} />
     </article>
   );
@@ -141,8 +135,19 @@ function Times(of: { accountId: string; name: string }) {
   );
 }
 
-function Part({ title, devices, empty, children }: { title: string; devices: HasDevice[]; empty?: string; children?: ReactNode }) {
+const week = 7 * 86_400_000;
+/** So many are always there, whenever that was. */
+const few = 5;
+
+/** The devices of the last week, and the others once somebody asks. */
+function Part({ title, devices, total, theirs = false, empty, waits, onMore, children }: { title: string; devices: HasDevice[]; total: number; theirs?: boolean; empty?: string; waits: boolean; onMore: () => void; children?: ReactNode }) {
   const id = useId();
+  const [all, setAll] = useState(false);
+  const lately = devices.filter((d) => d.last && Date.now() - d.last.getTime() < week).length;
+  const shown = all ? devices : devices.slice(0, Math.max(few, lately));
+  // Where they signed in last comes first, so there's nothing newer among those that are left.
+  const left = total - shown.length;
+  const more = () => (shown.length < devices.length ? setAll(true) : onMore());
   return (
     <section className="somebody__part" aria-labelledby={id}>
       <div className="somebody__title">
@@ -152,57 +157,45 @@ function Part({ title, devices, empty, children }: { title: string; devices: Has
       {devices.length === 0 ? (
         <p>{empty}</p>
       ) : (
-        <ul>
-          {devices.map((d) => (
-            <li key={d.device.id} className={d.hidden ? "somebody__device somebody__device--gone" : "somebody__device"}>
-              <p className="somebody__name loud">
-                <DeviceLink of={d} />
-              </p>
-              <div className="somebody__about">
-              <p>
-                {whose(d)}
-                {d.byHand && (
-                  <span className="quiet">
-                    {" "}
-                    <Untrusted text={d.byHand.by || "Somebody"} /> said so <Ago date={d.byHand.at} />.
-                  </span>
-                )}
-              </p>{" "}
-              <p className="quiet">
-                {[d.type && kindName(d.type), d.site?.name, d.hidden && "hidden"].filter((w) => w).map((w, i) => (
-                  <span key={i}>
-                    {i > 0 && ", "}
-                    <Untrusted text={w as string} />
-                  </span>
-                ))}
-              </p>
-              </div>
-              <p className="somebody__when">
-                {d.last ? (
-                  <>
-                    <Ago date={d.last} />
-                    {d.days > 0 && <span className="quiet">On {d.days} of the last 90 days</span>}
-                  </>
-                ) : (
-                  <span className="quiet">Never signed in on it</span>
-                )}
-              </p>
-            </li>
-          ))}
-        </ul>
+        <div className="somebody__devices">
+          <Table label={title} columns={["Device", "Kind", "Site", "Whose", ...(theirs ? ["Since"] : []), "How often", "Last sign-in"]}>
+            {shown.map((d) => (
+              <tr key={d.device.id} className={d.hidden ? "somebody__gone" : undefined}>
+                <th scope="row">
+                  <DeviceLink of={d} />
+                  {d.hidden && <span className="quiet"> hidden</span>}
+                </th>
+                <td>{d.type && <Untrusted text={capital(kindName(d.type))} />}</td>
+                <td>{d.site && <Untrusted text={d.site.name} />}</td>
+                <td>
+                  {whose[d.ownership]}
+                  {d.byHand && (
+                    <span className="quiet" title={`Since ${momentWords(d.byHand.at)}`}>
+                      {whose[d.ownership] && ", "}says <Untrusted text={d.byHand.by || "somebody"} />
+                    </span>
+                  )}
+                </td>
+                {theirs && <td data-label="Since">{d.since && !d.byHand && <>{dayOf(d.since).replace(/^on /, "")}{d.atLeast && " or before"}</>}</td>}
+                <td className="somebody__often">{d.days > 0 && `${d.days} of 90 days`}</td>
+                <td className="somebody__last">{d.last ? <Ago date={d.last} /> : <span className="quiet">Never</span>}</td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      )}
+      {left > 0 && (
+        <p className="somebody__more">
+          <button className="word" type="button" disabled={waits} onClick={more}>
+            Show more, {left.toLocaleString("en")} {left === 1 ? "is" : "are"} left
+          </button>
+        </p>
       )}
     </section>
   );
 }
 
-/** Whose it is, and since when it's this person's. That nobody knows whose it is goes without saying. */
-function whose({ ownership, theirs, byHand, since, atLeast }: HasDevice): ReactNode {
-  const is = { company: "The company's", personal: "Personal", unknown: "" }[ownership];
-  if (!theirs) return is && `${is}.`;
-  const has = ownership === "personal" ? "theirs" : byHand ? "they have it" : "mainly used by them";
-  const words = is ? `${is}, ${has}` : has[0]!.toUpperCase() + has.slice(1);
-  return `${words}${since && !byHand ? ` since ${atLeast ? "at least " : ""}${dayOf(since).replace(/^on /, "")}` : ""}.`;
-}
+/** That nobody knows whose it is goes without saying. */
+const whose: Record<HasDevice["ownership"], string> = { company: "Company", personal: "Personal", unknown: "" };
 
 const DeviceLink = ({ of: { device } }: { of: HasDevice }) => (
   <Link to={`/device/${encodeURIComponent(device.id)}`}>

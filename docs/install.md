@@ -174,7 +174,7 @@ docker save panoptes-decoder | ssh worker.example docker load
 
 ## 10. Look for known vulnerabilities
 
-This downloads data about them from `services.nvd.nist.gov`, `www.cisa.gov`, `epss.empiricalsecurity.com` and `endoflife.date`:
+This downloads data about them from `services.nvd.nist.gov`, `www.cisa.gov`, `epss.empiricalsecurity.com`, `endoflife.date`, `security-tracker.debian.org` and `security-metadata.canonical.com`:
 
 ```sh
 deploy/compose/setup.sh --vulnerabilities

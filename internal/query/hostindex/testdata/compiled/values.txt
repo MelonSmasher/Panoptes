@@ -451,6 +451,29 @@
 > app:grafana -app.version:13.4.1
   {0: +services#0.service.0[{+services.app.name has "grafana" -{"regexp": {"services.app.version": {"flags": "NONE", "value": "13\\.4\\.1([^0-9].*)?"}}}}]}
 
+# A name with its version, by what it begins with. The name alone is any version of it.
+
+> http.component:jquery
+  {0: +services#0.service.0[services.http.component is "jquery"]}
+
+> http.component:"jQuery 3.6.0"
+  {0: +services#0.service.0[(services.http.component is "jQuery 3.6.0" OR {"regexp": {"services.http.component_version": {"flags": "NONE", "value": "jquery\\ 3\\.6\\.0([^0-9].*)?"}}})]}
+
+> http.component:"jquery 3",php
+  {0: +services#0.service.0[(services.http.component in ["jquery 3", "php"] OR {"regexp": {"services.http.component_version": {"flags": "NONE", "value": "jquery\\ 3([^0-9].*)?"}}})]}
+
+> http.component_version:"jQuery 3.6.0"
+  {0: +services#0.service.0[{"regexp": {"services.http.component_version": {"flags": "NONE", "value": "jquery\\ 3\\.6\\.0([^0-9].*)?"}}}]}
+
+> http.component_version:"jquery 3" -http.component_version:"jquery 3.7"
+  {0: +services#0.service.0[{+{"regexp": {"services.http.component_version": {"flags": "NONE", "value": "jquery\\ 3([^0-9].*)?"}}} -{"regexp": {"services.http.component_version": {"flags": "NONE", "value": "jquery\\ 3\\.7([^0-9].*)?"}}}}]}
+
+> http.component_version:jquery
+  {0: +services#0.service.0[{"regexp": {"services.http.component_version": {"flags": "NONE", "value": "jquery [0-9][^ ]*"}}}]}
+
+> http.component_version:jquery*
+  {0: +services#0.service.0[{"regexp": {"services.http.component_version": {"flags": "NONE", "value": "jquery\\* [0-9][^ ]*"}}}]}
+
 # What a device says of itself.
 
 > self.model:"play:3" self.maker:sonos

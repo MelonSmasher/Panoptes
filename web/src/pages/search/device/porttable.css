@@ -1,0 +1,110 @@
+.porttable :is(th, td) {
+  padding-block: 0.375rem;
+}
+
+/* Who's there gets what the others leave. */
+.porttable thead th:last-child {
+  width: 33%;
+}
+
+.porttable button {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.porttable button:hover .porttable__name {
+  text-decoration: var(--pointed);
+  text-underline-offset: 3px;
+}
+
+.porttable button > :first-child {
+  flex: none;
+}
+
+/* A name such as Gi1/0/2 stays in one piece, however little room there is. */
+.porttable__name .untrusted {
+  overflow-wrap: break-word;
+}
+
+.porttable__said {
+  min-width: 8rem;
+  max-width: 18rem;
+  overflow-wrap: break-word;
+}
+
+.porttable__state,
+.porttable__who {
+  font-weight: var(--strong);
+}
+
+.porttable .quiet {
+  font-weight: 400;
+}
+
+.porttable__pace {
+  white-space: nowrap;
+}
+
+.porttable__who a {
+  text-decoration: none;
+}
+
+.porttable__who a:hover {
+  text-decoration: var(--pointed);
+}
+
+.porttable__who > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+.porttable__who .faceplate__trouble {
+  font-weight: 400;
+}
+
+/* The port and how it is, who's there, and then the rest. */
+@media (max-width: 43.75rem) {
+  .porttable tr {
+    padding-left: 2.625rem;
+  }
+
+  .porttable :is(th, td) {
+    padding-block: 0;
+  }
+
+  .porttable tbody th {
+    flex: 1 1 0;
+    margin-left: -2.625rem;
+  }
+
+  .porttable button {
+    min-height: 1.75rem;
+  }
+
+  .porttable .porttable__state {
+    max-width: 60%;
+    align-self: center;
+    text-align: right;
+  }
+
+  .porttable__who {
+    flex: 0 0 100%;
+    order: 1;
+  }
+
+  .porttable :is(.porttable__said, .porttable__pace, .porttable__vlans) {
+    min-width: 0;
+    order: 2;
+  }
+
+  .porttable__who a {
+    display: inline-block;
+  }
+}

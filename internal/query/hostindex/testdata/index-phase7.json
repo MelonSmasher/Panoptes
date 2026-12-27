@@ -460,6 +460,22 @@
                 "normalizer": "lowercase",
                 "type": "keyword"
               },
+              "component_version": {
+                "copy_to": "all",
+                "doc_values": false,
+                "fields": {
+                  "folded": {
+                    "ignore_above": 256,
+                    "index": false,
+                    "normalizer": "lowercase",
+                    "type": "keyword"
+                  },
+                  "raw": {"ignore_above": 256, "index": false, "type": "keyword"}
+                },
+                "ignore_above": 1024,
+                "normalizer": "lowercase",
+                "type": "keyword"
+              },
               "favicon": {"properties": {"hash": {"type": "integer"}}},
               "headers_hash": {"type": "integer"},
               "host": {

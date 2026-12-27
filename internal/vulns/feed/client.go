@@ -21,6 +21,8 @@ const (
 	kevURL     = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 	supportURL = "https://endoflife.date/api/v1/products/full"
 	epssURL    = "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
+	debianURL  = "https://security-tracker.debian.org/tracker/data/json"
+	ubuntuURL  = "https://security-metadata.canonical.com/oval"
 )
 
 const (
@@ -29,12 +31,16 @@ const (
 	// MaxWindow is the longest time between two changes that one question can cover.
 	MaxWindow = 120 * 24 * time.Hour
 
-	maxPage       = 512 << 20 // of the NVD; most have about 20 MB
-	maxKEV        = 64 << 20
-	maxEPSS       = 64 << 20 // compressed
-	maxEPSSPlain  = 1 << 30
-	maxRedirects  = 5
-	answerTimeout = 5 * time.Minute
+	maxPage            = 512 << 20 // of the NVD; most have about 20 MB
+	maxKEV             = 64 << 20
+	maxEPSS            = 64 << 20 // compressed
+	maxEPSSPlain       = 1 << 30
+	maxDebian          = 128 << 20 // compressed (~18 MB real)
+	maxDebianPlain     = 512 << 20 // uncompressed (~105 MB real)
+	maxUbuntuOVAL      = 64 << 20  // compressed per release (7-15 MB real)
+	maxUbuntuOVALPlain = 512 << 20 // uncompressed per release (~100-240 MB real)
+	maxRedirects       = 5
+	answerTimeout      = 5 * time.Minute
 )
 
 // The NVD allows 5 requests in 30 seconds, and 50 with a key. It asks for pauses in between, too.
@@ -52,6 +58,7 @@ type Client struct {
 	http                    *http.Client
 	key                     string
 	nvd, kev, epss, support string
+	debian, ubuntu          string
 
 	mu    sync.Mutex
 	next  time.Time // when the NVD can be asked again
@@ -65,7 +72,11 @@ func NewClient(key string) *Client {
 	// The NVD answers within seconds, or not at all.
 	transport.ResponseHeaderTimeout = time.Minute
 	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-	c := &Client{http: &http.Client{Transport: transport}, key: key, nvd: nvdURL, kev: kevURL, epss: epssURL, support: supportURL, pause: pause}
+	c := &Client{
+		http: &http.Client{Transport: transport}, key: key,
+		nvd: nvdURL, kev: kevURL, epss: epssURL, support: supportURL,
+		debian: debianURL, ubuntu: ubuntuURL, pause: pause,
+	}
 	if key != "" {
 		c.pause = pauseWithKey
 	}
@@ -212,6 +223,66 @@ func (c *Client) get(ctx context.Context, from string, most int64, read func(io.
 		return fmt.Errorf("feed: %s sends more after the end of the data", req.URL.Host)
 	}
 	return nil
+}
+
+// getConditional asks for one URL with optional If-Modified-Since / If-None-Match headers.
+// A 304 Not Modified answer returns notMod=true and err=nil without calling read.
+func (c *Client) getConditional(ctx context.Context, from string, most int64, since time.Time, etag string, gzipOK bool, read func(io.Reader, http.Header) error) (lastMod time.Time, gotETag string, notMod bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, from, nil)
+	if err != nil {
+		return time.Time{}, "", false, fmt.Errorf("feed: %w", err)
+	}
+	if req.URL.Scheme != "https" {
+		return time.Time{}, "", false, errors.New("feed: only https will do")
+	}
+	req.Header.Set("User-Agent", userAgent)
+	if gzipOK {
+		req.Header.Set("Accept-Encoding", "gzip")
+	}
+	if !since.IsZero() {
+		req.Header.Set("If-Modified-Since", since.UTC().Format(http.TimeFormat))
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return time.Time{}, "", false, fmt.Errorf("feed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotModified {
+		return time.Time{}, etag, true, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		e := &StatusError{Host: req.URL.Host, Status: resp.StatusCode}
+		if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && seconds > 0 {
+			e.Wait = min(time.Duration(seconds)*time.Second, time.Hour)
+		}
+		return time.Time{}, "", false, e
+	}
+	if resp.ContentLength > most {
+		return time.Time{}, "", false, fmt.Errorf("feed: %s sends %d bytes, more than the %d that are all right", req.URL.Host, resp.ContentLength, most)
+	}
+	body := &limited{r: resp.Body, left: most}
+	if err := read(body, resp.Header); err != nil {
+		return time.Time{}, "", false, err
+	}
+	rest, err := io.Copy(io.Discard, body)
+	if err != nil {
+		return time.Time{}, "", false, fmt.Errorf("feed: %s: %w", req.URL.Host, err)
+	}
+	if rest > 1024 {
+		return time.Time{}, "", false, fmt.Errorf("feed: %s sends more after the end of the data", req.URL.Host)
+	}
+	if lm := resp.Header.Get("Last-Modified"); lm != "" {
+		if t, err := http.ParseTime(lm); err == nil {
+			lastMod = t.UTC()
+		}
+	}
+	gotETag = clean(resp.Header.Get("ETag"), 120)
+	return lastMod, gotETag, false, nil
 }
 
 var errTooLong = errors.New("feed: it's longer than anything that's all right")

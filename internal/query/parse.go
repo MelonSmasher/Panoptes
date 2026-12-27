@@ -929,6 +929,8 @@ func (f *Field) wildcardHint() string {
 	switch {
 	case f.Dotted:
 		return f.Name + ":1.18 also finds 1.18.0"
+	case f.Named:
+		return f.Name + `:"jquery 3" also finds 3.6.0`
 	case f.Called:
 		return "name: finds a part of a name"
 	case f.Type == Keyword || f.Type == Exact || f.Type == Ref:

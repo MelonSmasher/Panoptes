@@ -7,9 +7,9 @@ import { Pivot } from "./Pivot";
 import "./sources.css";
 
 /** Each is a sentence with how old it is. */
-const short: Record<string, string> = { endoflife: "Support dates from endoflife.date are", nvd: "The NVD's records are", kev: "CISA's list of exploited ones is", epss: "EPSS's odds for the others are" };
+const short: Record<string, string> = { endoflife: "Support dates from endoflife.date are", debian: "Debian's package fixes are", ubuntu: "Ubuntu's package fixes are", nvd: "The NVD's records are", kev: "CISA's list of exploited ones is", epss: "EPSS's odds for the others are" };
 
-const names: Record<string, string> = { endoflife: "Support dates from endoflife.date", nvd: "Known vulnerabilities, from the NVD", kev: "Exploited ones, from CISA's catalog", epss: "How likely the others are to be exploited, from EPSS" };
+const names: Record<string, string> = { endoflife: "Support dates from endoflife.date", debian: "Debian package fixes", ubuntu: "Ubuntu package fixes", nvd: "Known vulnerabilities, from the NVD", kev: "Exploited ones, from CISA's catalog", epss: "How likely the others are to be exploited, from EPSS" };
 
 /** Whether there's anything to compare devices with. */
 export const hasData = (data: VulnerabilityData): boolean => data.sources.some((s) => s.name === "nvd" && s.asOf !== undefined);
@@ -27,7 +27,9 @@ function trouble({ asOf, problem, old, quiet }: DataSource): ReactNode {
   return problem ? <>the last update failed: <Untrusted text={problem} /></> : undefined;
 }
 
-const listed = (sources: DataSource[]): DataSource[] => [...Object.keys(names).filter((name) => name !== "endoflife" || sources.some((s) => s.name === name)).map((name) => sources.find((s) => s.name === name) ?? { name }), ...sources.filter((s) => !(s.name in names))];
+const optional = new Set(["endoflife", "debian", "ubuntu"]);
+
+const listed = (sources: DataSource[]): DataSource[] => [...Object.keys(names).filter((name) => !optional.has(name) || sources.some((s) => s.name === name)).map((name) => sources.find((s) => s.name === name) ?? { name }), ...sources.filter((s) => !(s.name in names))];
 
 function Problems({ sources }: { sources: DataSource[] }) {
   return listed(sources).map((source) => {

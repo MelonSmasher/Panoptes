@@ -246,6 +246,9 @@ message Favicon {
 message HttpComponent {
   string name = 1;
   repeated string categories = 2;
+  // Empty if the page doesn't say. It's only for showing and searching: whether a page is open to a library's vulnerabilities depends on
+  // what it does with it.
+  string version = 3;
 }
 
 message Ssl {

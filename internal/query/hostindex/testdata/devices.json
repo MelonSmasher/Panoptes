@@ -51,7 +51,7 @@
       {"ip": "192.0.2.31", "aspace": {"id": "a-1", "name": "main"}, "state": "open"}
     ],
     "services": [
-      {"port": 443, "transport": "tcp", "protocol": "http", "source": "active", "product": "nginx", "http": {"title": "Staff Login", "status": 200, "component": ["Bootstrap"], "favicon": {"hash": -573771547}}, "data": "HTTP/1.1 200 OK Server: nginx"},
+      {"port": 443, "transport": "tcp", "protocol": "http", "source": "active", "product": "nginx", "http": {"title": "Staff Login", "status": 200, "component": ["Bootstrap", "jQuery UI", "PHP"], "component_version": ["Bootstrap 5.3.2", "jQuery UI 1.13.2"], "favicon": {"hash": -573771547}}, "data": "HTTP/1.1 200 OK Server: nginx"},
       {"port": 443, "transport": "tcp", "protocol": "http", "source": "active", "product": "nginx", "http": {"title": "Staff Login", "status": 200}, "data": "HTTP/1.1 200 OK Server: nginx"},
       {"port": 80, "transport": "tcp", "protocol": "http", "source": "active", "product": "Apache httpd", "http": {"title": "Welcome", "status": 301}, "data": "HTTP/1.1 301 Moved Server: Apache"}
     ]

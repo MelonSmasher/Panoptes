@@ -50,8 +50,3 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.shot--before {
-  width: min(8rem, 100%);
-  margin-top: var(--space-2);
-}

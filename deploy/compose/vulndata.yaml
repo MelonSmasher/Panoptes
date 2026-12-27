@@ -5,7 +5,8 @@
 # It fetches nothing until "setup.sh --vulnerabilities" turns that on. Then it asks these, over
 # HTTPS, and no others:
 #
-#   services.nvd.nist.gov, www.cisa.gov, epss.empiricalsecurity.com, endoflife.date
+#   services.nvd.nist.gov, www.cisa.gov, epss.empiricalsecurity.com, endoflife.date,
+#   security-tracker.debian.org, security-metadata.canonical.com
 #
 # Without internet access, the data can come in a file from another installation, which that one's
 # command vulndata-export writes. vulndata-keys makes the keys for it. In the file's directory:

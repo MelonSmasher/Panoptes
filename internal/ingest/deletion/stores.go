@@ -431,6 +431,7 @@ var Stores = append([]Store{
 	{Table: "device_batches", Fate: Apart, What: "a change to many devices, with how many they were", Columns: []string{"devices"}},
 	{Table: "workers", Fate: Apart, What: "how a worker is", Columns: []string{"guard_reach", "guard_reach_before"}},
 	{Table: "vuln_support", Fate: Apart, What: "published support dates", Columns: []string{"data"}},
+	{Table: "vuln_distro_fixes", Fate: Apart, What: "published distribution package repairs"},
 	{Table: "vuln_cves", Fate: Apart, What: "published vulnerabilities", Columns: []string{"configurations", "vendor_configurations", "statements", "match_hash"}},
 	{Table: "vuln_nvd_incoming", Fate: Apart, What: "published vulnerabilities", Columns: []string{"configurations", "vendor_configurations", "statements", "match_hash", "named"}},
 

@@ -1,64 +1,48 @@
-import { Entries, Entry, Part } from "../../../parts/Section";
 import { Untrusted } from "../../../text/Untrusted";
-import type { Update } from "../data/vulnerabilities";
 import { Pivot } from "../parts/Pivot";
+import { titleOf, whatItEnds, type Software } from "./bySoftware";
 
-/** One line for each piece of software: nobody repairs hundreds of vulnerabilities, they install one update. */
-export function WhatToUpdate({ updates }: { updates: Update[] }) {
-  if (updates.length === 0) return null;
+/** The head of some software with vulnerabilities: what to do about it, how many that ends, and where it is. */
+export function WhatToUpdate({ software, caveats = [] }: { software: Software; caveats?: string[] }) {
+  const { update, ports, vulnerabilities } = software;
   return (
-    <Part
-      title="What to update"
-      intro="The lowest versions without a likely vulnerability."
-    >
-      <Entries>
-        {updates.map((u) => (
-          <Entry key={`${u.product} ${u.version} ${u.ports.join()}`} name={sentence(u)}>
-            {u.exploited > 0 && (
-              <p className="entry__alarm">
-                {u.vulnerabilities === 1 ? "It has one that's" : `${u.exploited === 1 ? "One" : u.exploited.toLocaleString("en")} of its vulnerabilities ${u.exploited === 1 ? "is" : "are"}`} known to be exploited elsewhere.
-              </p>
-            )}
-            <p>
-              {ends(u)}
-              {u.ports.length > 0 && (
-                <>
-                  {" "}
-                  It's on {u.ports.length > 1 ? "ports" : "port"}{" "}
-                  {u.ports.map((port, i, all) => (
-                    <span key={port}>
-                      {i > 0 && (i === all.length - 1 ? " and " : ", ")}
-                      <Pivot filter="port" value={String(port)} />
-                    </span>
-                  ))}
-                  .
-                </>
-              )}
-            </p>
-            {u.oldestCounted && (
-              <p>
-                The maker only looks at versions from <Untrusted text={u.oldestCounted} /> on.
-              </p>
-            )}
-          </Entry>
-        ))}
-      </Entries>
-    </Part>
+    <div className="software__head">
+      <h3>
+        <Untrusted text={titleOf(software)} />
+      </h3>
+      {(update || ports.length > 0) && (
+        <p>
+          {update && <span className={update.exploited > 0 ? "entry__alarm" : undefined}>{whatItEnds(update, vulnerabilities)} </span>}
+          <OnPorts ports={ports} />
+        </p>
+      )}
+      {update?.oldestCounted && (
+        <p>
+          The maker only looks at versions from <Untrusted text={update.oldestCounted} /> on.
+        </p>
+      )}
+      {caveats.map((caveat) => (
+        <p key={caveat}>
+          <Untrusted text={caveat} />
+        </p>
+      ))}
+    </div>
   );
 }
 
-function ends({ atLeast, vulnerabilities, critical, unrepaired }: Update): string {
-  const many = vulnerabilities.toLocaleString("en");
-  if (atLeast && unrepaired > 0) {
-    const others = unrepaired === 1 ? "the other one, which attackers use" : `the other ${unrepaired.toLocaleString("en")}, which attackers use`;
-    return `That ends ${(vulnerabilities - unrepaired).toLocaleString("en")} of its ${many} likely vulnerabilities. No repair is known for ${others}.`;
-  }
-  if (vulnerabilities === 1) return `${atLeast ? "That ends its only" : "It has one"} likely vulnerability${critical ? ", which is critical" : ""}.`;
-  return `${atLeast ? `That ends all ${many} of its` : `It has ${many}`} likely vulnerabilities${critical ? `, ${critical === 1 ? "one" : critical.toLocaleString("en")} of them critical` : ""}.`;
-}
-
-function sentence({ product, version, atLeast, later }: Update): string {
-  const software = `${product || "the software"} ${version}`.trim();
-  if (!atLeast) return `No version that repairs ${software} is known`;
-  return later ? `Update ${software} to a version after ${atLeast}` : `Update ${software} to at least ${atLeast}`;
+/** Nothing for what the device runs itself, which is on no port. */
+export function OnPorts({ ports }: { ports: number[] }) {
+  if (ports.length === 0) return null;
+  return (
+    <span>
+      On {ports.length > 1 ? "ports" : "port"}{" "}
+      {ports.map((port, i, all) => (
+        <span key={port}>
+          {i > 0 && (i === all.length - 1 ? " and " : ", ")}
+          <Pivot filter="port" value={String(port)} />
+        </span>
+      ))}
+      .
+    </span>
+  );
 }

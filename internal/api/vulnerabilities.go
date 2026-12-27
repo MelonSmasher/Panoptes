@@ -76,8 +76,8 @@ func (s vulnerabilityService) GetVulnerabilityOverview(ctx context.Context, _ *c
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range []string{catalog.NVD, catalog.Exploited, catalog.Scores, catalog.Support} {
-		if name == catalog.Support && sources[name].TriedAt.IsZero() && sources[name].AsOf.IsZero() {
+	for _, name := range []string{catalog.NVD, catalog.Exploited, catalog.Scores, catalog.Support, catalog.Debian, catalog.Ubuntu} {
+		if (name == catalog.Support || name == catalog.Debian || name == catalog.Ubuntu) && sources[name].TriedAt.IsZero() && sources[name].AsOf.IsZero() {
 			continue
 		}
 		o := sources[name]

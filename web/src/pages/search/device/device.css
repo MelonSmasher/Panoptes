@@ -198,6 +198,33 @@
   grid-area: ours;
 }
 
+/* A switch has its ports on the right, and what answers below them. */
+.overview--switch {
+  grid-template-areas: "about right" "ours right";
+}
+
+.overview__right {
+  display: grid;
+  grid-area: right;
+  gap: var(--space-10);
+}
+
+.overview__right > * {
+  grid-area: auto;
+  min-width: 0;
+}
+
+.overview .overview__front h2 {
+  margin-bottom: 0;
+}
+
+.overview__use {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  align-items: baseline;
+}
+
 /* Beside the services, they're in sight. */
 .overview__tonotes {
   display: none;
@@ -638,6 +665,10 @@ p + .answer__said {
     row-gap: var(--space-10);
   }
 
+  .overview--switch {
+    grid-template-areas: "about" "right" "ours";
+  }
+
   .overview__tonotes {
     display: block;
     padding-top: var(--space-2);
@@ -650,6 +681,15 @@ p + .answer__said {
 }
 
 @media (max-width: 43.75rem) {
+  .overview--switch {
+    grid-template-areas: "front" "about" "right" "ours";
+  }
+
+  .overview--switch > .overview__front {
+    grid-area: front;
+    min-width: 0;
+  }
+
   .device__head {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.625rem;
@@ -716,18 +756,61 @@ p + .answer__said {
   }
 }
 
-/* Each of the moves that were summed up. */
+.timeline {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+.timeline thead th:nth-child(1) {
+  width: 10rem;
+}
+
+.timeline thead th:nth-child(2) {
+  width: 6.5rem;
+}
+
+.timeline thead th:nth-child(4) {
+  width: 5.25rem;
+}
+
+.timeline__time {
+  white-space: nowrap;
+}
+
+.timeline__what {
+  overflow-wrap: anywhere;
+}
+
+.table .timeline__before {
+  padding-block: var(--space-1);
+  vertical-align: top;
+}
+
+/* Each of those that were summed up. */
 .timeline__each ul {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
   gap: 0 var(--space-5);
   color: var(--quiet);
 }
 
-.log .timeline__each li {
-  display: block;
-  padding: 0;
-  border: 0;
+@media (max-width: 43.75rem) {
+  .timeline .timeline__again {
+    display: none;
+  }
+
+  .timeline__what {
+    flex: 1 1 0;
+  }
+
+  .timeline .timeline__time {
+    flex: 0 0 4.25rem;
+  }
+
+  .timeline__before {
+    flex: 0 0 4rem;
+  }
 }
 
 .whose {

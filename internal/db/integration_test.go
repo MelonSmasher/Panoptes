@@ -679,6 +679,7 @@ var public = map[string]string{
 	"vuln_cve_named":    "the products that others name in those records",
 	"vuln_cve_products": "the products in those records",
 	"vuln_support":      "published operating system support dates from endoflife.date",
+	"vuln_distro_fixes": "published package repair versions from Debian and Ubuntu",
 	"vuln_kev":          "CISA's catalog of exploited vulnerabilities, which is published",
 	"vuln_epss":         "FIRST's scores, which are published",
 	"vuln_nvd_load":     "how far a copy of the NVD has got",

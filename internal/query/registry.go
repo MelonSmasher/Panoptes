@@ -198,6 +198,11 @@ type Field struct {
 	TLS bool
 	// Dotted is set on a Keyword that's a version. "1.18" also finds 1.18.0 then, but not 1.180. In quotes, it's only itself.
 	Dotted bool
+	// Named is set on a Keyword that's a name with a version, such as "jQuery 3.6.0". Then "jquery 3" finds it too, and "jquery" finds all of
+	// them, but not "jQuery UI 1.13.2".
+	Named bool
+	// Versions is the Named filter that has the versions of what's in this one. A value with a version is looked for there as well.
+	Versions string
 	// CommasInValue is set when the value itself is a comma-separated list, so that an
 	// unquoted one isn't split.
 	CommasInValue bool
@@ -302,6 +307,11 @@ func NewRegistry(fields []*Field, dropped []Dropped) (*Registry, error) {
 	if r.freeText == nil {
 		return nil, fmt.Errorf("no field takes free text")
 	}
+	for _, f := range fields {
+		if v := r.byName[f.Versions]; f.Versions != "" && (v == nil || !v.Named || v.Group != f.Group || v.Phase > f.Phase) {
+			return nil, fmt.Errorf("filter %q: there are no versions of it in %q", f.Name, f.Versions)
+		}
+	}
 	return r, checkPaths(fields)
 }
 
@@ -319,6 +329,8 @@ func checkField(f *Field) error {
 		return fmt.Errorf("only a keyword can have a fixed set of values")
 	case (f.Read != nil || f.Dotted) && (f.Type != Keyword && f.Type != Exact || len(f.Values) > 0):
 		return fmt.Errorf("only a keyword without a fixed set of values can be read in its own way")
+	case (f.Named || f.Versions != "") && (f.Type != Keyword || len(f.Values) > 0 || f.Dotted || f.Read != nil):
+		return fmt.Errorf("only a plain keyword can be a name with a version, or have versions")
 	case f.Spellings != nil && len(f.Values) == 0:
 		return fmt.Errorf("only a fixed set of values can have other words for them")
 	case f.Always != "" && (f.Type != Bool || f.Group == nil):

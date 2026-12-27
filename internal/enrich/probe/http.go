@@ -21,6 +21,7 @@ import (
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	"github.com/melonsmasher/panoptes/internal/enrich/about"
 	"github.com/melonsmasher/panoptes/internal/enrich/contract"
+	"github.com/melonsmasher/panoptes/internal/enrich/technologies"
 )
 
 const (
@@ -224,6 +225,7 @@ func (s *site) browse(ctx context.Context, conn net.Conn) (*enrichv1.Service, er
 	}
 	if s.as != "" && (last.status == http.StatusNotFound || last.status == http.StatusMisdirectedRequest) {
 		belongsTo(out, last, html, missed) // there's hardly a site by this name, so its icon isn't worth a connection
+		uses(out, last, html)
 		return out, nil
 	}
 	icon, failed := s.favicon(ctx, at, last)
@@ -231,7 +233,13 @@ func (s *site) browse(ctx context.Context, conn net.Conn) (*enrichv1.Service, er
 		out.Http.Favicon = icon
 	}
 	belongsTo(out, last, html, missed || failed)
+	uses(out, last, html)
 	return out, nil
+}
+
+// uses fills in the web technologies of a page. The application that it belongs to is one of them.
+func uses(s *enrichv1.Service, p *page, html string) {
+	s.GetHttp().Components = technologies.Default().Of(&technologies.Page{Title: s.GetHttp().GetTitle(), HTML: html, Header: p.header, About: s.GetAbout()})
 }
 
 // finalProxyHeaders keeps only the fields needed to attribute the final answer.
@@ -288,7 +296,6 @@ func (s *site) describe(out *enrichv1.Service, p *page) string {
 	if location := p.header.Get("Location"); location != "" && p.status >= 300 && p.status <= 399 {
 		h.Location = &location
 	}
-	h.Components = componentsOf(p.header, html)
 	application(out, p, html)
 	return html
 }

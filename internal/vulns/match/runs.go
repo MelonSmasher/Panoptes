@@ -26,7 +26,8 @@ type Itself struct {
 	Models []string
 	// OnlyNamed says that a CVE only counts if it says which machines it's about.
 	OnlyNamed bool
-	// MaybeModels says that Models are only probable, or not all of them. Then another machine is only a doubt.
+	// MaybeModels says that Models rule nothing out, because they're only probable or not all of them, or the NVD's lists aren't
+	// complete. Then another machine is only a doubt.
 	MaybeModels bool
 	// Stack says that it's all of Models at once, and not one of them.
 	Stack bool

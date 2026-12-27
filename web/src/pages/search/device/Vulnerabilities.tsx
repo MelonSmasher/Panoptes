@@ -1,15 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { mayEdit } from "../../../auth/auth";
 import { useSession } from "../../../auth/SessionGate";
-import { utcDayWords } from "../../../parts/dates";
 import { Choice, SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
-import { useKeptOptions } from "../../../parts/Kept";
-import type { Action } from "../../../parts/Panels";
-import { Entries, Entry, Part } from "../../../parts/Section";
-import { capital } from "../../../parts/words";
+import { useKeptItems, useKeptOptions } from "../../../parts/Kept";
+import { usePanels, type Action } from "../../../parts/Panels";
+import { Part } from "../../../parts/Section";
+import { FactList } from "../../../parts/Table";
+import { counted, list } from "../../../parts/words";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
@@ -18,12 +18,11 @@ import type { NewSuppression, Suppression, SuppressionReason, Vulnerability, Vul
 import { Ago, At } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
 import { hasData, Sources } from "../parts/Sources";
+import { bySoftware, caveatsOfAll, titleOf, type Software } from "./bySoftware";
 import { NotKnownYet } from "./NotKnownYet";
+import { LineWithout, VulnerabilityTable } from "./VulnerabilityTable";
 import { WhatToUpdate } from "./WhatToUpdate";
 import "./vulnerabilities.css";
-
-/** How many of a list are there from the start. Old software can have hundreds. */
-export const shown = 25;
 
 /** Does something about a suppression, and says so at the top. */
 export const Change = createContext<(change: Promise<void>, done: string) => Promise<void>>(async () => {});
@@ -38,6 +37,7 @@ export function Vulnerabilities({ id, differing = false }: { id: string; differi
   const { data, error, refetch } = useQuery(vulnerabilitiesQuery(api, id));
   const about = useQuery(vulnerabilityDataQuery(api));
   const edits = mayEdit(useSession().session);
+  const asked = useAsked();
   const [done, setDone] = useState("");
   const status = useRef<HTMLParagraphElement>(null);
 
@@ -69,7 +69,9 @@ export function Vulnerabilities({ id, differing = false }: { id: string; differi
   const { likely, possible, hidden } = sort(data.found);
   const updates = data.updates ?? [];
   const without = data.suppressions.filter((s) => !data.found.some((v) => v.id === s.vulnerability));
-  const props = { deviceId: id, suppressions: data.suppressions };
+  const suppressionsOf = (v: Vulnerability) => data.suppressions.filter((s) => s.vulnerability === v.id);
+  const details = (v: Vulnerability, said?: string[]) => <Details vulnerability={v} deviceId={id} suppressions={suppressionsOf(v)} said={said} />;
+  const maybe = <Groups groups={bySoftware(possible, isOpen)} counts={isOpen} details={details} />;
   return (
     <Change value={change}>
       <div className="vulnerabilities">
@@ -77,12 +79,10 @@ export function Vulnerabilities({ id, differing = false }: { id: string; differi
           <Untrusted text={done} />
         </p>
         {differing && <p className="device__about">The units of this stack run different versions, so what they run isn't compared.</p>}
-        {likely.length + possible.length === 0 ? (
+        {likely.length + possible.length === 0 && (
           <p className="device__about">
             None of its services gives a version that's known to be vulnerable{hidden.length > 0 && ", apart from those below"}.
           </p>
-        ) : (
-          <p className="device__about">These go by the versions that the device gives.</p>
         )}
         {updates.map(
           (u) =>
@@ -93,26 +93,41 @@ export function Vulnerabilities({ id, differing = false }: { id: string; differi
               </p>
             ),
         )}
-        <WhatToUpdate updates={updates.filter((u) => u.vulnerabilities > 0)} />
-        {likely.length > 0 && <List title="Likely" vulnerabilities={likely} {...props} />}
+        {likely.length > 0 && (
+          <Part title={`Likely (${likely.length.toLocaleString("en")})`}>
+            <Groups groups={bySoftware(likely, isLikely, updates.filter((u) => u.vulnerabilities > 0))} counts={isLikely} details={details} />
+          </Part>
+        )}
         {possible.length > 0 && (
-          <List
-            title="Possible"
-            intro="These are less certain, because something speaks against them."
-            vulnerabilities={possible}
-            {...props}
-          />
+          <Part title={`Possible (${possible.length.toLocaleString("en")})`}>
+            {likely.length === 0 ? (
+              maybe
+            ) : (
+              <details className="more" open={possible.some((v) => v.id === asked)}>
+                <summary>{possible.length === 1 ? "Show it" : `Show all ${possible.length.toLocaleString("en")}`}</summary>
+                {maybe}
+              </details>
+            )}
+          </Part>
         )}
         <NotKnownYet deviceId={id} />
         {hidden.length + without.length > 0 && (
-          <List title="Suppressed" vulnerabilities={hidden} {...props}>
-            {without.map((s) => (
-              <Entry key={s.id} name={s.vulnerability} actions={edits ? [useless(s)] : []} past>
-                <Suppressed suppression={s} />
-                <p className="entry__aside">No version on the device is known to have it at the moment.</p>
-              </Entry>
-            ))}
-          </List>
+          <Part title={`Suppressed (${(hidden.length + without.length).toLocaleString("en")})`}>
+            <VulnerabilityTable
+              label="Suppressed"
+              vulnerabilities={hidden}
+              asked={asked}
+              last={{ name: "Why", of: (v) => suppressionsOf(v).map((s) => <p key={s.id}><Suppressed suppression={s} /></p>) }}
+              open={(v) => details(v)}
+            >
+              {without.map((s) => (
+                <LineWithout key={s.id} id={s.vulnerability} last={<Suppressed suppression={s} />}>
+                  <p>No version on the device is known to have it at the moment.</p>
+                  {edits && <Again about={s.vulnerability} action={useless(s)} />}
+                </LineWithout>
+              ))}
+            </VulnerabilityTable>
+          </Part>
         )}
         <Sources data={about.data} />
       </div>
@@ -122,6 +137,17 @@ export function Vulnerabilities({ id, differing = false }: { id: string; differi
   function useless(s: Suppression): Action {
     return { name: "Stop suppressing", run: () => change(api.unsuppress(s.id), `${s.vulnerability} isn't suppressed any more.`) };
   }
+}
+
+/** Counts one again that somebody has suppressed. */
+function Again({ about, action }: { about: string; action: Action }) {
+  const { buttons, panel } = usePanels([action], about);
+  return (
+    <>
+      <div className="opened__do">{buttons}</div>
+      {panel}
+    </>
+  );
 }
 
 /** Those that count, those that might, and those that somebody has suppressed on every port. */
@@ -137,58 +163,61 @@ function sort(found: Vulnerability[]) {
 /** How many of a device's vulnerabilities nobody has suppressed. */
 export const openCount = (found: Vulnerability[]): number => found.filter((v) => v.matches.some((m) => !m.suppressedBy)).length;
 
-interface ListProps {
-  title: string;
-  intro?: string;
-  vulnerabilities: Vulnerability[];
-  deviceId: string;
-  suppressions: Suppression[];
-  children?: ReactNode;
+/** One that's in the list now, and not on every port suppressed. */
+const isOpen = (m: VulnerableService) => !m.suppressedBy;
+const isLikely = (m: VulnerableService) => isOpen(m) && m.likely;
+
+/** The one that a link leads to, such as from a search for it. */
+function useAsked(): string | undefined {
+  const { hash } = useLocation();
+  try {
+    return decodeURIComponent(hash.slice(1)) || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-function List({ title, intro, vulnerabilities, deviceId, suppressions, children }: ListProps) {
-  const [all, setAll] = useState(false);
-  const isAsked = useAsked();
-  const some = all ? vulnerabilities : vulnerabilities.filter((v, i) => i < shown || isAsked(v));
-  return (
-    <Part title={`${title} (${vulnerabilities.length + (Array.isArray(children) ? children.length : 0)})`} intro={intro}>
-      <Entries>
-        {some.map((v) => (
-          <One key={v.id} vulnerability={v} deviceId={deviceId} suppressions={suppressions.filter((s) => s.vulnerability === v.id)} />
-        ))}
-        {(all || vulnerabilities.length <= shown) && children}
-      </Entries>
-      {some.length < vulnerabilities.length && (
-        <button className="button button--quiet vulnerabilities__more" type="button" onClick={() => setAll(true)}>
-          Show the other {(vulnerabilities.length - some.length).toLocaleString("en")}
-        </button>
-      )}
-    </Part>
+interface GroupsProps {
+  groups: Software[];
+  /** The services because of which they're here. */
+  counts(match: VulnerableService): boolean;
+  /** What a line opens to. said has what the head says about all of them. */
+  details(vulnerability: Vulnerability, said: string[]): ReactNode;
+}
+
+/** A head and a table for each piece of software. */
+function Groups({ groups, counts, details }: GroupsProps) {
+  const asked = useAsked();
+  const first = groups.find((g) => g.vulnerabilities.some(({ id }) => id === asked));
+  return useKeptItems(
+    groups.map((g) => {
+      const said = caveatsOfAll(g.vulnerabilities, counts);
+      const unnamed = (g.update?.vulnerabilities ?? 0) - g.vulnerabilities.length;
+      return (
+        <section className="software" key={`${g.product} ${g.version} ${g.ports.join()}`}>
+          <WhatToUpdate software={g} caveats={said} />
+          {g.vulnerabilities.length > 0 && (
+            <VulnerabilityTable label={titleOf(g)} vulnerabilities={g.vulnerabilities} asked={g === first ? asked : undefined} unnamed={unnamed} open={(v) => details(v, said)} />
+          )}
+        </section>
+      );
+    }),
   );
 }
 
-const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 0 });
-const chance = (p: number) => (p > 0 && p < 0.01 ? "Less than 1%" : p > 0.99 && p < 1 ? "More than 99%" : percent.format(p));
-
-/** Whether it's the one that a link leads to, such as from a search for it. */
-function useAsked(): (v: Vulnerability) => boolean {
-  const { hash } = useLocation();
-  return ({ id }) => hash === `#${encodeURIComponent(id)}`;
+interface DetailsProps {
+  vulnerability: Vulnerability;
+  deviceId: string;
+  suppressions: Suppression[];
+  said?: string[];
 }
 
-function One({ vulnerability: v, deviceId, suppressions }: { vulnerability: Vulnerability; deviceId: string; suppressions: Suppression[] }) {
-  const asked = useAsked()(v);
-  const place = useRef<HTMLParagraphElement>(null);
-  // The list wasn't there yet when the browser looked for it.
-  useEffect(() => {
-    if (!asked) return;
-    place.current?.closest("li")?.scrollIntoView?.({ block: "center" });
-    place.current?.focus({ preventScroll: true });
-  }, [asked]);
+/** What it is, why it's listed, and what can be done about it here. */
+function Details({ vulnerability: v, deviceId, suppressions, said }: DetailsProps) {
   const api = useSearchApi();
   const change = useContext(Change);
   const edits = mayEdit(useSession().session);
-  const open = v.matches.filter((m) => !m.suppressedBy);
+  const open = v.matches.filter(isOpen);
   const actions: Action[] = [
     ...(open.length === 0
       ? []
@@ -209,167 +238,111 @@ function One({ vulnerability: v, deviceId, suppressions }: { vulnerability: Vuln
       run: () => change(api.unsuppress(s.id), `${v.id} isn't suppressed any more.`),
     })),
   ];
-  return (
-    <Entry name={v.id} title={<Pivot filter="vuln" value={v.id} />} actions={edits ? actions : []} past={open.length === 0}>
-      {asked && (
-        <p ref={place} className="vulnerabilities__asked" tabIndex={-1}>
-          This is the one that you came for.
-        </p>
-      )}
-      <HowBad vulnerability={v} />
-      <Where services={v.matches} more={v.more?.matches} />
-      {suppressions.map((s) => (
-        <Suppressed key={s.id} suppression={s} />
-      ))}
-      <p className="vulnerabilities__description">
-        <Untrusted text={v.description} />
-      </p>
-      <details className="more">
-        <summary>Why it's listed</summary>
-        <div className="stack">
-          {v.matches.map((m) => (
-            <Reason key={m.system ? "system" : `${m.ip} ${m.port} ${m.transport}`} match={m} />
-          ))}
-          {v.exploited?.action && (
-            <p>
-              CISA says: <Untrusted text={v.exploited.action} />
-            </p>
-          )}
-          <AtTheNVD id={v.id} published={v.published} />
-        </div>
-      </details>
-    </Entry>
-  );
-}
-
-/** How bad it is, and whether attackers use it. */
-export function HowBad({ vulnerability: v }: { vulnerability: Pick<Vulnerability, "severity" | "score" | "epss" | "exploited" | "needs"> }) {
+  const { buttons, panel } = usePanels(edits ? actions : [], v.id);
   return (
     <>
-      <p>
-        {v.severity === "unknown" ? "Not rated yet" : <strong>{capital(v.severity)}</strong>}
-        {v.score !== undefined && `, ${v.score.toFixed(1)} of 10`}.
-        {v.epss !== undefined && ` ${chance(v.epss)} likely to be exploited within 30 days.`}
+      <p className="opened__text">
+        <Untrusted text={v.description} />
         {v.needs && ` ${v.needs}`}
       </p>
-      {v.exploited && (
-        <p className="entry__alarm">
-          Known to be exploited elsewhere{v.exploited.since && ` since ${dateOf(v.exploited.since)}`}
-          {v.exploited.ransomware && ", also for ransomware"}.
-        </p>
-      )}
+      <Why vulnerability={v} said={said} suppressions={open.length > 0 ? suppressions : []} />
+      {actions.length > 0 && edits && <div className="opened__do">{buttons}</div>}
+      {panel}
     </>
   );
 }
 
-/** A date from the server, such as 2026-12-18. */
-function dateOf(text: string): string {
-  const date = new Date(text);
-  return Number.isNaN(date.getTime()) ? text : utcDayWords(date);
-}
-
 const portsOf = (services: VulnerableService[]) => [...new Set(services.filter((s) => !s.system).map((s) => s.port))].sort((a, b) => a - b);
-
-/** The software that has it, with its ports. What the device runs itself comes first, and has none. */
-function Where({ services, more = 0 }: { services: VulnerableService[]; more?: number }) {
-  const itself = services.find((s) => s.system);
-  const bySoftware = Map.groupBy(services.filter((s) => !s.system), (s) => `${s.product} ${s.version}`.trim());
-  return (
-    <p>
-      {itself && (
-        <>
-          <Untrusted text={`${itself.product} ${itself.version}`} />, which the device runs itself
-        </>
-      )}
-      {[...bySoftware].map(([software, on], i) => (
-        <span key={software}>
-          {(i > 0 || itself) && ", and "}
-          <Untrusted text={software || "Something"} /> on {portsOf(on).length > 1 ? "ports" : "port"}{" "}
-          {portsOf(on).map((port, j, all) => (
-            <span key={port}>
-              {j > 0 && (j === all.length - 1 ? " and " : ", ")}
-              <Pivot filter="port" value={String(port)} />
-            </span>
-          ))}
-        </span>
-      ))}
-      {more > 0 && `, and ${more.toLocaleString("en")} more ${more === 1 ? "service" : "services"}`}
-    </p>
-  );
-}
-
-/** What was compared, for whoever doubts it. */
-function Reason({ match: m }: { match: VulnerableService }) {
-  return (
-    <div>
-      {m.system ? (
-        <p>
-          The device runs <Untrusted text={`${m.product} ${m.version}`} />
-          {told.get(m.system)}.
-        </p>
-      ) : (
-        <Place match={m} />
-      )}
-      {m.notice?.versions && (
-        <p>
-          <Untrusted text={m.notice.by} /> says so: vulnerable <Untrusted text={m.notice.versions} />.
-        </p>
-      )}
-      {m.notice && /^https:\/\//.test(m.notice.url) && (
-        <p>
-          <a href={m.notice.url} target="_blank" rel="noreferrer">
-            <Untrusted text={m.notice.by} />
-            's notice
-          </a>
-        </p>
-      )}
-      <Versions says="the NVD" versions={m.nvdVersions} />
-      <Versions says="the vendor" versions={m.vendorVersions} />
-      {m.caveats.map((caveat) => (
-        <p className="entry__aside" key={caveat}>
-          <Untrusted text={caveat} />
-        </p>
-      ))}
-      {m.platformUnknown && <p className="entry__aside">It only matters on some systems, and it isn't known whether this is one.</p>}
-    </div>
-  );
-}
 
 /** Who has heard which system it is. Whatever isn't in here needs no word. */
 const told = new Map([
-  ["snmp", ". It says so over SNMP"],
-  ["units", ". It says so over SNMP"],
-  ["neighbor", ". It says so to the switch that it's plugged into"],
+  ["snmp", ", as it says over SNMP"],
+  ["units", ", as it says over SNMP"],
+  ["neighbor", ", as it says to the switch that it's plugged into"],
 ]);
 
-function Place({ match: m }: { match: VulnerableService }) {
-  return (
+const onlyOnSome = "It only matters on some systems, and it isn't known whether this is one.";
+const against = (m: VulnerableService) => [...m.caveats, ...(m.platformUnknown ? [onlyOnSome] : [])];
+
+/** What was compared, for whoever doubts it. What holds for all of its services is there once. */
+function Why({ vulnerability: v, said = [], suppressions }: { vulnerability: Vulnerability; said?: string[]; suppressions: Suppression[] }) {
+  const software = (m: VulnerableService) => `${m.product} ${m.version}`.trim();
+  const several = new Set(v.matches.map(software)).size > 1;
+  const all = [...new Set(v.matches.flatMap(against))].filter((caveat) => !said.includes(caveat));
+  const everywhere = all.filter((caveat) => v.matches.every((m) => against(m).includes(caveat)));
+  const notices = new Map(v.matches.flatMap((m) => (m.notice ? [[m.notice.url, m.notice] as const] : [])));
+  /** Which versions have it, and who says so. They often agree. */
+  const versions = new Map<string, Set<string>>();
+  const says = (who: string, which: string) => which && versions.set(which, (versions.get(which) ?? new Set()).add(who));
+  for (const { by, versions: which } of notices.values()) says(by, which);
+  for (const m of v.matches) says("the NVD", m.nvdVersions.join("; "));
+  for (const m of v.matches) says("the vendor", m.vendorVersions.join("; "));
+  const facts: [string, ReactNode][] = [
+    [
+      "Found on",
+      <>
+        {v.matches.map((m) => (
+          <p key={m.system ? "system" : `${m.ip} ${m.port} ${m.transport} ${software(m)}`}>
+            <Place match={m} software={several ? software(m) : ""} />
+            {against(m).filter((caveat) => all.includes(caveat) && !everywhere.includes(caveat)).map((caveat) => (
+              <span className="quiet" key={caveat}>
+                {" "}
+                <Untrusted text={caveat} />
+              </span>
+            ))}
+          </p>
+        ))}
+        {v.more && <p>{counted(v.more.matches, "more service")}</p>}
+      </>,
+    ],
+  ];
+  const lines = (texts: string[]) => texts.map((text) => <p key={text}><Untrusted text={text} /></p>);
+  if (versions.size > 0) facts.push(["Vulnerable versions", lines([...versions].map(([which, who]) => `${which}, ${who.size > 1 ? "say" : "says"} ${list([...who])}`))]);
+  if (everywhere.length > 0) facts.push(["What speaks against it", lines(everywhere)]);
+  if (v.exploited?.action) facts.push(["What CISA says", <Untrusted key="cisa" text={v.exploited.action} />]);
+  if (suppressions.length > 0) facts.push(["Suppressed", suppressions.map((s) => <p key={s.id}><Suppressed suppression={s} /></p>)]);
+  facts.push([
+    "More about it",
+    <>
+      {[...notices.values()].filter(({ url }) => /^https:\/\//.test(url)).map(({ by, url }) => (
+        <p key={url}>
+          <a href={url} target="_blank" rel="noreferrer">
+            <Untrusted text={by} />
+            's notice
+          </a>
+        </p>
+      ))}
+      <AtTheNVD id={v.id} published={v.published} />
       <p>
-        On port {m.port}/{m.transport}
-        {m.ip && (
-          <>
-            {" at "}
-            <Pivot filter="ip" value={m.ip} />
-          </>
-        )}
-        {m.evidence && (
-          <>
-            , it says{" "}
-            <code>
-              <Untrusted text={m.evidence} />
-            </code>
-          </>
-        )}
+        <Pivot filter="vuln" value={v.id} label="Every device that has it" />
       </p>
-  );
+    </>,
+  ]);
+  return <FactList facts={facts} />;
 }
 
-function Versions({ says, versions }: { says: string; versions: string[] }) {
-  if (versions.length === 0) return null;
+function Place({ match: m, software }: { match: VulnerableService; software: string }) {
+  const its = software && <Untrusted text={`${software}, `} />;
+  if (m.system) return <>{its}{its ? "the" : "The"} device itself{told.get(m.system)}</>;
   return (
-    <p className="entry__aside">
-      Vulnerable according to {says}: <Untrusted text={versions.join("; ")} />
-    </p>
+    <>
+      {its}
+      {its ? "port" : "Port"} {m.port}/{m.transport}
+      {m.ip && (
+        <>
+          {" at "}
+          <Pivot filter="ip" value={m.ip} />
+        </>
+      )}
+      {m.evidence && (
+        <>
+          {", "}
+          <code>
+            <Untrusted text={m.evidence} />
+          </code>
+        </>
+      )}
+    </>
   );
 }
 
@@ -394,7 +367,7 @@ const reasons: Record<SuppressionReason, string> = { accepted: "Accepted", false
 
 function Suppressed({ suppression: { reason, by, since, port, expires, note } }: { suppression: Suppression }) {
   return (
-    <p className="entry__aside">
+    <>
       {reasons[reason]} by <Untrusted text={by.name || "somebody"} /> <Ago date={since} />
       {port !== undefined && ` on port ${port}`}
       {expires && (
@@ -407,7 +380,7 @@ function Suppressed({ suppression: { reason, by, since, port, expires, note } }:
           : <Untrusted text={note} />
         </>
       )}
-    </p>
+    </>
   );
 }
 

@@ -62,14 +62,19 @@ func junosOn(m Machine) (Itself, bool) {
 	return it, true
 }
 
-// eosOn is for Arista's switches.
+// eosOn is for Arista's switches. A CVE that's about some of them has a list of models in the NVD. A switch that's on it is one of them. The
+// others can be, too, because the list is of one day, and often names the cards of a chassis.
 func eosOn(m Machine) (Itself, bool) {
 	version := strings.ToLower(m.Version)
 	if m.System != "eos" || !eosVersion.MatchString(version) {
 		return Itself{}, false
 	}
 	n := cpe.Name{Part: "o", Vendor: aristaEOS.Vendor, Product: aristaEOS.Name, Version: version}
-	return Itself{Product: "Arista EOS", Version: m.Version, CPE: n.String(), Doubt: Conditional}, true
+	it := Itself{Product: "Arista EOS", Version: m.Version, CPE: n.String(), Doubt: Conditional, MaybeModels: true}
+	if m.Model != "" {
+		it.Models = []string{cpe.Name{Part: "h", Vendor: aristaEOS.Vendor, Product: nvdModel(m.Model), Version: cpe.NA}.String()}
+	}
+	return it, true
 }
 
 // junosUpTo returns the version for comparing it with the last affected one. For the NVD, 20.3 is the version and "r1-s2" the update, so

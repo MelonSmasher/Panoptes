@@ -4,6 +4,38 @@
   min-width: 0;
 }
 
+.network__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  align-items: baseline;
+}
+
+/* What a switch says about itself: each value below its name, as many beside each other as there's room for. */
+.switchfacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+}
+
+.switchfacts > div {
+  max-width: 28rem;
+}
+
+.switchfacts dt {
+  color: var(--quiet);
+}
+
+.switchfacts dd {
+  font-weight: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.switchfacts__each {
+  margin-left: var(--space-1);
+  font-weight: 400;
+}
+
 .network__aside {
   max-width: 48rem;
   color: var(--quiet);
@@ -181,6 +213,17 @@
 }
 
 @media (max-width: 43.75rem) {
+  .switchfacts {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .switchfacts > div {
+    display: grid;
+    grid-template-columns: 6.25rem minmax(0, 1fr);
+    max-width: none;
+  }
+
   .port {
     width: 2.75rem;
     height: 2.75rem;
@@ -220,7 +263,7 @@
   grid-template-columns: 3rem minmax(0, 1fr) auto;
   gap: 0 var(--space-3);
   padding: var(--space-1) 0;
-  border-top: var(--rule);
+  border-bottom: var(--line);
   break-inside: avoid;
 }
 

@@ -51,9 +51,12 @@ export function powerSaid({ state, class: kind, milliwatts, asks }: PortPower): 
   return `Gets ${milliwatts ? watts(milliwatts) : "power"}${kind === undefined ? "" : `, class ${kind}`}${!milliwatts && asks ? `, and asks for ${watts(asks)}` : ""}`;
 }
 
+/** Such as "210 of 740 W", for several together. */
+export const wattsOf = (units: Pick<PowerUnit, "used" | "capacity">[]): string =>
+  `${units.reduce((sum, u) => sum + u.used, 0).toLocaleString("en")} of ${units.reduce((sum, u) => sum + u.capacity, 0).toLocaleString("en")} W`;
+
 /** Such as "Gives 210 of 740 W", for all switches of a stack and then for each. */
 export function unitsSaid(units: PowerUnit[]): string {
-  const of = (used: number, capacity: number) => `${used.toLocaleString("en")} of ${capacity.toLocaleString("en")} W`;
-  const all = `Gives ${of(units.reduce((sum, u) => sum + u.used, 0), units.reduce((sum, u) => sum + u.capacity, 0))}`;
-  return units.length < 2 ? all : `${all}: ${units.map((u) => `unit ${u.unit} ${of(u.used, u.capacity)}`).join(", ")}`;
+  const all = `Gives ${wattsOf(units)}`;
+  return units.length < 2 ? all : `${all}: ${units.map((u) => `unit ${u.unit} ${wattsOf([u])}`).join(", ")}`;
 }

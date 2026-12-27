@@ -9,6 +9,8 @@
 //	kev.json.gz     the KEV catalog: feed.KEV
 //	epss.csv.gz     the EPSS scores, in FIRST's own format
 //	support.json.gz optional system release dates in format 2: feed.Support
+//	debian.json.gz  optional Debian package repairs in format 2: feed.DistroFixes
+//	ubuntu.json.gz  optional Ubuntu package repairs in format 2: feed.DistroFixes
 //
 // Nothing in it is believed before the signature and the digests have been checked, and nothing is
 // ever unpacked to a disk.
@@ -92,13 +94,26 @@ var parts = []part{
 	{"epss.csv.gz", catalog.Scores, 256 << 20, 1 << 30},
 }
 
-var supportPart = part{"support.json.gz", catalog.Support, 8 << 20, 16 << 20}
+var (
+	supportPart = part{"support.json.gz", catalog.Support, 8 << 20, 16 << 20}
+	debianPart  = part{"debian.json.gz", catalog.Debian, 8 << 20, 64 << 20}
+	ubuntuPart  = part{"ubuntu.json.gz", catalog.Ubuntu, 8 << 20, 64 << 20}
+)
+
+var optionalParts = []part{supportPart, debianPart, ubuntuPart}
 
 func (m *Manifest) parts() []part {
-	if _, ok := m.Files[supportPart.name]; ok {
-		return append(parts, supportPart)
+	out := append([]part{}, parts...)
+	for _, p := range optionalParts {
+		if _, ok := m.Files[p.name]; ok {
+			out = append(out, p)
+		}
 	}
-	return parts
+	return out
+}
+
+func isOptionalSource(name string) bool {
+	return name == catalog.Support || name == catalog.Debian || name == catalog.Ubuntu
 }
 
 // ErrEmpty means that there's no data to export yet.
@@ -121,8 +136,8 @@ func Write(ctx context.Context, pool *pgxpool.Pool, key ed25519.PrivateKey, path
 		if err != nil {
 			return err
 		}
-		for _, p := range append(parts, supportPart) {
-			if p.source == catalog.Support && have[p.source].AsOf.IsZero() {
+		for _, p := range append(append([]part{}, parts...), optionalParts...) {
+			if isOptionalSource(p.source) && have[p.source].AsOf.IsZero() {
 				continue
 			}
 			s := have[p.source]
@@ -223,6 +238,12 @@ var writers = map[string]func(ctx context.Context, tx pgx.Tx, w io.Writer, s cat
 		}
 		return len(snapshot.Cycles), json.NewEncoder(w).Encode(snapshot)
 	},
+	catalog.Debian: func(ctx context.Context, tx pgx.Tx, w io.Writer, s catalog.Source) (int, error) {
+		return writeDistroFixes(ctx, tx, w, catalog.Debian, "", s)
+	},
+	catalog.Ubuntu: func(ctx context.Context, tx pgx.Tx, w io.Writer, s catalog.Source) (int, error) {
+		return writeDistroFixes(ctx, tx, w, catalog.Ubuntu, feed.UbuntuLicense, s)
+	},
 	catalog.NVD: func(ctx context.Context, tx pgx.Tx, w io.Writer, s catalog.Source) (int, error) {
 		n := 0
 		e := json.NewEncoder(w)
@@ -267,4 +288,20 @@ var writers = map[string]func(ctx context.Context, tx pgx.Tx, w io.Writer, s cat
 		})
 		return n, err
 	},
+}
+
+func writeDistroFixes(ctx context.Context, tx pgx.Tx, w io.Writer, distro, license string, s catalog.Source) (int, error) {
+	snapshot := feed.DistroFixes{Distro: distro, Version: s.Version, AsOf: s.AsOf, License: license}
+	rows, err := tx.Query(ctx, `SELECT release, package, cve_id, status, fixed_version FROM vuln_distro_fixes WHERE distro = $1 ORDER BY release, package, cve_id`, distro)
+	if err != nil {
+		return 0, err
+	}
+	snapshot.Entries, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (e feed.DistroFix, err error) {
+		err = row.Scan(&e.Release, &e.Package, &e.CVE, &e.Status, &e.FixedVersion)
+		return e, err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return len(snapshot.Entries), json.NewEncoder(w).Encode(snapshot)
 }

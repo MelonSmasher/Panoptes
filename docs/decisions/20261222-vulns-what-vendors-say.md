@@ -70,6 +70,8 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
     unaffected can't be read, only the branch that it names is in doubt. The same goes for versions that the record calls unknown.
     Such an entry never makes any version surer, and none healthy. A test with records that are made up at random holds that.
   - A repair of one release, such as 11.1.2-h1, says nothing about 11.1.3 if another entry leaves that open.
+  - For Arista's switches, the NVD lists the models. One that's on the list is one of them, however its number is written. The list rules nothing out
+    for the others: it's of one day, and often names the cards of a chassis.
 - **Every match says who says so:** `nvd`, `vendor` or `both`. If the NVD has looked into a CVE and
   doesn't agree, or the vendor has said that no other versions are affected, the match is `disputed`.
   It's only possible then, and the page shows both sides. If they agree, whichever is surer counts.

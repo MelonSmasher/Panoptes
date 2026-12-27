@@ -28,8 +28,9 @@ const (
 
 // Role returns the role vulndata.
 //
-// It's the only one that connects to the internet, and only to four hosts, over HTTPS:
-// services.nvd.nist.gov, www.cisa.gov, epss.empiricalsecurity.com and endoflife.date. So it's best off in a
+// It's the only one that connects to the internet, and only to six hosts, over HTTPS:
+// services.nvd.nist.gov, www.cisa.gov, epss.empiricalsecurity.com, endoflife.date,
+// security-tracker.debian.org and security-metadata.canonical.com. So it's best off in a
 // process of its own. PANOPTES_DB_URL has to have a login of its own too, the one that's in
 // PANOPTES_VULNDATA_DB_URL when "panoptes migrate" runs. Its other settings:
 //

@@ -1293,9 +1293,12 @@ func (x *Favicon) GetLocation() string {
 
 // HttpComponent is a web technology that the page uses.
 type HttpComponent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Categories    []string               `protobuf:"bytes,2,rep,name=categories,proto3" json:"categories,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Name       string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Categories []string               `protobuf:"bytes,2,rep,name=categories,proto3" json:"categories,omitempty"`
+	// Empty if the page doesn't say. It's only for showing and searching: whether a page is open to a library's vulnerabilities depends on
+	// what it does with it.
+	Version       string `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1342,6 +1345,13 @@ func (x *HttpComponent) GetCategories() []string {
 		return x.Categories
 	}
 	return nil
+}
+
+func (x *HttpComponent) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
 }
 
 type Ssl struct {
@@ -2002,12 +2012,13 @@ const file_panoptes_enrich_v1_service_proto_rawDesc = "" +
 	"\x14_final_proxy_headers\"9\n" +
 	"\aFavicon\x12\x12\n" +
 	"\x04hash\x18\x01 \x01(\x05R\x04hash\x12\x1a\n" +
-	"\blocation\x18\x02 \x01(\tR\blocation\"C\n" +
+	"\blocation\x18\x02 \x01(\tR\blocation\"]\n" +
 	"\rHttpComponent\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1e\n" +
 	"\n" +
 	"categories\x18\x02 \x03(\tR\n" +
-	"categories\"\xa4\x02\n" +
+	"categories\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\"\xa4\x02\n" +
 	"\x03Ssl\x123\n" +
 	"\x04cert\x18\x01 \x01(\v2\x1f.panoptes.enrich.v1.CertificateR\x04cert\x12\x1f\n" +
 	"\vchain_count\x18\x02 \x01(\rR\n" +

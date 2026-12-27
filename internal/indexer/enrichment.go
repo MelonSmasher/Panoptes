@@ -29,8 +29,10 @@ type HTTP struct {
 	HeadersHash *int32   `json:"headers_hash,omitempty"`
 	ServerHash  *int32   `json:"server_hash,omitempty"`
 	Favicon     *Favicon `json:"favicon,omitempty"`
-	// Components and Categories are the web technologies that it uses, and what they are.
+	// Components and Categories are the web technologies that it uses, and what they are. Versions are those whose version is known, with
+	// their names: "jQuery 3.6.0".
 	Components []string `json:"component,omitempty"`
+	Versions   []string `json:"component_version,omitempty"`
 	Categories []string `json:"component_category,omitempty"`
 	// Server, Location and Redirects are only for display.
 	Server    string   `json:"server,omitempty"`
@@ -279,6 +281,9 @@ func page(h *enrichv1.Http) *HTTP {
 	}
 	for _, c := range h.GetComponents() {
 		out.Components = append(out.Components, c.GetName())
+		if c.GetVersion() != "" {
+			out.Versions = append(out.Versions, c.GetName()+" "+c.GetVersion())
+		}
 		out.Categories = append(out.Categories, c.GetCategories()...)
 	}
 	out.Categories = sorted(out.Categories)

@@ -8,7 +8,7 @@ import { errorsSaid } from "../../parts/portHealth";
 import { called, counted } from "../../parts/words";
 import { visible } from "../../text/untrusted";
 import { Untrusted } from "../../text/Untrusted";
-import { socketOf } from "../../parts/Face";
+import { SocketPlate } from "../../parts/SocketPlate";
 import { Ago } from "../search/parts/Ago";
 import { shortNames } from "../search/results/shortNames";
 import type { Named } from "../search/data/types";
@@ -185,12 +185,10 @@ const PortName = ({ name }: { name: string }) => (
 );
 
 /** A port as on the front of its switch, and the switch's own name for it. */
-function Socket({ port: { name, state = "unknown" } }: { port: Pick<ListedPort, "name"> & { state?: string } }) {
+function Socket({ port: { name, state, asOf } }: { port: Pick<ListedPort, "name" | "state" | "asOf"> }) {
   return (
     <>
-      <span className={`portlist__socket portlist__socket--${state}`} aria-hidden="true">
-        {socketOf(name)}
-      </span>
+      <SocketPlate name={name} state={state} old={asOf !== undefined} />
       <PortName name={name} />
     </>
   );

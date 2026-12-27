@@ -4,15 +4,8 @@
 
 .refused > p {
   padding-top: var(--space-3);
-  border-top: var(--rule);
 }
 
-.refused li {
-  padding: var(--space-2) 0;
-  border-top: var(--rule);
+.refused td {
   overflow-wrap: anywhere;
-}
-
-.refused__when {
-  color: var(--quiet);
 }

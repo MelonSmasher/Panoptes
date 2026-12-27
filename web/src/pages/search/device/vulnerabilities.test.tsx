@@ -20,7 +20,20 @@ const showing = (found: Vulnerability[], suppressions: DeviceVulnerabilities["su
   vulnerabilitiesByName: async (): Promise<SoftwareByName[]> => [],
 });
 const list = (name: RegExp) => screen.findByRole("region", { name });
-const entry = async (id: string) => (await screen.findByRole("heading", { name: id })).closest("li")!;
+const line = async (id: string) => (await screen.findByRole("button", { name: id })).closest("tr")!;
+/** What a line opens to. */
+const opened = async (id: string) => {
+  const button = within(await line(id)).getByRole("button", { name: id });
+  if (button.getAttribute("aria-expanded") === "false") await userEvent.click(button);
+  return document.getElementById(button.getAttribute("aria-controls")!)!;
+};
+const idsIn = (part: HTMLElement) => within(part).getAllByRole("button", { name: /^CVE-/ }).map((b) => b.textContent);
+/** The software in a list, by what its heading says. */
+const software = (part: HTMLElement) => [...part.querySelectorAll<HTMLElement>(".software")];
+const cells = (row: HTMLElement) => [...row.children].map((c) => c.textContent);
+/** The facts below it, by their names. */
+const facts = (row: HTMLElement) => Object.fromEntries([...row.querySelectorAll("dl > div")].map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent]));
+const update = { product: "nginx", version: "1.24.0", atLeast: "1.25.3", later: false, vulnerabilities: 1, exploited: 0, critical: 0, unrepaired: 0, ports: [443] };
 
 test("what counts comes apart from what's only possible, and from what's suppressed", async () => {
   renderSearch(at, showing(
@@ -37,63 +50,84 @@ test("what counts comes apart from what's only possible, and from what's suppres
       { id: "s3", vulnerability: "CVE-2999-5", reason: "accepted", note: "", by: { id: "u", name: "sam" }, since: new Date() },
     ],
   ));
-  const names = async (name: RegExp) => within(await list(name)).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  const names = async (name: RegExp) => {
+    const part = await list(name);
+    for (const fold of part.querySelectorAll("summary")) await userEvent.click(fold);
+    return idsIn(part);
+  };
   expect(await names(/^Likely \(2\)/)).toEqual(["CVE-2999-1", "CVE-2999-3"]);
   expect(await names(/^Possible \(1\)/)).toEqual(["CVE-2999-2"]);
   expect(await names(/^Suppressed \(2\)/)).toEqual(["CVE-2999-4", "CVE-2999-5"]);
-  expect((await entry("CVE-2999-4")).textContent).toContain("Marked as wrong by sam just now: repaired by hand");
-  expect(within(await entry("CVE-2999-4")).queryByRole("button", { name: /^Suppress/ })).toBeNull();
+  expect(cells(await line("CVE-2999-4")).at(-1)).toBe("Marked as wrong by sam just now: repaired by hand");
+  expect(within(await opened("CVE-2999-4")).queryByRole("button", { name: /^Suppress/ })).toBeNull();
+  expect(facts(await opened("CVE-2999-3")).Suppressed).toBe("Accepted by sam just now on port 443");
   expect(screen.getByRole("link", { name: "Vulnerabilities 3" })).toBeDefined();
 });
 
 test("a version that its maker has stopped with isn't healthy because nothing is known about it", async () => {
-  const update = { product: "QTS", version: "9.1.4.7596", atLeast: undefined, later: false, vulnerabilities: 0, exploited: 0, critical: 0, unrepaired: 0, ports: [], oldestCounted: "9.2" };
-  renderSearch(at, { vulnerabilities: async () => ({ found: [], suppressions: [], updates: [update] }) });
+  const old = { ...update, product: "QTS", version: "9.1.4.7596", atLeast: undefined, vulnerabilities: 0, ports: [], oldestCounted: "9.2" };
+  renderSearch(at, { vulnerabilities: async () => ({ found: [], suppressions: [], updates: [old] }) });
   expect(await screen.findByText(/^None of its services gives a version/)).toBeDefined();
   expect(screen.getByText(/^It runs/).textContent).toBe("It runs QTS 9.1.4.7596 and the maker only looks at versions from 9.2 on.");
-  expect(screen.queryByRole("region", { name: "What to update" })).toBeNull();
+  expect(document.querySelector(".software")).toBeNull();
 });
 
-test("says first what to update, in one line for each piece of software", async () => {
-  const update = { product: "nginx", version: "1.24.0", atLeast: "1.25.3", later: false, vulnerabilities: 289, exploited: 2, critical: 13, unrepaired: 0, ports: [80, 443, 8443] };
+test("each piece of software begins with what to do about it", async () => {
+  const many = { ...update, vulnerabilities: 289, exploited: 2, critical: 13, ports: [80, 443, 8443] };
   renderSearch(at, {
     vulnerabilities: async () => ({
-      found: [cve("CVE-2999-1")],
+      found: [cve("CVE-2999-1"), cve("CVE-2999-2", { matches: [service({ product: "ISC BIND", version: "9.20.17", port: 53 })] }), cve("CVE-2999-3", { matches: [service({ port: 8443 }), service({ product: "Exim", version: "4.90", port: 25 })] })],
       suppressions: [],
       updates: [
-        update,
-        { ...update, product: "ISC BIND", version: "9.20.17", atLeast: "9.20.29", later: true, vulnerabilities: 1, exploited: 1, critical: 1, ports: [53] },
-        { ...update, product: "Boa", version: "0.94", atLeast: undefined, vulnerabilities: 2, exploited: 0, critical: 0, ports: [81], oldestCounted: "0.95.1" },
-        { ...update, product: "Exim", version: "4.90", atLeast: "4.98", vulnerabilities: 5, exploited: 1, unrepaired: 1, ports: [25] },
+        many,
+        { ...many, product: "ISC BIND", version: "9.20.17", atLeast: "9.20.29", later: true, vulnerabilities: 1, exploited: 1, critical: 1, ports: [53] },
+        { ...many, product: "Boa", version: "0.94", atLeast: undefined, vulnerabilities: 2, exploited: 0, critical: 0, ports: [81], oldestCounted: "0.95.1" },
+        { ...many, product: "Exim", version: "4.90", atLeast: "4.98", vulnerabilities: 5, exploited: 1, critical: 0, unrepaired: 1, ports: [25] },
       ],
     }),
   });
-  const part = await list(/^What to update$/);
-  expect(within(part).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-    "Update nginx 1.24.0 to at least 1.25.3", "Update ISC BIND 9.20.17 to a version after 9.20.29", "No version that repairs Boa 0.94 is known", "Update Exim 4.90 to at least 4.98",
+  const all = software(await list(/^Likely \(3\)/));
+  expect(all.map((s) => s.querySelector(".software__head")!.textContent)).toEqual([
+    "Update nginx 1.24.0 to 1.25.3Ends 289, 13 of them critical and 2 exploited. On ports 80, 443 and 8443.",
+    "Update ISC BIND 9.20.17 to a version after 9.20.29Ends the only one, which is critical and exploited. On port 53.",
+    "No version that repairs Boa 0.94 is knownIt has 2. On port 81.The maker only looks at versions from 0.95.1 on.",
+    "Update Exim 4.90 to 4.98Ends 4 of 5, one of them exploited. No repair is known for the other one. On port 25.",
   ]);
-  const [nginx, bind, boa, exim] = within(part).getAllByRole("listitem").map((li) => li.textContent);
-  expect(nginx).toContain("2 of its vulnerabilities are known to be exploited elsewhere.That ends all 289 of its likely vulnerabilities, 13 of them critical. It's on ports 80, 443 and 8443.");
-  expect(bind).toContain("It has one that's known to be exploited elsewhere.That ends its only likely vulnerability, which is critical. It's on port 53.");
-  expect(boa).toContain("It has 2 likely vulnerabilities. It's on port 81.The maker only looks at versions from 0.95.1 on");
-  expect(boa).not.toContain("exploited");
-  expect(exim).toContain("One of its vulnerabilities is known to be exploited elsewhere.");
-  expect(exim).toContain("That ends 4 of its 5 likely vulnerabilities. No repair is known for the other one, which attackers use.");
-  // It comes before the list.
-  expect(part.compareDocumentPosition(await list(/^Likely \(1\)/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // One that's in two of them is under both.
+  expect(all.map((s) => s.querySelector("table") && idsIn(s))).toEqual([["CVE-2999-1", "CVE-2999-3"], ["CVE-2999-2"], null, ["CVE-2999-3"]]);
+  expect(all.map((s) => s.querySelector(".entry__alarm") !== null)).toEqual([true, true, false, true]);
+  // The heading counts all of them, and not only those that the server names.
+  expect(all.map((s) => [...s.querySelectorAll("tr")].at(-1)?.textContent)).toEqual(["And 287 more", expect.stringContaining("CVE-2999-2"), undefined, "And 4 more"]);
 });
 
-test("doesn't say what to update if nothing is likely", async () => {
-  renderSearch(at, { vulnerabilities: async () => ({ found: [cve("CVE-2999-1", { matches: [service({ likely: false })] })], suppressions: [], updates: [] }) });
-  await list(/^Possible/);
-  expect(screen.queryByRole("region", { name: "What to update" })).toBeNull();
+test("possible ones have nothing to update, and are there right away if nothing is likely", async () => {
+  const caveat = "It comes from a distribution.";
+  const maybe = (more: Partial<VulnerableService> = {}) => service({ likely: false, caveats: [caveat], ...more });
+  renderSearch(at, { vulnerabilities: async () => ({ found: [cve("CVE-2999-1", { matches: [maybe()] }), cve("CVE-2999-2", { matches: [maybe({ caveats: [caveat, "Nobody agrees."] })] })], suppressions: [], updates: [] }) });
+  const part = await list(/^Possible \(2\)/);
+  expect(part.querySelector("details")).toBeNull();
+  // What speaks against all of them is said once.
+  expect(software(part).map((s) => s.querySelector(".software__head")!.textContent)).toEqual([`nginx 1.24.0On port 443.${caveat}`]);
+  expect(facts(await opened("CVE-2999-1"))).not.toHaveProperty("What speaks against it");
+  expect(facts(await opened("CVE-2999-2"))["What speaks against it"]).toBe("Nobody agrees.");
+});
+
+test("possible ones are folded below likely ones", async () => {
+  const user = userEvent.setup();
+  renderSearch(at, showing([cve("CVE-2999-1"), cve("CVE-2999-2", { matches: [service({ likely: false })] })]));
+  const part = await list(/^Possible \(1\)/);
+  const fold = part.querySelector("details")!;
+  expect(fold.open).toBe(false);
+  await user.click(within(part).getByText("Show it"));
+  expect(fold.open).toBe(true);
 });
 
 test("what to update of the device itself is on no port", async () => {
-  const update = { product: "ExtremeXOS", version: "31.7.2.28", atLeast: "31.7.4", later: false, vulnerabilities: 2, exploited: 0, critical: 0, unrepaired: 0, ports: [] };
-  renderSearch(at, { vulnerabilities: async () => ({ found: [cve("CVE-2999-1")], suppressions: [], updates: [update] }) });
-  const [one] = within(await list(/^What to update$/)).getAllByRole("listitem");
-  expect(one!.textContent).toBe("Update ExtremeXOS 31.7.2.28 to at least 31.7.4That ends all 2 of its likely vulnerabilities.");
+  const itself = { ...update, product: "ExtremeXOS", version: "31.7.2.28", atLeast: "31.7.4", vulnerabilities: 2, ports: [] };
+  renderSearch(at, { vulnerabilities: async () => ({ found: [cve("CVE-2999-1", { matches: [service({ system: "snmp", port: 0, ip: "", product: "ExtremeXOS", version: "31.7.2.28" })] })], suppressions: [], updates: [itself] }) });
+  const [one, ...others] = software(await list(/^Likely/));
+  expect(one!.querySelector(".software__head")!.textContent!.trim()).toBe("Update ExtremeXOS 31.7.2.28 to 31.7.4Ends 2.");
+  expect([idsIn(one!), others]).toEqual([["CVE-2999-1"], []]);
 });
 
 test("what the device runs itself has no port", async () => {
@@ -104,16 +138,20 @@ test("what the device runs itself has no port", async () => {
     cve("CVE-2999-2", { matches: [itself, service()] }),
     cve("CVE-2999-3", { matches: [{ ...itself, system: "port" }] }),
   ]));
-  const one = await entry("CVE-2999-1");
-  expect(one.textContent).toContain("8.8 of 10. Whoever uses it needs an account on the device.");
-  expect(one.textContent).toContain("ExtremeXOS 30.7.1.1, which the device runs itself");
-  expect(one.textContent).toContain("The device runs ExtremeXOS 30.7.1.1. It says so over SNMP.");
-  expect(one.textContent).not.toMatch(/port|undefined/);
+  const [exos] = software(await list(/^Likely/));
+  expect(exos!.querySelector(".software__head")!.textContent).toBe("ExtremeXOS 30.7.1.1");
+  const one = await opened("CVE-2999-1");
+  expect(one.textContent).toContain("A flaw. Whoever uses it needs an account on the device.");
+  expect(facts(one)["Found on"]).toBe("The device itself, as it says over SNMP");
+  expect(one.textContent).not.toMatch(/\bport|undefined/);
   await user.click(within(one).getByRole("button", { name: /^Suppress/ }));
   expect(within(one).queryByRole("combobox", { name: "Where" })).toBeNull();
   expect(within(one).getByRole("combobox", { name: "For how long" })).toBeDefined();
-  expect((await entry("CVE-2999-2")).textContent).toContain("ExtremeXOS 30.7.1.1, which the device runs itself, and nginx 1.24.0 on port 443");
-  expect((await entry("CVE-2999-3")).textContent).toContain("The device runs ExtremeXOS 30.7.1.1.Vulnerable");
+  expect(facts(await opened("CVE-2999-3"))["Found on"]).toBe("The device itself");
+  // It's below the system and below nginx.
+  const [second] = screen.getAllByRole("button", { name: "CVE-2999-2" });
+  await user.click(second!);
+  expect(facts(document.getElementById(second!.getAttribute("aria-controls")!)!)["Found on"]).toBe("ExtremeXOS 30.7.1.1, the device itself, as it says over SNMPnginx 1.24.0, port 443/tcp at 192.0.2.10, Server: nginx/1.24.0");
 });
 
 test.each([
@@ -132,34 +170,42 @@ test("a maker's own notice comes first, with its link", async () => {
   renderSearch(at, showing([
     cve("CVE-2999-1", { matches: [service({ notice, nvdVersions: ["before 30.7.1"] })] }),
     cve("CVE-2999-2", { matches: [service({ notice: { ...notice, url: "javascript:alert(1)" } })] }),
-    cve("CVE-2999-3", { matches: [service({ notice: { ...notice, versions: "" }, likely: false, caveats: ["Its maker says that the repair only works with FIPS mode on."] })] }),
+    cve("CVE-2999-3", { matches: [service({ notice: { ...notice, versions: "" }, likely: true, caveats: ["Its maker says that the repair only works with FIPS mode on."] })] }),
   ]));
-  const one = await entry("CVE-2999-1");
-  expect(one.textContent).toMatch(/Extreme says so: vulnerable from 30\.7 before 30\.7\.2\.Extreme's notice.*Vulnerable according to the NVD: before 30\.7\.1/);
+  const one = await opened("CVE-2999-1");
+  expect(facts(one)["Vulnerable versions"]).toBe("from 30.7 before 30.7.2, says Extremebefore 30.7.1, says the NVD");
   expect(within(one).getByRole("link", { name: "Extreme's notice" }).getAttribute("href")).toBe("https://example.com/notice");
-  expect(within(await entry("CVE-2999-2")).queryByRole("link", { name: "Extreme's notice" })).toBeNull();
+  expect(within(await opened("CVE-2999-2")).queryByRole("link", { name: "Extreme's notice" })).toBeNull();
   // It says something else about this version, and nobody may read that it's vulnerable there.
-  const other = await entry("CVE-2999-3");
+  const other = await opened("CVE-2999-3");
   expect(within(other).getByRole("link", { name: "Extreme's notice" }).getAttribute("href")).toBe("https://example.com/notice");
-  expect(other.textContent).toContain("Its maker says that the repair only works with FIPS mode on.");
-  expect(other.textContent).not.toMatch(/Extreme says so/);
+  expect(facts(other)["What speaks against it"]).toBe("Its maker says that the repair only works with FIPS mode on.");
+  expect(facts(other)["Vulnerable versions"]).not.toContain("Extreme");
 });
 
 test("a link to one of them leads there, also in a list that's cut", async () => {
   renderSearch(`${at}#CVE-2999-40`, showing(Array.from({ length: 40 }, (_, i) => cve(`CVE-2999-${i + 1}`))));
-  const mark = await screen.findByText("This is the one that you came for.");
-  expect(mark.closest("li")).toBe(await entry("CVE-2999-40"));
-  expect(document.activeElement).toBe(mark);
-  expect(screen.queryByRole("heading", { name: "CVE-2999-39" })).toBeNull();
+  const button = await screen.findByRole("button", { name: "CVE-2999-40" });
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(button);
+  expect(idsIn(await list(/^Likely/))).toEqual([...Array.from({ length: 10 }, (_, i) => `CVE-2999-${i + 1}`), "CVE-2999-40"]);
+  expect(screen.getByRole("button", { name: "Show 29 more" })).toBeDefined();
+});
+
+test("a link to a possible one unfolds them", async () => {
+  renderSearch(`${at}#CVE-2999-2`, showing([cve("CVE-2999-1"), cve("CVE-2999-2", { matches: [service({ likely: false })] })]));
+  expect((await list(/^Possible/)).querySelector("details")!.open).toBe(true);
+  expect(document.activeElement?.textContent).toBe("CVE-2999-2");
 });
 
 test("says how many services aren't named, and suppresses it on those too", async () => {
   const user = userEvent.setup();
   renderSearch(at, showing([cve("CVE-2999-1", { more: { matches: 1246, likely: 1246 }, openPorts: [443, 9000] }), cve("CVE-2999-2", { more: { matches: 1, likely: 0 } })]));
-  expect((await entry("CVE-2999-1")).textContent).toContain("nginx 1.24.0 on port 443, and 1,246 more services");
-  expect((await entry("CVE-2999-2")).textContent).toContain("nginx 1.24.0 on port 443, and 1 more service");
-  await user.click(within(await entry("CVE-2999-1")).getByRole("button", { name: /^Suppress/ }));
-  expect(within(await entry("CVE-2999-1")).getByRole("option", { name: "Only on port 9000" })).toBeDefined();
+  const one = await opened("CVE-2999-1");
+  expect(facts(one)["Found on"]).toMatch(/^Port 443.*1,246 more services$/);
+  expect(facts(await opened("CVE-2999-2"))["Found on"]).toMatch(/1 more service$/);
+  await user.click(within(one).getByRole("button", { name: /^Suppress/ }));
+  expect(within(one).getByRole("option", { name: "Only on port 9000" })).toBeDefined();
 });
 
 test("says how bad it is, and why it's listed", async () => {
@@ -170,26 +216,29 @@ test("says how bad it is, and why it's listed", async () => {
     }),
     cve("CVE-2999-2", { severity: "unknown", epss: 0.9996 }),
   ]));
-  const text = (await entry("CVE-2999-1")).textContent;
-  expect(text).toContain("Critical, 9.8 of 10. Less than 1% likely to be exploited within 30 days.");
-  expect(text).toMatch(/Known to be exploited elsewhere since November 30(, 2026)?, also for ransomware\./);
-  expect(text).toContain("nginx 1.24.0 on ports 80 and 443");
-  expect(text).toContain("Server: nginx/1.24.0");
-  expect(text).toContain("CISA says: Update it.");
-  expect(text).toContain("it isn't known whether this is one");
-  expect((await entry("CVE-2999-2")).textContent).toContain("Not rated yet. More than 99% likely");
+  expect(cells(await line("CVE-2999-1"))).toEqual(["CVE-2999-1", "Critical", "9.8", "Less than 1%", expect.stringMatching(/^November 30(, 2026)?, also for ransomware$/), "A flaw."]);
+  expect(cells(await line("CVE-2999-2"))).toEqual(["CVE-2999-2", "Not rated yet", "", "More than 99%", "", "A flaw."]);
+  // Only what's exploited is red.
+  expect([...document.querySelectorAll("table .flag")].map((f) => f.closest("tr"))).toEqual([await line("CVE-2999-1")]);
+  const why = facts(await opened("CVE-2999-1"));
+  // What only holds for one of its ports is said there.
+  expect(why["Found on"]).toBe("Port 443/tcp at 192.0.2.10, Server: nginx/1.24.0Port 80/tcp at 192.0.2.10, Server: nginx/1.24.0 It only matters on some systems, and it isn't known whether this is one.");
+  expect(why["What CISA says"]).toBe("Update it.");
+  expect(within(await opened("CVE-2999-1")).getByRole("link", { name: "Every device that has it" }).getAttribute("href")).toBe("/?q=vuln%3ACVE-2999-1");
   expect(screen.getByText(/not endorsed or certified by the NVD/)).toBeDefined();
 });
 
 test("if the NVD and the vendor don't agree, both are heard", async () => {
   renderSearch(at, showing([
-    cve("CVE-2999-1", { matches: [service({ likely: false, caveats: ["They don't agree."], nvdVersions: ["before 1.20", "1.21"], vendorVersions: ["from 1.4 before 1.25.3"] })] }),
+    cve("CVE-2999-1", { matches: [service({ caveats: ["They don't agree."], nvdVersions: ["before 1.20", "1.21"], vendorVersions: ["from 1.4 before 1.25.3"] })] }),
     cve("CVE-2999-2"),
+    cve("CVE-2999-3", { matches: [service({ vendorVersions: ["before 1.25.3"] })] }),
   ]));
-  const text = (await entry("CVE-2999-1")).textContent;
-  expect(text).toContain("Vulnerable according to the NVD: before 1.20; 1.21");
-  expect(text).toContain("Vulnerable according to the vendor: from 1.4 before 1.25.3");
-  expect((await entry("CVE-2999-2")).textContent).not.toContain("the vendor");
+  // Each is there with who says so, and once if they agree.
+  const versions = async (id: string) => facts(await opened(id))["Vulnerable versions"];
+  expect(await versions("CVE-2999-2")).toBe("before 1.25.3, says the NVD");
+  expect(await versions("CVE-2999-3")).toBe("before 1.25.3, say the NVD and the vendor");
+  expect(await versions("CVE-2999-1")).toBe("before 1.20; 1.21, says the NVDfrom 1.4 before 1.25.3, says the vendor");
 });
 
 test("the timeline says when it turned out", async () => {
@@ -204,7 +253,9 @@ test("the timeline says when it turned out", async () => {
     }),
   });
   await screen.findByText(/exploited elsewhere/);
-  const said = [...document.querySelectorAll(".log__what")].map((e) => e.textContent);
+  const said = [...document.querySelectorAll(".timeline__what")].map((e) => e.textContent);
+  // Only what's exploited is red.
+  expect([...document.querySelectorAll(".timeline .flag")].map((e) => e.textContent)).toEqual([said[1]]);
   expect(said).toEqual([
     "Is likely affected by a vulnerability that attackers are expected to use soon: CVE-2999-10001 (90% within 30 days) in nginx 1.24.0",
     "Is likely affected by a vulnerability that's exploited elsewhere: CVE-2999-10001 (critical) in nginx 1.24.0",
@@ -218,19 +269,25 @@ test("somebody can suppress one, and take that back", async () => {
   const suppress = vi.fn(sample.suppress);
   renderSearch(at, { ...sample, suppress });
   const id = "CVE-2999-10001";
+  await opened(id);
   await user.click(await screen.findByRole("button", { name: `Suppress ${id}` }));
   const panel = screen.getByRole("group", { name: `Suppress ${id}` });
   await user.click(within(panel).getByLabelText("It's wrong"));
   await user.selectOptions(within(panel).getByLabelText("For how long"), "90 days");
   await user.type(within(panel).getByLabelText("Note"), "repaired by hand");
   await user.click(within(panel).getByRole("button", { name: "Suppress it" }));
-  expect(within(await list(/^Suppressed \(1\)/)).getByRole("heading", { name: id })).toBeDefined();
+  const suppressed = await list(/^Suppressed \(1\)/);
+  expect(idsIn(suppressed)).toEqual([id]);
+  // It's still exploited, and nothing that somebody has to look at.
+  expect(cells(await line(id))[4]).toMatch(/^November 30/);
+  expect(suppressed.querySelector(".flag")).toBeNull();
   const { expires, ...asked } = suppress.mock.calls[0]![0];
   expect(asked).toEqual({ deviceId: "dev_02", vulnerability: id, port: undefined, reason: "false_positive", note: "repaired by hand" });
   expect(Math.round((expires!.getTime() - Date.now()) / 86_400_000)).toBe(90);
   // The button is gone, so the focus is on what was done.
   await waitFor(() => expect(document.activeElement?.textContent).toBe(`${id} is suppressed.`));
 
+  await opened(id);
   await user.click(screen.getByRole("button", { name: `Stop suppressing ${id}` }));
   await screen.findByText(`${id} isn't suppressed any more.`);
   expect(screen.queryByRole("region", { name: /^Suppressed/ })).toBeNull();
@@ -240,6 +297,7 @@ test("it can be for one port", async () => {
   const user = userEvent.setup();
   const suppress = vi.fn(async () => {});
   renderSearch(at, { ...showing([cve("CVE-2999-1", { matches: [service(), service({ port: 80 })] })]), suppress });
+  await opened("CVE-2999-1");
   await user.click(await screen.findByRole("button", { name: "Suppress CVE-2999-1" }));
   await user.selectOptions(screen.getByLabelText("Where"), "Only on port 80");
   await user.click(screen.getByRole("button", { name: "Suppress it" }));
@@ -251,9 +309,9 @@ test("hundreds of them are only shown to whoever asks", async () => {
   const user = userEvent.setup();
   renderSearch(at, showing(Array.from({ length: 300 }, (_, i) => cve(`CVE-2999-${1000 + i}`))));
   const found = await list(/^Likely \(300\)/);
-  expect(within(found).getAllByRole("listitem")).toHaveLength(25);
-  await user.click(within(found).getByRole("button", { name: "Show the other 275" }));
-  expect(within(found).getAllByRole("listitem")).toHaveLength(300);
+  expect(idsIn(found)).toHaveLength(10);
+  await user.click(within(found).getByRole("button", { name: "Show 290 more" }));
+  expect(idsIn(found)).toHaveLength(300);
 });
 
 test("without data, it says how to get some", async () => {
@@ -289,7 +347,7 @@ test("nothing in there turns into HTML, or hides what's around it", async () => 
     [cve("CVE-2999-10001", { description: evil, matches: [service({ product: evil, version: evil, evidence: evil, nvdVersions: [evil], vendorVersions: [evil], caveats: [evil], suppressedBy: "s" })] }), cve(evil)],
     [{ id: "s", vulnerability: "CVE-2999-10001", reason: "accepted", note: evil, by: { id: "u", name: evil }, since: new Date() }],
   ));
-  await entry("CVE-2999-10001");
+  await opened("CVE-2999-10001");
   expect(document.querySelector("main img")).toBeNull();
   expect(document.body.textContent).not.toContain("\u202e");
   expect([...document.querySelectorAll('a[href^="https:"]')].map((a) => a.getAttribute("href"))).toEqual(["https://nvd.nist.gov/vuln/detail/CVE-2999-10001"]); // none for what isn't a CVE ID
@@ -350,7 +408,7 @@ test("inventory support counts link to the same three searches", async () => {
 });
 
 const named = (id: string, more: Partial<VulnerabilityByName> = {}): VulnerabilityByName => ({ id, severity: "high", description: "A flaw.", openPorts: [443], ...more });
-const software = (more: Partial<SoftwareByName> = {}): SoftwareByName => {
+const byName = (more: Partial<SoftwareByName> = {}): SoftwareByName => {
   const vulnerabilities = more.vulnerabilities ?? [named("CVE-2999-1")];
   return { product: "nginx", version: "1.24.0", ports: [443], total: vulnerabilities.length, exploited: 0, vulnerabilities, ...more };
 };
@@ -359,36 +417,37 @@ const maybe = (byName: SoftwareByName[], found: Vulnerability[] = []) => ({ ...s
 test("what nobody can tell yet is folded, and counts nowhere", async () => {
   const user = userEvent.setup();
   renderSearch(at, maybe([
-    software({ ports: [80, 443], vulnerabilities: [named("CVE-2999-1", { says: "before build 7\u202e", exploited: { since: "2026-12-20", action: "a", ransomware: false } }), named("CVE-2999-2")], exploited: 1 }),
-    software({ product: "PostgreSQL", version: undefined, ports: [5432], vulnerabilities: Array.from({ length: 30 }, (_, i) => named(`CVE-2999-${100 + i}`)), total: 130 }),
+    byName({ ports: [80, 443], vulnerabilities: [named("CVE-2999-1", { says: "before build 7\u202e", exploited: { since: "2026-12-20", action: "a", ransomware: false } }), named("CVE-2999-2")], exploited: 1 }),
+    byName({ product: "PostgreSQL", version: undefined, ports: [5432], vulnerabilities: Array.from({ length: 30 }, (_, i) => named(`CVE-2999-${100 + i}`)), total: 130 }),
   ], [cve("CVE-2999-9")]));
   const part = await list(/^Not known yet \(132\)/);
   expect(part.textContent).toContain("It isn't clear whether the versions on this device have these.");
-  const first = (await entry("nginx 1.24.0")).textContent;
-  expect(first).toContain("2 vulnerabilities have been reported in it without clear versions. It's on ports 80 and 443.");
+  const [nginx, postgres] = software(part);
+  const first = nginx!.querySelector(".software__head")!.textContent;
+  expect(first).toContain("2 vulnerabilities have been reported in it without clear versions. On ports 80 and 443.");
   expect(first).toContain("One of them is known to be exploited elsewhere.");
-  const second = await entry("PostgreSQL");
-  expect(second.textContent).toContain("It doesn't tell its version. 130 vulnerabilities in it became known in the last 90 days. It's on port 5432.");
-  expect(second.textContent).not.toContain("exploited");
+  const second = postgres!;
+  expect(second.textContent).toContain("It doesn't tell its version. 130 vulnerabilities in it became known in the last 90 days. On port 5432.");
+  expect(second.querySelector(".software__head")!.textContent).not.toContain("exploited");
   for (const fold of part.querySelectorAll("details")) expect(fold.open).toBe(false);
   // Only the likely one counts.
   expect(screen.getByRole("link", { name: "Vulnerabilities 1" })).toBeDefined();
 
   await user.click(within(part).getByText("Show all 2"));
-  const worst = within(part).getByRole("heading", { name: "CVE-2999-1" }).closest("li")!.textContent;
-  expect(worst).toContain("Known to be exploited elsewhere since December 20");
-  expect(worst).toContain("About the versions, the vendor writes: before build 7");
-  expect(within(part).getByRole("heading", { name: "CVE-2999-2" }).closest("li")!.textContent).not.toContain("the vendor writes");
+  expect(cells(await line("CVE-2999-1"))[4]).toMatch(/^December 20/);
+  expect(facts(await opened("CVE-2999-1"))["Versions, says the vendor"]).toBe("before build 7\\u202e");
+  expect(facts(await opened("CVE-2999-2"))).not.toHaveProperty("Versions, says the vendor");
 
   await user.click(within(second).getByText("Show all 130"));
-  expect(within(second).queryByRole("heading", { name: "CVE-2999-129" })).toBeNull();
-  await user.click(within(second).getByRole("button", { name: "Show the other 5" }));
-  expect(within(second).getByRole("heading", { name: "CVE-2999-129" })).toBeDefined();
-  expect(second.textContent).toContain("These are the worst. 100 more aren't listed here.");
+  expect(idsIn(second)).toHaveLength(10);
+  expect(second.textContent).not.toContain("And 100 more");
+  await user.click(within(second).getByRole("button", { name: "Show 20 more" }));
+  expect(idsIn(second).at(-1)).toBe("CVE-2999-129");
+  expect([...second.querySelectorAll("tr")].at(-1)!.textContent).toBe("And 100 more");
 });
 
 test("a single one that nobody can tell is said as one", async () => {
-  renderSearch(at, maybe([software({ exploited: 1 }), software({ product: "PostgreSQL", version: undefined })]));
+  renderSearch(at, maybe([byName({ exploited: 1 }), byName({ product: "PostgreSQL", version: undefined })]));
   const text = (await list(/^Not known yet \(2\)/)).textContent;
   expect(text).toContain("One vulnerability has been reported in it without clear versions.");
   expect(text).toContain("It's known to be exploited elsewhere.");
@@ -398,11 +457,11 @@ test("a single one that nobody can tell is said as one", async () => {
 
 test("what nobody can tell about the device's own system has no port", async () => {
   const user = userEvent.setup();
-  renderSearch(at, maybe([software({ product: "ExtremeXOS", version: "30.7.1.1", ports: [], vulnerabilities: [named("CVE-2999-1", { openPorts: [] })] })]));
-  const own = await entry("ExtremeXOS 30.7.1.1");
-  expect(own.textContent).toContain("One vulnerability has been reported in it without clear versions. It's what the device runs itself.");
-  expect(own.textContent).not.toMatch(/\bports?\b/);
+  renderSearch(at, maybe([byName({ product: "ExtremeXOS", version: "30.7.1.1", ports: [], vulnerabilities: [named("CVE-2999-1", { openPorts: [] })] })]));
+  const [own] = software(await list(/^Not known yet/)) as [HTMLElement];
+  expect(own.querySelector(".software__head")!.textContent!.trim()).toBe("ExtremeXOS 30.7.1.1One vulnerability has been reported in it without clear versions.");
   await user.click(within(own).getByText("Show it"));
+  await opened("CVE-2999-1");
   await user.click(within(own).getByRole("button", { name: /^Suppress/ }));
   expect(within(own).queryByLabelText("Where")).toBeNull();
   expect(within(own).getByLabelText("For how long")).toBeDefined();
@@ -421,6 +480,7 @@ test("one that nobody can tell is suppressed like any other", async () => {
   renderSearch(at, api);
   const part = await list(/^Not known yet \(29\)/);
   await user.click(within(part).getByText("Show all 2"));
+  await opened("CVE-2999-20002");
   await user.click(within(part).getByRole("button", { name: "Suppress CVE-2999-20002" }));
   await user.click(within(part).getByRole("button", { name: "Suppress it" }));
   expect(await screen.findByText("CVE-2999-20002 is suppressed.")).toBeDefined();
@@ -429,39 +489,42 @@ test("one that nobody can tell is suppressed like any other", async () => {
   expect(port).toBeUndefined();
   expect(Math.round((expires!.getTime() - Date.now()) / 86_400_000)).toBe(90);
   await list(/^Not known yet \(28\)/);
-  expect((await entry("CVE-2999-20002")).textContent).toContain("No version on the device is known to have it at the moment.");
+  expect((await opened("CVE-2999-20002")).textContent).toContain("No version on the device is known to have it at the moment.");
 });
 
 test("who may only read can't suppress what nobody can tell", async () => {
-  renderSearch(at, maybe([software()]), fakeAuth({ signedIn: { role: "viewer" } }));
+  renderSearch(at, maybe([byName()]), fakeAuth({ signedIn: { role: "viewer" } }));
   const part = await list(/^Not known yet/);
+  await userEvent.click(within(part).getByText("Show it"));
+  await opened("CVE-2999-1");
   expect(within(part).queryByRole("button", { name: /^Suppress/ })).toBeNull();
 });
 
 test("only the tab itself asks what nobody can tell, and says so if that fails", async () => {
   const user = userEvent.setup();
-  const byName = vi.fn(async (): Promise<SoftwareByName[]> => { throw new Error("broken"); });
-  renderSearch("/device/dev_02", { ...showing([cve("CVE-2999-1")]), vulnerabilitiesByName: byName });
+  const ask = vi.fn(async (): Promise<SoftwareByName[]> => { throw new Error("broken"); });
+  renderSearch("/device/dev_02", { ...showing([cve("CVE-2999-1")]), vulnerabilitiesByName: ask });
   await user.click(await screen.findByRole("link", { name: "Vulnerabilities 1" }));
   expect(await list(/^Likely \(1\)/)).toBeDefined();
   await waitFor(() => expect(screen.getByRole("button", { name: /again/i })).toBeDefined(), { timeout: 10_000 });
-  byName.mockResolvedValue([software()]);
+  ask.mockResolvedValue([byName()]);
   await user.click(screen.getByRole("button", { name: /again/i }));
   await list(/^Not known yet \(1\)/);
 }, 15_000);
 
 test("no other tab asks what nobody can tell", async () => {
-  const byName = vi.fn(async (): Promise<SoftwareByName[]> => []);
-  renderSearch("/device/dev_02/services", { ...showing([cve("CVE-2999-1")]), vulnerabilitiesByName: byName });
+  const ask = vi.fn(async (): Promise<SoftwareByName[]> => []);
+  renderSearch("/device/dev_02/services", { ...showing([cve("CVE-2999-1")]), vulnerabilitiesByName: ask });
   await screen.findByRole("link", { name: "Vulnerabilities 1" });
-  expect(byName).not.toHaveBeenCalled();
+  expect(ask).not.toHaveBeenCalled();
 });
 
 test("only offers the ports where nobody has suppressed it", async () => {
   const user = userEvent.setup();
-  renderSearch(at, maybe([software({ ports: [80, 443], vulnerabilities: [named("CVE-2999-1", { openPorts: [443] })] })]));
+  renderSearch(at, maybe([byName({ ports: [80, 443], vulnerabilities: [named("CVE-2999-1", { openPorts: [443] })] })]));
   const part = await list(/^Not known yet/);
   await user.click(within(part).getByText("Show it"));
+  await opened("CVE-2999-1");
   await user.click(within(part).getByRole("button", { name: "Suppress CVE-2999-1" }));
   expect(within(part).getAllByRole("option").map((o) => o.textContent)).toContain("Only on port 443");
   expect(within(part).queryByRole("option", { name: "Only on port 80" })).toBeNull();
@@ -477,7 +540,7 @@ test("a known exploit behind a proxy is marked separately from the device's own 
     timeline: async () => ({ entries: [{ at: new Date(), kind: "exploited", worst, total: 2 }] }),
   });
   await screen.findByText(/exploited elsewhere/);
-  const text = document.querySelector(".log__what")?.textContent;
+  const text = document.querySelector(".timeline__what")?.textContent;
   expect(text).toContain("Example 1 (passed on by this proxy) and CVE-2999-10002 (high) in Example 2");
   expect(text).not.toContain("Is likely affected");
 });

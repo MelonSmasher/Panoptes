@@ -7,71 +7,118 @@
   margin-top: var(--space-2);
 }
 
-/* The start of it, until somebody wants to know more. */
-.vulnerabilities__description {
-  display: -webkit-box;
-  max-width: 48rem;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+/* Each piece of software begins with what to do about it. */
+.software {
+  display: grid;
+  gap: var(--space-3);
 }
 
-.entry__facts:has(details[open]) .vulnerabilities__description {
-  display: block;
+.software + .software {
+  margin-top: var(--space-8);
 }
 
-/* Where a link led to. It's easy to miss in a long list. */
-.vulnerabilities__asked {
-  justify-self: start;
-  padding: 0 0.375rem;
-  background: var(--solid);
-  color: var(--on-solid);
-  font-weight: var(--strong);
-}
-
-.vulnerabilities__more {
-  justify-self: start;
-  margin-left: calc(-1 * var(--space-2));
-}
-
-.vulnerabilities .more .stack {
-  padding: var(--space-1) 0 var(--space-2);
-}
-
-/* Those that name software, inside its fold. The 2 px line is what stands between two things everywhere. */
-.by-name {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.by-name > li {
+.software__head {
   display: grid;
   gap: var(--space-1);
-  padding: var(--space-3) 0;
-  border-top: 2px solid var(--ink);
+  font: var(--reading);
 }
 
-.by-name__head {
+.software__head h3 {
+  font-size: var(--size-item);
+}
+
+details > .software:first-of-type {
+  margin-top: var(--space-3);
+}
+
+/* As wide in one table as in the next, so that the columns of all of them are below each other. */
+.cves .table {
+  table-layout: fixed;
+}
+
+.cves thead th:nth-child(1) {
+  width: 12.5rem;
+}
+
+.cves thead th:nth-child(2) {
+  width: 7.5rem;
+}
+
+.cves thead th:nth-child(3) {
+  width: 4.5rem;
+}
+
+.cves thead th:nth-child(4) {
+  width: 9rem;
+}
+
+.cves thead th:nth-child(5) {
+  width: 19rem;
+}
+
+.cves__critical {
+  font-weight: 700;
+}
+
+.cves--about .cves__last {
+  overflow: hidden;
+  color: var(--quiet);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cves__more {
+  margin: var(--space-1) 0 0 calc(-1 * var(--space-2));
+}
+
+.cves .opened__rest {
+  gap: var(--space-3);
+}
+
+.opened__text {
+  max-width: 48rem;
+  font: var(--reading);
+}
+
+.cves .factlist dd {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.opened__do {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  align-items: baseline;
-  justify-content: space-between;
+  margin-left: calc(-1 * var(--space-2));
 }
 
-.by-name h4 {
-  margin: 0;
-  font-weight: var(--strong);
-}
+/* What it's about is there once the line is open. */
+@media (max-width: 75rem) {
+  .cves--about :is(thead th:last-child, .cves__last) {
+    display: none;
+  }
 
-/* Its lines and buttons end where those of the other lists do. */
-.by-name__head > .button {
-  margin-right: calc(-1 * var(--space-2));
-}
+  .cves thead th:nth-child(1) {
+    width: 24%;
+  }
 
-@media (min-width: 64.001rem) {
-  .entry__facts:has(.by-name) {
-    grid-column: 2 / -1;
+  .cves thead th:nth-child(2) {
+    width: 14%;
+  }
+
+  .cves thead th:nth-child(3) {
+    width: 9%;
+  }
+
+  .cves thead th:nth-child(4) {
+    width: 17%;
+  }
+
+  .cves thead th:nth-child(5) {
+    width: 18%;
+  }
+
+  .cves--about thead th:nth-child(5) {
+    width: auto;
   }
 }

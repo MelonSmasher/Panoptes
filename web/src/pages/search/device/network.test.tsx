@@ -241,6 +241,9 @@ describe("a device that's plugged in", () => {
 });
 
 describe("a switch", () => {
+  /** What stands below one of the labels about it. */
+  const fact = async (name: string) => (await screen.findByText(name, { selector: "dt" })).nextElementSibling!.textContent;
+
   test("lists the other ends of its cables, by name and port, also of a switch that nobody reads", async () => {
     const user = userEvent.setup();
     const sample = createSampleApi();
@@ -275,8 +278,8 @@ describe("a switch", () => {
     renderSearch("/device/dev_sw_office/network", leads({}));
     const button = await screen.findByRole("button", { name: /^Gi1\/0\/2, up, leads to a switch that no eye reads, 1 device/ });
     expect(button.className).toContain("port--leads");
-    const row = within(screen.getByRole("table", { name: "What's plugged in" })).getByRole("button", { name: "Gi1/0/2" }).closest("tr")!;
-    expect(row.textContent).toContain("Somewhere behind it: tank");
+    const row = within(screen.getByRole("table", { name: "What's in each port" })).getByRole("button", { name: "Gi1/0/2" }).closest("tr")!;
+    expect(row.textContent).toContain("Behind it tank");
     await user.click(button);
     const details = screen.getByRole("region", { name: "Port Gi1/0/2" });
     expect(details.textContent).toContain("Leads to a switch that no eye reads");
@@ -292,8 +295,8 @@ describe("a switch", () => {
     const later = { device: { id: "dev_x", name: "laptop-9" }, mac: "00:00:5e:00:53:99", current: true, lastSeen: new Date() };
     renderSearch("/device/dev_sw_office/network", leads({ attached: [later], attachedCount: 2 }, (i) => i > 0));
     await user.click(await screen.findByRole("button", { name: /^Gi1\/0\/2, up, leads to a switch/ }));
-    const line = within(screen.getByRole("table", { name: "What's plugged in" })).getByRole("button", { name: "Gi1/0/2" }).closest("tr")!;
-    expect(line.textContent).toContain("tank, and somewhere behind it laptop-9");
+    const line = within(screen.getByRole("table", { name: "What's in each port" })).getByRole("button", { name: "Gi1/0/2" }).closest("tr")!;
+    expect(line.textContent).toContain("tank and 1 more");
     const table = screen.getByRole("table", { name: "What's on Gi1/0/2" });
     expect(within(table).getAllByRole("rowheader").map((r) => r.textContent)).toEqual(["tank", "laptop-9, somewhere behind it"]);
   });
@@ -304,7 +307,7 @@ describe("a switch", () => {
     const tank = await screen.findByRole("button", { name: "Gi1/0/2, up, 1 device, storage rack, 1,240 errors since yesterday, 1,100 from damaged frames, tank: Likely affected" });
     expect(tank.className).toContain("port--bad");
     expect((await screen.findByRole("button", { name: /^Gi1\/0\/3, up/ })).className).not.toContain("port--bad");
-    const table = screen.getByRole("table", { name: "What's plugged in" });
+    const table = screen.getByRole("table", { name: "What's in each port" });
     const row = within(table).getByRole("button", { name: "Gi1/0/2" }).closest("tr")!;
     expect(row.textContent).toContain("Likely affected");
 
@@ -349,7 +352,7 @@ describe("a switch", () => {
       port("Gi3"),
     ];
     renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, ports, powerUnits: [{ unit: 1, used: 210, capacity: 740 }] }) });
-    expect(await screen.findByText("Gives 210 of 740 W")).toBeTruthy();
+    expect(await fact("Power given")).toBe("210 of 740 W");
     const facts = async (name: string, button: string) => {
       await user.click(screen.getByRole("button", { name: button }));
       return screen.getByRole("region", { name: `Port ${name}` }).textContent;
@@ -366,24 +369,29 @@ describe("a switch", () => {
   test("names who's plugged in, and leads to the others if there are many on one port", async () => {
     const user = userEvent.setup();
     renderSearch("/device/dev_sw_office/network");
-    const table = await screen.findByRole("table", { name: "What's plugged in" });
+    const table = await screen.findByRole("table", { name: "What's in each port" });
     await within(table).findAllByText("Likely affected");
-    const rows = within(table).getAllByRole("row").slice(1).map((r) => [...r.children].map((c) => c.textContent));
-    expect(rows.find(([port]) => port === "Gi1/0/2")).toEqual(["Gi1/0/2", "1", "tankLikely affected"]);
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => [within(r).getByRole("button").textContent!.replace(/^\d+/, ""), ...[...r.children].slice(1).map((c) => c.textContent)]);
+    // Those with something new or wrong come first, and the others in the order of the switch.
+    expect(rows[0]).toEqual(["Gi1/0/2", "storage rack", "Up, 1,240 errors", "1 Gbit/s full", "10", "tankLikely affected"]);
+    const bad = rows.map((row) => /Likely affected|New in 24 hours/.test(row[5]!));
+    expect(bad.lastIndexOf(true)).toBe(bad.filter(Boolean).length - 1);
+    expect(rows.slice(bad.indexOf(false)).slice(0, 4).map(([port]) => port)).toEqual(["Gi1/0/1", "Gi1/0/3", "Gi1/0/4", "Gi1/0/5"]);
     // An access point, with the phones that go through it.
-    const [lobby, count, who] = rows.find((row) => row[2]!.startsWith("ap-lobby"))!;
-    expect(Number(count)).toBeGreaterThan(4);
-    expect(who).toMatch(new RegExp(`^ap-lobby, and behind it [^,]+, [^,]+ and ${Number(count) - 3} moreNew in 24 hours`));
-    const more = within(table).getByRole("link", { name: `${Number(count) - 3} more on ${lobby}` });
+    const [lobby, , , , vlans, who] = rows.find((row) => row[5]!.startsWith("ap-lobby"))!;
+    expect(vlans).toBe("10, tagged 50");
+    const count = Number(/^ap-lobby and (\d+) moreNew in 24 hours/.exec(who!)![1]) + 1;
+    expect(count).toBeGreaterThan(4);
+    const more = within(table).getByRole("link", { name: `${count - 1} more on ${lobby}` });
     const query = new URL(more.getAttribute("href")!, "http://x").searchParams.get("q")!;
     expect(query).toBe(`switch:dev_sw_office switch.port:${lobby}`);
     // The phones are visitors. A search leaves those out, says so, and shows them if it's asked to.
-    expect((await createSampleApi().count({ query: `${query} visitor:true,false`, facets: [] })).devices).toBe(Number(count));
-    // An uplink has everybody behind it, which says nothing about it.
-    expect(rows.some(([port]) => port!.startsWith("Te"))).toBe(false);
+    expect((await createSampleApi().count({ query: `${query} visitor:true,false`, facets: [] })).devices).toBe(count);
+    // An uplink has everybody behind it, which says nothing about it. So it's the switch there.
+    expect(rows.find(([port]) => port === "Te1/1/1")!.slice(2)).toEqual(["Up", "10 Gbit/s", "10, tagged 30", "sw-warehouse"]);
 
     await user.click(within(table).getByRole("button", { name: lobby }));
-    expect(within(screen.getByRole("region", { name: `Port ${lobby}` })).getAllByRole("row")).toHaveLength(Number(count) + 1);
+    expect(within(screen.getByRole("region", { name: `Port ${lobby}` })).getAllByRole("row")).toHaveLength(count + 1);
   });
 
   test("a device in several VLANs has its name there once, and unknown hardware its address", async () => {
@@ -392,9 +400,41 @@ describe("a switch", () => {
     const front = await sample.switchPorts("dev_sw_office");
     const attached = [on("dev_7", "00:00:5e:00:53:07", 10), on("dev_7", "00:00:5e:00:53:07", 20), on("", "00:00:5e:00:53:08", 10), on("dev_9", "00:00:5e:00:53:09", 10, false)];
     renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, ports: [port("Gi1", { attached, attachedCount: 2 })] }) });
-    const table = await screen.findByRole("table", { name: "What's plugged in" });
-    expect(within(table).getAllByRole("row")[1]!.textContent).toBe("Gi12<i>dev_7</i>, 00:00:5e:00:53:08");
+    const table = await screen.findByRole("table", { name: "What's in each port" });
+    expect(within(table).getAllByRole("row")[1]!.textContent).toMatch(/<i>dev_7<\/i> and 1 more$/);
     expect(table.querySelector("i")).toBeNull();
+  });
+
+  test("says of each port who's there, who was, or where it leads", async () => {
+    const front = await createSampleApi().switchPorts("dev_sw_office");
+    const on = (id: string, mac: string, more = {}) => ({ device: { id, name: id }, mac, current: true, lastSeen: new Date(Date.now() - 3 * 86_400_000), ...more });
+    const says = (name: string, capabilities: string[] = []) => ({ protocol: "lldp", name, description: "", capabilities, port: "", mac: "", ips: [] });
+    const ports = [
+      port("Gi1", { attached: [on("", "00:00:5e:00:53:08")], attachedCount: 1 }),
+      port("Gi2", { status: "down", attached: [on("dev_9", "00:00:5e:00:53:09", { current: false })] }),
+      port("Gi3", { neighbors: [says("hall", ["telephone"])] }),
+      port("Gi4", { lag: "lag1" }),
+      port("Gi5", { leadsOn: true, neighbors: [says("sw-attic", ["bridge"])], attached: [on("dev_3", "00:00:5e:00:53:03", { somewhereBehind: true })], attachedCount: 3 }),
+      port("Gi6", { role: "uplink", attached: [on("dev_4", "00:00:5e:00:53:04")], attachedCount: 1 }),
+      port("Gi7", { admin: "down", status: "down", alias: "not patched", bitsPerSecond: 1e9 }),
+      port("Gi8", { errors: { count: 7, damaged: 0 } }),
+      port("lag1", { physical: false, attached: [on("dev_5", "00:00:5e:00:53:05")], attachedCount: 1 }),
+      port("Vlan10", { physical: false }),
+    ];
+    renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, ports }) });
+    const table = await screen.findByRole("table", { name: "What's in each port" });
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => [within(r).getByRole("button").textContent!.replace(/^\d+/, ""), ...[1, 2, 3, 5].map((i) => r.children[i]!.textContent)]);
+    expect(rows).toEqual([
+      ["Gi8", "", "Up, 7 errors", "", ""],
+      ["Gi1", "", "Up", "", "00:00:5e:00:53:08"],
+      ["Gi2", "", "Down", "", "Last dev_9 3 days ago"],
+      ["Gi3", "", "Up", "", "hall"],
+      ["Gi4", "", "Up", "", "Part of lag1"],
+      ["Gi5", "", "Up", "", "sw-attic, behind it dev_3 and 2 more"],
+      ["Gi6", "", "Up", "", "Another switch"],
+      ["Gi7", "not patched", "Switched off", "", ""],
+      ["lag1", "", "Up", "", "dev_5"],
+    ]);
   });
 
   test("an uplink says where it leads, and why", async () => {
@@ -417,7 +457,7 @@ describe("a switch", () => {
   test("shows spanning tree root, blocked ports, and unknown multi-tree state", async () => {
     const user = userEvent.setup();
     renderSearch("/device/dev_sw_office/network");
-    expect(await screen.findByText(/This switch is the spanning tree root\./)).toBeTruthy();
+    expect(await fact("Spanning tree")).toBe("Root, changed 4 days ago");
     const blocked = await screen.findByRole("button", { name: /^Gi1\/0\/46, .*blocked by spanning tree/ });
     expect(blocked.className).toContain("port--blocked");
     expect(blocked.className).not.toContain("port--bad");
@@ -427,7 +467,7 @@ describe("a switch", () => {
     cleanup();
 
     renderSearch("/device/dev_sw_warehouse/network");
-    expect(await screen.findByText(/Spanning tree root:/)).toBeTruthy();
+    expect(await fact("Spanning tree")).toBe("root sw-office through Te1/1/2, changed 4 days ago");
     expect(screen.getAllByRole("link", { name: "sw-office" })[0]!.getAttribute("href")).toBe("/device/dev_sw_office/network");
     const rootPort = await screen.findByRole("button", { name: /^Te1\/1\/2, .*root port/ });
     await user.click(rootPort);
@@ -443,8 +483,7 @@ describe("a switch", () => {
         ports: [port("Gi1", { spanningTree: { state: "unknown", rootPort: false } })],
       }),
     });
-    expect(await screen.findByText(/Runs several spanning trees\./)).toBeTruthy();
-    expect(screen.getByText(/As of/).textContent).toContain("As of 40 minutes ago.");
+    expect(await fact("Spanning tree")).toBe("Several, root 02:00:5e:00:01:01 through Gi1, as of 40 minutes ago");
     await user.click(await screen.findByRole("button", { name: /^Gi1, .*spanning tree state not known/ }));
     const unknownDetails = screen.getByRole("region", { name: "Port Gi1" });
     expect(unknownDetails.textContent).toContain("Not known (several spanning trees)");
@@ -454,8 +493,7 @@ describe("a switch", () => {
   test("is only called the root of one tree if it has several", async () => {
     const front = await createSampleApi().switchPorts("dev_sw_office");
     renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, spanningTree: { ...front.spanningTree!, isRoot: true, multipleTrees: true } }) });
-    expect(await screen.findByText(/This switch is the root of one of its spanning trees\./)).toBeTruthy();
-    expect(screen.queryByText(/is the spanning tree root/)).toBeNull();
+    expect(await fact("Spanning tree")).toBe("Root of one of several, changed 4 days ago");
   });
 
   test("its VLANs come with its addresses in them, and those without one when somebody asks", async () => {
@@ -491,7 +529,7 @@ describe("a switch", () => {
       ports: [port("<b>1</b>", { alias: evil, untagged: [5], neighbors: [{ protocol: "lldp", name: evil, description: evil, capabilities: [evil], port: evil, mac: "", ips: [] }] })],
     });
     renderSearch("/device/dev_sw_office/network", { switchPorts: ports });
-    await user.click(await screen.findByRole("button", { name: /^<b>1<\/b>/ }));
+    await user.click(await screen.findByRole("button", { name: /^<b>1<\/b>, up/ }));
     expect(document.querySelector("main img, main b")).toBeNull();
     expect(document.body.innerHTML).not.toContain("\u202e");
   });
@@ -555,7 +593,7 @@ test("the timeline says how a device moved", async () => {
   ];
   renderSearch("/device/dev_02/timeline", { timeline: async () => ({ entries }) });
   await screen.findAllByText(/Moved from/);
-  expect([...document.querySelectorAll(".log__what")].map((s) => s.textContent)).toEqual([
+  expect([...document.querySelectorAll(".timeline__what")].map((s) => s.textContent)).toEqual([
     "Moved from Gi0 of sw-1 to Gi1 of sw-2, in VLAN 30",
     "Moved from Gi0 of sw-1 to Gi1 of sw-2, most likely from one access point to another",
     "Was plugged into Gi1 of sw-2",

@@ -2,6 +2,7 @@ package hostindex
 
 import (
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -419,6 +420,13 @@ func (c *compiler) keywords(path string, t query.Term) Object {
 	var plain []query.Value
 	var ways []Object
 	for _, v := range t.Values {
+		if t.Field.Named {
+			ways = append(ways, named(path, v.Str))
+			continue
+		}
+		if t.Field.Versions != "" && withVersion.MatchString(v.Str) {
+			ways = append(ways, named(c.q.Registry.Lookup(t.Field.Versions).IndexPath(), v.Str))
+		}
 		if t.Field.Dotted && !v.Quoted && len(v.Str) <= maxVersion {
 			ways = append(ways, Object{"regexp": Object{path: Object{"value": versions(v.Str), "flags": "NONE"}}})
 			continue
@@ -439,8 +447,25 @@ func (c *compiler) keywords(path string, t query.Term) Object {
 // maxVersion is the longest version that longer ones are found for. The index takes no pattern over 1000 characters.
 const maxVersion = 100
 
+// withVersion is a name with a version behind it.
+var withVersion = regexp.MustCompile(`^.+ \d\S*$`)
+
+// named finds a name with a version, such as "jquery 3.6.0", by what it begins with. The name alone finds it with any version.
+func named(path, v string) Object {
+	switch {
+	case len(v) > maxVersion:
+		return Object{"term": Object{path: v}}
+	case withVersion.MatchString(v):
+		return Object{"regexp": Object{path: Object{"value": versions(v), "flags": "NONE"}}}
+	}
+	return Object{"regexp": Object{path: Object{"value": literally(v) + " [0-9][^ ]*", "flags": "NONE"}}}
+}
+
 // versions is a pattern for a version and all that begin with it: 1.18.0 and 1.18-r2 for 1.18, but not 1.180.
-func versions(v string) string {
+func versions(v string) string { return literally(v) + "([^0-9].*)?" }
+
+// literally is a pattern for a text itself.
+func literally(v string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(v) {
 		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
@@ -448,7 +473,7 @@ func versions(v string) string {
 		}
 		b.WriteRune(r)
 	}
-	return b.String() + "([^0-9].*)?"
+	return b.String()
 }
 
 func str(v query.Value) any { return v.Str }

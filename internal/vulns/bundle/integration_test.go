@@ -380,3 +380,44 @@ func TestIntegrationOptionalSupport(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrationOptionalDistroFixes(t *testing.T) {
+	at := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	from := filled(t, at)
+	cfg := catalog.Config{Now: func() time.Time { return at }, Least: map[string]int{}}
+	without := write(t, from, at)
+
+	cat := catalog.New(from, cfg)
+	if _, err := cat.ApplyDistroFixes(t.Context(), &feed.DistroFixes{
+		Distro: catalog.Debian, Version: `"deb-v1"`, AsOf: at,
+		Entries: []feed.DistroFix{
+			{Release: "bookworm", Package: "openssh", CVE: "CVE-2999-0001", Status: feed.DistroFixed, FixedVersion: "1:9.2p1-2+deb12u3"},
+			{Release: "bookworm", Package: "openssh", CVE: "CVE-2999-0002", Status: feed.DistroNotAffected},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cat.ApplyDistroFixes(t.Context(), &feed.DistroFixes{
+		Distro: catalog.Ubuntu, Version: `"ubu-v1"`, AsOf: at, License: feed.UbuntuLicense,
+		Entries: []feed.DistroFix{
+			{Release: "noble", Package: "openssh", CVE: "CVE-2999-0001", Status: feed.DistroFixed, FixedVersion: "1:9.6p1-3ubuntu13.3"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	to := dbtest.New(t).Vulndata(t)
+	// First import a bundle with distro fixes, then an older-style bundle without them (existing distro rows stay).
+	for _, b := range []*bytes.Reader{write(t, from, at), without} {
+		if _, err := Import(t.Context(), to, catalog.New(to, cfg), b, public(trusted), false, at); err != nil {
+			t.Fatal(err)
+		}
+		var debVer, ubuVer string
+		if err := to.QueryRow(t.Context(), `SELECT fixed_version FROM vuln_distro_fixes WHERE distro='debian' AND release='bookworm' AND package='openssh' AND cve_id='CVE-2999-0001'`).Scan(&debVer); err != nil || debVer != "1:9.2p1-2+deb12u3" {
+			t.Fatalf("debian fixed_version = %q (%v)", debVer, err)
+		}
+		if err := to.QueryRow(t.Context(), `SELECT fixed_version FROM vuln_distro_fixes WHERE distro='ubuntu' AND release='noble' AND package='openssh' AND cve_id='CVE-2999-0001'`).Scan(&ubuVer); err != nil || ubuVer != "1:9.6p1-3ubuntu13.3" {
+			t.Fatalf("ubuntu fixed_version = %q (%v)", ubuVer, err)
+		}
+	}
+}

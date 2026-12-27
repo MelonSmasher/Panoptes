@@ -114,7 +114,7 @@ var shorter = []func(*Service){
 		}
 	},
 	func(s *Service) {
-		s.changeHTTP(func(h *HTTP) { h.Redirects, h.Components, h.Categories = nil, nil, nil })
+		s.changeHTTP(func(h *HTTP) { h.Redirects, h.Components, h.Versions, h.Categories = nil, nil, nil, nil })
 	},
 	func(s *Service) {
 		s.changeCertificate(func(c *Certificate) { c.Subject.Names = c.Subject.Names[:min(len(c.Subject.Names), 3)] })

@@ -176,7 +176,7 @@ type Software struct {
 	onlyNamed bool          // only what names a machine is about it
 	any       bool          // and it's the same on all of them
 	doubt     Caveat
-	maybe     bool // the models are only probable
+	maybe     bool // the models rule nothing out
 	stack     bool // it's all of the models at once
 	// until is the last day on which the system repaired it, such as 2024-06-30. Empty: it still does, or nobody knows.
 	until string
@@ -185,6 +185,8 @@ type Software struct {
 	// appliance says that its maker has built all that's on the device, and on is the system that it has by who has made it.
 	appliance bool
 	on        string
+	// distro is an exact Debian/Ubuntu package version parsed from the service's banner, if any.
+	distro cpe.DistroPackage
 }
 
 // Service is what was found on one port.
@@ -243,6 +245,9 @@ func Device(services []Service, appliance bool) []Software {
 		out[i].system = systemOf(s.OS, out[i].names)
 		if s.forwarded(out[i].names) {
 			continue // what it names can belong to a different machine
+		}
+		if dp, ok := cpe.ParseDistroBanner(s.Banner); ok {
+			out[i].distro = dp
 		}
 		out[i].device = names
 		for _, n := range out[i].names {
@@ -341,7 +346,7 @@ var Whether = []Caveat{Packaged, PartOfVersion, Update, Edition, Unspecific, Eve
 //
 // It also goes up when people begin to hear of something that can have been there all along, as with names that
 // attackers use. Then what's there on the day of the upgrade goes into a digest, and nobody gets an alert for each device.
-const Rules = 26
+const Rules = 28
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.
@@ -352,7 +357,7 @@ func Unchecked(cpes []string) bool {
 
 // Key is the same for two services of a device if every comparison gives the same for both.
 func (s Software) Key() string {
-	key := fmt.Sprintf("%+v %s %s %+v %v %t %t %s %t %t", s.system, s.until, s.http2, s.ssh, s.models, s.onlyNamed, s.any, s.doubt, s.maybe, s.stack)
+	key := fmt.Sprintf("%+v %s %s %+v %v %t %t %s %t %t %+v", s.system, s.until, s.http2, s.ssh, s.models, s.onlyNamed, s.any, s.doubt, s.maybe, s.stack, s.distro)
 	for _, n := range s.names {
 		key += fmt.Sprintf("\n%t %t %t %t %q %q", n.packaged, n.passedOn, n.between, n.own, n.security, n.String())
 	}

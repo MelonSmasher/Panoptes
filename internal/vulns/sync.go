@@ -2,9 +2,11 @@ package vulns
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,6 +23,8 @@ type source interface {
 	KEV(ctx context.Context) (*feed.KEV, error)
 	Support(ctx context.Context) (*feed.Support, error)
 	EPSS(ctx context.Context) (*feed.EPSS, error)
+	Debian(ctx context.Context, since time.Time, etag string) (*feed.DistroFixes, error)
+	Ubuntu(ctx context.Context, since time.Time, state string) (*feed.DistroFixes, error)
 }
 
 // syncer keeps the data up to date.
@@ -30,11 +34,34 @@ type syncer struct {
 	from    source
 	log     *slog.Logger
 	now     func() time.Time
+	// jitter spreads daily distro downloads to a random minute. Zero: 0..59m59s.
+	jitter func() time.Duration
 }
 
 // How long after a success to ask again. The NVD wants to be asked at most every two hours. The
 // other two are out once a day, at a time that isn't quite fixed.
-var every = map[string]time.Duration{catalog.Support: 24 * time.Hour, catalog.NVD: 2 * time.Hour, catalog.Exploited: 3 * time.Hour, catalog.Scores: 3 * time.Hour}
+var every = map[string]time.Duration{
+	catalog.Support:   24 * time.Hour,
+	catalog.Debian:    24 * time.Hour,
+	catalog.Ubuntu:    24 * time.Hour,
+	catalog.NVD:       2 * time.Hour,
+	catalog.Exploited: 3 * time.Hour,
+	catalog.Scores:    3 * time.Hour,
+}
+
+func (s *syncer) dailyJitter(name string) time.Duration {
+	if name != catalog.Debian && name != catalog.Ubuntu {
+		return 0
+	}
+	if s.jitter != nil {
+		return s.jitter()
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(3600))
+	if err != nil {
+		return 0
+	}
+	return time.Duration(n.Int64()) * time.Second
+}
 
 const (
 	// syncLock is the advisory lock of the one process that fetches.
@@ -91,17 +118,24 @@ func (s *syncer) lead(ctx context.Context) error {
 			continue // all of it has to be read again by other rules, or fetched again
 		}
 		if at := have[name].AppliedAt; !at.IsZero() {
-			next[name] = at.Add(d)
+			next[name] = at.Add(d + s.dailyJitter(name))
 		}
 	}
 	for {
-		for _, name := range []string{catalog.Exploited, catalog.Scores, catalog.Support, catalog.NVD} { // the quick ones first
+		for _, name := range []string{catalog.Exploited, catalog.Scores, catalog.Support, catalog.Debian, catalog.Ubuntu, catalog.NVD} { // the quick ones first
 			if s.now().Before(next[name]) {
 				continue
 			}
 			more, err := s.fetch(ctx, name)
 			if ctx.Err() != nil {
 				return nil
+			}
+			if errors.Is(err, feed.ErrNotModified) {
+				if e := s.catalog.Tried(ctx, name, nil); e != nil {
+					return e
+				}
+				failures[name], next[name] = 0, s.now().Add(every[name]+s.dailyJitter(name))
+				continue
 			}
 			if e := s.catalog.Tried(ctx, name, err); e != nil {
 				return e
@@ -118,7 +152,7 @@ func (s *syncer) lead(ctx context.Context) error {
 			case more:
 				failures[name], next[name] = 0, time.Time{}
 			default:
-				failures[name], next[name] = 0, s.now().Add(every[name])
+				failures[name], next[name] = 0, s.now().Add(every[name]+s.dailyJitter(name))
 			}
 		}
 		pause(ctx, time.Second)
@@ -157,6 +191,30 @@ func (s *syncer) fetch(ctx context.Context, name string) (more bool, err error) 
 			return false, err
 		}
 		if out, err = s.catalog.ApplyEPSS(ctx, e); err != nil {
+			return false, err
+		}
+	case catalog.Debian:
+		have, err := s.catalog.Sources(ctx)
+		if err != nil {
+			return false, err
+		}
+		d, err := s.from.Debian(ctx, have[catalog.Debian].AsOf, have[catalog.Debian].Version)
+		if err != nil {
+			return false, err
+		}
+		if out, err = s.catalog.ApplyDistroFixes(ctx, d); err != nil {
+			return false, err
+		}
+	case catalog.Ubuntu:
+		have, err := s.catalog.Sources(ctx)
+		if err != nil {
+			return false, err
+		}
+		u, err := s.from.Ubuntu(ctx, have[catalog.Ubuntu].AsOf, have[catalog.Ubuntu].Version)
+		if err != nil {
+			return false, err
+		}
+		if out, err = s.catalog.ApplyDistroFixes(ctx, u); err != nil {
 			return false, err
 		}
 	default:

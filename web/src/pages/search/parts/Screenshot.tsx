@@ -67,11 +67,10 @@ export function Before({ url, port }: { url: string; port: number }) {
   if (gone === url) return null;
   const what = `The page on port ${port} before it changed`;
   return (
-    <div className="shot shot--before">
+    <div className="shot">
       <button type="button" aria-label={`Enlarge the previous screenshot of port ${port}`} onClick={() => setOpen(true)}>
         <img src={url} alt="" width={1280} height={800} loading="lazy" decoding="async" onError={() => setGone(url)} />
       </button>
-      <span className="shot__when">Before</span>
       {open && (
         <Dialog title={what} onClose={() => setOpen(false)}>
           <img className="shot__large" src={url} alt={what} width={1280} height={800} />

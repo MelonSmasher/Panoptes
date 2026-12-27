@@ -498,7 +498,7 @@ test("the timeline goes back to the beginning", async () => {
   await user.click(await screen.findByRole("button", { name: "Show earlier changes" }));
   await user.click(await screen.findByRole("button", { name: "Show earlier changes" }));
   const first = await screen.findByText("Seen for the first time");
-  expect(first.closest("li")?.nextElementSibling).toBeNull();
+  expect(first.closest("tr")?.nextElementSibling).toBeNull();
   expect(screen.getByText(/changed tags and notes/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Show earlier changes" })).toBeNull();
 });
@@ -529,13 +529,48 @@ test("the timeline tells a port that closed from one that only went silent", asy
   await screen.findByText(/maybe filtered/);
   const before = screen.getByRole("button", { name: "Enlarge the previous screenshot of port 443" });
   expect(before.querySelector("img")?.getAttribute("src")).toBe("/api/v1/screenshots/old");
-  expect([...document.querySelectorAll(".log__what")].map((s) => s.textContent)).toEqual([
-    "The page at 192.0.2.10 on port 443 changed from “Tamarind Station” to “Tamarind Station – Sign in”. It now asks for a passwordBefore",
+  expect([...document.querySelectorAll(".timeline__what")].map((s) => s.textContent)).toEqual([
+    "The page at 192.0.2.10 on port 443 changed from “Tamarind Station” to “Tamarind Station – Sign in”. It now asks for a password",
     "Opened port 443/tcp: nginx",
     "Closed port 443/tcp: Web",
     "Stopped answering on port 443/tcp: nginx, maybe filtered",
     "Stopped announcing mDNS on port 443/tcp",
   ]);
+});
+
+test("the timeline has one line for what goes back and forth, with each time below", async () => {
+  const user = userEvent.setup();
+  const day = (n: number, hour = 12) => new Date(new Date().setHours(hour, 0, 0, 0) - n * 86_400_000);
+  const back = (kinds: [string, string], n: number, first: number, more: object) => Array.from({ length: n }, (_, i) => ({ kind: kinds[i % 2]!, at: day(first + i), ...more })) as unknown as TimelineEntry[];
+  const entries = [
+    ...back(["service_ended", "service_started"], 5, 1, { protocol: "http", port: 8080, transport: "tcp" }),
+    ...back(["address_gained", "address_lost"], 6, 10, { ip: "192.0.2.10", space: { id: "m", name: "main" } }),
+    ...back(["service_started", "service_ended"], 4, 20, { protocol: "mdns", port: 5353, transport: "udp" }),
+  ];
+  renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries, next: "more" }) });
+  await screen.findByText(/opened and closed/);
+  const rows = [...document.querySelectorAll<HTMLElement>(".timeline tbody tr")];
+  const said = rows.map((row) => row.querySelector(".timeline__what")!.textContent!.replace(/When.*/, ""));
+  expect(said).toEqual([
+    expect.stringMatching(/^Port 8080\/tcp opened and closed twice since \w+ \d+/),
+    expect.stringMatching(/^Got and gave up the address 192\.0\.2\.10 in main 3 times since \w+ \d+/),
+    expect.stringMatching(/^Started and stopped announcing mDNS on port 5353\/udp at least twice since \w+ \d+/),
+  ]);
+  expect(rows[0]!.querySelector("th")!.textContent).toBe("Yesterday");
+  await user.click(within(rows[0]!).getByText("When"));
+  expect([...rows[0]!.querySelectorAll("li")].map((li) => li.textContent!.split(" ").at(-1))).toEqual(["closed", "opened", "closed", "opened", "closed"]);
+});
+
+test("the timeline has the day once, where it begins", async () => {
+  const at = (hour: number, daysAgo = 0) => new Date(new Date().setHours(hour, 0, 0, 0) - daysAgo * 86_400_000);
+  const entries = [at(9), at(8), at(9, 1), at(9, 400)].map((when): TimelineEntry => ({ kind: "went_stale", at: when, unwatchedBy: [] }));
+  renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
+  await screen.findAllByText("Not seen for a while");
+  const days = screen.getAllByRole("rowheader");
+  expect(days.map((th) => th.textContent)).toEqual(["Today", "Today", "Yesterday", expect.stringMatching(/, \d{4}$/)]);
+  expect(days.map((th) => th.querySelector(".visually-hidden") !== null)).toEqual([false, true, false, false]);
+  expect(screen.queryByRole("columnheader", { name: "Before" })).toBeNull(); // no page has changed
+  expect(screen.getByRole("link", { name: "Filter its events" }).getAttribute("href")).toMatch(/^\/monitor\/events\?device=/);
 });
 
 test("the timeline says what trying every port was good for", async () => {
@@ -547,7 +582,7 @@ test("the timeline says what trying every port was good for", async () => {
   ];
   renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
   await screen.findByText(/found 1 open one/);
-  const [first, second, third] = [...document.querySelectorAll(".log__what")].map((s) => s.textContent);
+  const [first, second, third] = [...document.querySelectorAll(".timeline__what")].map((s) => s.textContent);
   expect(first).toMatch(/^Scanning every port found 2 open ones that nobody had looked at before: 41235 \(Fern.* <b>\), 50022 \(SSH\)$/);
   expect(first).not.toContain("\u202e");
   expect(second).toBe("Scanning every port found 1 open one that nobody had looked at before: 41236");
@@ -578,7 +613,7 @@ test("the timeline says what kind of device it is now, and was", async () => {
   renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
   const link = await screen.findByRole("link", { name: "print server" });
   expect(new URL(link.getAttribute("href")!, "http://x").searchParams.get("q")).toBe('device.type:"print server"');
-  expect([...document.querySelectorAll(".log__what")].map((s) => s.textContent)).toEqual([
+  expect([...document.querySelectorAll(".timeline__what")].map((s) => s.textContent)).toEqual([
     "Is a different kind of device now: print server, and not printer",
     "It's known now what kind of device it is: printer",
     "Is a different kind of device now: <b>x</b>, and not <img src=x>",
@@ -606,7 +641,7 @@ test("the timeline says when somebody took a router's address, and when it can b
   const vrrp = { protocol: "vrrp", group: 10, mac: "00:00:5e:00:01:0a" };
   renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries: [{ ...contested, others: [], gateways: [vrrp] }, { ...contested, others: [{ id: "x", name: "printer" }], gateways: [], polled: { id: "c", name: "core-1" } }, { ...contested, others: [{ id: "y", name: "tv" }], gateways: [], also: ["192.0.2.8"] }] }) });
   await screen.findByText(/Uses the address of a router/);
-  const said = [...document.querySelectorAll(".log__what")].map((e) => e.textContent);
+  const said = [...document.querySelectorAll(".timeline__what")].map((e) => e.textContent);
   expect(said).toEqual([
     "Uses the address of a router: 192.0.2.254. It belongs to a virtual gateway, VRRP group 10. If that's no mistake, somebody may be reading everybody's traffic",
     "Another device started using 192.0.2.254: printer. It belongs to a switch or router. If that's no mistake, somebody may be reading everybody's traffic",
@@ -705,8 +740,8 @@ test("the timeline says how a device went from one access point to another", asy
   const show = async (moves: Partial<typeof move>[], next?: string) => {
     const entries = moves.map((more, i) => ({ kind: "moved" as const, at: hours(i), move: { ...move, ...more } }));
     renderSearch(`${tank}/timeline`, { timeline: async (_, cursor) => (cursor ? { entries: [] } : { entries, next }) });
-    const day = (await screen.findAllByText(/Moved|Went along/))[0]!.closest("ol")!;
-    return [...day.children].map((li) => li.lastChild!.textContent);
+    await screen.findAllByText(/Moved|Went along/);
+    return [...document.querySelectorAll(".timeline__what")].map((what) => what.textContent);
   };
   expect(await show([{}])).toEqual(["Moved from ap-hall to ap-attic"]);
   expect(screen.getByRole("link", { name: "ap-hall" }).getAttribute("href")).toBe("/device/a");
@@ -742,7 +777,7 @@ test("the timeline says it if a proxy only passes something on", async () => {
   ];
   renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
   await screen.findByText(/Files/);
-  const lines = [...document.querySelectorAll(".log__what")].map((line) => line.textContent);
+  const lines = [...document.querySelectorAll(".timeline__what")].map((line) => line.textContent);
   expect(lines).toHaveLength(4);
   for (const line of lines) expect(line).toMatch(/passed on by this proxy/i);
 });
@@ -757,7 +792,7 @@ test("the timeline only names the change a person can see past counters and date
   }));
   renderSearch(`${tank}/timeline`, { timeline: async () => ({ entries }) });
   await screen.findByText(/Router \(2\)/);
-  const lines = [...document.querySelectorAll(".log__what")].map((line) => line.textContent);
+  const lines = [...document.querySelectorAll(".timeline__what")].map((line) => line.textContent);
   expect(lines.filter((line) => line?.includes("changed from"))).toHaveLength(2);
   expect(lines[3]).toContain("“May” to “June”");
 });

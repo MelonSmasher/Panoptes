@@ -32,6 +32,8 @@ var Attributions = []string{
 	"This product uses the NVD API but is not endorsed or certified by the NVD.",
 	"Known exploited vulnerabilities are from CISA's KEV catalog, which is in the public domain (CC0 1.0). CISA and DHS don't endorse this product.",
 	"EPSS scores are from FIRST: https://www.first.org/epss",
+	"Debian package repair data is from the Debian Security Tracker: https://security-tracker.debian.org",
+	"Ubuntu vulnerability data is copyright Canonical Ltd., licensed under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/",
 	"CVE is a registered trademark of The MITRE Corporation.",
 }
 

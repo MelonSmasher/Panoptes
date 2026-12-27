@@ -51,7 +51,7 @@ func newWorld(t *testing.T) *world {
 	return worldOn(t, dbtest.New(t))
 }
 
-func worldOn(t *testing.T, d *dbtest.DB) *world {
+func worldOn(t testing.TB, d *dbtest.DB) *world {
 	t.Helper()
 	w := &world{t: t, ctx: t.Context(), pool: d.Vulndata(t), now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return w.now }
@@ -1900,6 +1900,12 @@ func (f *fakeSource) NVD(_ context.Context, w *feed.Window, start int) (*feed.Pa
 }
 
 func (f *fakeSource) Support(context.Context) (*feed.Support, error) {
+	return nil, errors.New("not now")
+}
+func (f *fakeSource) Debian(context.Context, time.Time, string) (*feed.DistroFixes, error) {
+	return nil, errors.New("not now")
+}
+func (f *fakeSource) Ubuntu(context.Context, time.Time, string) (*feed.DistroFixes, error) {
 	return nil, errors.New("not now")
 }
 func (f *fakeSource) KEV(context.Context) (*feed.KEV, error)   { return nil, errors.New("not now") }

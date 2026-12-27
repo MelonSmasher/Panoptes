@@ -60,10 +60,12 @@ func Verify(r io.ReadSeeker, key ed25519.PublicKey) (*Manifest, error) {
 	if m.Format != 1 && m.Format != format {
 		return nil, fmt.Errorf("bundle: it has the format %d, and this version of Panoptes reads %d", m.Format, format)
 	}
-	_, file := m.Files[supportPart.name]
-	_, source := m.Sources[catalog.Support]
-	if file != source || file && m.Format == 1 {
-		return nil, ErrDamaged
+	for _, p := range optionalParts {
+		_, file := m.Files[p.name]
+		_, source := m.Sources[p.source]
+		if file != source || file && m.Format == 1 {
+			return nil, ErrDamaged
+		}
 	}
 	for _, p := range m.parts() {
 		h, err := next(t, p.name, p.maxSize)
@@ -188,7 +190,7 @@ func isNew(ctx context.Context, tx pgx.Tx, m *Manifest, older bool, now time.Tim
 		return fmt.Errorf("%w: it's from %s", ErrOld, m.MadeAt.Format(time.DateOnly))
 	}
 	for name, s := range have {
-		if _, ok := m.Sources[name]; !ok && name == catalog.Support {
+		if _, ok := m.Sources[name]; !ok && isOptionalSource(name) {
 			continue
 		}
 		if m.Sources[name].AsOf.Before(s.AsOf) && !s.AsOf.After(latest) {
@@ -214,6 +216,12 @@ var readers = map[string]func(ctx context.Context, c *catalog.Catalog, r io.Read
 		}
 		_, err = c.ApplySupport(ctx, &k)
 		return err
+	},
+	catalog.Debian: func(ctx context.Context, c *catalog.Catalog, r io.Reader, s Source) error {
+		return readDistroFixes(ctx, c, r, catalog.Debian, s)
+	},
+	catalog.Ubuntu: func(ctx context.Context, c *catalog.Catalog, r io.Reader, s Source) error {
+		return readDistroFixes(ctx, c, r, catalog.Ubuntu, s)
 	},
 	catalog.NVD: func(ctx context.Context, c *catalog.Catalog, r io.Reader, s Source) error {
 		lines := bufio.NewScanner(r)
@@ -276,4 +284,16 @@ var readers = map[string]func(ctx context.Context, c *catalog.Catalog, r io.Read
 		_, err = c.ApplyEPSS(ctx, e)
 		return err
 	},
+}
+
+func readDistroFixes(ctx context.Context, c *catalog.Catalog, r io.Reader, distro string, s Source) error {
+	var f feed.DistroFixes
+	if err := json.NewDecoder(r).Decode(&f); err != nil {
+		return err
+	}
+	if f.Distro != distro || len(f.Entries) != s.Records || !f.AsOf.Equal(s.AsOf) || f.Version != s.Version {
+		return ErrDamaged
+	}
+	_, err := c.ApplyDistroFixes(ctx, &f)
+	return err
 }

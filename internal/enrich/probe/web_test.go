@@ -77,9 +77,9 @@ func TestAWebPage(t *testing.T) {
 	}
 	var names []string
 	for _, c := range h.GetComponents() {
-		names = append(names, c.GetName())
+		names = append(names, c.GetName()+" "+c.GetVersion())
 	}
-	if !slices.Equal(names, []string{"PHP", "WordPress", "jQuery"}) {
+	if !slices.Equal(names, []string{"PHP 8.3.1", "WordPress 6.4", "jQuery 3.7.1"}) {
 		t.Errorf("components: %v", names)
 	}
 	if !strings.HasPrefix(s.GetData(), "HTTP/1.1 200 OK\n") || strings.Contains(s.GetData(), "Date:") ||

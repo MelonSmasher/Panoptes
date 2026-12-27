@@ -1,0 +1,70 @@
+// Nobody repairs hundreds of vulnerabilities. They install one update, so that's what a list of them goes by.
+
+import type { Update, Vulnerability, VulnerableService } from "../data/vulnerabilities";
+
+/** Some software on a device, with those of its vulnerabilities that are listed there, the worst first. */
+export interface Software {
+  product: string;
+  version: string;
+  /** None if it's what the device runs itself. */
+  ports: number[];
+  /** What the server says about updating it. Not set if it doesn't say anything. */
+  update?: Update;
+  vulnerabilities: Vulnerability[];
+}
+
+/** Puts them under the software that has them, on the services that count. One that's in two pieces of software is under both. */
+export function bySoftware(found: Vulnerability[], counts: (match: VulnerableService) => boolean, updates: Update[] = []): Software[] {
+  const all: Software[] = updates.map((update) => ({ product: update.product, version: update.version, ports: update.ports, update, vulnerabilities: [] }));
+  function softwareOf({ system, product, version, port }: VulnerableService): Software {
+    const same = all.filter((s) => s.version === version && Boolean(system) === (s.ports.length === 0));
+    // A service can write its name in another way than the update has it. The port says that it's the same.
+    const here = same.filter((s) => s.update && (system || s.ports.includes(port)));
+    const known = here.find((s) => s.product === product) ?? here[0] ?? same.find((s) => s.product === product && !s.update);
+    if (known) {
+      if (!system && !known.ports.includes(port)) known.ports = [...known.ports, port].sort((a, b) => a - b);
+      return known;
+    }
+    const other: Software = { product, version, ports: system ? [] : [port], vulnerabilities: [] };
+    all.push(other);
+    return other;
+  }
+  for (const vulnerability of found) {
+    for (const match of vulnerability.matches.filter(counts)) {
+      const { vulnerabilities } = softwareOf(match);
+      if (vulnerabilities.at(-1) !== vulnerability) vulnerabilities.push(vulnerability);
+    }
+  }
+  return all;
+}
+
+/** What to do about it, or only what it is if nobody knows. */
+export function titleOf({ product, version, update }: Pick<Software, "product" | "version" | "update">): string {
+  const software = `${product || "The software"} ${version}`.trim();
+  if (!update) return software;
+  if (!update.atLeast) return `No version that repairs ${software} is known`;
+  return `Update ${software} to ${update.later ? "a version after " : ""}${update.atLeast}`;
+}
+
+const many = (n: number) => (n === 1 ? "one" : n.toLocaleString("en"));
+
+/** How many vulnerabilities the update ends, and how bad they are. */
+export function whatItEnds({ atLeast, vulnerabilities: all, critical, exploited, unrepaired }: Update, listed: Vulnerability[]): string {
+  const both = listed.filter((v) => v.exploited && v.severity === "critical").length;
+  const kinds: [n: number, what: string][] = critical === exploited && both === critical ? [[critical, "critical and exploited"]] : [[critical, "critical"], [exploited, "exploited"]];
+  const bad = kinds.filter(([n]) => n > 0);
+  const how =
+    all === 1
+      ? bad.length > 0 && `, which is ${bad.map(([, what]) => what).join(" and ")}`
+      : bad.length > 0 && `, ${bad.map(([n, what], i) => `${n === all ? "all" : many(n)}${i === 0 ? " of them" : ""} ${what}`).join(" and ")}`;
+  const number = all.toLocaleString("en");
+  if (!atLeast) return `It has ${many(all)}${how || ""}.`;
+  if (unrepaired > 0) return `Ends ${(all - unrepaired).toLocaleString("en")} of ${number}${how || ""}. No repair is known for the other ${many(unrepaired)}.`;
+  return `Ends ${all === 1 ? "the only one" : number}${how || ""}.`;
+}
+
+/** What speaks against every one of them, to say it once. */
+export function caveatsOfAll(vulnerabilities: Vulnerability[], counts: (match: VulnerableService) => boolean): string[] {
+  const each = vulnerabilities.map((v) => new Set(v.matches.filter(counts).flatMap((m) => m.caveats)));
+  return [...(each[0] ?? [])].filter((caveat) => each.every((all) => all.has(caveat)));
+}

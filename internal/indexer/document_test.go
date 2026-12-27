@@ -80,7 +80,7 @@ func found() Service {
 			Status: 200, Title: proto.String("Log in"), TitleHash: n, Html: "<title>Log in</title>", HtmlHash: n, HeadersHash: n,
 			Server: proto.String("nginx/1.24.0"), ServerHash: n, Location: proto.String("https://192.0.2.5/"), Redirects: []string{"/login"},
 			Favicon:    &enrichv1.Favicon{Hash: 7, Location: "/favicon.ico"},
-			Components: []*enrichv1.HttpComponent{{Name: "PHP", Categories: []string{"Programming languages"}}, {Name: "jQuery", Categories: []string{"JavaScript libraries"}}},
+			Components: []*enrichv1.HttpComponent{{Name: "PHP", Categories: []string{"Programming languages"}}, {Name: "jQuery", Categories: []string{"JavaScript libraries"}, Version: "3.6.0"}},
 		},
 		Ssl: &enrichv1.Ssl{
 			Cert: &enrichv1.Certificate{
@@ -284,7 +284,7 @@ func TestProject(t *testing.T) {
    "self": {"maker": "Signify", "model": "BSB002", "serial": "00005EFFFE005301", "firmware": "1978827000", "read_at": "2026-12-10T12:00:00Z",
     "reading": [{"kind": "pages_printed", "value": 12408}, {"kind": "supply_left", "name": "Black toner", "value": 0}, {"kind": "supply_left", "name": "Drum", "some": true}]},
    "http": {"host": "files.example.com", "status": 200, "title": "Log in", "title_hash": -5, "html": "<title>Log in</title>", "html_hash": -5, "headers_hash": -5, "server_hash": -5,
-    "favicon": {"hash": 7, "location": "/favicon.ico"}, "component": ["PHP", "jQuery"], "component_category": ["JavaScript libraries", "Programming languages"],
+    "favicon": {"hash": 7, "location": "/favicon.ico"}, "component": ["PHP", "jQuery"], "component_version": ["jQuery 3.6.0"], "component_category": ["JavaScript libraries", "Programming languages"],
     "server": "nginx/1.24.0", "location": "https://192.0.2.5/", "redirects": ["/login"]},
    "has_ssl": true,
    "ssl": {"text": "CN=nas.example\nCN=Example Root CA\nfiles.example", "chain_count": 1, "version": ["tlsv1.2", "tlsv1.3"], "alpn": ["h2"], "jarm": "0", "ja3s": "d41d", "only_agreed": true,

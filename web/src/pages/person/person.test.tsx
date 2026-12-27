@@ -19,19 +19,19 @@ function show(name: string, role: "admin" | "member" = "admin") {
   renderApp([page("/person", () => <SearchApiProvider value={api}><PersonPage /></SearchApiProvider>)], { at: personPath(name), auth: fakeAuth({ signedIn: { role } }) });
 }
 const part = (name: string) => screen.findByRole("region", { name });
-const row = (region: HTMLElement, device: string) => within(region).getByRole("link", { name: device }).closest("li")!;
+const devicesIn = (region: HTMLElement) => within(region).getAllByRole("rowheader").map((r) => r.textContent);
+const row = (region: HTMLElement, device: string) => within(region).getByRole("link", { name: device }).closest("tr")!;
 
 test("has a person's devices, and those that they've only signed in on", async () => {
   show("example\\SAM");
   expect(await screen.findByRole("heading", { level: 1, name: "EXAMPLE\\sam" })).toBeTruthy();
   const theirs = await part("Their devices");
-  expect(row(theirs, "ws-rowan").textContent).toMatch(/Personal, theirs since .*On 33 of the last 90 days/);
-  expect(row(theirs, "tank").textContent).toContain("Mainly used by them since at least ");
+  expect(row(theirs, "ws-rowan").textContent).toMatch(/^ws-rowanComputer.*Personal\w+ \d+33 of 90 days3 days ago$/);
+  expect(row(theirs, "tank").textContent).toMatch(/ or before8 of 90 days1 minute ago$/);
   expect(within(theirs).getByRole("link", { name: "Show in the search" }).getAttribute("href")).toBe(`/?${new URLSearchParams({ q: 'person.id:S-7,"EXAMPLE\\\\sam"' })}`);
-  expect(theirs.textContent).toContain("Show in the search only those seen lately");
   expect(screen.queryByText(/^Others have had the name/)).toBeNull();
   const others = await part("Also signed in on");
-  expect(row(others, "ws-birch").textContent).toContain("The company's.");
+  expect(row(others, "ws-birch").textContent).toBe("ws-birchComputerOfficeCompany22 of 90 days3 minutes ago");
   // The last sign-in is the newest of all, whoever's device that was.
   expect(document.querySelector(".device__now")!.textContent).toMatch(/^Last signed in 1 minute agoon tank at Office/);
   expect((await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
@@ -40,11 +40,9 @@ test("has a person's devices, and those that they've only signed in on", async (
 test("says first why somebody can't get on, and where", async () => {
   show("EXAMPLE\\sam");
   const refused = await part("Refused sign-ins");
-  expect(within(refused).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-    "Password expired 3 minutes ago, 14 timesOn ws-rowan, at ap-lobby, Wi-Fi Staff",
-    "Password expired 1 day ago, 31 timesOn ws-rowan, at other places",
-    "Password expired 1 day ago, 8 timesOn ws-rowan, at ap-library, Wi-Fi Staff",
-  ]);
+  // For the same reason on the same device, it's one line, however many days and places it was.
+  expect(within(refused).getAllByRole("row").slice(1).map((r) => [...r.children].map((c) => c.textContent))).toEqual([["Password expired", "ws-rowan", "ap-lobby, Wi-Fi Staff and 2 more", "53", "3 minutes ago"]]);
+  expect(within(refused).getByRole("link", { name: "See them all" })).toBeTruthy();
   expect(refused.compareDocumentPosition(await part("Their devices")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
@@ -52,14 +50,13 @@ test("says of an account that it's left out, and of a name that it's only that",
   show("EXAMPLE\\help-desk");
   expect((await screen.findByText("This account is left out.")).parentElement!.textContent).toMatch(/sam said so (30 days|1 month) ago\. See the settings/);
   expect((await part("Their devices")).textContent).toMatch(/No device is known to be theirs\.$/);
-  // On a phone, both are on one line.
-  expect(row(await part("Also signed in on"), "ws-willow").textContent).toContain("The company's. computer, Lab");
+  expect(row(await part("Also signed in on"), "ws-willow").textContent).toContain("ComputerLabCompany");
   expect(row(await part("Also signed in on"), "ws-cedar")).toBeTruthy();
 });
 
 test("a name that somebody has said by hand has a page, too", async () => {
   show("Laboratory of applied acoustics, second floor, room 2.114");
-  expect(row(await part("Their devices"), "ws-elm").textContent).toContain("The company's, they have it. alma said so 9 days ago.");
+  expect(row(await part("Their devices"), "ws-elm").textContent).toContain("Company, says alma");
   expect(screen.getByText("Entered by hand, and no account")).toBeTruthy();
 });
 
@@ -110,24 +107,39 @@ function has(theirs: number, others: number, name = "EXAMPLE\\sam") {
 
 test("many devices come in pages, and where they signed in last is known from the start", async () => {
   has(3, 5);
-  expect(within(await part("Their devices")).getAllByRole("listitem")).toHaveLength(2);
+  expect(devicesIn(await part("Their devices"))).toHaveLength(2);
   expect(document.querySelector(".device__now")!.textContent).toMatch(/on other-4$/);
-  expect(screen.getByText("2 of 3")).toBeTruthy();
-  expect(screen.getByText("2 of 5")).toBeTruthy();
-  fireEvent.click(screen.getAllByRole("button", { name: "Show more" })[0]!);
-  expect(await screen.findByText("4 of 5")).toBeTruthy();
-  expect(within(await part("Their devices")).getAllByRole("listitem")).toHaveLength(3);
-  fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-  await waitFor(() => expect(within(screen.getByRole("region", { name: "Also signed in on" })).getAllByRole("listitem")).toHaveLength(5));
-  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Show more, 3 are left" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show more, 1 is left" }));
+  await waitFor(() => expect(devicesIn(screen.getByRole("region", { name: "Also signed in on" }))).toHaveLength(4));
+  expect(devicesIn(await part("Their devices"))).toHaveLength(3);
+  fireEvent.click(screen.getByRole("button", { name: "Show more, 1 is left" }));
+  await waitFor(() => expect(devicesIn(screen.getByRole("region", { name: "Also signed in on" }))).toHaveLength(5));
+  expect(screen.queryByRole("button", { name: /^Show more/ })).toBeNull();
+});
+
+test("shows the devices of the last week, or at least five, and the others when somebody asks", async () => {
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+  const device = (id: string, theirs: boolean, last: Date): HasDevice => ({ device: { id, name: id }, type: "", hidden: false, ownership: "unknown", theirs, days: 1, last });
+  const devices = [...[0, 1, 2, 3, 4, 5, 6, 8, 30, 80].map((d) => device(`mine-${d}`, true, ago(d))), ...[1, 20, 21, 22, 23, 24].map((d) => device(`other-${d}`, false, ago(d)))];
+  const person = vi.fn(async (): Promise<Person> => ({ name: "EXAMPLE\\sam", accountId: "", total: 10, totalOthers: 6, devices }));
+  const api = createSampleApi();
+  renderApp([page("/person", () => <WhoseSource.Provider value={{ person } as unknown as ReturnType<typeof useWhose>}><SearchApiProvider value={api}><PersonPage /></SearchApiProvider></WhoseSource.Provider>)], { at: personPath("EXAMPLE\\sam"), auth: fakeAuth({ signedIn: { role: "admin" } }) });
+  const [theirs, others] = [await part("Their devices"), await part("Also signed in on")];
+  expect(devicesIn(theirs)).toEqual([0, 1, 2, 3, 4, 5, 6].map((d) => `mine-${d}`));
+  expect(devicesIn(others)).toEqual([1, 20, 21, 22, 23].map((d) => `other-${d}`));
+  fireEvent.click(within(theirs).getByRole("button", { name: "Show more, 3 are left" }));
+  expect(devicesIn(theirs)).toHaveLength(10);
+  expect(devicesIn(others)).toHaveLength(5);
+  expect(person).toHaveBeenCalledTimes(1); // they were there already
 });
 
 test("an account that's left out has a way to all of its devices, too", async () => {
   has(0, 3);
-  expect(within(await part("Also signed in on")).getAllByRole("listitem")).toHaveLength(2);
+  expect(devicesIn(await part("Also signed in on"))).toHaveLength(2);
   expect(screen.queryByRole("link", { name: /in the search/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-  await waitFor(() => expect(within(screen.getByRole("region", { name: "Also signed in on" })).getAllByRole("listitem")).toHaveLength(3));
+  fireEvent.click(screen.getByRole("button", { name: "Show more, 1 is left" }));
+  await waitFor(() => expect(devicesIn(screen.getByRole("region", { name: "Also signed in on" }))).toHaveLength(3));
 });
 
 test("nobody by that name, and nobody but administrators", async () => {

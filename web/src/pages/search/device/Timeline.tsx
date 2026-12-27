@@ -4,7 +4,8 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 import { describeError } from "../../../api/errors";
-import { Log, LogRow } from "../../../parts/Log";
+import { dayWords, momentWords, whenWords } from "../../../parts/dates";
+import { Table } from "../../../parts/Table";
 import { called, counted } from "../../../parts/words";
 import { ErrorNotice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
@@ -19,6 +20,7 @@ import { few, gatewayName, interception, isRouters, twoCards } from "../parts/co
 import { moved, switchOnPort } from "../parts/ports";
 import { protocolName } from "../parts/protocols";
 import { sumUp, type Roaming } from "../parts/roaming";
+import { takeTurns, type Turns } from "../parts/turns";
 import { WhoseNow } from "../parts/WhoseNow";
 
 /** What changed about the device, newest first. */
@@ -34,34 +36,96 @@ export function Timeline({ id }: { id: string }) {
     if (error) return <ErrorNotice error={error} onRetry={() => void refetch()} />;
     return <p role="status">Loading the timeline…</p>;
   }
+  const entries = takeTurns(sumUp(data.pages.flatMap((page) => page.entries), hasNextPage), hasNextPage);
+  const pictures = entries.some((e) => pictureOf(e) !== undefined);
+  return (
+    <div className="timeline">
+      <Link className="word" to={`/monitor/events?device=${encodeURIComponent(id)}`}>
+        Filter its events
+      </Link>
+      {entries.length > 0 && (
+        <Table label="What changed" columns={["Day", "Time", "What happened", ...(pictures ? ["Before"] : [])]}>
+          {entries.map((entry, i) => {
+            const day = dayOf(entry.at);
+            const again = i > 0 && day === dayOf(entries[i - 1]!.at);
+            const before = pictureOf(entry);
+            return (
+              <tr key={i}>
+                {/* It's there once for each day. Read aloud, each line has its own. */}
+                <th scope="row" className={again ? "timeline__again" : undefined}>
+                  <span className={again ? "visually-hidden" : undefined}>{day}</span>
+                </th>
+                <td className="timeline__time">
+                  <time dateTime={entry.at.toISOString()}>{clock.format(entry.at)}</time>
+                </td>
+                <td className="timeline__what">
+                  {entry.kind === "roaming" ? <Roamed roaming={entry} /> : entry.kind === "turns" ? <TookTurns turns={entry} /> : urgent.has(entry.kind) ? <span className="flag">{sentence(entry)}</span> : sentence(entry)}
+                </td>
+                {pictures && <td className="timeline__before">{before && <Before {...before} />}</td>}
+              </tr>
+            );
+          })}
+        </Table>
+      )}
+      {error && <p role="alert">{describeError(error).title}.</p>}
+      {hasNextPage && (
+        <button className="word" type="button" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+          {isFetchingNextPage ? "Loading…" : "Show earlier changes"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** How a page looked before it changed. */
+const pictureOf = (entry: TimelineEntry | Roaming | Turns) => (entry.kind === "page_changed" && entry.before ? { url: entry.before, port: entry.port } : undefined);
+
+function dayOf(at: Date): string {
+  const now = new Date();
+  if (at.toDateString() === now.toDateString()) return "Today";
+  if (at.toDateString() === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()) return "Yesterday";
+  return dayWords(at);
+}
+
+/** What went back and forth, how often and since when. Each time is there for whoever asks. */
+function TookTurns({ turns: { entries, since, more } }: { turns: Turns }) {
+  const [last] = entries;
+  if (!last) return null;
+  const times = Math.floor(entries.length / 2);
+  const often = `${more ? "at least " : ""}${times === 2 ? "twice" : `${times.toLocaleString("en")} times`} since ${whenWords(since).replace(/^(at|on) /, "")}`;
+  const isPort = "port" in last;
+  const speaks = isPort && announced.has(last.protocol);
   return (
     <>
-      <p className="device__about">
-        To filter by what happened and when, see <Link to={`/monitor/events?device=${encodeURIComponent(id)}`}>its events</Link>.
-      </p>
-      <Log
-        items={sumUp(data.pages.flatMap((page) => page.entries), hasNextPage).map((entry, key) => ({ ...entry, key }))}
-        at={(entry) => entry.at}
-        more={
-          <>
-            {error && <p role="alert">{describeError(error).title}.</p>}
-            {hasNextPage && (
-              <button className="word" type="button" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-                {isFetchingNextPage ? "Loading…" : "Show earlier changes"}
-              </button>
-            )}
-          </>
-        }
-      >
-        {(entry) => (
-          <LogRow key={entry.key} at={entry.at} urgent={entry.kind !== "roaming" && urgent.has(entry.kind)}>
-            {entry.kind === "roaming" ? <Roamed roaming={entry} /> : sentence(entry)}
-          </LogRow>
-        )}
-      </Log>
+      {!isPort ? (
+        <>
+          Got and gave up the address <Pivot filter="ip" value={last.ip} /> in <Untrusted text={last.space.name} />
+        </>
+      ) : speaks ? (
+        <>
+          Started and stopped announcing <Pivot filter="protocol" value={last.protocol} label={protocolName(last.protocol)} /> on port <Pivot filter="port" value={String(last.port)} />/{last.transport}
+        </>
+      ) : (
+        <>
+          Port <Pivot filter="port" value={String(last.port)} />/{last.transport} opened and closed
+        </>
+      )}{" "}
+      {often}
+      <details className="timeline__each">
+        <summary>When</summary>
+        <ul>
+          {entries.map(({ kind, at }) => (
+            <li key={`${kind} ${at.getTime()}`}>
+              <time dateTime={at.toISOString()}>{momentWords(at)}</time> {speaks ? (kind === "service_started" ? "started" : "stopped") : turned[kind]}
+            </li>
+          ))}
+        </ul>
+      </details>
     </>
   );
 }
+
+const turned = { service_started: "opened", service_ended: "closed", address_gained: "got it", address_lost: "gave it up" };
 
 /** A phone goes from one access point to another all day, so all of that is one entry. */
 function Roamed({ roaming: { moves, points, more } }: { roaming: Roaming }) {
@@ -210,12 +274,7 @@ function sentence(entry: TimelineEntry): ReactNode {
     case "decided":
       return decided(entry);
     case "page_changed":
-      return (
-        <>
-          <PageChanged kind={entry.kind} ip={entry.ip} port={entry.port} from={entry.from} to={entry.to} passedOn={entry.passedOn} />
-          {entry.before && <Before url={entry.before} port={entry.port} />}
-        </>
-      );
+      return <PageChanged kind={entry.kind} ip={entry.ip} port={entry.port} from={entry.from} to={entry.to} passedOn={entry.passedOn} />;
     case "moved":
     case "vlan_changed":
     case "new_on_port":

@@ -35,6 +35,10 @@ var sameMachines = map[string]string{"integrated-dell-remote-access-controller-9
 // just 1pv64a. Some have a star after it, by mistake.
 var hpNumber = regexp.MustCompile(`^(?:.*-)?([a-z0-9]{5}a)[*\x00]?$`)
 
+// aristaNumber is what the NVD keeps of the number that a switch of Arista's is ordered by: 7280sr3-48yc8 for DCS-7280SR3-48YC8-F. The last
+// letter is for the way that the air goes.
+var aristaNumber = regexp.MustCompile(`^(?:[dc]cs-)?(.+?)(?:-[fr])?$`)
+
 // hardware reports whether a device is the machine that a criterion means. A name that only goes on after the other one, as
 // "P3265" does with "P3265-LV", may be the same or not. Any other name is another machine.
 func hardware(is cpe.Product, want cpe.Name) result {
@@ -54,6 +58,9 @@ func hardware(is cpe.Product, want cpe.Name) result {
 	a, b := plainModel(is.Name), plainModel(want.Product)
 	if m := hpNumber.FindStringSubmatch(b); m != nil && makerOf(is) == "hp" {
 		b = m[1]
+	}
+	if is.Vendor == aristaEOS.Vendor {
+		a, b = aristaNumber.ReplaceAllString(a, "$1"), aristaNumber.ReplaceAllString(b, "$1")
 	}
 	if name := sameMachines[b]; name != "" {
 		b = name

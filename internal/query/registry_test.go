@@ -221,6 +221,8 @@ func TestNewRegistryRejects(t *testing.T) {
 		"within one group":         {data, field(func(f *Field) { f.Type, f.FreeText = Text, true })},
 		"inside the value":         {data, field(func(*Field) {}), field(func(f *Field) { f.Name = "thing.part" })},
 		"store different things":   {data, field(func(*Field) {}), field(func(f *Field) { f.Name, f.Path, f.Type = "other", "thing", Words })},
+		"no versions of it":        {data, field(func(f *Field) { f.Versions = "text" })},
+		"only a plain keyword":     {data, field(func(f *Field) { f.Named, f.Dotted = true, true })},
 		"has to be the device's":   {data, field(func(f *Field) { f.Admins, f.Group = true, Service })},
 		"in days":                  {data, field(func(f *Field) { f.Days = true })},
 		"or as a speed":            {data, field(func(f *Field) { f.Type, f.Max, f.Speed = Float, 1, true })},

@@ -22,6 +22,7 @@ import { about, isBad, PortPlate, ServiceName } from "../results/ServiceLine";
 import { Belongs } from "./Belongs";
 import { ConnectedInShort } from "./Connected";
 import { Edits, ToNotes } from "./Edits";
+import { Faceplate } from "./Faceplate";
 import { InDirectory } from "./InDirectory";
 import { Provenance } from "./Provenance";
 import { Readings } from "./Readings";
@@ -29,6 +30,7 @@ import { useReadOverSnmp } from "./ReadOverSnmp";
 import { cardsOf, WhatItIs } from "./WhatItIs";
 import { Whose } from "./Whose";
 import { RefusedLately } from "../../../parts/RefusedLately";
+import { usePhone } from "../../../parts/usePhone";
 
 /**
  * Where it is, how it's doing, what it is and at which addresses, who has signed in on it, and what answers. It's the same order
@@ -37,11 +39,14 @@ import { RefusedLately } from "../../../parts/RefusedLately";
 export function Overview({ device, title, exploited, deciding }: { device: Device; title: string; exploited: Set<number>; deciding: Deciding }) {
   const here = device.locations.filter((l) => !l.to);
   const snmp = useReadOverSnmp(device);
+  const phone = usePhone();
+  const front = device.polled && <Front device={device} phone={phone} />;
   return (
     <>
-      <div className="overview">
+      <div className={device.polled ? "overview overview--switch" : "overview"}>
+        {phone && front}
         <div className="overview__about">
-          {device.polled ? <Front device={device} /> : (
+          {!device.polled && (
             <>
               {device.ownWifi && <OnWifi own={device.ownWifi} place={here.find((l) => isSure(l, device.ownWifi))} />}
               {here.length > 0 && <Plugged locations={here} own={device.ownWifi} />}
@@ -58,7 +63,14 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
           <InDirectory id={device.id} />
           <ToNotes device={device} />
         </div>
-        <Answers device={device} title={title} exploited={exploited} />
+        {device.polled ? (
+          <div className="overview__right">
+            {!phone && front}
+            <Answers device={device} title={title} exploited={exploited} />
+          </div>
+        ) : (
+          <Answers device={device} title={title} exploited={exploited} />
+        )}
         {/* What people do here comes after what there is to know, also on a phone. */}
         <div className="overview__ours">
           <Edits device={device} />
@@ -166,23 +178,25 @@ function Plugged({ locations, own }: { locations: Location[]; own?: OwnWifi }) {
   );
 }
 
-/** A switch shows its own ports. */
-function Front({ device }: { device: Device }) {
+/** A switch shows its own ports, and which of them somebody has to look at. */
+function Front({ device, phone }: { device: Device; phone: boolean }) {
   const { data } = useQuery({ ...portsQuery(useSearchApi(), device.id), retry: false });
   if (!data) return null;
-  const front = frontOf(data.ports);
-  const used = [...front.ports, ...front.uplinks].filter((p) => p.used).length;
+  const sockets = data.ports.filter((p) => p.physical);
+  const used = sockets.filter((p) => p.attachedCount > 0 || p.status === "up").length;
   return (
-    <section aria-labelledby="ports">
-      <h2 id="ports">Its ports</h2>
-      <Face front={front} size="large" />
-      <p className="overview__at">
-        <Link to={`/device/${encodeURIComponent(device.id)}/network`}>
-          {used} of {counted(front.ports.length + front.uplinks.length, "port")} in use
-        </Link>
-      </p>
-      {data.started && isHere(device) && <Running since={data.started} />}
-    </section>
+    <div className="overview__front">
+      <Faceplate id={device.id} brief={phone ? "list first" : "front first"}>
+        <div className="overview__use">
+          <p className="overview__at">
+            <Link to={`/device/${encodeURIComponent(device.id)}/network`}>
+              {used} of {counted(sockets.length, "port")} in use
+            </Link>
+          </p>
+          {data.started && isHere(device) && <Running since={data.started} />}
+        </div>
+      </Faceplate>
+    </div>
   );
 }
 

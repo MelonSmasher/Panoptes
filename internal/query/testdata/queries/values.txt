@@ -239,6 +239,15 @@ app:nextcloud
 app:"proxmox ve" product:nginx
 app:grafana -app.version:13.4.1
 
+# A name with its version, by what it begins with. The name alone is any version of it.
+http.component:jquery
+http.component:"jQuery 3.6.0"
+http.component:"jquery 3",php
+http.component_version:"jQuery 3.6.0"
+http.component_version:"jquery 3" -http.component_version:"jquery 3.7"
+http.component_version:jquery
+http.component_version:jquery*
+
 # What a device says of itself.
 @phase 5
 self.model:"play:3" self.maker:sonos

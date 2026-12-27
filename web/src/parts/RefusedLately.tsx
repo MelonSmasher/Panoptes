@@ -6,11 +6,22 @@ import { useSession } from "../auth/SessionGate";
 import { Untrusted } from "../text/Untrusted";
 import { Ago } from "../pages/search/parts/Ago";
 import { PersonLink } from "./PersonLink";
-import { often, On, Where, why } from "./refusals";
+import { On, Place, why } from "./refusals";
+import { Table } from "./Table";
 import "./refusedlately.css";
 
 /** How many are shown before the way to all of them. */
 const few = 5;
+
+/** Those for the same reason and on the same device, or of the same person, are one line: how many times, when last, and where. */
+function together(refusals: Refusal[], byDevice: boolean): { last: Refusal; times: number; places: number }[] {
+  const groups = Map.groupBy(refusals, (r) => JSON.stringify([why(r), ...(byDevice ? [r.device?.id ?? r.mac] : [r.kind, r.accountId || r.account])]));
+  return [...groups.values()].map((all) => ({
+    last: all.reduce((a, b) => (b.last > a.last ? b : a)),
+    times: all.reduce((sum, r) => sum + r.times, 0),
+    places: new Set(all.map((r) => JSON.stringify([r.at, r.port && r.wifi, r.portNumber]))).size,
+  }));
+}
 
 /** When, where and why a person, or whoever was on a device, wasn't let into the network. Nothing if that hasn't happened. */
 export function RefusedLately({ deviceId, accountId }: { deviceId?: string; accountId?: string }) {
@@ -25,23 +36,25 @@ export function RefusedLately({ deviceId, accountId }: { deviceId?: string; acco
     refetchInterval: 60_000,
   });
   if (!data?.refusals.length) return null;
-  const { refusals } = data;
+  const lines = together(data.refusals, !deviceId);
   return (
     <section className="refused" aria-labelledby={id}>
       <h2 id={id}>Refused sign-ins</h2>
-      <ol>
-        {refusals.slice(0, few).map((r) => (
-          <li key={r.id}>
-            <p>
-              <strong>{why(r)}</strong> <span className="refused__when"><Ago date={r.last} />{r.times > 1 && `, ${often(r.times).toLowerCase()}`}</span>
-            </p>
-            <p className="quiet">
-              {deviceId ? <Who of={r} /> : <>On <On of={r} /></>}, <Where of={r} />
-            </p>
-          </li>
+      <Table label="Refused sign-ins" columns={["Why", deviceId ? "Who" : "Device", "Where", "Times", "Last"]}>
+        {lines.slice(0, few).map(({ last, times, places }) => (
+          <tr key={last.id}>
+            <th scope="row">{why(last)}</th>
+            <td>{deviceId ? <Who of={last} /> : <On of={last} />}</td>
+            <td>
+              <Place of={last} />
+              {places > 1 && <span className="quiet"> and {places - 1} more</span>}
+            </td>
+            <td className="num" data-label="Times">{times.toLocaleString("en")}</td>
+            <td data-label="Last"><Ago date={last.last} /></td>
+          </tr>
         ))}
-      </ol>
-      {refusals.length > few && (
+      </Table>
+      {(data.refusals.length > Math.min(lines.length, few) || data.next) && (
         <p>
           <Link to={`/monitor/refused?${new URLSearchParams(deviceId ? { device: deviceId } : { person: accountId! })}`}>See them all</Link>
         </p>
