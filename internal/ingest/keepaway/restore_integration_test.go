@@ -35,7 +35,7 @@ var atTheBackup = []string{
 	`INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol, entered_at) VALUES ('acme', 'l1', 'One', 'x', 'v3', 'reader', 'sha256', 'aes128', '2026-01-01'),
 		('acme', 'l2', 'Two', 'x', 'v3', 'reader', 'sha256', 'aes128', '2026-01-01'), ('acme', 'l3', 'Three', 'x', 'v3', 'reader', 'sha256', 'aes128', '2026-01-01')`,
 	`INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks, reads_since, v2c_sent_by_itself_since) VALUES ('acme', 'm-less', 'lan', '10.1.0.0/24', 'hq', true, '2026-02-01', '2026-02-02'), ('acme', 'm-gone', 'lan', '10.1.1.0/24', 'hq', true, '2026-02-01', NULL),
-		('acme', 'm-login', 'lan', '10.1.2.0/24', 'hq', true, '2026-02-01', NULL), ('acme', 'm-others', 'lan', '10.1.3.0/24', 'hq', true, '2026-02-01', NULL), ('acme', 'm-eye', 'lan', '10.1.4.0/24', 'hq', true, '2026-02-01', NULL)`,
+		('acme', 'm-login', 'lan', '203.0.113.0/24', 'hq', true, '2026-02-01', NULL), ('acme', 'm-others', 'lan', '10.1.3.0/24', 'hq', true, '2026-02-01', NULL), ('acme', 'm-eye', 'lan', '10.1.4.0/24', 'hq', true, '2026-02-01', NULL)`,
 	`INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'm-less', 'l1', 0), ('acme', 'm-less', 'l2', 1), ('acme', 'm-login', 'l3', 0), ('acme', 'm-others', 'l1', 0), ('acme', 'm-eye', 'l1', 0)`,
 	`INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'm-less', 'east'), ('acme', 'm-less', 'west'), ('acme', 'm-login', 'east'), ('acme', 'm-others', 'west'), ('acme', 'm-eye', 'west')`,
 	`UPDATE management_networks SET goes_on = true, sends_v2c = (management_network_id = 'm-less')`,
@@ -60,6 +60,17 @@ var atTheBackup = []string{
 	`INSERT INTO infrastructure_snmp (org_id, infrastructure_device_id, credentials, version, username, auth_protocol, priv_protocol, port_health, engine_id) SELECT org_id, infrastructure_device_id, 'x', 'v3', 'reader', 'sha256', 'aes128', true, 'e' FROM infrastructure_devices`,
 	`UPDATE infrastructure_devices SET out_of_service_at = now() WHERE infrastructure_device_id IN ('sw-back', 'sw-moved', 'sw-idle', 'sw-far', 'sw-own', 'sw-shared')`,
 	`UPDATE infrastructure_snmp SET login_id = 'l3', login_copy = credentials WHERE infrastructure_device_id = 'sw-shared'`, `UPDATE infrastructure_snmp SET login_id = 'l1', login_copy = credentials WHERE infrastructure_device_id IN ('sw-changed', 'sw-near', 'sw-followed')`,
+	`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'lab', 'Lab', 'lan')`, `INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'dmz', 'DMZ')`,
+	`INSERT INTO visitor_networks (org_id, visitor_network_id, address_space_id, cidr, vlans, scan, ask_names, marked_at, reviewed_at) VALUES ('acme', 'v-less', 'lan', '10.5.0.0/24', '{50}', true, true, '2026-02-01', '2026-02-01'),
+		('acme', 'v-gone', 'lan', '10.5.1.0/24', '{}', false, false, '2026-02-01', '2026-02-01'), ('acme', 'v-inside', 'lan', '10.5.2.0/25', '{52}', true, false, '2026-02-01', '2026-02-01')`,
+	`INSERT INTO workers (org_id, worker_id, name) VALUES ('acme', 'w-less', 'Less'), ('acme', 'w-moved', 'Moved worker'), ('acme', 'w-near', 'Near worker'), ('acme', 'w-all', 'All')`,
+	`INSERT INTO worker_address_spaces (org_id, worker_id, address_space_id) VALUES ('acme', 'w-less', 'lan'), ('acme', 'w-less', 'dmz'), ('acme', 'w-moved', 'lan'), ('acme', 'w-near', 'lan'), ('acme', 'w-all', 'lan')`,
+	`INSERT INTO worker_sites (org_id, worker_id, site_id) VALUES ('acme', 'w-less', 'hq'), ('acme', 'w-less', 'lab'), ('acme', 'w-moved', 'hq'), ('acme', 'w-near', 'hq')`,
+	`UPDATE organizations SET whole_blocks = true, every_port_answered = true, every_port_since = '2026-02-01'`,
+	`INSERT INTO picture_settings (org_id, kind, allowed, said_by, said_at) VALUES ('acme', 'camera', true, 'u', '2026-02-01')`,
+	`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'cam', 1, 'mac', 'active', now(), false, now(), now(), now())`,
+	`INSERT INTO active_services (org_id, address_space_id, ip, transport, port, generation, device_id, protocol, service, screenshot_id, worker_id, first_seen, since, last_seen) VALUES ('acme', 'lan', '10.5.9.9', 'tcp', 554, 1, 'cam', 'rtsp', '', 'shot', 'w', now(), now(), now())`,
+	`INSERT INTO enrichment_settings (org_id, device_id, profile) VALUES ('acme', 'cam', 'full')`,
 }
 
 // byRestore is what restore.sh does, because it can't know what the file knows.
@@ -194,7 +205,7 @@ var since = []struct {
 		`SELECT coalesce(string_agg(wanted, ','), '') FROM gear_choices WHERE about = '10.1.0.5'`, "leave", false},
 	// The message bus only hears of keys that were shut out lately. So that's from the restore on, whenever it was.
 	{"an eye was shut out days ago", []string{`UPDATE eye_keys SET revoked_at = now() - interval '3 days' WHERE eye_id = 'south'`},
-		`SELECT concat(revoked_at > now() - interval '1 minute', ' ', enrolled_again, ' ', (SELECT count(*) FROM eye_addresses), (SELECT count(*) FROM eye_networks)) FROM eye_keys WHERE eye_id = 'south'`, "t f 00", false},
+		`SELECT concat(revoked_at > now() - interval '1 minute', ' ', enrolled_again, ' ', (SELECT count(*) FROM eye_addresses), (SELECT count(*) FROM eye_networks), (SELECT count(*) FROM eye_network_reports)) FROM eye_keys WHERE eye_id = 'south'`, "t f 000", false},
 	{"a worker was shut out days ago", []string{`UPDATE worker_keys SET revoked_at = now() - interval '3 days' WHERE worker_id = 'w'`},
 		`SELECT concat(revoked_at > now() - interval '1 minute', ' ', enrolled_again) FROM worker_keys WHERE worker_id = 'w'`, "t f", false},
 	{"an eye has enrolled again, and then somebody has shut it out", []string{`UPDATE eye_keys SET revoked_at = now() WHERE eye_id = 'lost'`,
@@ -206,7 +217,31 @@ var since = []struct {
 	{"an eye has enrolled again", []string{`UPDATE eye_keys SET revoked_at = now() WHERE eye_id = 'east'`,
 		`INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, enrolled_at, approved) VALUES ('acme', 'east', 'U' || repeat('D', 55), 'X' || repeat('D', 55), now() + interval '1 second', true)`},
 		`SELECT concat(count(*), ' ', bool_and(revoked_at IS NOT NULL AND enrolled_again)) FROM eye_keys WHERE eye_id = 'east'`, "1 t", false},
+	{"visitors aren't scanned any more, and nobody asks what they're called", []string{`UPDATE visitor_networks SET vlans = '{50,51}', scan = false, ask_names = false WHERE visitor_network_id = 'v-less'`},
+		`SELECT concat(vlans, ' ', scan, ' ', ask_names, ' ', reviewed_at IS NULL) FROM visitor_networks WHERE visitor_network_id = 'v-less'`, "{50,51} f f t", false},
+	{"a network isn't for visitors any more", []string{`DELETE FROM visitor_networks WHERE visitor_network_id = 'v-gone'`}, `SELECT count(*)::text FROM visitor_networks WHERE visitor_network_id = 'v-gone' AND removed_at IS NULL`, "0", false},
+	{"a larger network is for visitors, with the one inside of it", []string{`DELETE FROM visitor_networks WHERE visitor_network_id = 'v-inside'`,
+		`INSERT INTO visitor_networks (org_id, visitor_network_id, address_space_id, cidr, vlans, marked_at) VALUES ('acme', 'v-larger', 'lan', '10.5.2.0/24', '{52}', now())`},
+		`SELECT string_agg(concat(cidr, ' ', vlans, ' ', scan), ', ' ORDER BY cidr) FROM visitor_networks WHERE cidr <<= '10.5.2.0/24' AND removed_at IS NULL`, "10.5.2.0/24 {52} f", false},
+	{"one is in an address space that the backup doesn't know", []string{`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'new', 'New')`,
+		`INSERT INTO visitor_networks (org_id, visitor_network_id, address_space_id, cidr, marked_at) VALUES ('acme', 'v-new', 'new', '10.6.0.0/24', now())`}, `SELECT count(*)::text FROM visitor_networks WHERE visitor_network_id = 'v-new'`, "0", true},
+	// If every port was tried at once for a device before, that mustn't come back with it.
+	{"nobody tries every port any more", []string{`UPDATE organizations SET whole_blocks = false`, `UPDATE enrichment_settings SET profile = 'default'`},
+		`SELECT concat(whole_blocks, ' ', (SELECT profile FROM enrichment_settings WHERE device_id = 'cam')) FROM organizations`, "f default", false},
+	{"nobody takes pictures of cameras any more, and no device says that it has one", []string{`UPDATE picture_settings SET allowed = false, said_by = 'v', said_at = now()`, `UPDATE active_services SET screenshot_id = NULL`},
+		`SELECT concat(allowed, ' ', said_by, ' ', (SELECT count(screenshot_id) FROM active_services), ' ', (SELECT version FROM devices WHERE device_id = 'cam'), ' ', (SELECT count(*) FROM outbox WHERE subject = 'idx.acme.cam')) FROM picture_settings`, "f v 0 2 1", false},
+	{"a worker is for less", []string{`DELETE FROM worker_sites WHERE worker_id = 'w-less' AND site_id = 'hq'`, `DELETE FROM worker_address_spaces WHERE worker_id = 'w-less' AND address_space_id = 'dmz'`},
+		workerAt + `'w-less'`, "people lan lab", false},
+	{"a worker was for everything, and it isn't any more", []string{`INSERT INTO worker_sites (org_id, worker_id, site_id) VALUES ('acme', 'w-all', 'lab')`}, workerAt + `'w-all'`, "people lan lab", false},
+	{"a worker is only for what the backup doesn't know, so it goes nowhere, and has a site all the same, or it would be for everything", []string{
+		`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'new-site', 'New', 'new')`, `UPDATE worker_sites SET site_id = 'new-site' WHERE worker_id = 'w-moved'`, `UPDATE worker_address_spaces SET address_space_id = 'new' WHERE worker_id = 'w-moved'`,
+	}, workerAt + `'w-moved'`, "people  hq", false},
+	{"another worker is only at a site that the backup doesn't know, in the same address space", []string{`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'annex', 'Annex', 'lan')`,
+		`INSERT INTO worker_sites (org_id, worker_id, site_id) VALUES ('acme', 'w-near', 'annex')`, `DELETE FROM worker_sites WHERE worker_id = 'w-near' AND site_id = 'hq'`}, workerAt + `'w-near'`, "people  hq", false},
 }
+
+// workerAt is what a worker is for.
+const workerAt = `SELECT concat(site_choice, ' ', (SELECT string_agg(address_space_id, ',') FROM worker_address_spaces a WHERE a.worker_id = w.worker_id), ' ', (SELECT string_agg(site_id, ',') FROM worker_sites s WHERE s.worker_id = w.worker_id)) FROM workers w WHERE worker_id = `
 
 type installation struct {
 	*testing.T
@@ -321,7 +356,7 @@ func TestIntegrationARestoreBringsBackWhatKeepsAway(t *testing.T) {
 	for _, s := range since {
 		live.do(s.does...)
 	}
-	for action, ids := range map[string][]string{"exclusion.deleted": {"x-gone"}, "range.deleted": {"r-gone"}, "management_network.deleted": {"m-gone"}, "owned_network.removed": {"198.51.100.0/24"}} {
+	for action, ids := range map[string][]string{"exclusion.deleted": {"x-gone"}, "range.deleted": {"r-gone"}, "management_network.deleted": {"m-gone"}, "owned_network.removed": {"198.51.100.0/24"}, "visitor_network.unmarked": {"v-gone", "v-inside"}} {
 		for _, id := range ids {
 			live.says(action, id)
 		}
@@ -330,6 +365,7 @@ func TestIntegrationARestoreBringsBackWhatKeepsAway(t *testing.T) {
 	back.do(`INSERT INTO eye_addresses (org_id, eye_id, interface, ip, prefix_length, up, containers, since) VALUES ('acme', 'south', 'eth0', '10.0.0.5', 24, true, false, now())`,
 		`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) SELECT org_id, 'around', site_id, 'lan', eye_id, 'attached', '10.0.0.0/24', 'eth0' FROM eyes WHERE eye_id = 'south'`,
 		`INSERT INTO eye_networks (org_id, range_id, eye_id, cidr, since) VALUES ('acme', 'around', 'south', '10.0.0.0/24', now())`,
+		`INSERT INTO eye_network_reports (org_id, eye_id, network_id, interface, state, since, members_there) VALUES ('acme', 'south', 'around', 'eth0', 'own', now(), 0)`,
 		`INSERT INTO eye_heartbeats (org_id, eye_id, received_at, eye_clock, guard_state, config_behind_since) VALUES ('acme', 'east', now(), now(), 'ok', now() - interval '1 hour')`,
 		`INSERT INTO outbox (id, org_id, subject, latest_only, shard, payload) VALUES ('old', 'acme', '$KV.eye-config.acme.east', true, 0, 'x')`)
 	for _, s := range since {
@@ -350,8 +386,8 @@ func TestIntegrationARestoreBringsBackWhatKeepsAway(t *testing.T) {
 		{"as people have said since", "192.0.2.64/28 (an old printer)", "10.2.0.0/24", "Out (10.1.0.1)", "South", "East", "10.1.0.9 (leave)", "10.1.5.0/24", "10.1.8.0/24"},
 		{"is gone again", "192.0.2.96/28", "10.2.2.0/24", "10.1.1.0/24", "198.51.100.0/24"},
 		{"couldn't be brought back", "10.1.3.0/24", "10.7.7.0/24", "Moved (10.1.0.23): the backup has it at 10.1.0.13", "Walker (10.1.0.44): the backup has it at 10.1.0.18",
-			"Far (10.1.0.17): the backup doesn't know its eye", "Own (10.1.0.19): its login has changed since the backup", "10.1.2.0/24: its login has changed since the backup", "10.1.4.0/24: the backup doesn't know its eye",
-			"Changed (10.3.0.1): its login has changed since the backup", "10.3.4.0/24"},
+			"Far (10.1.0.17): the backup doesn't know its eye", "Own (10.1.0.19): its login has changed since the backup", "203.0.113.0/24: its login has changed since the backup", "10.1.4.0/24: the backup doesn't know its eye",
+			"Changed (10.3.0.1): its login has changed since the backup", "10.3.4.0/24", "10.6.0.0/24", "Moved worker: the backup doesn't know where it's for by now, so it scans nothing until somebody says where"},
 	} {
 		n := 0
 		for text := range strings.Lines(said) {
@@ -406,7 +442,7 @@ func TestIntegrationANewerBackupOnlyMakesThingsStricter(t *testing.T) {
 	for _, s := range since {
 		live.do(s.does...)
 	}
-	for action, id := range map[string]string{"exclusion.deleted": "x-gone", "range.deleted": "r-gone", "management_network.deleted": "m-gone", "owned_network.removed": "198.51.100.0/24"} {
+	for action, id := range map[string]string{"exclusion.deleted": "x-gone", "range.deleted": "r-gone", "management_network.deleted": "m-gone", "owned_network.removed": "198.51.100.0/24", "visitor_network.unmarked": "v-gone"} {
 		live.says(action, id)
 	}
 	live.sync(f)
@@ -423,11 +459,13 @@ func TestIntegrationANewerBackupOnlyMakesThingsStricter(t *testing.T) {
 		"a management network has less of everything":                                                        strings.Replace(before["a management network has less of everything"], " t ", " f ", 1), // nobody asks there any more
 		"a switch is never asked for its neighbors and how its ports are doing, and less often for the rest": "never  f",
 		"a switch was taken out of its network, so nobody makes another one because of it":                   "f f t east 10.1.7.0/24 f t",
+		"a larger network is for visitors, with the one inside of it":                                        "10.5.2.0/24 {52} f, 10.5.2.0/25 {52} f",
 	}
 	for _, what := range []string{
 		"an exclusion is lifted", "two exclusions have swapped", "a public network isn't theirs any more", "a range is gone", "a range is smaller, too",
 		"reading goes on there by itself, as before", "a management network is gone", "another one isn't left alone any more", "and something else isn't any more", "a switch is back in service",
 		"a switch is back in service, with another login of its own, so nobody gets the old one", "a switch is back in service, and its shared login is another one", "another eye reads a switch",
+		"a network isn't for visitors any more",
 	} {
 		other[what] = before[what]
 	}
@@ -481,6 +519,9 @@ func TestIntegrationANewerBackupThatMakesNoSense(t *testing.T) {
 		"a time that's none":        {`{` + excludes + `,` + one("management networks", "m-less", `{"alone":"always"}`) + `}`, "1"},
 		"an eye that isn't there":   {`{` + excludes + `,` + one("eyes", "nobody", `{"packets":"many"}`) + `}`, "1"},
 		"a key that's shut out":     {`{` + excludes + `,` + one("eyes that were shut out", "U"+strings.Repeat("A", 55), `{"name":"East","again":"maybe"}`) + `}`, "1"},
+		"a VLAN that isn't one":     {`{` + excludes + `,` + one("networks for visitors", "v-less", `{"vlans":[9000],"scan":false}`) + `}`, "1"},
+		"a yes at no time":          {`{` + excludes + `,` + one("pictures of cameras", "cameras", `{"allowed":true,"by":"v","at":"never"}`) + `}`, "1"},
+		"a worker at a number":      {`{` + excludes + `,` + one("where workers are for", "w-all", `{"spaces":"all","sites":[5],"choice":"nobody"}`) + `}`, "1"},
 		"an ID that isn't one":      {`{` + one("exclusions", "x new", `{"space":null,"cidr":"192.0.2.96/29","reason":""}`) + `}`, "0"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -491,7 +532,8 @@ func TestIntegrationANewerBackupThatMakesNoSense(t *testing.T) {
 			}
 			back.restore(f, back.now())
 			back.check("what's excluded", excluded, c.want)
-			back.check("nothing else is there", `SELECT concat((SELECT count(*) FROM ranges WHERE range_id = 'r-x'), ' ', (SELECT routed_packets_per_second FROM eyes WHERE eye_id = 'west'), ' ', (SELECT count(*) FROM management_networks WHERE left_alone_at IS NOT NULL))`, "0 1000 1")
+			back.check("nothing else is there", `SELECT concat((SELECT count(*) FROM ranges WHERE range_id = 'r-x'), ' ', (SELECT routed_packets_per_second FROM eyes WHERE eye_id = 'west'), ' ', (SELECT count(*) FROM management_networks WHERE left_alone_at IS NOT NULL),
+				' ', (SELECT concat(vlans, ' ', scan) FROM visitor_networks WHERE visitor_network_id = 'v-less'), ' ', (SELECT concat(allowed, ' ', said_by) FROM picture_settings), ' ', (SELECT count(*) FROM worker_sites WHERE worker_id = 'w-all'))`, "0 1000 1 {50} t t u 0")
 			// By now, this host has a file of its own. If what makes no sense were in there, each restore from then on would stop, also of a backup that has
 			// that eye.
 			again := installed(t)
@@ -557,6 +599,8 @@ var notInTheFile = map[string]map[string]string{
 		"exclusions": "org_id exclusion_id created_at", "owned_networks": "org_id created_at", "eyes": "org_id eye_id site_id routed_address_space_id created_at", "ranges": "org_id range_id created_at routed_address_space_id",
 		"management_networks": "org_id management_network_id created_at", "management_network_eyes": "org_id management_network_id", "gear_choices": "org_id management_network_id about",
 		"infrastructure_devices": "org_id infrastructure_device_id site_id device_id created_at", "infrastructure_snmp": "org_id infrastructure_device_id", "eye_keys": "org_id eye_id nkey curve_key enrolled_at", "worker_keys": "org_id worker_id nkey enrolled_at",
+		"visitor_networks": "org_id visitor_network_id", "worker_sites": "org_id worker_id added_at", "worker_address_spaces": "org_id worker_id", "picture_settings": "org_id kind revision", "organizations": "org_id created_at",
+		"workers": "org_id worker_id created_at",
 	},
 	"it only says something about that":                     {"owned_networks": "note", "infrastructure_devices": "name_by_hand"},
 	"whether an eye has its newest config":                  {"eyes": "config_reconciled_at config_incomplete_since config_above"},
@@ -570,6 +614,13 @@ var notInTheFile = map[string]map[string]string{
 	"how a login is sent, and there are none in the file": {
 		"infrastructure_snmp": "port profile credentials version username auth_protocol priv_protocol login_copy login_change_id login_changed_at old_credentials old_version old_priv_protocol",
 	},
+	"it's about what's shown, or deleted by its age":          {"organizations": "name searches_added_at days_known_since gear_silent_weeks"},
+	"it goes with a yes to every port, and only a no is back": {"organizations": "every_port_answered every_port_names every_port_results every_port_since"},
+	"ingest goes through its visitors again":                  {"visitor_networks": "reviewed_at removed_at"},
+	"a worker says that again itself, or it's worked out": {
+		"workers":               "checked_at program_version jobs bus_names guard_problem guard_problem_since guard_told guard_reach guard_reach_at guard_reach_before places joined_at supports_blocks shut_out_told knows_sites waits_for_guard steady_until",
+		"worker_address_spaces": "routed joining_since",
+	},
 	"somebody has pressed for whoever has the address, and restore.sh ends that": {"infrastructure_snmp": "pressed_address_at pressed_attached address_approved_at"},
 }
 
@@ -579,6 +630,7 @@ var inTheFile = map[string]string{
 	"management_networks":     "address_space_id cidr site_id asks asked_once_a_day reads_since widened_at v2c_sent_by_itself_since goes_on by_itself left_alone_at sends_v2c outdated_logins outdated_eyes",
 	"management_network_eyes": "eye_id", "infrastructure_devices": "name address address_space_id poller_eye_id out_of_service_at by_network was_by_hand network_withdrawn",
 	"infrastructure_snmp": "topology_every fdb_every neighbors_every login_id approved_macs careful_neighbors port_health login_since login_outdated", "eye_keys": "revoked_at enrolled_again", "worker_keys": "revoked_at enrolled_again",
+	"visitor_networks": "address_space_id cidr vlans scan ask_names marked_at", "worker_sites": "site_id", "worker_address_spaces": "address_space_id", "picture_settings": "allowed said_by said_at", "organizations": "whole_blocks", "workers": "name site_choice",
 }
 
 // Somebody adds a column to one of these tables, and it can keep eyes or workers away. Then a restore has to bring it back.
@@ -629,6 +681,149 @@ func TestIntegrationItsOwnFileCounts(t *testing.T) {
 	if _, err := os.Stat(name + ".backup"); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("what was in the backup is still there: %v", err)
 	}
+}
+
+// The wrong backup was restored, and somebody has made a management network again there, with another login, and with gear to leave alone. Then the right
+// backup is restored, which has the first one.
+func TestIntegrationMadeAgainAfterTheWrongBackup(t *testing.T) {
+	t.Parallel()
+	f := File{Dir: t.TempDir()}
+	first := []string{`INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks, goes_on, reads_since) VALUES ('acme', 'm-first', 'lan', '10.4.0.0/24', 'hq', true, true, '2026-02-01')`,
+		`INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'm-first', 'l1', 0)`, `INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'm-first', 'east')`,
+		`INSERT INTO gear_choices (org_id, management_network_id, about, ip, wanted, chosen_at, chosen_by) VALUES ('acme', 'm-first', '10.4.0.9', '10.4.0.9', 'read', '2026-02-03', 'u'), ('acme', 'm-first', '10.4.0.8', '10.4.0.8', 'read', '2026-02-03', 'u')`}
+	const is = `SELECT concat(outdated, ' ', reads_since IS NULL, ' ', (SELECT string_agg(concat(about, ' ', wanted), ', ' ORDER BY about) FROM gear_choices g WHERE g.management_network_id = m.management_network_id)) FROM management_networks m WHERE cidr = '10.4.0.0/24'`
+	live, wrong, right := installed(t), installed(t), installed(t)
+	before := live.now()
+	live.do(first...)
+	right.do(first...)
+	live.sync(f)
+	backup := live.now()
+	wrong.restore(f, before)
+	wrong.sync(f)
+	wrong.says("management_network.added", "m-second", `INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks, goes_on, reads_since) VALUES ('acme', 'm-second', 'lan', '10.4.0.0/24', 'hq', true, true, now())`,
+		`INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'm-second', 'l2', 0)`, `INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'm-second', 'east')`)
+	wrong.says("management_network.gear_chosen", "m-second", `INSERT INTO gear_choices (org_id, management_network_id, about, ip, wanted, chosen_at, chosen_by) VALUES ('acme', 'm-second', '10.4.0.9', '10.4.0.9', 'leave', now(), 'u')`)
+	wrong.sync(f)
+	name := filepath.Join(f.Dir, "acme.limits")
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "login t 10.4.0.8 read, 10.4.0.9 leave"
+	right.restore(f, backup)
+	right.check("the right backup", is, want)
+	right.sync(f)
+	again := installed(t)
+	again.do(first...)
+	again.restore(f, backup)
+	again.check("the right backup once more", is, want)
+	// On a new host, it's in a newer backup.
+	g := File{Dir: t.TempDir()}
+	if err := os.WriteFile(filepath.Join(g.Dir, "acme.limits.backup"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fresh := installed(t)
+	fresh.do(first...)
+	fresh.restore(g, backup)
+	fresh.check("the right backup on a new host", is, want)
+}
+
+// What somebody has allowed for one that they've taken away since never comes back for the one that they've made after it.
+func TestIntegrationWhatWasAllowedStaysWithTheFirstOne(t *testing.T) {
+	t.Parallel()
+	const (
+		second = `INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks) VALUES ('acme', 'm-second', 'lan', '10.4.0.0/24', 'hq', false)`
+		is     = `SELECT concat((SELECT asks FROM management_networks WHERE management_network_id = 'm-second'), ' ', (SELECT count(*) FROM gear_choices WHERE management_network_id = 'm-second'), ' ',
+			(SELECT string_agg(concat(range_id, ' ', port_scan), ',') FROM ranges WHERE cidr = '10.4.1.0/24'))`
+		want = "f 0 r-second f"
+	)
+	first := []string{`INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks) VALUES ('acme', 'm-first', 'lan', '10.4.0.0/24', 'hq', true)`,
+		`INSERT INTO gear_choices (org_id, management_network_id, about, ip, wanted, despite, chosen_at, chosen_by) VALUES ('acme', 'm-first', '10.4.0.9', '10.4.0.9', 'read', '{10.4.0.9}', now(), 'u')`,
+		`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES ('acme', 'r-first', 'hq', 'lan', 'east', 'attached', '10.4.1.0/24', 'eth0')`}
+	made := func(i installation) {
+		i.says("management_network.added", "m-second", second)
+		i.says("range.created", "r-second", `INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface, port_scan) VALUES ('acme', 'r-second', 'hq', 'lan', 'east', 'attached', '10.4.1.0/24', 'eth0', false)`)
+	}
+	live := installed(t)
+	backup := live.now()
+	live.do(first...)
+
+	// An older version has restored the backup, and somebody has made them after that.
+	f := File{Dir: t.TempDir()}
+	live.sync(f)
+	since := installed(t)
+	since.put(backup)
+	made(since)
+	since.start(f)
+	since.check("made after the restore", is, want)
+
+	// The backup is newer than the file, and it has them. The clock may have been wrong, so nobody can tell that it's newer.
+	for what, ahead := range map[string]time.Duration{"a newer backup": 0, "a newer backup, and a clock that was wrong": 24 * time.Hour} {
+		g := File{Dir: t.TempDir()}
+		live.sync(g)
+		back := installed(t)
+		back.do(first...)
+		back.says("management_network.deleted", "m-first", `DELETE FROM management_networks WHERE management_network_id = 'm-first'`)
+		back.says("range.deleted", "r-first", `DELETE FROM ranges WHERE range_id = 'r-first'`)
+		made(back)
+		back.restore(g, back.now().Add(ahead))
+		back.check(what, is, want)
+	}
+}
+
+// Nobody can tell when somebody has turned off pictures of cameras, but they have.
+func TestIntegrationANoAtNoTime(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"acme.limits", "acme.limits.backup"} {
+		f, back := File{Dir: t.TempDir()}, installed(t)
+		at := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+		if err := os.WriteFile(filepath.Join(f.Dir, name), []byte(`{"pictures of cameras":{"checked":"`+at+`","is":{"cameras":{"at":"`+at+`","is":{"allowed":false,"at":"never"}}}}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		back.restore(f, back.now())
+		back.check(name, `SELECT concat(allowed, '|', said_by, '|', said_at > now() - interval '1 minute') FROM picture_settings`, "f||t")
+	}
+	// A yes doesn't count then, and whoever restores it hears of that.
+	f, back := File{Dir: t.TempDir()}, installed(t)
+	back.do(`UPDATE picture_settings SET allowed = false`)
+	at := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	if err := os.WriteFile(filepath.Join(f.Dir, "acme.limits"), []byte(`{"pictures of cameras":{"checked":"`+at+`","is":{"cameras":{"at":"`+at+`","is":{"allowed":true,"by":"u","at":"never"}}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	said := back.restore(f, back.now())
+	back.check("a yes at no time", `SELECT allowed::text FROM picture_settings`, "false")
+	if !strings.Contains(said, "couldn't be brought back") || !strings.Contains(said, "pictures of all cameras") {
+		t.Errorf("whoever restores it reads\n%s", said)
+	}
+}
+
+// Whoever says yes to every port says that to what the page tells them. Pictures of cameras come back as they've said, either way.
+func TestIntegrationOnlyANoToEveryPortComesBack(t *testing.T) {
+	t.Parallel()
+	f := File{Dir: t.TempDir()}
+	live, back := installed(t), installed(t)
+	off := []string{`UPDATE organizations SET whole_blocks = false`, `UPDATE picture_settings SET allowed = false`}
+	live.do(off...)
+	back.do(off...)
+	live.sync(f)
+	backup := live.now()
+	live.says("installation.whole_blocks_changed", "acme", `UPDATE organizations SET whole_blocks = true`)
+	live.says("camera_pictures.on", "cameras", `UPDATE picture_settings SET allowed = true, said_at = now()`)
+	live.sync(f)
+	const is = `SELECT concat(whole_blocks, ' ', (SELECT allowed FROM picture_settings)) FROM organizations`
+	said := back.restore(f, backup)
+	back.check("every port and cameras", is, "f t")
+	if !strings.Contains(said, "every TCP port of all devices: somebody has to turn that on again") {
+		t.Errorf("whoever restores it reads\n%s", said)
+	}
+	// Somebody turns it on again, and off after that. Then that's the newest word, whatever the next backup says.
+	back.says("installation.whole_blocks_changed", "acme", `UPDATE organizations SET whole_blocks = true`)
+	back.sync(f)
+	back.says("installation.whole_blocks_changed", "acme", `UPDATE organizations SET whole_blocks = false`)
+	back.sync(f)
+	fresh := installed(t)
+	fresh.restore(f, backup)
+	fresh.check("after a no", is, "f t")
 }
 
 // Somebody has restored the wrong backup, and then the right one. The first one didn't have all that people had said something about, so it could only
@@ -696,8 +891,15 @@ func TestIntegrationAFileThatIsOlderThanTheBackup(t *testing.T) {
 	}
 	back.bring(f, back.now())
 	for n, s := range since {
-		if got := back.is(s.check); got != before[n] && !strings.Contains(s.what, "is lifted") && !strings.Contains(s.what, "something else isn't any more") {
-			t.Errorf("%s: the backup has %q, and after the restore, it's %q", s.what, before[n], got)
+		want := before[n]
+		switch {
+		case strings.Contains(s.what, "is lifted"), strings.Contains(s.what, "something else isn't any more"), strings.Contains(s.what, "isn't for visitors any more"):
+			want = "1"
+		case strings.Contains(s.what, "with the one inside of it"): // where visitors are scanned, but not if they aren't around it
+			want += ", 10.5.2.0/25 {52} f"
+		}
+		if got := back.is(s.check); got != want {
+			t.Errorf("%s: the backup has %q, and after the restore, it's %q, want %q", s.what, before[n], got, want)
 		}
 	}
 	// Nobody knows whether these were lifted, or are missing for another reason. So nothing goes there.
@@ -737,6 +939,8 @@ func TestIntegrationAnOlderVersionHasRestoredIt(t *testing.T) {
 	live.says("range.deleted", "r-gone")
 	live.says("management_network.deleted", "m-gone")
 	live.says("owned_network.removed", "198.51.100.0/24")
+	live.says("visitor_network.unmarked", "v-gone")
+	live.says("visitor_network.unmarked", "v-inside")
 	live.sync(f)
 	back.put(backup)
 	if err := f.Sync(t.Context(), back.pool, "acme"); !errors.Is(err, errNotReplayed) {
@@ -893,11 +1097,14 @@ func TestIntegrationWhatPanoptesChangesIsNobodysWord(t *testing.T) {
 	backup := live.now()
 	live.says("management_network.left_alone", "m-stop", `UPDATE management_networks SET left_alone_at = now(), asks = false, reads_since = NULL WHERE management_network_id = 'm-stop'`,
 		`DELETE FROM management_network_logins WHERE management_network_id = 'm-stop'`, `DELETE FROM management_network_eyes WHERE management_network_id = 'm-stop'`)
+	// Other hardware is where somebody has set a switch, so that has gone out of service. The backup has it in service, and there, that's found out again.
+	live.do(`UPDATE infrastructure_devices SET out_of_service_at = now(), displaced_at = now(), other_at = now(), by_network = false WHERE infrastructure_device_id = 'sw-out'`)
 	live.sync(f)
 	back.put(backup) // by a version that doesn't know the file
 	back.do(`INSERT INTO audit_log (org_id, entry_id, at, actor_kind, actor_id, action, object_kind, object_id) VALUES ('acme', 'itself', clock_timestamp(), 'nobody', '', 'management_network.changed', 'management_network', 'm-stop')`)
 	back.start(f)
 	back.check("somebody has left it alone, and Panoptes has changed it after that", `SELECT (left_alone_at IS NOT NULL)::text FROM management_networks WHERE management_network_id = 'm-stop'`, "true")
+	back.check("a switch that has given way to other hardware", `SELECT concat(out_of_service_at IS NULL, ' ', poller_eye_id) FROM infrastructure_devices WHERE infrastructure_device_id = 'sw-out'`, "t east")
 }
 
 // After the wrong backup, the same network was made again, and somebody has left that one alone. The right backup has the first one, under another ID.
@@ -925,6 +1132,71 @@ func TestIntegrationLeftAloneUnderAnotherID(t *testing.T) {
 	back.says("management_network.looked_at_again", "m-stop")
 	back.start(g)
 	back.check("somebody has said something else since", alone, "f t 1 0 t east")
+}
+
+// Somebody has taken something away and made it again since the backup, so it has another ID. If the restore doesn't know that, what the backup has is
+// still in its place. Whatever is stricter by now counts for that one, and nothing else does.
+func TestIntegrationMadeAgainUnderAnotherID(t *testing.T) {
+	t.Parallel()
+	again := []string{
+		`DELETE FROM ranges WHERE range_id = 'r-scan'`, `INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface, port_scan) VALUES ('acme', 'r-again', 'hq', 'lan', 'east', 'attached', '10.2.0.0/24', 'eth0', false)`,
+		`DELETE FROM visitor_networks`, `INSERT INTO visitor_networks (org_id, visitor_network_id, address_space_id, cidr, vlans, scan, ask_names, marked_at) VALUES ('acme', 'v-again', 'lan', '10.5.0.0/24', '{51}', false, false, now()),
+			('acme', 'v-scanned', 'lan', '10.5.1.0/24', '{}', true, true, now())`,
+		`DELETE FROM management_networks WHERE management_network_id = 'm-login'`,
+		`INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id, asks, goes_on) VALUES ('acme', 'm-again2', 'lan', '203.0.113.0/24', 'hq', false, true)`,
+		`INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l8', 'Eight', 'x', 'v3', 'reader', 'sha256', 'aes128')`,
+		`INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'm-again2', 'l8', 0)`, `INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) VALUES ('acme', 'm-again2', 'east')`,
+		`INSERT INTO gear_choices (org_id, management_network_id, about, ip, wanted, chosen_at, chosen_by) VALUES ('acme', 'm-again2', '203.0.113.9', '203.0.113.9', 'leave', now(), 'u')`,
+	}
+	const (
+		ranges   = `SELECT string_agg(concat(range_id, ' ', port_scan), ', ') FROM ranges WHERE cidr = '10.2.0.0/24'`
+		visitors = `SELECT string_agg(concat(visitor_network_id, ' ', vlans, ' ', scan, ' ', ask_names), ', ' ORDER BY cidr) FROM visitor_networks WHERE cidr IN ('10.5.0.0/24', '10.5.1.0/24') AND removed_at IS NULL`
+		network  = `SELECT concat(asks, ' ', outdated, ' ', (SELECT string_agg(concat(about, ' ', wanted), ', ') FROM gear_choices g WHERE g.management_network_id = m.management_network_id)) FROM management_networks m WHERE cidr = '203.0.113.0/24'`
+	)
+	live := installed(t)
+	backup := live.now()
+	live.do(again...)
+	// This host has only had a file since then.
+	f := File{Dir: t.TempDir()}
+	live.sync(f)
+	for _, when := range []string{"on the same host", "after the same restore once more"} {
+		back := installed(t)
+		said := back.restore(f, backup)
+		back.check(when+", a range", ranges, "r-scan f")
+		back.check(when+", networks for visitors", visitors, "v-less {50,51} f f, v-gone {} f f")
+		back.check(when+", a management network", network, "f login 203.0.113.9 leave")
+		if !strings.Contains(said, `ranges=10.2.0.0/24`) || strings.Contains(said, "couldn't be brought back") {
+			t.Errorf("%s, whoever restores it reads\n%s", when, said)
+		}
+		back.sync(f)
+	}
+	// Somebody says something else about it after the restore. That's the newest word.
+	back := installed(t)
+	back.put(backup)
+	back.says("range.changed", "r-scan", `UPDATE ranges SET packets_per_second = 7 WHERE range_id = 'r-scan'`)
+	g := File{Dir: t.TempDir()}
+	live.sync(g)
+	back.says("management_network.changed", "m-login")
+	back.start(g)
+	back.check("somebody has said something else since", ranges, "r-scan t")
+	back.check("somebody has said something else since", network, "t  ")
+
+	// On a new host, it's in a newer backup.
+	name := filepath.Join(g.Dir, "acme.limits")
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	live.sync(g)
+	if err := os.Rename(name, name+".backup"); err != nil {
+		t.Fatal(err)
+	}
+	for _, when := range []string{"on a new host", "after the same restore there once more"} {
+		back := installed(t)
+		back.restore(g, backup)
+		back.check(when+", a range", ranges, "r-scan f")
+		back.check(when+", networks for visitors", visitors, "v-less {50,51} f f, v-gone {} f f")
+		back.check(when+", a management network", network, "f login 203.0.113.9 leave")
+	}
 }
 
 // A network has a login from before the backup, and somebody changes something else about it. Another backup that has the new login isn't held up by that,

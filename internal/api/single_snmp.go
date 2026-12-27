@@ -421,6 +421,11 @@ func (s infrastructureService) verifySinglePlacement(ctx context.Context, tx pgx
 		return res, errNoSuchEye
 	}
 	res.eyeName = eye.Name
+	if elsewhere, err := mayuse.IsElsewhere(ctx, tx, orgID, t.eyeID); err != nil {
+		return res, err
+	} else if elsewhere {
+		return res, refuse(connect.CodeFailedPrecondition, "the eye %s is on another network", res.eyeName)
+	}
 	// Resolve address space from eye's site if not provided.
 	if t.space == "" {
 		var siteID string

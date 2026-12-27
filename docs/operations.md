@@ -78,9 +78,10 @@ What was found since the backup is lost, and so are all screenshots. **People an
 network gear gets no login for an hour. Two things stay off until you turn them on again under **Settings**: deleting old devices, and reading printers,
 battery backups and storage boxes over SNMP.
 
-On the same host, these are as they were last: exclusions, what isn't scanned or read in ranges, management networks and switches, and which eyes and
-workers are shut out. On a new host, they're as in the backup, so change them again within that hour. What's excluded or turned off in a newer backup in
-the same directory stays so there, too.
+On the same host, these are as they were last: exclusions, what isn't scanned or read in ranges, management networks and switches, networks for
+visitors, where workers scan, whether pictures of cameras are taken, and which eyes and workers are shut out. If you've turned on trying every port since
+the backup, turn it on again. On a new host, they're as in the backup, so change them again within that hour. What's excluded or turned off in a newer
+backup in the same directory stays so there, too.
 
 ## Upgrading
 

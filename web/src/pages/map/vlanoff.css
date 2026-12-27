@@ -1,0 +1,121 @@
+/* The answer to "What if this VLAN is off?". It's the pull's page, and the last two columns have more to say. */
+.vlanoff__rows .table th:first-child {
+  width: 25%;
+}
+
+.vlanoff__rows .table :is(th, td):nth-child(2) {
+  width: 17%;
+}
+
+.vlanoff__rows .table :is(th, td):nth-child(4) {
+  width: 22%;
+}
+
+/* The tabs of a page are black, too. */
+.vlanoff__page .pulled__bar {
+  border-top: 2px solid var(--on-slab);
+}
+
+/* It's all that there is on that page, so a frame around it says nothing. */
+.vlanoff__page .pulled:focus-visible {
+  outline: none;
+}
+
+/* The answer is about one part of it, and the others are a press away. */
+.vlanoff__parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  align-items: baseline;
+  margin-bottom: calc(-1 * var(--space-3));
+}
+
+.vlanoff__parts strong {
+  box-shadow: 0 var(--space-1) 0 var(--ink);
+}
+
+.vlanoff__parts .word {
+  font: inherit;
+  text-decoration-thickness: 1px;
+}
+
+.vlanoff__may {
+  margin-left: var(--space-1);
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+.vlanoff__need {
+  padding: var(--space-2) 0 var(--space-1) 1rem;
+  font-weight: var(--strong);
+}
+
+/* It belongs to the table right above. */
+.vlanoff__others {
+  margin-top: calc(-1 * var(--space-3));
+}
+
+/* Which one, below what else there is to do with a port. */
+.vlanoff__ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  font: var(--text);
+}
+
+.vlanoff__ask p {
+  flex-basis: 100%;
+}
+
+.vlanoff__ask .word {
+  font: inherit;
+  text-decoration-thickness: 1px;
+}
+
+.vlanoff__find {
+  max-width: 20rem;
+}
+
+.vlanoff__find .chooser {
+  position: relative;
+}
+
+.vlanoff__find .vlanoff__name {
+  flex: 1;
+}
+
+.vlanoff__id {
+  font-weight: 700;
+}
+
+.vlanoff__find .vlanoff__id {
+  display: inline-block;
+  min-width: 2.75rem;
+}
+
+/* On the black strip, a black line would be a part of that. */
+.vlanoff__find .chooser__list {
+  margin-top: 2px;
+  color: var(--ink);
+}
+
+.vlanoff__find .chooser__list li[data-active="true"] {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  color: inherit;
+}
+
+@media (max-width: 43.75rem) {
+  .vlanoff__rows .table :is(th, td):nth-child(n) {
+    width: auto;
+  }
+
+  .vlanoff__parts .word,
+  .vlanoff__ask .word {
+    min-height: 2.75rem;
+  }
+
+  .vlanoff__find {
+    max-width: none;
+  }
+}

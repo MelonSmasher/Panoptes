@@ -111,6 +111,9 @@ func (p *polledPair) join(ctx context.Context, tx pgx.Tx, orgID, device string) 
 		return fmt.Errorf("taking along the parts of a record: %w", err)
 	}
 	if p.stops {
+		if err := callOff(ctx, tx, orgID, p.Part); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET out_of_service_at = $3, displaced_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, p.Part, p.at); err != nil {
 			return fmt.Errorf("taking the other record of a switch out of service: %w", err)
 		}

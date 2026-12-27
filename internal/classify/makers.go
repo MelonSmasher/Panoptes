@@ -83,6 +83,15 @@ var whatGatewaysSay = patterns{compile("device:InternetGatewayDevice")}
 // registered.
 func MakesNetworkGear(registered string) bool { return makerOf(registered) != nil }
 
+// GearMaker returns the name of the company that has registered a MAC block under that name if it makes routers, switches or access points, as
+// GearMakerByNumber has it, or "".
+func GearMaker(registered string) string {
+	if m := makerOf(registered); m != nil {
+		return m.Name
+	}
+	return ""
+}
+
 // GearMakerByNumber returns the name of the company with an enterprise number that makes routers, switches or access
 // points, or "" if it's none of those.
 func GearMakerByNumber(enterprise int) string {

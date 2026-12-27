@@ -41,7 +41,7 @@ func (f *Finisher) tellUnread(ctx context.Context) error {
 				THEN s.withheld = '' AND NOT EXISTS (SELECT 1 FROM infrastructure_unanswered_days u LEFT JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
 						WHERE u.org_id = s.org_id AND u.infrastructure_device_id = s.infrastructure_device_id AND u.at > coalesce(t.answered_at, '-infinity'))
 					OR d.poller_eye_id IS NULL OR d.displaced_at IS NOT NULL
-				ELSE s.withheld NOT IN ('', $2, $3, $4) AND s.withheld_since < now() - $1::interval AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL
+				ELSE NOT `+mayuse.Elsewhere("e.org_id", "e.eye_id")+` AND s.withheld NOT IN ('', $2, $3, $4) AND s.withheld_since < now() - $1::interval AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL
 					-- It was silent, and is only back in service because it had no way back. That's no news, until there's a sign of it.
 					AND NOT `+mayuse.NoSign("d")+` END
 			RETURNING s.org_id, d.infrastructure_device_id, d.name, coalesce(e.eye_id, ''), coalesce(e.name, ''), s.withheld, s.withheld_since, withheld_told, d.displaced_at IS NOT NULL,
@@ -87,7 +87,7 @@ func (f *Finisher) tellSingleUnread(ctx context.Context) error {
 			WITH due AS (
 				SELECT org_id, device_id FROM single_approvals WHERE CASE WHEN unread_told
 					THEN last_read_at IS NOT NULL AND last_read_at > now() - $1::interval
-					ELSE coalesce(last_read_at, issued_at) <= now() - $1::interval END
+					ELSE NOT `+mayuse.Elsewhere("single_approvals.org_id", "single_approvals.eye_id")+` AND coalesce(last_read_at, issued_at) <= now() - $1::interval END
 				ORDER BY org_id COLLATE "C", device_id COLLATE "C" FOR NO KEY UPDATE SKIP LOCKED
 			)
 			UPDATE single_approvals sa SET unread_told = NOT unread_told
@@ -162,4 +162,45 @@ func singleUnreadReason(deviceID string, authFailed, moved, offline bool, withhe
 		return "the SNMP login was refused"
 	}
 	return "no reading received for an hour"
+}
+
+// tellNetworkChange reports once per eye, even when several interfaces change.
+// Silence and an inconclusive check are neither a departure nor a return.
+func (f *Finisher) tellNetworkChange(ctx context.Context) error {
+	if !f.Configs.TellsNetworks {
+		return nil
+	}
+	return pgx.BeginFunc(ctx, f.Pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			UPDATE eye_heartbeats h SET elsewhere_told = NOT h.elsewhere_told
+			FROM eyes e
+			WHERE e.org_id = h.org_id AND e.eye_id = h.eye_id AND h.received_at >= now() - $1::interval
+				AND CASE WHEN h.elsewhere_told THEN EXISTS (
+					SELECT FROM eye_network_reports r WHERE r.org_id = h.org_id AND r.eye_id = h.eye_id AND r.state = 'own')
+				ELSE `+mayuse.Elsewhere("h.org_id", "h.eye_id")+` AND EXISTS (
+					SELECT FROM eye_network_reports r WHERE r.org_id = h.org_id AND r.eye_id = h.eye_id
+					AND r.state = 'another' AND r.since <= now() - interval '30 minutes') END
+			RETURNING h.org_id, e.eye_id, e.name, e.site_id, h.elsewhere_told`, eyeSilent)
+		if err != nil {
+			return err
+		}
+		all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*eventsv1.Event, error) {
+			ev := &eventsv1.Event{OccurredAt: timestamppb.Now()}
+			u := &eventsv1.EyeNetworkChange{}
+			var away bool
+			if err := row.Scan(&ev.OrgId, &u.EyeId, &u.Name, &u.SiteId, &away); err != nil {
+				return nil, err
+			}
+			if away {
+				ev.Detail = &eventsv1.Event_EyeElsewhere{EyeElsewhere: u}
+			} else {
+				ev.Detail = &eventsv1.Event_EyeBack{EyeBack: u}
+			}
+			return ev, nil
+		})
+		if err != nil {
+			return err
+		}
+		return Tell(ctx, tx, all)
+	})
 }

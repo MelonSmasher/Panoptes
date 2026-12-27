@@ -604,7 +604,7 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 	}
 	rows, _ = tx.Query(ctx, `SELECT e.eye_id, EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = e.eye_id AND k.revoked_at IS NULL AND k.approved),
 			EXISTS (SELECT 1 FROM eye_addresses a WHERE a.org_id = $1 AND a.eye_id = e.eye_id)
-		FROM management_network_eyes e WHERE e.org_id = $1 AND e.management_network_id = $2`, orgID, id)
+		FROM management_network_eyes e WHERE e.org_id = $1 AND e.management_network_id = $2 AND NOT `+mayuse.Elsewhere("$1", "e.eye_id"), orgID, id)
 	var eye string
 	var letIn, saysWhere bool
 	if _, err := pgx.ForEachRow(rows, []any{&eye, &letIn, &saysWhere}, func() error {
@@ -788,6 +788,15 @@ func registeredTo(mac string) string {
 	return oui.Embedded().Lookup(m).Name
 }
 
+// registration is the name under which the block of a MAC address is registered, or "".
+func registration(mac string) string {
+	m, err := identity.ParseMAC(mac)
+	if err != nil {
+		return ""
+	}
+	return oui.Embedded().Lookup(m).Registered
+}
+
 // engineMaker is the same for the ID of an SNMPv3 engine, which mostly begins with its maker's number (RFC 3411).
 func engineMaker(id []byte) string {
 	if len(id) < 5 || id[0]&0x80 == 0 {
@@ -893,7 +902,9 @@ func (n *gearNetwork) chosen(f *find) gearChoice {
 	for _, at := range f.at {
 		// Its MAC address wasn't known then. The choice stays with the address until somebody says otherwise. But that it's to be read was said of
 		// whoever was there, and once that one has answered and is looked for, or has gone, it doesn't go for whoever has come since.
-		if c, ok := n.choices[at.String()]; ok && (c.wanted != "read" || f.home || !f.goneSince.IsZero() || !n.wasThere[at].After(c.at)) {
+		if c, ok := n.choices[at.String()]; ok && c.wanted == "read" && f.standsIn && c.at.Before(f.since) {
+			continue // that was for whoever was there then
+		} else if ok && (c.wanted != "read" || f.home || !f.goneSince.IsZero() || !n.wasThere[at].After(c.at)) {
 			return c
 		}
 	}
@@ -1191,6 +1202,8 @@ func (n *gearNetwork) needsPerson(f *find) bool {
 		return f.GetGroup() != apiv1.GearGroup_GEAR_GROUP_MAYBE // that one is excluded at another address
 	case apiv1.GearState_GEAR_STATE_WAITS:
 		switch {
+		case f.inPlaceOf != "" && !f.strong:
+			return true // or nobody would look for the one that was there
 		case f.GetGroup() == apiv1.GearGroup_GEAR_GROUP_MAYBE, n.notAsked(f):
 			return false
 		case !n.atOnce:
@@ -1295,7 +1308,7 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	}
 	for _, t := range n.triesOf(f) {
 		// With what the login was before somebody changed it, it says nothing for the new one.
-		signed[t.login] = signed[t.login] || t.signed && n.asEntered(t.gearTry)
+		signed[t.login] = signed[t.login] || t.signed && n.asEntered(t.gearTry) && (t.mac != "" || !t.made.Before(f.since))
 	}
 	for _, t := range n.triesOf(f) {
 		if t.made.Before(choice.at) && choice.wanted == "read" || t.made.Before(f.goneSince) || over(&t) {
@@ -1457,6 +1470,9 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	case !f.strong && !f.pressed && f.engineOf != nil:
 		f.Why = "it answers with the SNMPv3 engine ID of " + f.engineOf.name + ", and no eye sees its MAC address. It can be that one, or have a copy of its configuration"
 		f.Help, f.LooksLike = "have it read here", &apiv1.Named{Id: f.engineOf.id, Name: f.engineOf.name}
+		return
+	case !f.strong && !f.pressed && f.inPlaceOf != "":
+		f.Why, f.Help = "it answers where "+f.inPlaceOf+" was read, with another MAC address, so it can be something else", "have it read if it's that one, or what has replaced it"
 		return
 	case !f.strong && !f.pressed:
 		f.Why, f.Help = mayuse.NotMarked.Because(mayuse.About{}), mayuse.NotMarked.Help(mayuse.About{})

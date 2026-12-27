@@ -82,11 +82,11 @@ func TestIntegrationWhoIsAroundAnEye(t *testing.T) {
 	w.deliver(t, i, w.sweep(hour(73), atHome...))
 	w.want(t, "after one that can't be read", around, "east 1 0 0 0 0 1", "west 0 0 0 0 0 24")
 
-	// The range gets other addresses: the counts begin anew, and who is known stays.
-	w.exec(t, `UPDATE eye_networks SET own_sweeps = 7, cidr = '198.51.100.0/24' WHERE eye_id = 'east'`)
+	// The old prefix cannot vouch for the new network.
+	w.exec(t, `UPDATE eye_networks SET own_sweeps = 7, told = 'old', cidr = '198.51.100.0/24' WHERE eye_id = 'east'`)
 	says(hour(74))
 	w.deliver(t, i, w.sweep(hour(74), atHome...))
-	w.want(t, "with other addresses", around, "east 1 0 1 0 0 0", "west 0 0 0 0 0 24")
+	w.want(t, "with other addresses", around, "east 1 0 0 0 0 1", "west 0 0 0 0 0 24")
 
 	// Three sweeps have waited at the eye, which is somewhere else by now, and its host names a gateway from there. Somebody at home has that address.
 	w.exec(t, `INSERT INTO eye_gateways (org_id, eye_id, interface, ip, mac, said_at) VALUES ('acme', 'east', 'vlan30', '192.0.2.3', '00:00:5e:00:53:99', $1)`, hour(90))
@@ -94,8 +94,16 @@ func TestIntegrationWhoIsAroundAnEye(t *testing.T) {
 		says(hour(h))
 		w.deliver(t, i, w.sweep(hour(h), atHome...))
 	}
-	w.want(t, "sweeps that have waited", around, "east 1 0 4 0 0 0", "west 0 0 0 0 0 24")
+	w.want(t, "sweeps that have waited", around, "east 1 0 3 0 0 1", "west 0 0 0 0 0 24")
 	w.exec(t, `DELETE FROM eye_gateways WHERE ip = '192.0.2.3'`)
+
+	w.want(t, "stale proof was cleared", `SELECT count(*) FROM eye_networks WHERE eye_id = 'east' AND told <> ''`, "0")
+	w.exec(t, `INSERT INTO eye_network_reports (org_id, eye_id, network_id, interface, state, since, members_there)
+		VALUES ('acme', 'east', 'office', 'vlan30', 'another', now(), 0)`)
+	w.exec(t, `DELETE FROM eye_networks WHERE eye_id = 'east'`)
+	w.deliver(t, i, w.sweep(hour(77).Add(time.Minute), atHome...))
+	w.want(t, "no learning on a foreign network", around, "west 0 0 0 0 0 24")
+	w.exec(t, `DELETE FROM eye_network_reports WHERE eye_id = 'east'`)
 
 	// What an eye that was shut out has still sent isn't learned from, also if it has new keys since.
 	w.exec(t, `DELETE FROM eye_networks WHERE eye_id = 'east'`)

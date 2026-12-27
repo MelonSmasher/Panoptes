@@ -35,7 +35,7 @@ const some = [
 const only = (list: Vlan[]): Partial<PortsApi> => ({ vlans: async () => list });
 
 const heading = (name: RegExp | string) => screen.findByRole("heading", { level: 1, name });
-const lines = () => within(screen.getByRole("table", { name: "VLANs" })).getAllByRole("row").slice(1).map((row) => [...row.children].map((c) => c.textContent));
+const lines = () => within(screen.getByRole("table", { name: "VLANs" })).getAllByRole("row").slice(1).map((row) => [...row.children].slice(0, -1).map((c) => c.textContent)); // the last one asks what if it's off
 
 test("every VLAN has its names, who's in it, and on how many ports and switches it is", async () => {
   renderVlans("/ports/vlans?who=all", only(some));
@@ -99,6 +99,7 @@ test("each name has its own network beside it, and is found by an address in tha
   ]));
   await heading("4 VLANs");
   expect(screen.getByRole("columnheader", { name: "Network" })).toBeTruthy();
+  expect(screen.getByRole("columnheader", { name: "Impact" })).toBeTruthy();
   const named = (id: string) => {
     const cell = within(screen.getByRole("table", { name: "VLANs" })).getByRole("rowheader", { name: id }).nextElementSibling!;
     return [...cell.children].map((line) => [...line.children].map((c) => (c.className === "vlans__networks" ? [...c.children].map((n) => n.textContent) : c.textContent)));

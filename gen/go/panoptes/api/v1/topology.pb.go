@@ -179,6 +179,300 @@ func (TopologyLink_Seen) EnumDescriptor() ([]byte, []int) {
 	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{8, 1}
 }
 
+type WhatIfPulledResponse_Nobody int32
+
+const (
+	WhatIfPulledResponse_NOBODY_UNSPECIFIED WhatIfPulledResponse_Nobody = 0
+	// It's certain that nobody loses it.
+	WhatIfPulledResponse_NOBODY_PROVEN WhatIfPulledResponse_Nobody = 1
+	// Nobody is seen in it now.
+	WhatIfPulledResponse_NOBODY_SEEN WhatIfPulledResponse_Nobody = 2
+	// Nobody can say who's in it.
+	WhatIfPulledResponse_NOBODY_KNOWS WhatIfPulledResponse_Nobody = 3
+)
+
+// Enum value maps for WhatIfPulledResponse_Nobody.
+var (
+	WhatIfPulledResponse_Nobody_name = map[int32]string{
+		0: "NOBODY_UNSPECIFIED",
+		1: "NOBODY_PROVEN",
+		2: "NOBODY_SEEN",
+		3: "NOBODY_KNOWS",
+	}
+	WhatIfPulledResponse_Nobody_value = map[string]int32{
+		"NOBODY_UNSPECIFIED": 0,
+		"NOBODY_PROVEN":      1,
+		"NOBODY_SEEN":        2,
+		"NOBODY_KNOWS":       3,
+	}
+)
+
+func (x WhatIfPulledResponse_Nobody) Enum() *WhatIfPulledResponse_Nobody {
+	p := new(WhatIfPulledResponse_Nobody)
+	*p = x
+	return p
+}
+
+func (x WhatIfPulledResponse_Nobody) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WhatIfPulledResponse_Nobody) Descriptor() protoreflect.EnumDescriptor {
+	return file_panoptes_api_v1_topology_proto_enumTypes[3].Descriptor()
+}
+
+func (WhatIfPulledResponse_Nobody) Type() protoreflect.EnumType {
+	return &file_panoptes_api_v1_topology_proto_enumTypes[3]
+}
+
+func (x WhatIfPulledResponse_Nobody) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Nobody.Descriptor instead.
+func (WhatIfPulledResponse_Nobody) EnumDescriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 0}
+}
+
+type WhatIfPulledResponse_Need_From int32
+
+const (
+	WhatIfPulledResponse_Need_FROM_UNSPECIFIED WhatIfPulledResponse_Need_From = 0
+	// The networks that a DHCP server itself says it gives out addresses in.
+	WhatIfPulledResponse_Need_FROM_SCOPES WhatIfPulledResponse_Need_From = 1
+	// An eye has heard it give out addresses.
+	WhatIfPulledResponse_Need_FROM_HEARD WhatIfPulledResponse_Need_From = 2
+	// The sign-ins to the network that it has sent.
+	WhatIfPulledResponse_Need_FROM_SIGN_INS WhatIfPulledResponse_Need_From = 3
+	// DHCP hands it out as a DNS server.
+	WhatIfPulledResponse_Need_FROM_DNS WhatIfPulledResponse_Need_From = 4
+)
+
+// Enum value maps for WhatIfPulledResponse_Need_From.
+var (
+	WhatIfPulledResponse_Need_From_name = map[int32]string{
+		0: "FROM_UNSPECIFIED",
+		1: "FROM_SCOPES",
+		2: "FROM_HEARD",
+		3: "FROM_SIGN_INS",
+		4: "FROM_DNS",
+	}
+	WhatIfPulledResponse_Need_From_value = map[string]int32{
+		"FROM_UNSPECIFIED": 0,
+		"FROM_SCOPES":      1,
+		"FROM_HEARD":       2,
+		"FROM_SIGN_INS":    3,
+		"FROM_DNS":         4,
+	}
+)
+
+func (x WhatIfPulledResponse_Need_From) Enum() *WhatIfPulledResponse_Need_From {
+	p := new(WhatIfPulledResponse_Need_From)
+	*p = x
+	return p
+}
+
+func (x WhatIfPulledResponse_Need_From) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WhatIfPulledResponse_Need_From) Descriptor() protoreflect.EnumDescriptor {
+	return file_panoptes_api_v1_topology_proto_enumTypes[4].Descriptor()
+}
+
+func (WhatIfPulledResponse_Need_From) Type() protoreflect.EnumType {
+	return &file_panoptes_api_v1_topology_proto_enumTypes[4]
+}
+
+func (x WhatIfPulledResponse_Need_From) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Need_From.Descriptor instead.
+func (WhatIfPulledResponse_Need_From) EnumDescriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 2, 0}
+}
+
+type WhatIfPulledResponse_Need_Shared int32
+
+const (
+	WhatIfPulledResponse_Need_SHARED_UNSPECIFIED WhatIfPulledResponse_Need_Shared = 0
+	// Nobody else is known there.
+	WhatIfPulledResponse_Need_SHARED_ONLY_ONE WhatIfPulledResponse_Need_Shared = 1
+	// Others are known there, and at least one of them stays.
+	WhatIfPulledResponse_Need_SHARED_ONE_OF_TWO WhatIfPulledResponse_Need_Shared = 2
+	// Others are known there, and all of them are gone too.
+	WhatIfPulledResponse_Need_SHARED_BOTH_LOST WhatIfPulledResponse_Need_Shared = 3
+	// It has a partner there, and where that is isn't known.
+	WhatIfPulledResponse_Need_SHARED_PARTNER_UNKNOWN WhatIfPulledResponse_Need_Shared = 4
+)
+
+// Enum value maps for WhatIfPulledResponse_Need_Shared.
+var (
+	WhatIfPulledResponse_Need_Shared_name = map[int32]string{
+		0: "SHARED_UNSPECIFIED",
+		1: "SHARED_ONLY_ONE",
+		2: "SHARED_ONE_OF_TWO",
+		3: "SHARED_BOTH_LOST",
+		4: "SHARED_PARTNER_UNKNOWN",
+	}
+	WhatIfPulledResponse_Need_Shared_value = map[string]int32{
+		"SHARED_UNSPECIFIED":     0,
+		"SHARED_ONLY_ONE":        1,
+		"SHARED_ONE_OF_TWO":      2,
+		"SHARED_BOTH_LOST":       3,
+		"SHARED_PARTNER_UNKNOWN": 4,
+	}
+)
+
+func (x WhatIfPulledResponse_Need_Shared) Enum() *WhatIfPulledResponse_Need_Shared {
+	p := new(WhatIfPulledResponse_Need_Shared)
+	*p = x
+	return p
+}
+
+func (x WhatIfPulledResponse_Need_Shared) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WhatIfPulledResponse_Need_Shared) Descriptor() protoreflect.EnumDescriptor {
+	return file_panoptes_api_v1_topology_proto_enumTypes[5].Descriptor()
+}
+
+func (WhatIfPulledResponse_Need_Shared) Type() protoreflect.EnumType {
+	return &file_panoptes_api_v1_topology_proto_enumTypes[5]
+}
+
+func (x WhatIfPulledResponse_Need_Shared) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Need_Shared.Descriptor instead.
+func (WhatIfPulledResponse_Need_Shared) EnumDescriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 2, 1}
+}
+
+type WhatIfPulledResponse_Device_Fate int32
+
+const (
+	WhatIfPulledResponse_Device_FATE_UNSPECIFIED WhatIfPulledResponse_Device_Fate = 0
+	WhatIfPulledResponse_Device_FATE_CUT_OFF     WhatIfPulledResponse_Device_Fate = 1
+	// It keeps another network.
+	WhatIfPulledResponse_Device_FATE_LOSES WhatIfPulledResponse_Device_Fate = 2
+	// What else it has isn't known.
+	WhatIfPulledResponse_Device_FATE_LOSES_REST_UNKNOWN WhatIfPulledResponse_Device_Fate = 3
+	WhatIfPulledResponse_Device_FATE_MAY_LOSE           WhatIfPulledResponse_Device_Fate = 4
+)
+
+// Enum value maps for WhatIfPulledResponse_Device_Fate.
+var (
+	WhatIfPulledResponse_Device_Fate_name = map[int32]string{
+		0: "FATE_UNSPECIFIED",
+		1: "FATE_CUT_OFF",
+		2: "FATE_LOSES",
+		3: "FATE_LOSES_REST_UNKNOWN",
+		4: "FATE_MAY_LOSE",
+	}
+	WhatIfPulledResponse_Device_Fate_value = map[string]int32{
+		"FATE_UNSPECIFIED":        0,
+		"FATE_CUT_OFF":            1,
+		"FATE_LOSES":              2,
+		"FATE_LOSES_REST_UNKNOWN": 3,
+		"FATE_MAY_LOSE":           4,
+	}
+)
+
+func (x WhatIfPulledResponse_Device_Fate) Enum() *WhatIfPulledResponse_Device_Fate {
+	p := new(WhatIfPulledResponse_Device_Fate)
+	*p = x
+	return p
+}
+
+func (x WhatIfPulledResponse_Device_Fate) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WhatIfPulledResponse_Device_Fate) Descriptor() protoreflect.EnumDescriptor {
+	return file_panoptes_api_v1_topology_proto_enumTypes[6].Descriptor()
+}
+
+func (WhatIfPulledResponse_Device_Fate) Type() protoreflect.EnumType {
+	return &file_panoptes_api_v1_topology_proto_enumTypes[6]
+}
+
+func (x WhatIfPulledResponse_Device_Fate) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Device_Fate.Descriptor instead.
+func (WhatIfPulledResponse_Device_Fate) EnumDescriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 9, 0}
+}
+
+type WhatIfPulledResponse_Device_Service int32
+
+const (
+	WhatIfPulledResponse_Device_SERVICE_UNSPECIFIED WhatIfPulledResponse_Device_Service = 0
+	WhatIfPulledResponse_Device_SERVICE_DHCP        WhatIfPulledResponse_Device_Service = 1
+	WhatIfPulledResponse_Device_SERVICE_DNS         WhatIfPulledResponse_Device_Service = 2
+	WhatIfPulledResponse_Device_SERVICE_DIRECTORY   WhatIfPulledResponse_Device_Service = 3
+	WhatIfPulledResponse_Device_SERVICE_SIGN_IN     WhatIfPulledResponse_Device_Service = 4
+	WhatIfPulledResponse_Device_SERVICE_FILES       WhatIfPulledResponse_Device_Service = 5
+	WhatIfPulledResponse_Device_SERVICE_DATABASE    WhatIfPulledResponse_Device_Service = 6
+	WhatIfPulledResponse_Device_SERVICE_WEB         WhatIfPulledResponse_Device_Service = 7
+)
+
+// Enum value maps for WhatIfPulledResponse_Device_Service.
+var (
+	WhatIfPulledResponse_Device_Service_name = map[int32]string{
+		0: "SERVICE_UNSPECIFIED",
+		1: "SERVICE_DHCP",
+		2: "SERVICE_DNS",
+		3: "SERVICE_DIRECTORY",
+		4: "SERVICE_SIGN_IN",
+		5: "SERVICE_FILES",
+		6: "SERVICE_DATABASE",
+		7: "SERVICE_WEB",
+	}
+	WhatIfPulledResponse_Device_Service_value = map[string]int32{
+		"SERVICE_UNSPECIFIED": 0,
+		"SERVICE_DHCP":        1,
+		"SERVICE_DNS":         2,
+		"SERVICE_DIRECTORY":   3,
+		"SERVICE_SIGN_IN":     4,
+		"SERVICE_FILES":       5,
+		"SERVICE_DATABASE":    6,
+		"SERVICE_WEB":         7,
+	}
+)
+
+func (x WhatIfPulledResponse_Device_Service) Enum() *WhatIfPulledResponse_Device_Service {
+	p := new(WhatIfPulledResponse_Device_Service)
+	*p = x
+	return p
+}
+
+func (x WhatIfPulledResponse_Device_Service) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WhatIfPulledResponse_Device_Service) Descriptor() protoreflect.EnumDescriptor {
+	return file_panoptes_api_v1_topology_proto_enumTypes[7].Descriptor()
+}
+
+func (WhatIfPulledResponse_Device_Service) Type() protoreflect.EnumType {
+	return &file_panoptes_api_v1_topology_proto_enumTypes[7]
+}
+
+func (x WhatIfPulledResponse_Device_Service) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Device_Service.Descriptor instead.
+func (WhatIfPulledResponse_Device_Service) EnumDescriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 9, 1}
+}
+
 type WhatIfPulledResponse_Unknown_Reason int32
 
 const (
@@ -252,11 +546,11 @@ func (x WhatIfPulledResponse_Unknown_Reason) String() string {
 }
 
 func (WhatIfPulledResponse_Unknown_Reason) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_api_v1_topology_proto_enumTypes[3].Descriptor()
+	return file_panoptes_api_v1_topology_proto_enumTypes[8].Descriptor()
 }
 
 func (WhatIfPulledResponse_Unknown_Reason) Type() protoreflect.EnumType {
-	return &file_panoptes_api_v1_topology_proto_enumTypes[3]
+	return &file_panoptes_api_v1_topology_proto_enumTypes[8]
 }
 
 func (x WhatIfPulledResponse_Unknown_Reason) Number() protoreflect.EnumNumber {
@@ -265,7 +559,7 @@ func (x WhatIfPulledResponse_Unknown_Reason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WhatIfPulledResponse_Unknown_Reason.Descriptor instead.
 func (WhatIfPulledResponse_Unknown_Reason) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 7, 0}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 16, 0}
 }
 
 type ListTopologySitesRequest struct {
@@ -1092,8 +1386,11 @@ type WhatIfPulledRequest struct {
 	// Empty: all of it. The name of a LAG stands for all of its cables, and that of a member for one.
 	Port string `protobuf:"bytes,4,opt,name=port,proto3" json:"port,omitempty"`
 	// For a cable: what's on the other end of it.
-	OtherNodeId   string `protobuf:"bytes,5,opt,name=other_node_id,json=otherNodeId,proto3" json:"other_node_id,omitempty"`
-	OtherPort     string `protobuf:"bytes,6,opt,name=other_port,json=otherPort,proto3" json:"other_port,omitempty"`
+	OtherNodeId string `protobuf:"bytes,5,opt,name=other_node_id,json=otherNodeId,proto3" json:"other_node_id,omitempty"`
+	OtherPort   string `protobuf:"bytes,6,opt,name=other_port,json=otherPort,proto3" json:"other_port,omitempty"`
+	// Only this VLAN is gone, and everything else stays. With a port or a cable, it's gone there. Without, all of it is, as far as it's connected
+	// from the node or the device, or without one of those, the connected part of it with the most devices, at the site if there's one.
+	Vlan          uint32 `protobuf:"varint,7,opt,name=vlan,proto3" json:"vlan,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1170,6 +1467,13 @@ func (x *WhatIfPulledRequest) GetOtherPort() string {
 	return ""
 }
 
+func (x *WhatIfPulledRequest) GetVlan() uint32 {
+	if x != nil {
+		return x.Vlan
+	}
+	return 0
+}
+
 // WhatIfPulledResponse says what's known, and what isn't. Nothing in it is certain: cables that nobody
 // reports, and small switches that say nothing, can't be seen.
 type WhatIfPulledResponse struct {
@@ -1241,8 +1545,10 @@ type WhatIfPulledResponse struct {
 	// Nobody knows a gateway there, and what's pulled takes the network apart. The answer takes the part that has most for the rest, and the gateway
 	// could be in another one.
 	GatewaySideUnknown bool `protobuf:"varint,29,opt,name=gateway_side_unknown,json=gatewaySideUnknown,proto3" json:"gateway_side_unknown,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Set if a VLAN was asked about. Everything else is about that VLAN then, and devices are those that keep no other network.
+	VlanOff       *WhatIfPulledResponse_VlanOff `protobuf:"bytes,30,opt,name=vlan_off,json=vlanOff,proto3,oneof" json:"vlan_off,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhatIfPulledResponse) Reset() {
@@ -1478,6 +1784,13 @@ func (x *WhatIfPulledResponse) GetGatewaySideUnknown() bool {
 	return false
 }
 
+func (x *WhatIfPulledResponse) GetVlanOff() *WhatIfPulledResponse_VlanOff {
+	if x != nil {
+		return x.VlanOff
+	}
+	return nil
+}
+
 type TopologyLink_End struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	NodeId string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -1549,6 +1862,724 @@ func (x *TopologyLink_End) GetSpeedBps() uint64 {
 	return 0
 }
 
+// VlanOff is what else there is to say if only a VLAN is gone. Devices are in one of four numbers: devices of the answer, or lose,
+// lose_rest_unknown or may_lose here.
+type WhatIfPulledResponse_VlanOff struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Vlan  uint32                 `protobuf:"varint,1,opt,name=vlan,proto3" json:"vlan,omitempty"`
+	// What most switches of that part call it.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Its networks, such as 10.20.0.0/22.
+	Networks []string `protobuf:"bytes,3,rep,name=networks,proto3" json:"networks,omitempty"`
+	// They keep another network.
+	Lose uint32 `protobuf:"varint,4,opt,name=lose,proto3" json:"lose,omitempty"`
+	// What else they have isn't known.
+	LoseRestUnknown uint32 `protobuf:"varint,5,opt,name=lose_rest_unknown,json=loseRestUnknown,proto3" json:"lose_rest_unknown,omitempty"`
+	// Whether they lose it isn't known.
+	MayLose uint32 `protobuf:"varint,6,opt,name=may_lose,json=mayLose,proto3" json:"may_lose,omitempty"`
+	// Set if none of the four has anybody.
+	Nobody WhatIfPulledResponse_Nobody `protobuf:"varint,7,opt,name=nobody,proto3,enum=panoptes.api.v1.WhatIfPulledResponse_Nobody" json:"nobody,omitempty"`
+	// Devices that stand by themselves, up to 8: critical ones first, then those that others need, then those with a service. They aren't in groups.
+	Servers []*WhatIfPulledResponse_Server `protobuf:"bytes,8,rep,name=servers,proto3" json:"servers,omitempty"`
+	// Somebody who loses it has a service, is a computer or is of a kind that isn't known. So others may use them, and nobody can say who.
+	OthersUnknown bool `protobuf:"varint,9,opt,name=others_unknown,json=othersUnknown,proto3" json:"others_unknown,omitempty"`
+	// The names that people gave to DHCP and sign-in servers of which it isn't known which device they are.
+	ServersWithoutPlace []string `protobuf:"bytes,10,rep,name=servers_without_place,json=serversWithoutPlace,proto3" json:"servers_without_place,omitempty"`
+	// Two or more: they share it, and lose this link. A virtual gateway is one of them, by its name.
+	Routers []*WhatIfPulledResponse_Router `protobuf:"bytes,11,rep,name=routers,proto3" json:"routers,omitempty"`
+	// Those that are read at an address in it.
+	Managed *WhatIfPulledResponse_Machines `protobuf:"bytes,12,opt,name=managed,proto3" json:"managed,omitempty"`
+	// The names of Wi-Fi that lead into it.
+	Wifi []*WhatIfPulledResponse_Wifi `protobuf:"bytes,13,rep,name=wifi,proto3" json:"wifi,omitempty"`
+	// The networks in it that a DHCP server gives out addresses in.
+	Scopes     []*WhatIfPulledResponse_Scope    `protobuf:"bytes,14,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	QuietPorts *WhatIfPulledResponse_QuietPorts `protobuf:"bytes,15,opt,name=quiet_ports,json=quietPorts,proto3" json:"quiet_ports,omitempty"`
+	// For all of it: the sites of this part, and the other parts with the same number, the one with the most devices first.
+	Sites      []*Named                     `protobuf:"bytes,16,rep,name=sites,proto3" json:"sites,omitempty"`
+	OtherParts []*WhatIfPulledResponse_Part `protobuf:"bytes,17,rep,name=other_parts,json=otherParts,proto3" json:"other_parts,omitempty"`
+	// Switches that it may go on to. Those say nothing about it, or nobody reads them.
+	MayGoOnTo []string `protobuf:"bytes,18,rep,name=may_go_on_to,json=mayGoOnTo,proto3" json:"may_go_on_to,omitempty"`
+	// For one port: it's the port's untagged VLAN.
+	Untagged bool `protobuf:"varint,19,opt,name=untagged,proto3" json:"untagged,omitempty"`
+	// No gateway of it is known, and it would be in two parts. Then devices is 0, and groups say in which one they'd be.
+	TwoParts      bool `protobuf:"varint,20,opt,name=two_parts,json=twoParts,proto3" json:"two_parts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_VlanOff) Reset() {
+	*x = WhatIfPulledResponse_VlanOff{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_VlanOff) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_VlanOff) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_VlanOff) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_VlanOff.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_VlanOff) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 0}
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetVlan() uint32 {
+	if x != nil {
+		return x.Vlan
+	}
+	return 0
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetNetworks() []string {
+	if x != nil {
+		return x.Networks
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetLose() uint32 {
+	if x != nil {
+		return x.Lose
+	}
+	return 0
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetLoseRestUnknown() uint32 {
+	if x != nil {
+		return x.LoseRestUnknown
+	}
+	return 0
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetMayLose() uint32 {
+	if x != nil {
+		return x.MayLose
+	}
+	return 0
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetNobody() WhatIfPulledResponse_Nobody {
+	if x != nil {
+		return x.Nobody
+	}
+	return WhatIfPulledResponse_NOBODY_UNSPECIFIED
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetServers() []*WhatIfPulledResponse_Server {
+	if x != nil {
+		return x.Servers
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetOthersUnknown() bool {
+	if x != nil {
+		return x.OthersUnknown
+	}
+	return false
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetServersWithoutPlace() []string {
+	if x != nil {
+		return x.ServersWithoutPlace
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetRouters() []*WhatIfPulledResponse_Router {
+	if x != nil {
+		return x.Routers
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetManaged() *WhatIfPulledResponse_Machines {
+	if x != nil {
+		return x.Managed
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetWifi() []*WhatIfPulledResponse_Wifi {
+	if x != nil {
+		return x.Wifi
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetScopes() []*WhatIfPulledResponse_Scope {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetQuietPorts() *WhatIfPulledResponse_QuietPorts {
+	if x != nil {
+		return x.QuietPorts
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetSites() []*Named {
+	if x != nil {
+		return x.Sites
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetOtherParts() []*WhatIfPulledResponse_Part {
+	if x != nil {
+		return x.OtherParts
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetMayGoOnTo() []string {
+	if x != nil {
+		return x.MayGoOnTo
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetUntagged() bool {
+	if x != nil {
+		return x.Untagged
+	}
+	return false
+}
+
+func (x *WhatIfPulledResponse_VlanOff) GetTwoParts() bool {
+	if x != nil {
+		return x.TwoParts
+	}
+	return false
+}
+
+type WhatIfPulledResponse_Server struct {
+	state  protoimpl.MessageState       `protogen:"open.v1"`
+	Device *WhatIfPulledResponse_Device `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
+	// The switch that it's on, by its name and in the inventory. The port is the device's.
+	On         string `protobuf:"bytes,2,opt,name=on,proto3" json:"on,omitempty"`
+	OnDeviceId string `protobuf:"bytes,3,opt,name=on_device_id,json=onDeviceId,proto3" json:"on_device_id,omitempty"`
+	// Who needs it from other networks. Empty: it's critical, or it only has services.
+	Needs         []*WhatIfPulledResponse_Need `protobuf:"bytes,4,rep,name=needs,proto3" json:"needs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_Server) Reset() {
+	*x = WhatIfPulledResponse_Server{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_Server) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_Server) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_Server) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Server.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_Server) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 1}
+}
+
+func (x *WhatIfPulledResponse_Server) GetDevice() *WhatIfPulledResponse_Device {
+	if x != nil {
+		return x.Device
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_Server) GetOn() string {
+	if x != nil {
+		return x.On
+	}
+	return ""
+}
+
+func (x *WhatIfPulledResponse_Server) GetOnDeviceId() string {
+	if x != nil {
+		return x.OnDeviceId
+	}
+	return ""
+}
+
+func (x *WhatIfPulledResponse_Server) GetNeeds() []*WhatIfPulledResponse_Need {
+	if x != nil {
+		return x.Needs
+	}
+	return nil
+}
+
+// Need is one reason why others need a server, and how that's known.
+type WhatIfPulledResponse_Need struct {
+	state protoimpl.MessageState         `protogen:"open.v1"`
+	From  WhatIfPulledResponse_Need_From `protobuf:"varint,1,opt,name=from,proto3,enum=panoptes.api.v1.WhatIfPulledResponse_Need_From" json:"from,omitempty"`
+	// It isn't certain that the device is that server, or that others reach it at an address that's gone.
+	Probably bool `protobuf:"varint,2,opt,name=probably,proto3" json:"probably,omitempty"`
+	// How many other networks. For FROM_SIGN_INS, how many devices have signed in through it in the last 7 days.
+	Number uint32 `protobuf:"varint,3,opt,name=number,proto3" json:"number,omitempty"`
+	// The networks, up to 20, those with the largest number first. For FROM_SCOPES, that's how many addresses it has given out there.
+	Networks []*WhatIfPulledResponse_Need_Network `protobuf:"bytes,4,rep,name=networks,proto3" json:"networks,omitempty"`
+	// For FROM_SCOPES and FROM_DNS: who else those networks have.
+	Shared        WhatIfPulledResponse_Need_Shared `protobuf:"varint,5,opt,name=shared,proto3,enum=panoptes.api.v1.WhatIfPulledResponse_Need_Shared" json:"shared,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_Need) Reset() {
+	*x = WhatIfPulledResponse_Need{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_Need) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_Need) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_Need) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Need.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_Need) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 2}
+}
+
+func (x *WhatIfPulledResponse_Need) GetFrom() WhatIfPulledResponse_Need_From {
+	if x != nil {
+		return x.From
+	}
+	return WhatIfPulledResponse_Need_FROM_UNSPECIFIED
+}
+
+func (x *WhatIfPulledResponse_Need) GetProbably() bool {
+	if x != nil {
+		return x.Probably
+	}
+	return false
+}
+
+func (x *WhatIfPulledResponse_Need) GetNumber() uint32 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+func (x *WhatIfPulledResponse_Need) GetNetworks() []*WhatIfPulledResponse_Need_Network {
+	if x != nil {
+		return x.Networks
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_Need) GetShared() WhatIfPulledResponse_Need_Shared {
+	if x != nil {
+		return x.Shared
+	}
+	return WhatIfPulledResponse_Need_SHARED_UNSPECIFIED
+}
+
+type WhatIfPulledResponse_Router struct {
+	state   protoimpl.MessageState        `protogen:"open.v1"`
+	Machine *WhatIfPulledResponse_Machine `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
+	// The next hop of its default route is in this VLAN, and was seen on the day that the router was last read.
+	DefaultRoute  bool `protobuf:"varint,2,opt,name=default_route,json=defaultRoute,proto3" json:"default_route,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_Router) Reset() {
+	*x = WhatIfPulledResponse_Router{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_Router) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_Router) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_Router) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Router.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_Router) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 3}
+}
+
+func (x *WhatIfPulledResponse_Router) GetMachine() *WhatIfPulledResponse_Machine {
+	if x != nil {
+		return x.Machine
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_Router) GetDefaultRoute() bool {
+	if x != nil {
+		return x.DefaultRoute
+	}
+	return false
+}
+
+type WhatIfPulledResponse_Machines struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Switches     uint32                 `protobuf:"varint,1,opt,name=switches,proto3" json:"switches,omitempty"`
+	AccessPoints uint32                 `protobuf:"varint,2,opt,name=access_points,json=accessPoints,proto3" json:"access_points,omitempty"`
+	// Critical ones first, up to 200. Those that only may lose it come last, and have way_unknown.
+	List []*WhatIfPulledResponse_Machine `protobuf:"bytes,3,rep,name=list,proto3" json:"list,omitempty"`
+	// How many more may lose it. They aren't in the numbers above.
+	MaySwitches     uint32 `protobuf:"varint,4,opt,name=may_switches,json=maySwitches,proto3" json:"may_switches,omitempty"`
+	MayAccessPoints uint32 `protobuf:"varint,5,opt,name=may_access_points,json=mayAccessPoints,proto3" json:"may_access_points,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_Machines) Reset() {
+	*x = WhatIfPulledResponse_Machines{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_Machines) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_Machines) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_Machines) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Machines.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_Machines) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 4}
+}
+
+func (x *WhatIfPulledResponse_Machines) GetSwitches() uint32 {
+	if x != nil {
+		return x.Switches
+	}
+	return 0
+}
+
+func (x *WhatIfPulledResponse_Machines) GetAccessPoints() uint32 {
+	if x != nil {
+		return x.AccessPoints
+	}
+	return 0
+}
+
+func (x *WhatIfPulledResponse_Machines) GetList() []*WhatIfPulledResponse_Machine {
+	if x != nil {
+		return x.List
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_Machines) GetMaySwitches() uint32 {
+	if x != nil {
+		return x.MaySwitches
+	}
+	return 0
+}
+
+func (x *WhatIfPulledResponse_Machines) GetMayAccessPoints() uint32 {
+	if x != nil {
+		return x.MayAccessPoints
+	}
+	return 0
+}
+
+type WhatIfPulledResponse_Wifi struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// For all of the VLAN, the access points that have it. For one port, those that lose their way into the VLAN.
+	On            *WhatIfPulledResponse_Machines `protobuf:"bytes,2,opt,name=on,proto3" json:"on,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_Wifi) Reset() {
+	*x = WhatIfPulledResponse_Wifi{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_Wifi) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_Wifi) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_Wifi) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Wifi.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_Wifi) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 5}
+}
+
+func (x *WhatIfPulledResponse_Wifi) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *WhatIfPulledResponse_Wifi) GetOn() *WhatIfPulledResponse_Machines {
+	if x != nil {
+		return x.On
+	}
+	return nil
+}
+
+type WhatIfPulledResponse_Scope struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Network       string                 `protobuf:"bytes,1,opt,name=network,proto3" json:"network,omitempty"`
+	GivenOut      uint32                 `protobuf:"varint,2,opt,name=given_out,json=givenOut,proto3" json:"given_out,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_Scope) Reset() {
+	*x = WhatIfPulledResponse_Scope{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_Scope) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_Scope) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_Scope) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Scope.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_Scope) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 6}
+}
+
+func (x *WhatIfPulledResponse_Scope) GetNetwork() string {
+	if x != nil {
+		return x.Network
+	}
+	return ""
+}
+
+func (x *WhatIfPulledResponse_Scope) GetGivenOut() uint32 {
+	if x != nil {
+		return x.GivenOut
+	}
+	return 0
+}
+
+// QuietPorts are ports that are up and have the VLAN, with a machine on them that nobody has seen in it.
+type WhatIfPulledResponse_QuietPorts struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ports uint32                 `protobuf:"varint,1,opt,name=ports,proto3" json:"ports,omitempty"`
+	// Machines with several VLANs first, up to 50.
+	List          []*WhatIfPulledResponse_QuietPorts_QuietPort `protobuf:"bytes,2,rep,name=list,proto3" json:"list,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_QuietPorts) Reset() {
+	*x = WhatIfPulledResponse_QuietPorts{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_QuietPorts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_QuietPorts) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_QuietPorts) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_QuietPorts.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_QuietPorts) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 7}
+}
+
+func (x *WhatIfPulledResponse_QuietPorts) GetPorts() uint32 {
+	if x != nil {
+		return x.Ports
+	}
+	return 0
+}
+
+func (x *WhatIfPulledResponse_QuietPorts) GetList() []*WhatIfPulledResponse_QuietPorts_QuietPort {
+	if x != nil {
+		return x.List
+	}
+	return nil
+}
+
+// Part is another connected part of a VLAN with the same number.
+type WhatIfPulledResponse_Part struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// One of its switches in the inventory, to ask there.
+	Switch        *Named   `protobuf:"bytes,1,opt,name=switch,proto3" json:"switch,omitempty"`
+	Sites         []*Named `protobuf:"bytes,2,rep,name=sites,proto3" json:"sites,omitempty"`
+	Devices       uint32   `protobuf:"varint,3,opt,name=devices,proto3" json:"devices,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_Part) Reset() {
+	*x = WhatIfPulledResponse_Part{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_Part) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_Part) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_Part) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Part.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_Part) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 8}
+}
+
+func (x *WhatIfPulledResponse_Part) GetSwitch() *Named {
+	if x != nil {
+		return x.Switch
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_Part) GetSites() []*Named {
+	if x != nil {
+		return x.Sites
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_Part) GetDevices() uint32 {
+	if x != nil {
+		return x.Devices
+	}
+	return 0
+}
+
 type WhatIfPulledResponse_Device struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Device   *Named                 `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
@@ -1557,15 +2588,25 @@ type WhatIfPulledResponse_Device struct {
 	// Empty if it's only known to be on that switch or behind it.
 	Port string `protobuf:"bytes,4,opt,name=port,proto3" json:"port,omitempty"`
 	// What kind of device it is, as in the inventory. Empty if that isn't known.
-	Type          string   `protobuf:"bytes,5,opt,name=type,proto3" json:"type,omitempty"`
-	Vlans         []uint32 `protobuf:"varint,6,rep,packed,name=vlans,proto3" json:"vlans,omitempty"`
+	Type  string   `protobuf:"bytes,5,opt,name=type,proto3" json:"type,omitempty"`
+	Vlans []uint32 `protobuf:"varint,6,rep,packed,name=vlans,proto3" json:"vlans,omitempty"`
+	// These are only set if a VLAN was asked about.
+	Fate WhatIfPulledResponse_Device_Fate `protobuf:"varint,7,opt,name=fate,proto3,enum=panoptes.api.v1.WhatIfPulledResponse_Device_Fate" json:"fate,omitempty"`
+	// The VLANs that it keeps.
+	Keeps []uint32 `protobuf:"varint,8,rep,packed,name=keeps,proto3" json:"keeps,omitempty"`
+	// Its port has the VLAN tagged.
+	Tagged bool `protobuf:"varint,9,opt,name=tagged,proto3" json:"tagged,omitempty"`
+	// Its address in the VLAN.
+	Address string `protobuf:"bytes,10,opt,name=address,proto3" json:"address,omitempty"`
+	// What it offers to others there.
+	Services      []WhatIfPulledResponse_Device_Service `protobuf:"varint,11,rep,packed,name=services,proto3,enum=panoptes.api.v1.WhatIfPulledResponse_Device_Service" json:"services,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhatIfPulledResponse_Device) Reset() {
 	*x = WhatIfPulledResponse_Device{}
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[12]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1577,7 +2618,7 @@ func (x *WhatIfPulledResponse_Device) String() string {
 func (*WhatIfPulledResponse_Device) ProtoMessage() {}
 
 func (x *WhatIfPulledResponse_Device) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[12]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1590,7 +2631,7 @@ func (x *WhatIfPulledResponse_Device) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhatIfPulledResponse_Device.ProtoReflect.Descriptor instead.
 func (*WhatIfPulledResponse_Device) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 0}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 9}
 }
 
 func (x *WhatIfPulledResponse_Device) GetDevice() *Named {
@@ -1635,6 +2676,41 @@ func (x *WhatIfPulledResponse_Device) GetVlans() []uint32 {
 	return nil
 }
 
+func (x *WhatIfPulledResponse_Device) GetFate() WhatIfPulledResponse_Device_Fate {
+	if x != nil {
+		return x.Fate
+	}
+	return WhatIfPulledResponse_Device_FATE_UNSPECIFIED
+}
+
+func (x *WhatIfPulledResponse_Device) GetKeeps() []uint32 {
+	if x != nil {
+		return x.Keeps
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_Device) GetTagged() bool {
+	if x != nil {
+		return x.Tagged
+	}
+	return false
+}
+
+func (x *WhatIfPulledResponse_Device) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *WhatIfPulledResponse_Device) GetServices() []WhatIfPulledResponse_Device_Service {
+	if x != nil {
+		return x.Services
+	}
+	return nil
+}
+
 type WhatIfPulledResponse_Kind struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// As in Device. Empty for all of which it isn't known.
@@ -1646,7 +2722,7 @@ type WhatIfPulledResponse_Kind struct {
 
 func (x *WhatIfPulledResponse_Kind) Reset() {
 	*x = WhatIfPulledResponse_Kind{}
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[13]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1658,7 +2734,7 @@ func (x *WhatIfPulledResponse_Kind) String() string {
 func (*WhatIfPulledResponse_Kind) ProtoMessage() {}
 
 func (x *WhatIfPulledResponse_Kind) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[13]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1671,7 +2747,7 @@ func (x *WhatIfPulledResponse_Kind) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhatIfPulledResponse_Kind.ProtoReflect.Descriptor instead.
 func (*WhatIfPulledResponse_Kind) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 1}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 10}
 }
 
 func (x *WhatIfPulledResponse_Kind) GetType() string {
@@ -1713,13 +2789,17 @@ type WhatIfPulledResponse_Group struct {
 	// The node that through is, and the switch in the inventory that the ports are on.
 	ThroughNodeId string `protobuf:"bytes,13,opt,name=through_node_id,json=throughNodeId,proto3" json:"through_node_id,omitempty"`
 	PortsDeviceId string `protobuf:"bytes,14,opt,name=ports_device_id,json=portsDeviceId,proto3" json:"ports_device_id,omitempty"`
+	// If a VLAN was asked about: of the devices, how many keep another network, or may.
+	Lose uint32 `protobuf:"varint,15,opt,name=lose,proto3" json:"lose,omitempty"`
+	// With two_parts, 1 or 2: the smaller part first.
+	Part          uint32 `protobuf:"varint,16,opt,name=part,proto3" json:"part,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhatIfPulledResponse_Group) Reset() {
 	*x = WhatIfPulledResponse_Group{}
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[14]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1731,7 +2811,7 @@ func (x *WhatIfPulledResponse_Group) String() string {
 func (*WhatIfPulledResponse_Group) ProtoMessage() {}
 
 func (x *WhatIfPulledResponse_Group) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[14]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1744,7 +2824,7 @@ func (x *WhatIfPulledResponse_Group) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhatIfPulledResponse_Group.ProtoReflect.Descriptor instead.
 func (*WhatIfPulledResponse_Group) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 2}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 11}
 }
 
 func (x *WhatIfPulledResponse_Group) GetNodeId() string {
@@ -1845,6 +2925,20 @@ func (x *WhatIfPulledResponse_Group) GetPortsDeviceId() string {
 	return ""
 }
 
+func (x *WhatIfPulledResponse_Group) GetLose() uint32 {
+	if x != nil {
+		return x.Lose
+	}
+	return 0
+}
+
+func (x *WhatIfPulledResponse_Group) GetPart() uint32 {
+	if x != nil {
+		return x.Part
+	}
+	return 0
+}
+
 type WhatIfPulledResponse_Gateway struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -1868,14 +2962,16 @@ type WhatIfPulledResponse_Gateway struct {
 	Measured bool `protobuf:"varint,11,opt,name=measured,proto3" json:"measured,omitempty"`
 	// The networks for which it's only taken for the gateway: nobody names one there, and it says that it routes
 	// and has addresses in several networks.
-	GuessedFor    []string `protobuf:"bytes,12,rep,name=guessed_for,json=guessedFor,proto3" json:"guessed_for,omitempty"`
+	GuessedFor []string `protobuf:"bytes,12,rep,name=guessed_for,json=guessedFor,proto3" json:"guessed_for,omitempty"`
+	// Itself in the inventory. Empty if it isn't there.
+	DeviceId      string `protobuf:"bytes,13,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhatIfPulledResponse_Gateway) Reset() {
 	*x = WhatIfPulledResponse_Gateway{}
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[15]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1887,7 +2983,7 @@ func (x *WhatIfPulledResponse_Gateway) String() string {
 func (*WhatIfPulledResponse_Gateway) ProtoMessage() {}
 
 func (x *WhatIfPulledResponse_Gateway) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[15]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1900,7 +2996,7 @@ func (x *WhatIfPulledResponse_Gateway) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhatIfPulledResponse_Gateway.ProtoReflect.Descriptor instead.
 func (*WhatIfPulledResponse_Gateway) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 3}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 12}
 }
 
 func (x *WhatIfPulledResponse_Gateway) GetName() string {
@@ -1987,6 +3083,13 @@ func (x *WhatIfPulledResponse_Gateway) GetGuessedFor() []string {
 	return nil
 }
 
+func (x *WhatIfPulledResponse_Gateway) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
 type WhatIfPulledResponse_Machine struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	NodeId string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -2015,14 +3118,16 @@ type WhatIfPulledResponse_Machine struct {
 	On         string `protobuf:"bytes,14,opt,name=on,proto3" json:"on,omitempty"`
 	OnDeviceId string `protobuf:"bytes,15,opt,name=on_device_id,json=onDeviceId,proto3" json:"on_device_id,omitempty"`
 	// The VLANs on that port, up to 20.
-	Vlans         []uint32 `protobuf:"varint,16,rep,packed,name=vlans,proto3" json:"vlans,omitempty"`
+	Vlans []uint32 `protobuf:"varint,16,rep,packed,name=vlans,proto3" json:"vlans,omitempty"`
+	// If a VLAN was asked about: the address that it's read at. For a router, its address in the VLAN.
+	Address       string `protobuf:"bytes,17,opt,name=address,proto3" json:"address,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhatIfPulledResponse_Machine) Reset() {
 	*x = WhatIfPulledResponse_Machine{}
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[16]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2034,7 +3139,7 @@ func (x *WhatIfPulledResponse_Machine) String() string {
 func (*WhatIfPulledResponse_Machine) ProtoMessage() {}
 
 func (x *WhatIfPulledResponse_Machine) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[16]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2047,7 +3152,7 @@ func (x *WhatIfPulledResponse_Machine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhatIfPulledResponse_Machine.ProtoReflect.Descriptor instead.
 func (*WhatIfPulledResponse_Machine) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 4}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 13}
 }
 
 func (x *WhatIfPulledResponse_Machine) GetNodeId() string {
@@ -2162,6 +3267,13 @@ func (x *WhatIfPulledResponse_Machine) GetVlans() []uint32 {
 	return nil
 }
 
+func (x *WhatIfPulledResponse_Machine) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
 type WhatIfPulledResponse_Way struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	NodeId string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -2183,7 +3295,7 @@ type WhatIfPulledResponse_Way struct {
 
 func (x *WhatIfPulledResponse_Way) Reset() {
 	*x = WhatIfPulledResponse_Way{}
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[17]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2195,7 +3307,7 @@ func (x *WhatIfPulledResponse_Way) String() string {
 func (*WhatIfPulledResponse_Way) ProtoMessage() {}
 
 func (x *WhatIfPulledResponse_Way) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[17]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2208,7 +3320,7 @@ func (x *WhatIfPulledResponse_Way) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhatIfPulledResponse_Way.ProtoReflect.Descriptor instead.
 func (*WhatIfPulledResponse_Way) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 5}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 14}
 }
 
 func (x *WhatIfPulledResponse_Way) GetNodeId() string {
@@ -2278,7 +3390,7 @@ type WhatIfPulledResponse_MissingVlan struct {
 
 func (x *WhatIfPulledResponse_MissingVlan) Reset() {
 	*x = WhatIfPulledResponse_MissingVlan{}
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[18]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2290,7 +3402,7 @@ func (x *WhatIfPulledResponse_MissingVlan) String() string {
 func (*WhatIfPulledResponse_MissingVlan) ProtoMessage() {}
 
 func (x *WhatIfPulledResponse_MissingVlan) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[18]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2303,7 +3415,7 @@ func (x *WhatIfPulledResponse_MissingVlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhatIfPulledResponse_MissingVlan.ProtoReflect.Descriptor instead.
 func (*WhatIfPulledResponse_MissingVlan) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 6}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 15}
 }
 
 func (x *WhatIfPulledResponse_MissingVlan) GetName() string {
@@ -2341,7 +3453,7 @@ type WhatIfPulledResponse_Unknown struct {
 
 func (x *WhatIfPulledResponse_Unknown) Reset() {
 	*x = WhatIfPulledResponse_Unknown{}
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[19]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2353,7 +3465,7 @@ func (x *WhatIfPulledResponse_Unknown) String() string {
 func (*WhatIfPulledResponse_Unknown) ProtoMessage() {}
 
 func (x *WhatIfPulledResponse_Unknown) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[19]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2366,7 +3478,7 @@ func (x *WhatIfPulledResponse_Unknown) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhatIfPulledResponse_Unknown.ProtoReflect.Descriptor instead.
 func (*WhatIfPulledResponse_Unknown) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 7}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 16}
 }
 
 func (x *WhatIfPulledResponse_Unknown) GetReason() WhatIfPulledResponse_Unknown_Reason {
@@ -2407,14 +3519,18 @@ type WhatIfPulledResponse_Eye struct {
 	// The switches that it reads.
 	Switches []string `protobuf:"bytes,4,rep,name=switches,proto3" json:"switches,omitempty"`
 	// As for a machine. Then unknown is set, too.
-	Through       string `protobuf:"bytes,5,opt,name=through,proto3" json:"through,omitempty"`
+	Through string `protobuf:"bytes,5,opt,name=through,proto3" json:"through,omitempty"`
+	// If a VLAN was asked about: its own address isn't in it, so it only wouldn't hear the VLAN any more.
+	OnlyHears bool `protobuf:"varint,6,opt,name=only_hears,json=onlyHears,proto3" json:"only_hears,omitempty"`
+	// No other eye hears that VLAN.
+	OnlyOne       bool `protobuf:"varint,7,opt,name=only_one,json=onlyOne,proto3" json:"only_one,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WhatIfPulledResponse_Eye) Reset() {
 	*x = WhatIfPulledResponse_Eye{}
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[20]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2426,7 +3542,7 @@ func (x *WhatIfPulledResponse_Eye) String() string {
 func (*WhatIfPulledResponse_Eye) ProtoMessage() {}
 
 func (x *WhatIfPulledResponse_Eye) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[20]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2439,7 +3555,7 @@ func (x *WhatIfPulledResponse_Eye) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhatIfPulledResponse_Eye.ProtoReflect.Descriptor instead.
 func (*WhatIfPulledResponse_Eye) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 8}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 17}
 }
 
 func (x *WhatIfPulledResponse_Eye) GetName() string {
@@ -2477,6 +3593,20 @@ func (x *WhatIfPulledResponse_Eye) GetThrough() string {
 	return ""
 }
 
+func (x *WhatIfPulledResponse_Eye) GetOnlyHears() bool {
+	if x != nil {
+		return x.OnlyHears
+	}
+	return false
+}
+
+func (x *WhatIfPulledResponse_Eye) GetOnlyOne() bool {
+	if x != nil {
+		return x.OnlyOne
+	}
+	return false
+}
+
 type WhatIfPulledResponse_Lag struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Cables        uint32                 `protobuf:"varint,1,opt,name=cables,proto3" json:"cables,omitempty"`
@@ -2488,7 +3618,7 @@ type WhatIfPulledResponse_Lag struct {
 
 func (x *WhatIfPulledResponse_Lag) Reset() {
 	*x = WhatIfPulledResponse_Lag{}
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[21]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2500,7 +3630,7 @@ func (x *WhatIfPulledResponse_Lag) String() string {
 func (*WhatIfPulledResponse_Lag) ProtoMessage() {}
 
 func (x *WhatIfPulledResponse_Lag) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_topology_proto_msgTypes[21]
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2513,7 +3643,7 @@ func (x *WhatIfPulledResponse_Lag) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhatIfPulledResponse_Lag.ProtoReflect.Descriptor instead.
 func (*WhatIfPulledResponse_Lag) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 9}
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 18}
 }
 
 func (x *WhatIfPulledResponse_Lag) GetCables() uint32 {
@@ -2535,6 +3665,118 @@ func (x *WhatIfPulledResponse_Lag) GetLeft() uint32 {
 		return x.Left
 	}
 	return 0
+}
+
+type WhatIfPulledResponse_Need_Network struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cidr          string                 `protobuf:"bytes,1,opt,name=cidr,proto3" json:"cidr,omitempty"`
+	Number        uint32                 `protobuf:"varint,2,opt,name=number,proto3" json:"number,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_Need_Network) Reset() {
+	*x = WhatIfPulledResponse_Need_Network{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_Need_Network) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_Need_Network) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_Need_Network) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_Need_Network.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_Need_Network) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 2, 0}
+}
+
+func (x *WhatIfPulledResponse_Need_Network) GetCidr() string {
+	if x != nil {
+		return x.Cidr
+	}
+	return ""
+}
+
+func (x *WhatIfPulledResponse_Need_Network) GetNumber() uint32 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+type WhatIfPulledResponse_QuietPorts_QuietPort struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Switch        *Named                       `protobuf:"bytes,1,opt,name=switch,proto3" json:"switch,omitempty"`
+	Port          string                       `protobuf:"bytes,2,opt,name=port,proto3" json:"port,omitempty"`
+	Device        *WhatIfPulledResponse_Device `protobuf:"bytes,3,opt,name=device,proto3" json:"device,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WhatIfPulledResponse_QuietPorts_QuietPort) Reset() {
+	*x = WhatIfPulledResponse_QuietPorts_QuietPort{}
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WhatIfPulledResponse_QuietPorts_QuietPort) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WhatIfPulledResponse_QuietPorts_QuietPort) ProtoMessage() {}
+
+func (x *WhatIfPulledResponse_QuietPorts_QuietPort) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_topology_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WhatIfPulledResponse_QuietPorts_QuietPort.ProtoReflect.Descriptor instead.
+func (*WhatIfPulledResponse_QuietPorts_QuietPort) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_topology_proto_rawDescGZIP(), []int{10, 7, 0}
+}
+
+func (x *WhatIfPulledResponse_QuietPorts_QuietPort) GetSwitch() *Named {
+	if x != nil {
+		return x.Switch
+	}
+	return nil
+}
+
+func (x *WhatIfPulledResponse_QuietPorts_QuietPort) GetPort() string {
+	if x != nil {
+		return x.Port
+	}
+	return ""
+}
+
+func (x *WhatIfPulledResponse_QuietPorts_QuietPort) GetDevice() *WhatIfPulledResponse_Device {
+	if x != nil {
+		return x.Device
+	}
+	return nil
 }
 
 var File_panoptes_api_v1_topology_proto protoreflect.FileDescriptor
@@ -2638,7 +3880,7 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x04Seen\x12\x14\n" +
 	"\x10SEEN_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eSEEN_BOTH_ENDS\x10\x01\x12\x10\n" +
-	"\fSEEN_ONE_END\x10\x02\"\xbb\x01\n" +
+	"\fSEEN_ONE_END\x10\x02\"\xcf\x01\n" +
 	"\x13WhatIfPulledRequest\x12\x17\n" +
 	"\asite_id\x18\x01 \x01(\tR\x06siteId\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x1b\n" +
@@ -2646,7 +3888,8 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x04port\x18\x04 \x01(\tR\x04port\x12\"\n" +
 	"\rother_node_id\x18\x05 \x01(\tR\votherNodeId\x12\x1d\n" +
 	"\n" +
-	"other_port\x18\x06 \x01(\tR\totherPort\"\x8e\x1e\n" +
+	"other_port\x18\x06 \x01(\tR\totherPort\x12\x12\n" +
+	"\x04vlan\x18\a \x01(\rR\x04vlan\"\xa79\n" +
 	"\x14WhatIfPulledResponse\x12\x18\n" +
 	"\adevices\x18\x01 \x01(\rR\adevices\x12\x19\n" +
 	"\bat_least\x18\x02 \x01(\bR\aatLeast\x12\x1a\n" +
@@ -2680,17 +3923,119 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\n" +
 	"sites_read\x18\x1b \x01(\rR\tsitesRead\x12,\n" +
 	"\x05apart\x18\x1c \x03(\v2\x16.panoptes.api.v1.NamedR\x05apart\x120\n" +
-	"\x14gateway_side_unknown\x18\x1d \x01(\bR\x12gatewaySideUnknown\x1a\xa8\x01\n" +
+	"\x14gateway_side_unknown\x18\x1d \x01(\bR\x12gatewaySideUnknown\x12M\n" +
+	"\bvlan_off\x18\x1e \x01(\v2-.panoptes.api.v1.WhatIfPulledResponse.VlanOffH\x01R\avlanOff\x88\x01\x01\x1a\xd0\a\n" +
+	"\aVlanOff\x12\x12\n" +
+	"\x04vlan\x18\x01 \x01(\rR\x04vlan\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
+	"\bnetworks\x18\x03 \x03(\tR\bnetworks\x12\x12\n" +
+	"\x04lose\x18\x04 \x01(\rR\x04lose\x12*\n" +
+	"\x11lose_rest_unknown\x18\x05 \x01(\rR\x0floseRestUnknown\x12\x19\n" +
+	"\bmay_lose\x18\x06 \x01(\rR\amayLose\x12D\n" +
+	"\x06nobody\x18\a \x01(\x0e2,.panoptes.api.v1.WhatIfPulledResponse.NobodyR\x06nobody\x12F\n" +
+	"\aservers\x18\b \x03(\v2,.panoptes.api.v1.WhatIfPulledResponse.ServerR\aservers\x12%\n" +
+	"\x0eothers_unknown\x18\t \x01(\bR\rothersUnknown\x122\n" +
+	"\x15servers_without_place\x18\n" +
+	" \x03(\tR\x13serversWithoutPlace\x12F\n" +
+	"\arouters\x18\v \x03(\v2,.panoptes.api.v1.WhatIfPulledResponse.RouterR\arouters\x12H\n" +
+	"\amanaged\x18\f \x01(\v2..panoptes.api.v1.WhatIfPulledResponse.MachinesR\amanaged\x12>\n" +
+	"\x04wifi\x18\r \x03(\v2*.panoptes.api.v1.WhatIfPulledResponse.WifiR\x04wifi\x12C\n" +
+	"\x06scopes\x18\x0e \x03(\v2+.panoptes.api.v1.WhatIfPulledResponse.ScopeR\x06scopes\x12Q\n" +
+	"\vquiet_ports\x18\x0f \x01(\v20.panoptes.api.v1.WhatIfPulledResponse.QuietPortsR\n" +
+	"quietPorts\x12,\n" +
+	"\x05sites\x18\x10 \x03(\v2\x16.panoptes.api.v1.NamedR\x05sites\x12K\n" +
+	"\vother_parts\x18\x11 \x03(\v2*.panoptes.api.v1.WhatIfPulledResponse.PartR\n" +
+	"otherParts\x12\x1f\n" +
+	"\fmay_go_on_to\x18\x12 \x03(\tR\tmayGoOnTo\x12\x1a\n" +
+	"\buntagged\x18\x13 \x01(\bR\buntagged\x12\x1b\n" +
+	"\ttwo_parts\x18\x14 \x01(\bR\btwoParts\x1a\xc2\x01\n" +
+	"\x06Server\x12D\n" +
+	"\x06device\x18\x01 \x01(\v2,.panoptes.api.v1.WhatIfPulledResponse.DeviceR\x06device\x12\x0e\n" +
+	"\x02on\x18\x02 \x01(\tR\x02on\x12 \n" +
+	"\fon_device_id\x18\x03 \x01(\tR\n" +
+	"onDeviceId\x12@\n" +
+	"\x05needs\x18\x04 \x03(\v2*.panoptes.api.v1.WhatIfPulledResponse.NeedR\x05needs\x1a\xb1\x04\n" +
+	"\x04Need\x12C\n" +
+	"\x04from\x18\x01 \x01(\x0e2/.panoptes.api.v1.WhatIfPulledResponse.Need.FromR\x04from\x12\x1a\n" +
+	"\bprobably\x18\x02 \x01(\bR\bprobably\x12\x16\n" +
+	"\x06number\x18\x03 \x01(\rR\x06number\x12N\n" +
+	"\bnetworks\x18\x04 \x03(\v22.panoptes.api.v1.WhatIfPulledResponse.Need.NetworkR\bnetworks\x12I\n" +
+	"\x06shared\x18\x05 \x01(\x0e21.panoptes.api.v1.WhatIfPulledResponse.Need.SharedR\x06shared\x1a5\n" +
+	"\aNetwork\x12\x12\n" +
+	"\x04cidr\x18\x01 \x01(\tR\x04cidr\x12\x16\n" +
+	"\x06number\x18\x02 \x01(\rR\x06number\"^\n" +
+	"\x04From\x12\x14\n" +
+	"\x10FROM_UNSPECIFIED\x10\x00\x12\x0f\n" +
+	"\vFROM_SCOPES\x10\x01\x12\x0e\n" +
+	"\n" +
+	"FROM_HEARD\x10\x02\x12\x11\n" +
+	"\rFROM_SIGN_INS\x10\x03\x12\f\n" +
+	"\bFROM_DNS\x10\x04\"~\n" +
+	"\x06Shared\x12\x16\n" +
+	"\x12SHARED_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fSHARED_ONLY_ONE\x10\x01\x12\x15\n" +
+	"\x11SHARED_ONE_OF_TWO\x10\x02\x12\x14\n" +
+	"\x10SHARED_BOTH_LOST\x10\x03\x12\x1a\n" +
+	"\x16SHARED_PARTNER_UNKNOWN\x10\x04\x1av\n" +
+	"\x06Router\x12G\n" +
+	"\amachine\x18\x01 \x01(\v2-.panoptes.api.v1.WhatIfPulledResponse.MachineR\amachine\x12#\n" +
+	"\rdefault_route\x18\x02 \x01(\bR\fdefaultRoute\x1a\xdd\x01\n" +
+	"\bMachines\x12\x1a\n" +
+	"\bswitches\x18\x01 \x01(\rR\bswitches\x12#\n" +
+	"\raccess_points\x18\x02 \x01(\rR\faccessPoints\x12A\n" +
+	"\x04list\x18\x03 \x03(\v2-.panoptes.api.v1.WhatIfPulledResponse.MachineR\x04list\x12!\n" +
+	"\fmay_switches\x18\x04 \x01(\rR\vmaySwitches\x12*\n" +
+	"\x11may_access_points\x18\x05 \x01(\rR\x0fmayAccessPoints\x1aZ\n" +
+	"\x04Wifi\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12>\n" +
+	"\x02on\x18\x02 \x01(\v2..panoptes.api.v1.WhatIfPulledResponse.MachinesR\x02on\x1a>\n" +
+	"\x05Scope\x12\x18\n" +
+	"\anetwork\x18\x01 \x01(\tR\anetwork\x12\x1b\n" +
+	"\tgiven_out\x18\x02 \x01(\rR\bgivenOut\x1a\x8a\x02\n" +
+	"\n" +
+	"QuietPorts\x12\x14\n" +
+	"\x05ports\x18\x01 \x01(\rR\x05ports\x12N\n" +
+	"\x04list\x18\x02 \x03(\v2:.panoptes.api.v1.WhatIfPulledResponse.QuietPorts.QuietPortR\x04list\x1a\x95\x01\n" +
+	"\tQuietPort\x12.\n" +
+	"\x06switch\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06switch\x12\x12\n" +
+	"\x04port\x18\x02 \x01(\tR\x04port\x12D\n" +
+	"\x06device\x18\x03 \x01(\v2,.panoptes.api.v1.WhatIfPulledResponse.DeviceR\x06device\x1a~\n" +
+	"\x04Part\x12.\n" +
+	"\x06switch\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06switch\x12,\n" +
+	"\x05sites\x18\x02 \x03(\v2\x16.panoptes.api.v1.NamedR\x05sites\x12\x18\n" +
+	"\adevices\x18\x03 \x01(\rR\adevices\x1a\xa7\x05\n" +
 	"\x06Device\x12.\n" +
 	"\x06device\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x1a\n" +
 	"\bcritical\x18\x02 \x01(\bR\bcritical\x12\x14\n" +
 	"\x05known\x18\x03 \x01(\bR\x05known\x12\x12\n" +
 	"\x04port\x18\x04 \x01(\tR\x04port\x12\x12\n" +
 	"\x04type\x18\x05 \x01(\tR\x04type\x12\x14\n" +
-	"\x05vlans\x18\x06 \x03(\rR\x05vlans\x1a4\n" +
+	"\x05vlans\x18\x06 \x03(\rR\x05vlans\x12E\n" +
+	"\x04fate\x18\a \x01(\x0e21.panoptes.api.v1.WhatIfPulledResponse.Device.FateR\x04fate\x12\x14\n" +
+	"\x05keeps\x18\b \x03(\rR\x05keeps\x12\x16\n" +
+	"\x06tagged\x18\t \x01(\bR\x06tagged\x12\x18\n" +
+	"\aaddress\x18\n" +
+	" \x01(\tR\aaddress\x12P\n" +
+	"\bservices\x18\v \x03(\x0e24.panoptes.api.v1.WhatIfPulledResponse.Device.ServiceR\bservices\"n\n" +
+	"\x04Fate\x12\x14\n" +
+	"\x10FATE_UNSPECIFIED\x10\x00\x12\x10\n" +
+	"\fFATE_CUT_OFF\x10\x01\x12\x0e\n" +
+	"\n" +
+	"FATE_LOSES\x10\x02\x12\x1b\n" +
+	"\x17FATE_LOSES_REST_UNKNOWN\x10\x03\x12\x11\n" +
+	"\rFATE_MAY_LOSE\x10\x04\"\xab\x01\n" +
+	"\aService\x12\x17\n" +
+	"\x13SERVICE_UNSPECIFIED\x10\x00\x12\x10\n" +
+	"\fSERVICE_DHCP\x10\x01\x12\x0f\n" +
+	"\vSERVICE_DNS\x10\x02\x12\x15\n" +
+	"\x11SERVICE_DIRECTORY\x10\x03\x12\x13\n" +
+	"\x0fSERVICE_SIGN_IN\x10\x04\x12\x11\n" +
+	"\rSERVICE_FILES\x10\x05\x12\x14\n" +
+	"\x10SERVICE_DATABASE\x10\x06\x12\x0f\n" +
+	"\vSERVICE_WEB\x10\a\x1a4\n" +
 	"\x04Kind\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x18\n" +
-	"\adevices\x18\x02 \x01(\rR\adevices\x1a\xc1\x03\n" +
+	"\adevices\x18\x02 \x01(\rR\adevices\x1a\xe9\x03\n" +
 	"\x05Group\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
@@ -2706,7 +4051,9 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\tdevice_id\x18\v \x01(\tR\bdeviceId\x12\x10\n" +
 	"\x03may\x18\f \x01(\bR\x03may\x12&\n" +
 	"\x0fthrough_node_id\x18\r \x01(\tR\rthroughNodeId\x12&\n" +
-	"\x0fports_device_id\x18\x0e \x01(\tR\rportsDeviceId\x1a\xc5\x02\n" +
+	"\x0fports_device_id\x18\x0e \x01(\tR\rportsDeviceId\x12\x12\n" +
+	"\x04lose\x18\x0f \x01(\rR\x04lose\x12\x12\n" +
+	"\x04part\x18\x10 \x01(\rR\x04part\x1a\xe2\x02\n" +
 	"\aGateway\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x17\n" +
@@ -2722,7 +4069,8 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	" \x01(\bR\x06pulled\x12\x1a\n" +
 	"\bmeasured\x18\v \x01(\bR\bmeasured\x12\x1f\n" +
 	"\vguessed_for\x18\f \x03(\tR\n" +
-	"guessedFor\x1a\xd8\x03\n" +
+	"guessedFor\x12\x1b\n" +
+	"\tdevice_id\x18\r \x01(\tR\bdeviceId\x1a\xf2\x03\n" +
 	"\aMachine\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x126\n" +
@@ -2743,7 +4091,8 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x02on\x18\x0e \x01(\tR\x02on\x12 \n" +
 	"\fon_device_id\x18\x0f \x01(\tR\n" +
 	"onDeviceId\x12\x14\n" +
-	"\x05vlans\x18\x10 \x03(\rR\x05vlans\x1a\xdc\x01\n" +
+	"\x05vlans\x18\x10 \x03(\rR\x05vlans\x12\x18\n" +
+	"\aaddress\x18\x11 \x01(\tR\aaddress\x1a\xdc\x01\n" +
 	"\x03Way\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -2778,18 +4127,27 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x0fREASON_NOT_OURS\x10\t\x12\x12\n" +
 	"\x0eREASON_BETWEEN\x10\n" +
 	"\x12\x19\n" +
-	"\x15REASON_ANOTHER_ROUTER\x10\v\x1a\x85\x01\n" +
+	"\x15REASON_ANOTHER_ROUTER\x10\v\x1a\xbf\x01\n" +
 	"\x03Eye\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aunknown\x18\x02 \x01(\bR\aunknown\x12\x1a\n" +
 	"\bnetworks\x18\x03 \x03(\tR\bnetworks\x12\x1a\n" +
 	"\bswitches\x18\x04 \x03(\tR\bswitches\x12\x18\n" +
-	"\athrough\x18\x05 \x01(\tR\athrough\x1aA\n" +
+	"\athrough\x18\x05 \x01(\tR\athrough\x12\x1d\n" +
+	"\n" +
+	"only_hears\x18\x06 \x01(\bR\tonlyHears\x12\x19\n" +
+	"\bonly_one\x18\a \x01(\bR\aonlyOne\x1aA\n" +
 	"\x03Lag\x12\x16\n" +
 	"\x06cables\x18\x01 \x01(\rR\x06cables\x12\x0e\n" +
 	"\x02up\x18\x02 \x01(\rR\x02up\x12\x12\n" +
-	"\x04left\x18\x03 \x01(\rR\x04leftB\x06\n" +
-	"\x04_lag2\xb4\x02\n" +
+	"\x04left\x18\x03 \x01(\rR\x04left\"V\n" +
+	"\x06Nobody\x12\x16\n" +
+	"\x12NOBODY_UNSPECIFIED\x10\x00\x12\x11\n" +
+	"\rNOBODY_PROVEN\x10\x01\x12\x0f\n" +
+	"\vNOBODY_SEEN\x10\x02\x12\x10\n" +
+	"\fNOBODY_KNOWS\x10\x03B\x06\n" +
+	"\x04_lagB\v\n" +
+	"\t_vlan_off2\xb4\x02\n" +
 	"\x0fTopologyService\x12j\n" +
 	"\x11ListTopologySites\x12).panoptes.api.v1.ListTopologySitesRequest\x1a*.panoptes.api.v1.ListTopologySitesResponse\x12X\n" +
 	"\vGetTopology\x12#.panoptes.api.v1.GetTopologyRequest\x1a$.panoptes.api.v1.GetTopologyResponse\x12[\n" +
@@ -2808,87 +4166,128 @@ func file_panoptes_api_v1_topology_proto_rawDescGZIP() []byte {
 	return file_panoptes_api_v1_topology_proto_rawDescData
 }
 
-var file_panoptes_api_v1_topology_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_panoptes_api_v1_topology_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_panoptes_api_v1_topology_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
+var file_panoptes_api_v1_topology_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_panoptes_api_v1_topology_proto_goTypes = []any{
-	(TopologyNode_Kind)(0),                   // 0: panoptes.api.v1.TopologyNode.Kind
-	(TopologyLink_StpState)(0),               // 1: panoptes.api.v1.TopologyLink.StpState
-	(TopologyLink_Seen)(0),                   // 2: panoptes.api.v1.TopologyLink.Seen
-	(WhatIfPulledResponse_Unknown_Reason)(0), // 3: panoptes.api.v1.WhatIfPulledResponse.Unknown.Reason
-	(*ListTopologySitesRequest)(nil),         // 4: panoptes.api.v1.ListTopologySitesRequest
-	(*ListTopologySitesResponse)(nil),        // 5: panoptes.api.v1.ListTopologySitesResponse
-	(*TopologySite)(nil),                     // 6: panoptes.api.v1.TopologySite
-	(*GetTopologyRequest)(nil),               // 7: panoptes.api.v1.GetTopologyRequest
-	(*GetTopologyResponse)(nil),              // 8: panoptes.api.v1.GetTopologyResponse
-	(*TopologyNode)(nil),                     // 9: panoptes.api.v1.TopologyNode
-	(*TopologyPort)(nil),                     // 10: panoptes.api.v1.TopologyPort
-	(*TopologyVlan)(nil),                     // 11: panoptes.api.v1.TopologyVlan
-	(*TopologyLink)(nil),                     // 12: panoptes.api.v1.TopologyLink
-	(*WhatIfPulledRequest)(nil),              // 13: panoptes.api.v1.WhatIfPulledRequest
-	(*WhatIfPulledResponse)(nil),             // 14: panoptes.api.v1.WhatIfPulledResponse
-	(*TopologyLink_End)(nil),                 // 15: panoptes.api.v1.TopologyLink.End
-	(*WhatIfPulledResponse_Device)(nil),      // 16: panoptes.api.v1.WhatIfPulledResponse.Device
-	(*WhatIfPulledResponse_Kind)(nil),        // 17: panoptes.api.v1.WhatIfPulledResponse.Kind
-	(*WhatIfPulledResponse_Group)(nil),       // 18: panoptes.api.v1.WhatIfPulledResponse.Group
-	(*WhatIfPulledResponse_Gateway)(nil),     // 19: panoptes.api.v1.WhatIfPulledResponse.Gateway
-	(*WhatIfPulledResponse_Machine)(nil),     // 20: panoptes.api.v1.WhatIfPulledResponse.Machine
-	(*WhatIfPulledResponse_Way)(nil),         // 21: panoptes.api.v1.WhatIfPulledResponse.Way
-	(*WhatIfPulledResponse_MissingVlan)(nil), // 22: panoptes.api.v1.WhatIfPulledResponse.MissingVlan
-	(*WhatIfPulledResponse_Unknown)(nil),     // 23: panoptes.api.v1.WhatIfPulledResponse.Unknown
-	(*WhatIfPulledResponse_Eye)(nil),         // 24: panoptes.api.v1.WhatIfPulledResponse.Eye
-	(*WhatIfPulledResponse_Lag)(nil),         // 25: panoptes.api.v1.WhatIfPulledResponse.Lag
-	(*Named)(nil),                            // 26: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil),            // 27: google.protobuf.Timestamp
+	(TopologyNode_Kind)(0),                            // 0: panoptes.api.v1.TopologyNode.Kind
+	(TopologyLink_StpState)(0),                        // 1: panoptes.api.v1.TopologyLink.StpState
+	(TopologyLink_Seen)(0),                            // 2: panoptes.api.v1.TopologyLink.Seen
+	(WhatIfPulledResponse_Nobody)(0),                  // 3: panoptes.api.v1.WhatIfPulledResponse.Nobody
+	(WhatIfPulledResponse_Need_From)(0),               // 4: panoptes.api.v1.WhatIfPulledResponse.Need.From
+	(WhatIfPulledResponse_Need_Shared)(0),             // 5: panoptes.api.v1.WhatIfPulledResponse.Need.Shared
+	(WhatIfPulledResponse_Device_Fate)(0),             // 6: panoptes.api.v1.WhatIfPulledResponse.Device.Fate
+	(WhatIfPulledResponse_Device_Service)(0),          // 7: panoptes.api.v1.WhatIfPulledResponse.Device.Service
+	(WhatIfPulledResponse_Unknown_Reason)(0),          // 8: panoptes.api.v1.WhatIfPulledResponse.Unknown.Reason
+	(*ListTopologySitesRequest)(nil),                  // 9: panoptes.api.v1.ListTopologySitesRequest
+	(*ListTopologySitesResponse)(nil),                 // 10: panoptes.api.v1.ListTopologySitesResponse
+	(*TopologySite)(nil),                              // 11: panoptes.api.v1.TopologySite
+	(*GetTopologyRequest)(nil),                        // 12: panoptes.api.v1.GetTopologyRequest
+	(*GetTopologyResponse)(nil),                       // 13: panoptes.api.v1.GetTopologyResponse
+	(*TopologyNode)(nil),                              // 14: panoptes.api.v1.TopologyNode
+	(*TopologyPort)(nil),                              // 15: panoptes.api.v1.TopologyPort
+	(*TopologyVlan)(nil),                              // 16: panoptes.api.v1.TopologyVlan
+	(*TopologyLink)(nil),                              // 17: panoptes.api.v1.TopologyLink
+	(*WhatIfPulledRequest)(nil),                       // 18: panoptes.api.v1.WhatIfPulledRequest
+	(*WhatIfPulledResponse)(nil),                      // 19: panoptes.api.v1.WhatIfPulledResponse
+	(*TopologyLink_End)(nil),                          // 20: panoptes.api.v1.TopologyLink.End
+	(*WhatIfPulledResponse_VlanOff)(nil),              // 21: panoptes.api.v1.WhatIfPulledResponse.VlanOff
+	(*WhatIfPulledResponse_Server)(nil),               // 22: panoptes.api.v1.WhatIfPulledResponse.Server
+	(*WhatIfPulledResponse_Need)(nil),                 // 23: panoptes.api.v1.WhatIfPulledResponse.Need
+	(*WhatIfPulledResponse_Router)(nil),               // 24: panoptes.api.v1.WhatIfPulledResponse.Router
+	(*WhatIfPulledResponse_Machines)(nil),             // 25: panoptes.api.v1.WhatIfPulledResponse.Machines
+	(*WhatIfPulledResponse_Wifi)(nil),                 // 26: panoptes.api.v1.WhatIfPulledResponse.Wifi
+	(*WhatIfPulledResponse_Scope)(nil),                // 27: panoptes.api.v1.WhatIfPulledResponse.Scope
+	(*WhatIfPulledResponse_QuietPorts)(nil),           // 28: panoptes.api.v1.WhatIfPulledResponse.QuietPorts
+	(*WhatIfPulledResponse_Part)(nil),                 // 29: panoptes.api.v1.WhatIfPulledResponse.Part
+	(*WhatIfPulledResponse_Device)(nil),               // 30: panoptes.api.v1.WhatIfPulledResponse.Device
+	(*WhatIfPulledResponse_Kind)(nil),                 // 31: panoptes.api.v1.WhatIfPulledResponse.Kind
+	(*WhatIfPulledResponse_Group)(nil),                // 32: panoptes.api.v1.WhatIfPulledResponse.Group
+	(*WhatIfPulledResponse_Gateway)(nil),              // 33: panoptes.api.v1.WhatIfPulledResponse.Gateway
+	(*WhatIfPulledResponse_Machine)(nil),              // 34: panoptes.api.v1.WhatIfPulledResponse.Machine
+	(*WhatIfPulledResponse_Way)(nil),                  // 35: panoptes.api.v1.WhatIfPulledResponse.Way
+	(*WhatIfPulledResponse_MissingVlan)(nil),          // 36: panoptes.api.v1.WhatIfPulledResponse.MissingVlan
+	(*WhatIfPulledResponse_Unknown)(nil),              // 37: panoptes.api.v1.WhatIfPulledResponse.Unknown
+	(*WhatIfPulledResponse_Eye)(nil),                  // 38: panoptes.api.v1.WhatIfPulledResponse.Eye
+	(*WhatIfPulledResponse_Lag)(nil),                  // 39: panoptes.api.v1.WhatIfPulledResponse.Lag
+	(*WhatIfPulledResponse_Need_Network)(nil),         // 40: panoptes.api.v1.WhatIfPulledResponse.Need.Network
+	(*WhatIfPulledResponse_QuietPorts_QuietPort)(nil), // 41: panoptes.api.v1.WhatIfPulledResponse.QuietPorts.QuietPort
+	(*Named)(nil),                                     // 42: panoptes.api.v1.Named
+	(*timestamppb.Timestamp)(nil),                     // 43: google.protobuf.Timestamp
 }
 var file_panoptes_api_v1_topology_proto_depIdxs = []int32{
-	6,  // 0: panoptes.api.v1.ListTopologySitesResponse.sites:type_name -> panoptes.api.v1.TopologySite
-	26, // 1: panoptes.api.v1.TopologySite.site:type_name -> panoptes.api.v1.Named
-	26, // 2: panoptes.api.v1.GetTopologyResponse.site:type_name -> panoptes.api.v1.Named
-	9,  // 3: panoptes.api.v1.GetTopologyResponse.nodes:type_name -> panoptes.api.v1.TopologyNode
-	12, // 4: panoptes.api.v1.GetTopologyResponse.links:type_name -> panoptes.api.v1.TopologyLink
-	11, // 5: panoptes.api.v1.GetTopologyResponse.vlans:type_name -> panoptes.api.v1.TopologyVlan
+	11, // 0: panoptes.api.v1.ListTopologySitesResponse.sites:type_name -> panoptes.api.v1.TopologySite
+	42, // 1: panoptes.api.v1.TopologySite.site:type_name -> panoptes.api.v1.Named
+	42, // 2: panoptes.api.v1.GetTopologyResponse.site:type_name -> panoptes.api.v1.Named
+	14, // 3: panoptes.api.v1.GetTopologyResponse.nodes:type_name -> panoptes.api.v1.TopologyNode
+	17, // 4: panoptes.api.v1.GetTopologyResponse.links:type_name -> panoptes.api.v1.TopologyLink
+	16, // 5: panoptes.api.v1.GetTopologyResponse.vlans:type_name -> panoptes.api.v1.TopologyVlan
 	0,  // 6: panoptes.api.v1.TopologyNode.kind:type_name -> panoptes.api.v1.TopologyNode.Kind
-	26, // 7: panoptes.api.v1.TopologyNode.device:type_name -> panoptes.api.v1.Named
-	26, // 8: panoptes.api.v1.TopologyNode.other_site:type_name -> panoptes.api.v1.Named
-	27, // 9: panoptes.api.v1.TopologyNode.last_seen_at:type_name -> google.protobuf.Timestamp
-	10, // 10: panoptes.api.v1.TopologyNode.ports:type_name -> panoptes.api.v1.TopologyPort
-	11, // 11: panoptes.api.v1.TopologyNode.vlans:type_name -> panoptes.api.v1.TopologyVlan
-	11, // 12: panoptes.api.v1.TopologyPort.vlans:type_name -> panoptes.api.v1.TopologyVlan
-	15, // 13: panoptes.api.v1.TopologyLink.a:type_name -> panoptes.api.v1.TopologyLink.End
-	15, // 14: panoptes.api.v1.TopologyLink.b:type_name -> panoptes.api.v1.TopologyLink.End
+	42, // 7: panoptes.api.v1.TopologyNode.device:type_name -> panoptes.api.v1.Named
+	42, // 8: panoptes.api.v1.TopologyNode.other_site:type_name -> panoptes.api.v1.Named
+	43, // 9: panoptes.api.v1.TopologyNode.last_seen_at:type_name -> google.protobuf.Timestamp
+	15, // 10: panoptes.api.v1.TopologyNode.ports:type_name -> panoptes.api.v1.TopologyPort
+	16, // 11: panoptes.api.v1.TopologyNode.vlans:type_name -> panoptes.api.v1.TopologyVlan
+	16, // 12: panoptes.api.v1.TopologyPort.vlans:type_name -> panoptes.api.v1.TopologyVlan
+	20, // 13: panoptes.api.v1.TopologyLink.a:type_name -> panoptes.api.v1.TopologyLink.End
+	20, // 14: panoptes.api.v1.TopologyLink.b:type_name -> panoptes.api.v1.TopologyLink.End
 	2,  // 15: panoptes.api.v1.TopologyLink.seen:type_name -> panoptes.api.v1.TopologyLink.Seen
-	27, // 16: panoptes.api.v1.TopologyLink.first_seen_at:type_name -> google.protobuf.Timestamp
-	27, // 17: panoptes.api.v1.TopologyLink.last_seen_at:type_name -> google.protobuf.Timestamp
+	43, // 16: panoptes.api.v1.TopologyLink.first_seen_at:type_name -> google.protobuf.Timestamp
+	43, // 17: panoptes.api.v1.TopologyLink.last_seen_at:type_name -> google.protobuf.Timestamp
 	1,  // 18: panoptes.api.v1.TopologyLink.stp_state:type_name -> panoptes.api.v1.TopologyLink.StpState
-	27, // 19: panoptes.api.v1.TopologyLink.stp_read_at:type_name -> google.protobuf.Timestamp
-	18, // 20: panoptes.api.v1.WhatIfPulledResponse.groups:type_name -> panoptes.api.v1.WhatIfPulledResponse.Group
-	19, // 21: panoptes.api.v1.WhatIfPulledResponse.gateways:type_name -> panoptes.api.v1.WhatIfPulledResponse.Gateway
-	20, // 22: panoptes.api.v1.WhatIfPulledResponse.behind:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machine
-	21, // 23: panoptes.api.v1.WhatIfPulledResponse.ways:type_name -> panoptes.api.v1.WhatIfPulledResponse.Way
-	22, // 24: panoptes.api.v1.WhatIfPulledResponse.missing_vlans:type_name -> panoptes.api.v1.WhatIfPulledResponse.MissingVlan
-	23, // 25: panoptes.api.v1.WhatIfPulledResponse.unknown:type_name -> panoptes.api.v1.WhatIfPulledResponse.Unknown
-	24, // 26: panoptes.api.v1.WhatIfPulledResponse.eyes:type_name -> panoptes.api.v1.WhatIfPulledResponse.Eye
-	25, // 27: panoptes.api.v1.WhatIfPulledResponse.lag:type_name -> panoptes.api.v1.WhatIfPulledResponse.Lag
-	20, // 28: panoptes.api.v1.WhatIfPulledResponse.goes_by:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machine
-	27, // 29: panoptes.api.v1.WhatIfPulledResponse.stp_read_at:type_name -> google.protobuf.Timestamp
-	26, // 30: panoptes.api.v1.WhatIfPulledResponse.apart:type_name -> panoptes.api.v1.Named
-	26, // 31: panoptes.api.v1.WhatIfPulledResponse.Device.device:type_name -> panoptes.api.v1.Named
-	16, // 32: panoptes.api.v1.WhatIfPulledResponse.Group.list:type_name -> panoptes.api.v1.WhatIfPulledResponse.Device
-	17, // 33: panoptes.api.v1.WhatIfPulledResponse.Group.kinds:type_name -> panoptes.api.v1.WhatIfPulledResponse.Kind
-	0,  // 34: panoptes.api.v1.WhatIfPulledResponse.Machine.kind:type_name -> panoptes.api.v1.TopologyNode.Kind
-	27, // 35: panoptes.api.v1.WhatIfPulledResponse.Machine.last_seen_at:type_name -> google.protobuf.Timestamp
-	3,  // 36: panoptes.api.v1.WhatIfPulledResponse.Unknown.reason:type_name -> panoptes.api.v1.WhatIfPulledResponse.Unknown.Reason
-	4,  // 37: panoptes.api.v1.TopologyService.ListTopologySites:input_type -> panoptes.api.v1.ListTopologySitesRequest
-	7,  // 38: panoptes.api.v1.TopologyService.GetTopology:input_type -> panoptes.api.v1.GetTopologyRequest
-	13, // 39: panoptes.api.v1.TopologyService.WhatIfPulled:input_type -> panoptes.api.v1.WhatIfPulledRequest
-	5,  // 40: panoptes.api.v1.TopologyService.ListTopologySites:output_type -> panoptes.api.v1.ListTopologySitesResponse
-	8,  // 41: panoptes.api.v1.TopologyService.GetTopology:output_type -> panoptes.api.v1.GetTopologyResponse
-	14, // 42: panoptes.api.v1.TopologyService.WhatIfPulled:output_type -> panoptes.api.v1.WhatIfPulledResponse
-	40, // [40:43] is the sub-list for method output_type
-	37, // [37:40] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	43, // 19: panoptes.api.v1.TopologyLink.stp_read_at:type_name -> google.protobuf.Timestamp
+	32, // 20: panoptes.api.v1.WhatIfPulledResponse.groups:type_name -> panoptes.api.v1.WhatIfPulledResponse.Group
+	33, // 21: panoptes.api.v1.WhatIfPulledResponse.gateways:type_name -> panoptes.api.v1.WhatIfPulledResponse.Gateway
+	34, // 22: panoptes.api.v1.WhatIfPulledResponse.behind:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machine
+	35, // 23: panoptes.api.v1.WhatIfPulledResponse.ways:type_name -> panoptes.api.v1.WhatIfPulledResponse.Way
+	36, // 24: panoptes.api.v1.WhatIfPulledResponse.missing_vlans:type_name -> panoptes.api.v1.WhatIfPulledResponse.MissingVlan
+	37, // 25: panoptes.api.v1.WhatIfPulledResponse.unknown:type_name -> panoptes.api.v1.WhatIfPulledResponse.Unknown
+	38, // 26: panoptes.api.v1.WhatIfPulledResponse.eyes:type_name -> panoptes.api.v1.WhatIfPulledResponse.Eye
+	39, // 27: panoptes.api.v1.WhatIfPulledResponse.lag:type_name -> panoptes.api.v1.WhatIfPulledResponse.Lag
+	34, // 28: panoptes.api.v1.WhatIfPulledResponse.goes_by:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machine
+	43, // 29: panoptes.api.v1.WhatIfPulledResponse.stp_read_at:type_name -> google.protobuf.Timestamp
+	42, // 30: panoptes.api.v1.WhatIfPulledResponse.apart:type_name -> panoptes.api.v1.Named
+	21, // 31: panoptes.api.v1.WhatIfPulledResponse.vlan_off:type_name -> panoptes.api.v1.WhatIfPulledResponse.VlanOff
+	3,  // 32: panoptes.api.v1.WhatIfPulledResponse.VlanOff.nobody:type_name -> panoptes.api.v1.WhatIfPulledResponse.Nobody
+	22, // 33: panoptes.api.v1.WhatIfPulledResponse.VlanOff.servers:type_name -> panoptes.api.v1.WhatIfPulledResponse.Server
+	24, // 34: panoptes.api.v1.WhatIfPulledResponse.VlanOff.routers:type_name -> panoptes.api.v1.WhatIfPulledResponse.Router
+	25, // 35: panoptes.api.v1.WhatIfPulledResponse.VlanOff.managed:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machines
+	26, // 36: panoptes.api.v1.WhatIfPulledResponse.VlanOff.wifi:type_name -> panoptes.api.v1.WhatIfPulledResponse.Wifi
+	27, // 37: panoptes.api.v1.WhatIfPulledResponse.VlanOff.scopes:type_name -> panoptes.api.v1.WhatIfPulledResponse.Scope
+	28, // 38: panoptes.api.v1.WhatIfPulledResponse.VlanOff.quiet_ports:type_name -> panoptes.api.v1.WhatIfPulledResponse.QuietPorts
+	42, // 39: panoptes.api.v1.WhatIfPulledResponse.VlanOff.sites:type_name -> panoptes.api.v1.Named
+	29, // 40: panoptes.api.v1.WhatIfPulledResponse.VlanOff.other_parts:type_name -> panoptes.api.v1.WhatIfPulledResponse.Part
+	30, // 41: panoptes.api.v1.WhatIfPulledResponse.Server.device:type_name -> panoptes.api.v1.WhatIfPulledResponse.Device
+	23, // 42: panoptes.api.v1.WhatIfPulledResponse.Server.needs:type_name -> panoptes.api.v1.WhatIfPulledResponse.Need
+	4,  // 43: panoptes.api.v1.WhatIfPulledResponse.Need.from:type_name -> panoptes.api.v1.WhatIfPulledResponse.Need.From
+	40, // 44: panoptes.api.v1.WhatIfPulledResponse.Need.networks:type_name -> panoptes.api.v1.WhatIfPulledResponse.Need.Network
+	5,  // 45: panoptes.api.v1.WhatIfPulledResponse.Need.shared:type_name -> panoptes.api.v1.WhatIfPulledResponse.Need.Shared
+	34, // 46: panoptes.api.v1.WhatIfPulledResponse.Router.machine:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machine
+	34, // 47: panoptes.api.v1.WhatIfPulledResponse.Machines.list:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machine
+	25, // 48: panoptes.api.v1.WhatIfPulledResponse.Wifi.on:type_name -> panoptes.api.v1.WhatIfPulledResponse.Machines
+	41, // 49: panoptes.api.v1.WhatIfPulledResponse.QuietPorts.list:type_name -> panoptes.api.v1.WhatIfPulledResponse.QuietPorts.QuietPort
+	42, // 50: panoptes.api.v1.WhatIfPulledResponse.Part.switch:type_name -> panoptes.api.v1.Named
+	42, // 51: panoptes.api.v1.WhatIfPulledResponse.Part.sites:type_name -> panoptes.api.v1.Named
+	42, // 52: panoptes.api.v1.WhatIfPulledResponse.Device.device:type_name -> panoptes.api.v1.Named
+	6,  // 53: panoptes.api.v1.WhatIfPulledResponse.Device.fate:type_name -> panoptes.api.v1.WhatIfPulledResponse.Device.Fate
+	7,  // 54: panoptes.api.v1.WhatIfPulledResponse.Device.services:type_name -> panoptes.api.v1.WhatIfPulledResponse.Device.Service
+	30, // 55: panoptes.api.v1.WhatIfPulledResponse.Group.list:type_name -> panoptes.api.v1.WhatIfPulledResponse.Device
+	31, // 56: panoptes.api.v1.WhatIfPulledResponse.Group.kinds:type_name -> panoptes.api.v1.WhatIfPulledResponse.Kind
+	0,  // 57: panoptes.api.v1.WhatIfPulledResponse.Machine.kind:type_name -> panoptes.api.v1.TopologyNode.Kind
+	43, // 58: panoptes.api.v1.WhatIfPulledResponse.Machine.last_seen_at:type_name -> google.protobuf.Timestamp
+	8,  // 59: panoptes.api.v1.WhatIfPulledResponse.Unknown.reason:type_name -> panoptes.api.v1.WhatIfPulledResponse.Unknown.Reason
+	42, // 60: panoptes.api.v1.WhatIfPulledResponse.QuietPorts.QuietPort.switch:type_name -> panoptes.api.v1.Named
+	30, // 61: panoptes.api.v1.WhatIfPulledResponse.QuietPorts.QuietPort.device:type_name -> panoptes.api.v1.WhatIfPulledResponse.Device
+	9,  // 62: panoptes.api.v1.TopologyService.ListTopologySites:input_type -> panoptes.api.v1.ListTopologySitesRequest
+	12, // 63: panoptes.api.v1.TopologyService.GetTopology:input_type -> panoptes.api.v1.GetTopologyRequest
+	18, // 64: panoptes.api.v1.TopologyService.WhatIfPulled:input_type -> panoptes.api.v1.WhatIfPulledRequest
+	10, // 65: panoptes.api.v1.TopologyService.ListTopologySites:output_type -> panoptes.api.v1.ListTopologySitesResponse
+	13, // 66: panoptes.api.v1.TopologyService.GetTopology:output_type -> panoptes.api.v1.GetTopologyResponse
+	19, // 67: panoptes.api.v1.TopologyService.WhatIfPulled:output_type -> panoptes.api.v1.WhatIfPulledResponse
+	65, // [65:68] is the sub-list for method output_type
+	62, // [62:65] is the sub-list for method input_type
+	62, // [62:62] is the sub-list for extension type_name
+	62, // [62:62] is the sub-list for extension extendee
+	0,  // [0:62] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_topology_proto_init() }
@@ -2904,8 +4303,8 @@ func file_panoptes_api_v1_topology_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_topology_proto_rawDesc), len(file_panoptes_api_v1_topology_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   22,
+			NumEnums:      9,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

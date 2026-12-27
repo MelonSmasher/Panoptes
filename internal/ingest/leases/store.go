@@ -66,7 +66,7 @@ func Import(ctx context.Context, pool *pgxpool.Pool, hash string, p Post, now ti
 	}
 	for n := 1; ; n++ {
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			return take(ctx, tx, hash, p, whole{list, unread, maps.Clone(refused), len(p.Leases), scopes, nets, gives}, now)
+			return take(ctx, tx, hash, p, whole{list, unread, maps.Clone(refused), len(p.Leases), scopes, nets, gives, setAside(p), describes(scopes)}, now)
 		})
 		var pe *pgconn.PgError
 		if n == tries || !errors.As(err, &pe) || pe.Code != "40P01" {
@@ -85,6 +85,9 @@ type whole struct {
 	scopes []scope
 	nets   []netip.Prefix
 	gives  []given
+	// kept are the addresses that are set aside for somebody, and described the networks whose range it says. nil: not all of them are known.
+	kept      []netip.Addr
+	described []netip.Prefix
 }
 
 func take(ctx context.Context, tx pgx.Tx, hash string, p Post, w whole, now time.Time) error {
@@ -122,17 +125,24 @@ func take(ctx context.Context, tx pgx.Tx, hash string, p Post, w whole, now time
 	if _, err := tx.Exec(ctx, `UPDATE lease_servers SET hour_began = $3, hour_taken = $4 WHERE org_id = $1 AND server_id = $2`, org, server, hour, taken); err != nil {
 		return fmt.Errorf("leases: counting what a server sends: %w", err)
 	}
+	since := now
 	if p.Parts > 1 {
-		if last, err := part(ctx, tx, org, server, space, p, &w, now); err != nil {
+		if last, err := part(ctx, tx, org, server, space, p, &w, now, &since); err != nil {
 			return err
 		} else if !last {
-			return w.takeScopes(ctx, tx, org, server, space, p, now)
+			if err := w.takeScopes(ctx, tx, org, server, space, p, now); err != nil {
+				return err
+			}
+			return doubt(ctx, tx, org, server, w.unread)
 		}
 	}
 	if err := finish(ctx, tx, org, server, space, p, w, heard, now); err != nil {
 		return err
 	}
-	return w.takeScopes(ctx, tx, org, server, space, p, now)
+	if err := w.takeScopes(ctx, tx, org, server, space, p, now); err != nil {
+		return err
+	}
+	return complete(ctx, tx, org, server, w, since)
 }
 
 // takeScopes doesn't wait for the other parts: one of them has all networks.
@@ -147,14 +157,15 @@ func (w whole) takeScopes(ctx context.Context, tx pgx.Tx, org, server, space str
 }
 
 // part keeps a part until all are there. The last one isn't kept: it adds the others to w, and says so. They're only counted
-// before that, or a long list would be read again with each of its parts.
-func part(ctx context.Context, tx pgx.Tx, org, server, space string, p Post, w *whole, now time.Time) (last bool, err error) {
+// before that, or a long list would be read again with each of its parts. since is when the first one was here.
+func part(ctx context.Context, tx pgx.Tx, org, server, space string, p Post, w *whole, now time.Time, since *time.Time) (last bool, err error) {
 	old := now.Add(-PartsKept)
 	var other bool
 	var there, all, nets int
 	if err := tx.QueryRow(ctx, `SELECT coalesce(bool_or(snapshot_id <> $3 AND sent_at > $5 OR snapshot_id = $3 AND (parts <> $4 OR sent_at <> $5)), false),
-			count(*) FILTER (WHERE snapshot_id = $3 AND part <> $6), coalesce(sum(leases) FILTER (WHERE snapshot_id = $3 AND part <> $6), 0), coalesce(sum(cardinality(unread)) FILTER (WHERE snapshot_id = $3 AND part <> $6), 0)
-		FROM lease_parts WHERE org_id = $1 AND server_id = $2 AND received_at >= $7`, org, server, p.Snapshot, p.Parts, p.SentAt, p.Part, old).Scan(&other, &there, &all, &nets); err != nil {
+			count(*) FILTER (WHERE snapshot_id = $3 AND part <> $6), coalesce(sum(leases) FILTER (WHERE snapshot_id = $3 AND part <> $6), 0), coalesce(sum(cardinality(unread)) FILTER (WHERE snapshot_id = $3 AND part <> $6), 0),
+			least(min(received_at) FILTER (WHERE snapshot_id = $3 AND part <> $6), $8)
+		FROM lease_parts WHERE org_id = $1 AND server_id = $2 AND received_at >= $7`, org, server, p.Snapshot, p.Parts, p.SentAt, p.Part, old, now).Scan(&other, &there, &all, &nets, since); err != nil {
 		return false, fmt.Errorf("leases: counting parts: %w", err)
 	}
 	switch {
@@ -165,7 +176,7 @@ func part(ctx context.Context, tx pgx.Tx, org, server, space string, p Post, w *
 	case there+1 < p.Parts:
 		return false, keep(ctx, tx, org, server, space, p, *w, now)
 	}
-	rows, err := tx.Query(ctx, `SELECT refused, unread, known FROM lease_parts WHERE org_id = $1 AND server_id = $2 AND snapshot_id = $3 AND part <> $4 AND received_at >= $5 ORDER BY part`,
+	rows, err := tx.Query(ctx, `SELECT refused, unread, known, kept, described FROM lease_parts WHERE org_id = $1 AND server_id = $2 AND snapshot_id = $3 AND part <> $4 AND received_at >= $5 ORDER BY part`,
 		org, server, p.Snapshot, p.Part, old)
 	if err != nil {
 		return false, fmt.Errorf("leases: reading parts: %w", err)
@@ -177,7 +188,10 @@ func part(ctx context.Context, tx pgx.Tx, org, server, space string, p Post, w *
 	var reasons map[string]int
 	var names []string
 	var known []row
-	if tag, err := pgx.ForEachRow(rows, []any{&reasons, &names, &known}, func() error {
+	half := w.kept == nil || w.described == nil
+	var kept []netip.Addr
+	var described []netip.Prefix
+	if tag, err := pgx.ForEachRow(rows, []any{&reasons, &names, &known, &kept, &described}, func() error {
 		for k, v := range reasons {
 			w.refused[k] += v
 		}
@@ -199,13 +213,19 @@ func part(ctx context.Context, tx pgx.Tx, org, server, space string, p Post, w *
 			}
 			w.list = append(w.list, r)
 		}
-		reasons, names, known = nil, nil, nil
+		if w.kept, w.described = append(w.kept, kept...), append(w.described, described...); kept == nil || described == nil {
+			half = true
+		}
+		reasons, names, known, kept, described = nil, nil, nil, nil, nil
 		return nil
 	}); err != nil {
 		return false, fmt.Errorf("leases: reading parts: %w", err)
 	} else if tag.RowsAffected() != int64(there) {
 		// Deletion or hourly cleanup can have discarded a part since the count.
 		return false, errPost
+	}
+	if half {
+		w.kept, w.described = nil, nil
 	}
 	if w.all += all; w.all == 0 && len(w.unread) == 0 {
 		return false, errPost
@@ -229,10 +249,10 @@ func keep(ctx context.Context, tx pgx.Tx, org, server, space string, p Post, w w
 	if mine == nil {
 		mine = []row{}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO lease_parts (org_id, server_id, snapshot_id, part, parts, sent_at, received_at, leases, refused, unread, known)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (org_id, server_id, snapshot_id, part) DO UPDATE SET
-			received_at = EXCLUDED.received_at, leases = EXCLUDED.leases, refused = EXCLUDED.refused, unread = EXCLUDED.unread, known = EXCLUDED.known`,
-		org, server, p.Snapshot, p.Part, p.Parts, p.SentAt, now, w.all, w.refused, texts(w.unread), mine); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO lease_parts (org_id, server_id, snapshot_id, part, parts, sent_at, received_at, leases, refused, unread, known, kept, described)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (org_id, server_id, snapshot_id, part) DO UPDATE SET
+			received_at = EXCLUDED.received_at, leases = EXCLUDED.leases, refused = EXCLUDED.refused, unread = EXCLUDED.unread, known = EXCLUDED.known, kept = EXCLUDED.kept, described = EXCLUDED.described`,
+		org, server, p.Snapshot, p.Part, p.Parts, p.SentAt, now, w.all, w.refused, texts(w.unread), mine, w.kept, w.described); err != nil {
 		return fmt.Errorf("leases: storing a part: %w", err)
 	}
 	return nil

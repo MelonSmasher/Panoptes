@@ -221,6 +221,12 @@ func (s *switches) deletedAnswer(ctx context.Context, p *polled, was, is hardwar
 // of the eye's host may have been set.
 const sameLife = 5 * time.Minute
 
+// sameEngine says that the engine that has signed at a time has gone on without a break since what's known of it.
+func sameEngine(e *envelopev1.SnmpEngine, at time.Time, engine []byte, boots *int64, started *time.Time) bool {
+	return e != nil && slices.Equal(e.GetId(), engine) && boots != nil && *boots == int64(e.GetBoots()) && started != nil &&
+		at.Add(-time.Duration(e.GetSeconds())*time.Second).Sub(*started).Abs() <= sameLife
+}
+
 // stillIt reports whether a reading is of the device that it's meant to be. It's asked for gear that's read because of a
 // management network: any device there takes the network's login, so after a power cut, another one can answer at the
 // address, with the same login and even the same name. What a device says doesn't get into another one's history.
@@ -233,10 +239,10 @@ const sameLife = 5 * time.Minute
 // in it.
 func (s *switches) stillIt(ctx context.Context, p *polled, r *run) (bool, error) {
 	switch {
-	case !p.ByNetwork:
-		return true, nil
 	case p.displaced:
 		return false, nil
+	case !p.ByNetwork:
+		return s.stillSet(ctx, p, r)
 	case p.V2C && p.engine == nil: // or its new login has worked, and that one signs
 		return s.stillPressed(ctx, p, r)
 	}
@@ -262,7 +268,7 @@ func (s *switches) stillIt(ctx context.Context, p *polled, r *run) (bool, error)
 		return false, nil // nobody has signed that
 	}
 	began := r.started.Add(-time.Duration(e.GetSeconds()) * time.Second)
-	goesOn := slices.Equal(e.GetId(), engine) && boots != nil && *boots == int64(e.GetBoots()) && started != nil && began.Sub(*started).Abs() <= sameLife
+	goesOn := sameEngine(e, r.started, engine, boots, started)
 
 	// After another start, what was last taken from it counts, whichever table that was. Within the same one, its tables
 	// can overtake each other, and only a newer one of the same kind counts.

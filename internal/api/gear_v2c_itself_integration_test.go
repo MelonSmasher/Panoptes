@@ -466,7 +466,14 @@ func TestIntegrationAnnouncedByWhoeverIsThere(t *testing.T) {
 	p.exec(`UPDATE eye_neighbors SET mac = '00:00:0c:00:53:10' WHERE neighbor = 'there-62'`)
 	p.there("63", unheard+"63", "", true) // in the inventory, it's known by both
 	p.exec(`UPDATE eye_neighbors SET mac = '00:00:5e:00:53:63' WHERE neighbor = 'there-63'`)
-	p.exec(`INSERT INTO device_macs (org_id, mac, address_space_id, device_id, vendor) VALUES ('acme', '00:00:5e:00:53:63', '', 'there-63', '')`)
+	// The same announcement without ownership of the management MAC cannot
+	// identify whoever is at the old address now.
+	p.there("64", unheard+"64", "", true)
+	p.exec(`UPDATE eye_neighbors SET mac = '00:00:5e:00:53:64' WHERE neighbor = 'there-64'`)
+	p.exec(`INSERT INTO device_macs (org_id, mac, address_space_id, device_id, vendor) VALUES
+		('acme', '00:00:5e:00:53:63', '', 'there-63', ''),
+		('acme', $1::text::macaddr, 'lan', 'there-63', ''),
+		('acme', '00:00:5e:00:53:64', '', 'there-64', '')`, unheard+"63")
 	p.save(true)
 	p.is("the switch is gone", "10.0.0.62", "10.0.0.63")
 	for _, g := range call(t, p.b.infrastructure().ListGear, &apiv1.ListGearRequest{ManagementNetworkId: p.network}).GetGear() {

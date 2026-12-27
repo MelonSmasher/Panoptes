@@ -289,6 +289,13 @@ button.socket:hover {
   color: var(--on-look);
 }
 
+/* If it's only thought away, it's hollow like the others, and the corner is what stays red. */
+.socket--bad.socket--off {
+  background: linear-gradient(225deg, var(--look) var(--corner), transparent calc(var(--corner) + 0.5px));
+  box-shadow: inset 0 0 0 var(--thin) var(--look);
+  color: var(--ink);
+}
+
 /* What was there isn't any more, so it's only an outline, and crossed out. */
 .socket--gone {
   box-shadow: inset 0 0 0 3px var(--look);

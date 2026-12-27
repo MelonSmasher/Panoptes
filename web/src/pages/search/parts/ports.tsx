@@ -122,3 +122,6 @@ export function switchOnPort({ port, byCrowd, wasType, computer, leadsTo, unaske
 }
 
 export const isSame = (a: Named, b: Named): boolean => a.id === b.id && a.name === b.name;
+
+/** The VLANs of frames without a tag. */
+export const untaggedOn = ({ untagged, pvid }: Pick<SwitchPort, "untagged" | "pvid">): number[] => (untagged.length > 0 ? untagged : pvid === undefined ? [] : [pvid]);

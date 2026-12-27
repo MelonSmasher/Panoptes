@@ -3,7 +3,7 @@
 import { frontsOf, memberOf, type Front } from "../../parts/Face";
 import { called, counted, list } from "../../parts/words";
 import { visible } from "../../text/untrusted";
-import type { SwitchPorts } from "../search/data/network";
+import type { SwitchPort, SwitchPorts } from "../search/data/network";
 import { shortTime } from "../search/parts/Ago";
 import type { Trouble } from "../search/parts/trouble";
 import type { Cable, Neighbor } from "./board";
@@ -178,13 +178,17 @@ export function aboutNode(node: MapNode, on: { behind?: number; inVlan?: number 
   return on.behind && vlan === undefined ? `${on.behind.toLocaleString("en")} behind it` : `${kinds[node.kind].one}${where}`;
 }
 
-/** What's on a port: how many devices besides the one that it leads to, and how many of a VLAN. */
-export function onPort(root: MapNode, { here, node }: Connection, vlan?: number): { behind?: number; inVlan?: number } {
+/**
+ * What's on a port: how many devices besides the one that it leads to, and how many of a VLAN. Only the switch's own ports (read) say whether that
+ * one has been seen on its port and is counted there. Many access points never are.
+ */
+export function onPort(root: MapNode, { here, node }: Connection, vlan?: number, read?: SwitchPort[]): { behind?: number; inVlan?: number } {
   // Several that work as one can have a name of their own, which has it all.
-  const itself = root.ports.filter((p) => p.name === here.port);
-  const own = itself.length > 0 ? itself : root.ports.filter((p) => here.members.includes(p.name));
+  const whole = root.ports.filter((p) => p.name === here.port);
+  const own = whole.length > 0 ? whole : root.ports.filter((p) => here.members.includes(p.name));
+  const itself = read?.some((p) => (p.name === here.port || here.members.includes(p.name)) && p.role !== "uplink" && ((p.pluggedIn && p.attachedCount > p.pluggedIn.behind) || p.attached.some((a) => a.current && a.device.id !== "" && a.device.id === node.device?.id)));
   return {
-    behind: own.length > 0 ? Math.max(0, own.reduce((n, p) => n + p.devices, 0) - (node.device ? 1 : 0)) : undefined,
+    behind: own.length > 0 && read ? Math.max(0, own.reduce((n, p) => n + p.devices, 0) - Number(itself)) : undefined,
     inVlan: own.reduce((n, p) => n + (p.vlans.find((v) => v.id === vlan)?.devices ?? 0), 0),
   };
 }

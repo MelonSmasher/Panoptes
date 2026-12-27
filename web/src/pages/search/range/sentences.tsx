@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { utcDayWords } from "../../../parts/dates";
-import { called, counted } from "../../../parts/words";
+import { called, counted, list } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
-import { hostOf, type AddressState, type Lack, type Stretch } from "../data/rangeAddresses";
+import { visible } from "../../../text/untrusted";
+import { hostOf, type AddressState, type Lack, type RangeAddresses, type Stretch } from "../data/rangeAddresses";
 import type { NotWatched } from "../data/watching";
 import { Ago } from "../parts/Ago";
 import { isHere, notItself } from "../parts/presence";
@@ -93,6 +94,10 @@ export function about(s: Stretch): { said: ReactNode; more?: ReactNode } {
           return { said: <><Who who={s.who} /> still asked for it{onDay(s.on)}</>, more: "Nobody answered" };
         case "spoken_for":
           return { said: "Something answers there that answers for others as well", more: s.on && `Last${onDay(s.on)}` };
+        case "gateway":
+          return { said: "Gateway, by DHCP" };
+        case "dns_server":
+          return { said: "DNS server, by DHCP" };
         case "left_out":
           return { said: "It's excluded" };
         default:
@@ -112,14 +117,18 @@ export function about(s: Stretch): { said: ReactNode; more?: ReactNode } {
 }
 
 /** Plain sentence for why no address in the block looks free yet. */
-export function lackWords(lack: Lack, daysLeft = 0): string {
+export function lackWords(lack: Lack, daysLeft = 0, byList?: RangeAddresses["dhcpListed"]): string {
   switch (lack) {
     case "no_network":
       return "No eye or router has an interface in a network here";
     case "dhcp_unknown":
       return "Nobody has said which addresses DHCP gives out";
     case "dhcp_outdated":
+      if (byList?.servers.length === 0 && byList.others.length > 0) return `The ${byList.others.length === 1 ? "list" : "lists"} of ${visible(list(byList.others))} ${byList.others.length === 1 ? "is" : "are"} too old`;
       return "What was said about DHCP is too old";
+    case "dhcp_other":
+      if (!byList?.others.length) return "Another DHCP server gives out addresses here too";
+      return `${visible(list(byList.others))} ${byList.others.length === 1 ? "gives" : "give"} out addresses here too`;
     case "router_unread":
       return "A router of this network isn't read";
     case "router_startless":

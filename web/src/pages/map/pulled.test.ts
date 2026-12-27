@@ -21,6 +21,8 @@ const cases: [what: string, of: Partial<Pulled>, headline: string, lines?: strin
   ["a core", { devices: 1204, behind: [{ ...machine, picked: true }, ...[1, 2, 3].map((n) => ({ ...machine, name: `sw-${n}` })), point(1)], gateways: [{ ...gateway, pulled: true, onlyFor: ["1", "2", "3", "4"] }] },
     "1,204 devices, 1 access point and 3 switches would be cut off", ["gw-office is the only gateway of 4 networks."]],
   ["two switches", { devices: 1, behind: [machine, { ...machine, name: "sw-b" }] }, "sw-annex, sw-b and 1 device would be cut off"],
+  ["an access point that's the only one", { devices: 26, atLeast: true, behind: [point(1)] }, "ap-1 and at least 26 devices would be cut off"],
+  ["one without a name", { devices: 2, behind: [point(1, { name: "" })] }, "2 devices and 1 access point would be cut off"],
   ["a switch without a device", { behind: [machine] }, "sw-annex would be cut off"],
   ["a switch that doesn't say who's on it", { devices: 12, atLeast: true, behind: [{ ...machine, read: false }] }, "sw-annex and at least 12 devices would be cut off"],
   ["only devices", { devices: 1, atLeast: true, quiet: 1, onlyRouterKnows: 3 }, "At least 1 device would be cut off", [],
@@ -42,7 +44,7 @@ const cases: [what: string, of: Partial<Pulled>, headline: string, lines?: strin
   ["whoever is in doubt for another reason", { unknown: [{ reason: "which_vlan", network: "", devices: 1 }, { reason: "behind_which", network: "", devices: 6 }, { reason: "other_switch", network: "", devices: 2 }] },
     "9 devices may be cut off", [], ["What isn't known", "6 devices are on a port with several switches behind it, and nobody knows behind which.", "1 device is in several VLANs, and nobody knows which one matters.", "2 devices are on two switches at once, and nobody knows the other one."]],
   ["two sites", { apart: [{ id: "n", name: "North" }, { id: "s", name: "South" }] }, "Nobody would be cut off", ["North and South wouldn't be connected any more."]],
-  ["a place where nobody knows the gateway", { devices: 9, sideUnknown: true, behind: [machine, point(1)] }, "sw-annex, at least 9 devices and 1 access point would be cut off", ["It isn't known which side has the gateway."]],
+  ["a place where nobody knows the gateway", { devices: 9, sideUnknown: true, behind: [machine, point(1)] }, "sw-annex, ap-1 and at least 9 devices would be cut off", ["It isn't known which side has the gateway."]],
   ["the same, with nobody on the smaller side", { sideUnknown: true }, "Nobody knows who would be cut off", ["It isn't known which side has the gateway."]],
   ["the same, with a switch that nobody is on", { sideUnknown: true, behind: [machine] }, "sw-annex would be cut off", ["It isn't known which side has the gateway."]],
   ["a picked switch that doesn't say who's on it", { atLeast: true, behind: [{ ...machine, read: false, picked: true }] }, "Nobody knows who would be cut off", ["sw-annex doesn't say who's on it."]],
@@ -92,14 +94,26 @@ test("critical ones come first, then those with the most devices, then whatever 
 
 test("what's on the picked switch itself, behind something that says nothing, and on an eye", () => {
   expect(told({ groups: [group([device("a")]), group([device("b"), device("c")], { through: "ap-9", throughNode: "ap9", device: "dev_ap9", kinds: [] })], behind: [{ ...machine, picked: true }], eyes: [{ name: "eye-annex", unknown: false, networks: ["192.0.2.0/24"], switches: ["sw-annex"] }] })).toEqual([
-    ["ap-9", "2 devices", "", "10", 2],
-    ["Plugged into sw-annex", "Printer", "", "10", 1],
+    ["ap-9", "2 devices", "1:3 of sw-annex", "10", 2],
+    ["Plugged into sw-annex", "Printer", "1:3 of sw-annex", "10", 1],
     ["eye-annex", "Eye, nobody else hears 192.0.2.0/24, and it reads sw-annex", "", "", 0],
   ]);
   expect(told({ behind: [{ ...machine, read: false }, { ...machine, node: "y", name: "sw-old", stale: true, lastSeen: long }] })).toEqual([
     ["sw-annex", "Doesn't say who's on it", "", "", 0],
     ["sw-old", "Nobody on it, last answered 3 days ago", "", "", 0],
   ]);
+});
+
+test("a port that a row has isn't said again with each device, and one of the switch's own is", () => {
+  const ports = (of: Partial<Pulled>) => rowsOf({ ...nothing, ...of }).map(({ at, list }) => [at?.port, ...list.map((d) => d.port)]);
+  const behind = group([device("a"), device("b")], { through: "ap-1", throughNode: "ap1", device: "dev_ap1" });
+  // Nobody has seen the access point on its port, so only its devices say where it is.
+  expect(ports({ groups: [behind], behind: [point(1, { port: "", on: "", onDevice: "" })] })).toEqual([["1:3", "", ""]]);
+  expect(ports({ groups: [behind], behind: [point(1, { port: "1:3", picked: true })] })).toEqual([["1:3", "", ""]]);
+  // A switch that's read has its devices on its own ports, whatever the port that it's plugged into is called.
+  expect(ports({ groups: [group([device("a")])], behind: [{ ...machine, port: "1:3", on: "sw-core", onDevice: "dev_core" }] })).toEqual([["1:3", "1:3"]]);
+  expect(ports({ groups: [group([device("a")])], behind: [machine] })).toEqual([[undefined, "1:3"]]);
+  expect(ports({ groups: [group([device("a"), device("b", { port: "1:4" })], { ports: ["1:3", "1:4"] })], behind: [{ ...machine, picked: true }] })).toEqual([[undefined, "1:3", "1:4"]]);
 });
 
 test("two access points with the same name each have their own", () => {

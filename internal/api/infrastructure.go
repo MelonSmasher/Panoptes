@@ -26,6 +26,8 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db/secrets"
 	"github.com/melonsmasher/panoptes/internal/enroll/mayuse"
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
+	"github.com/melonsmasher/panoptes/internal/ingest/hardware"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
 
 const (
@@ -609,7 +611,9 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 	rows, err := q.Query(ctx, `
 		SELECT d.infrastructure_device_id, d.name, d.address, d.site_id, s.name, d.address_space_id, a.name, e.eye_id, e.name, coalesce(d.device_id, ''), d.created_at, d.out_of_service_at, coalesce(d.retired_after,0), d.retired_after IS NOT NULL AND `+mayuse.StrangerAt("d")+`,
 			d.by_network AND NOT d.was_by_hand AND EXISTS (SELECT 1 FROM gear_daily g WHERE g.org_id=d.org_id AND g.infrastructure_device_id=d.infrastructure_device_id AND g.closed AND g.last_version IS NULL AND g.interfaces_at IS NOT NULL AND g.asked_at>d.out_of_service_at),
-            coalesce((SELECT peer.name FROM infrastructure_devices peer WHERE peer.org_id=d.org_id AND peer.infrastructure_device_id=d.partner_id AND peer.partner_id=d.infrastructure_device_id),''),d.displaced_at, d.by_network AND NOT d.was_by_hand, d.other_at IS NOT NULL, coalesce(i.withheld, ''),
+            coalesce((SELECT peer.name FROM infrastructure_devices peer WHERE peer.org_id=d.org_id AND peer.infrastructure_device_id=d.partner_id AND peer.partner_id=d.infrastructure_device_id),''), nx.infrastructure_device_id, nx.name, d.displaced_at,
+			CASE WHEN NOT d.by_network AND d.displaced_at IS NULL AND d.out_of_service_at IS NULL THEN (SELECT CASE WHEN `+inventory.WaitsForHardware("h")+` THEN h.part_since END FROM infrastructure_hardware h WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1) END,
+			d.by_network AND NOT d.was_by_hand, d.other_at IS NOT NULL, coalesce(i.withheld, ''),
 			EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id AND h.engine_id IS NOT NULL),
 			coalesce(array(SELECT m::text FROM unnest(i.approved_macs) m), '{}'),
 			coalesce((
@@ -629,6 +633,9 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		LEFT JOIN eyes e ON e.org_id = d.org_id AND e.eye_id = d.poller_eye_id
 		LEFT JOIN infrastructure_snmp i ON i.org_id = d.org_id AND i.infrastructure_device_id = d.infrastructure_device_id
 		LEFT JOIN snmp_logins l ON l.org_id = i.org_id AND l.login_id = i.login_id AND i.login_copy = i.credentials
+		-- See succeed in gear_successors.go.
+		LEFT JOIN infrastructure_devices nx ON `+inventory.GivenWay("d")+`
+			AND nx.org_id = d.org_id AND nx.address_space_id = d.address_space_id AND nx.address = d.address AND `+inventory.InService("nx")+`
 		WHERE d.org_id = $1 AND (d.infrastructure_device_id = $2 OR $2 = '' AND (d.out_of_service_at IS NOT NULL) = $4 AND d.same_as IS NULL)
 		ORDER BY d.out_of_service_at DESC, lower(d.name), d.infrastructure_device_id`, orgID, id, snmpPort, out)
 	if err != nil {
@@ -645,7 +652,7 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		var address netip.Addr
 		var eyeID, eye, version, loginID, login *string
 		var created time.Time
-		var outAt, displacedAt *time.Time
+		var outAt, displacedAt, waitsSince *time.Time
 		var other bool
 		var withheld mayuse.Reason
 		var attachedSpace, v2c bool // v2c is for the login that it's read with now
@@ -653,13 +660,21 @@ func (s infrastructureService) listInfrastructure(ctx context.Context, q db.Quer
 		var question string
 		a := &apiv1.InfrastructureDevice_Access{}
 		var partner string
+		var nextID, nextName *string
 		var stranger, unlike bool
-		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &d.RetiredAfterDays, &stranger, &unlike, &partner, &displacedAt, &d.Found, &other, &withheld, &d.AnsweredV3,
+		if err := row.Scan(&d.InfrastructureDeviceId, &set.Name, &address, &d.Site.Id, &d.Site.Name, &d.AddressSpace.Id, &d.AddressSpace.Name, &eyeID, &eye, &d.DeviceId, &created, &outAt, &d.RetiredAfterDays, &stranger, &unlike, &partner, &nextID, &nextName, &displacedAt, &waitsSince, &d.Found, &other, &withheld, &d.AnsweredV3,
 			&d.ApprovedMacs, &d.CurrentMac, &attachedSpace,
 			&version, &v2c, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &loginID, &login, &sealed, &set.Port, &set.Profile, &set.TopologyMinutes, &set.FdbMinutes, &set.NeighborsMinutes, &set.CarefulNeighbors, &question); err != nil {
 			return nil, err
 		}
 		d.OutOfServiceAt = timestamp(outAt)
+		if nextID != nil && nextName != nil {
+			d.ReplacedBy = &apiv1.Named{Id: *nextID, Name: *nextName}
+		}
+		if waitsSince != nil {
+			decides := waitsSince.Add(hardware.Wait)
+			d.DecidesAt = timestamp(&decides)
+		}
 		if d.GetRetiredAfterDays() > 0 {
 			strangers[d.GetInfrastructureDeviceId()], unsure[d.GetInfrastructureDeviceId()] = stranger, unlike
 		}
@@ -1212,6 +1227,9 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 // setByHand notes that an administrator has said where a device is read, by which eye and with what, and not only which
 // network it's in. Whoever calls it has asked for the password, or was given the credentials.
 func (d *infrastructure) setByHand(ctx context.Context, tx pgx.Tx, orgID string) error {
+	if err := callOff(ctx, tx, orgID, d.id); err != nil {
+		return err
+	}
 	// While it was looked for, something else may have got its address.
 	tag, err := tx.Exec(ctx, `UPDATE infrastructure_devices SET by_network = false, was_by_hand = false, network_withdrawn = false, displaced_at = NULL, other_at = NULL, hand_over_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, orgID, d.id)
 	if err := d.taken(err); err != nil {
@@ -1246,6 +1264,9 @@ func (s infrastructureService) DeleteInfrastructureDevice(ctx context.Context, r
 			AND l.org_id = $1 AND l.infrastructure_device_id <> $2 AND l.address_space_id = r.address_space_id AND l.ip = r.ip AND l.mac = r.mac
 			AND l.end_at IS NULL AND l.stated_from IS NOT NULL`, who.orgID, id, s.now()); err != nil {
 			return fmt.Errorf("starting over with whom the other routers reach: %w", err)
+		}
+		if err := callOff(ctx, tx, who.orgID, id); err != nil { // or what it's made of would be that of somebody else
+			return err
 		}
 		// Whoever had it read, no login of a network goes to it any more. One can be on its way right now.
 		trying, err := deletion.LetGoOf(ctx, tx, who.orgID, id, who.id, s.now(), true)
@@ -1285,6 +1306,9 @@ func (s infrastructureService) TakeInfrastructureDeviceOutOfService(ctx context.
 			resp.Device = old
 			leaveOut(ctx)
 			return nil
+		}
+		if err := callOff(ctx, tx, who.orgID, id); err != nil {
+			return err
 		}
 		eyes := []string{old.GetPoller().GetId()}
 		if old.GetOutOfServiceAt() != nil {
@@ -1478,6 +1502,9 @@ func (s infrastructureService) ApproveInfrastructureMac(ctx context.Context, req
 		if err := otherIsWanted(ctx, tx, who.orgID, id); err != nil {
 			return err
 		}
+		if _, err := inventory.ItWasReplaced(ctx, tx, who.orgID, id, s.now()); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = array_append(approved_macs, $3::macaddr), stopped_by_itself = '',
 				pressed_attached = EXISTS (SELECT 1 FROM infrastructure_devices d JOIN ranges r ON r.org_id = d.org_id AND r.eye_id = d.poller_eye_id AND r.address_space_id = d.address_space_id AND r.kind = 'attached' AND r.cidr >>= d.address
 					WHERE d.org_id = $1 AND d.infrastructure_device_id = $2)
@@ -1572,13 +1599,26 @@ func (s infrastructureService) MarkInfrastructureDeviceReplaced(ctx context.Cont
 			return fmt.Errorf("reading what's known of a device that was replaced: %w", err)
 		}
 		if nothing { // it's for whoever answers there already
-			resp.Device = old
-			leaveOut(ctx)
-			return nil
+			changed, err := inventory.ItWasReplaced(ctx, tx, who.orgID, id, s.now())
+			if err != nil {
+				return err
+			}
+			if !changed {
+				resp.Device = old
+				leaveOut(ctx)
+				return nil
+			}
+			if resp.Device, err = s.getInfrastructure(ctx, tx, who.orgID, id); err != nil {
+				return err
+			}
+			return s.record(ctx, tx, logged{"switch.replaced", id, name, facts{}})
 		}
 		// Somebody says, with the password, which device it is. So other hardware doesn't stop its reading any more.
 		d := &infrastructure{id: id, name: name}
 		if err := d.setByHand(ctx, tx, who.orgID); err != nil {
+			return err
+		}
+		if _, err := inventory.ItWasReplaced(ctx, tx, who.orgID, id, s.now()); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE infrastructure_snmp SET approved_macs = '{}' WHERE org_id = $1 AND infrastructure_device_id = $2`, who.orgID, id); err != nil {

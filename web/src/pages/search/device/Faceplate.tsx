@@ -15,16 +15,18 @@ import { useSearchApi } from "../data/context";
 import type { SwitchPort, SwitchPorts } from "../data/network";
 import { portsQuery } from "../data/queries";
 import { PullButton, PulledAnswer, usePull } from "../../map/Pulled";
+import { VlanChoice, VlanOffAnswer } from "../../map/VlanOff";
+import { vlansThere } from "../../map/vlanOff";
 import { Ago, shortTime } from "../parts/Ago";
 import { nameBeside } from "../parts/names";
 import { Pivot } from "../parts/Pivot";
 import { columnsOf, whatItIs } from "../parts/brief";
 import { otherEnds } from "../parts/otherEnds";
-import { onPort } from "../parts/ports";
+import { onPort, untaggedOn } from "../parts/ports";
 import { troubleOn, useDevicesOn, type Trouble } from "../parts/trouble";
 import { searchPath } from "../query/build";
 import { Neighbors } from "./Network";
-import { InTrouble, look, looks, state, unreadOn, untaggedOn, type Look } from "./portState";
+import { InTrouble, look, looks, state, unreadOn, type Look } from "./portState";
 import { isWrong, PortTable, worstFirst } from "./PortTable";
 import { SwitchFacts } from "./SwitchFacts";
 import { Vlans } from "./Vlans";
@@ -51,7 +53,9 @@ export function Faceplate({ id, brief, children }: Props) {
   const trouble = useMemo(() => troubleOn(id, hits), [id, hits]);
   const detailsId = useId();
   // One at a time: whoever opens a port hasn't asked about that yet.
-  const pull = usePull(chosen ?? "all");
+  const [onIt, everywhere] = [usePull(chosen ?? "all"), usePull("a VLAN")];
+  const pull = { ...onIt, ask: (vlan?: number) => (everywhere.leave(), onIt.ask(vlan)) };
+  const off = { ...everywhere, ask: (vlan?: number) => (onIt.leave(), everywhere.ask(vlan)) };
   if (!data) return error ? <ErrorNotice error={error} onRetry={() => void refetch()} /> : <p role="status">Loading its ports…</p>;
   const physical = data.ports.filter((p) => p.physical);
   const others = data.ports.filter((p) => !p.physical);
@@ -140,7 +144,7 @@ export function Faceplate({ id, brief, children }: Props) {
       {!brief && (
         <>
           <Leads ports={physical} chosen={chosen} onChoose={choose} />
-          <Vlans vlans={data.vlans} />
+          <Vlans id={id} vlans={data.vlans} pull={off} />
         </>
       )}
       {brief === "front first" && list}
@@ -384,11 +388,18 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
       )}
       <p className="faceplate__do">
         <PullButton pull={pull} />
-        <button className="word" type="button" onClick={close}>
-          Close
-        </button>
+        {pull.vlan === undefined && (
+          <button className="word" type="button" onClick={close}>
+            Close
+          </button>
+        )}
       </p>
-      {pull.asked && <PulledAnswer pick={{ deviceId: id, port: port.name }} what={`port ${visible(port.name)}`} close={pull.close} />}
+      <VlanChoice vlans={vlansThere([{ port, names: vlans }])} pull={pull} />
+      {pull.vlan !== undefined ? (
+        <VlanOffAnswer pick={{ deviceId: id, port: port.name, vlan: pull.vlan }} on={`port ${visible(port.name)}`} close={pull.close} />
+      ) : (
+        pull.asked && <PulledAnswer pick={{ deviceId: id, port: port.name }} what={`port ${visible(port.name)}`} close={pull.close} />
+      )}
     </section>
   );
 }

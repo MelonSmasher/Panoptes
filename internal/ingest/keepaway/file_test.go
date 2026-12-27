@@ -42,7 +42,7 @@ func TestWhatIsWrittenDown(t *testing.T) {
 		{"somebody has changed something, and the log of changes says what they've taken away", []string{"exclusion.deleted"}, how{at: day(9), taken: taken},
 			// Nobody has lifted the one that's away. So the database is an older one.
 			"again 1, another 9, away 1 lost, back 9, itself 7 as, lost 1 lost, new 9, newer 9, part 7 as, same 1, wider 9", "before 2, lifted 9"},
-		{"somebody has changed what came back only in part", []string{"exclusion.deleted"}, how{at: day(9), taken: taken, said: map[string]time.Time{"itself": day(8)}},
+		{"somebody has changed what came back only in part", []string{"exclusion.deleted"}, how{at: day(9), taken: taken, words: map[string]int{"itself": 1}},
 			"again 1, another 9, away 1 lost, back 9, itself 9, lost 1 lost, new 9, newer 9, part 7 as, same 1, wider 9", "before 2, lifted 9"},
 		{"the log doesn't have it", nil, how{at: day(9)},
 			"again 1, another 9, back 9, itself 7 as, lost 1 lost, new 9, newer 9, part 7 as, same 1, wider 9", "away 9, before 2, lifted 9"},
@@ -218,6 +218,18 @@ func TestOnlyTheStricterValueCounts(t *testing.T) {
 		{"switches", `{"careful_neighbors":""}`, `{"careful_neighbors":"never"}`},
 		{"switches", `{"port_health":true}`, `{"port_health":false}`},
 		{"switches", `{"fdb_every":"00:15:00"}`, `{"fdb_every":"01:00:00"}`},
+		{"networks for visitors", `{"scan":true,"names":false}`, `{"scan":false,"names":false}`},
+		{"networks for visitors", `{"scan":false,"names":true}`, `{"scan":false,"names":false}`},
+		{"networks for visitors", `{"vlans":[50]}`, `{"vlans":[50,51]}`},
+		{"every port", `{"on":true}`, `{"on":false}`},
+		{"pictures of cameras", `{"allowed":true,"by":"u","at":"1"}`, `{"allowed":false,"by":"u","at":"1"}`},
+		{"where workers are for", `{"spaces":["dmz","lan"],"sites":["hq"],"choice":"people"}`, `{"spaces":["lan"],"sites":["hq"],"choice":"people"}`},
+		{"where workers are for", `{"spaces":["lan"],"sites":["hq"],"choice":"people"}`, `{"spaces":[],"sites":["hq"],"choice":"people"}`},
+		{"where workers are for", `{"spaces":["lan"],"sites":["hq","lab"],"choice":"people"}`, `{"spaces":["lan"],"sites":["lab"],"choice":"people"}`},
+		// Without any site, a worker is for everything. And one without a choice goes to others by itself.
+		{"where workers are for", `{"spaces":["lan"],"sites":[],"choice":"open"}`, `{"spaces":["lan"],"sites":["lab"],"choice":"people"}`},
+		{"where workers are for", `{"spaces":["lan"],"sites":["lab"],"choice":"itself"}`, `{"spaces":["lan"],"sites":["lab"],"choice":"people"}`},
+		{"logins", `{"name":"L","entered":"2026-01-01T00:00:00+00:00"}`, `{"name":"L","entered":"2026-02-01T00:00:00+00:00"}`},
 	} {
 		k := kindOf(t, tt.kind)
 		less, more := fields(json.RawMessage(tt.less)), fields(json.RawMessage(tt.more))
@@ -237,6 +249,9 @@ func TestOnlyTheStricterValueCounts(t *testing.T) {
 		{"ranges", `{"sweep_every":"00:30:00"}`, `{"sweep_every":"soon"}`}, {"ranges", `{"port_scan":true,"sweep_every":"00:30:00"}`, `{}`},
 		{"management networks", `{"eyes":["e"],"logins":["l"]}`, `{"eyes":["f"],"logins":["m"]}`}, {"switches", `{"eye":"e","fdb_every":null}`, `{"eye":"f","fdb_every":"00:01:00"}`},
 		{"reading by itself", `{"eyes":["e"],"logins":{},"reads":null}`, `{"reads":"2026-12-26T12:00:00+00:00"}`},
+		// Each has found its site by itself.
+		{"where workers are for", `{"spaces":["lan"],"sites":["hq"],"choice":"itself"}`, `{"spaces":["lan"],"sites":["lab"],"choice":"itself"}`}, {"where workers are for", `{"spaces":["lan"],"sites":["hq"],"choice":"people"}`, `{"spaces":["dmz","lan"],"sites":[],"choice":"open"}`},
+		{"networks for visitors", `{"cidr":"192.0.2.0/24","scan":false,"vlans":[50]}`, `{"cidr":"198.51.100.0/24","scan":"no","vlans":"all"}`}, {"every port", `{"on":true}`, `{"on":"no"}`},
 	} {
 		if got := kindOf(t, tt.kind).stricter(fields(json.RawMessage(tt.has)), fields(json.RawMessage(tt.is))); got != nil {
 			t.Errorf("%s: %s makes %v of %s", tt.kind, tt.is, got, tt.has)
@@ -263,6 +278,33 @@ func TestANewRangeOnlySaysNo(t *testing.T) {
 		}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("%s (-want +got):\n%s", is, diff)
+		}
+	}
+}
+
+// If somebody has moved a worker to a site where it isn't in the older backup, it's for nothing. Who has chosen its sites there stays as it was.
+func TestAWorkerThatIsSomewhereElse(t *testing.T) {
+	t.Parallel()
+	for _, choice := range []string{"people", "itself"} {
+		got := kindOf(t, "where workers are for").stricter(fields(json.RawMessage(`{"name":"W","spaces":["lan"],"sites":["hq"],"choice":"`+choice+`"}`)), fields(json.RawMessage(`{"name":"W","spaces":["lan"],"sites":["lab"],"choice":"people"}`)))
+		want := map[string]any{"name": "W", "spaces": []any{}, "sites": []any{"hq"}, "choice": choice}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("%s (-want +got):\n%s", choice, diff)
+		}
+	}
+}
+
+// A network for visitors that's only in the newer backup lies in one that isn't scanned, say. So it's never scanned either, whatever it says. And if
+// nobody has said anything about cameras here, a yes from there is none.
+func TestWhatIsNewForEverybodyOnlySaysNo(t *testing.T) {
+	t.Parallel()
+	got := kindOf(t, "networks for visitors").stricter(nil, fields(json.RawMessage(`{"space":"lan","cidr":"192.0.2.0/24","vlans":[50],"scan":true,"names":true,"marked":"2026-12-26T12:00:00+00:00"}`)))
+	if want := (map[string]any{"space": "lan", "cidr": "192.0.2.0/24", "vlans": []any{50.0}, "scan": false, "names": false, "marked": "2026-12-26T12:00:00+00:00"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("a network for visitors is %v, want %v", got, want)
+	}
+	for is, want := range map[string]map[string]any{`{"allowed":true,"by":"u","at":"1"}`: nil, `{"allowed":false,"by":"u","at":"1"}`: {"allowed": false, "by": "u", "at": "1"}} {
+		if got := kindOf(t, "pictures of cameras").stricter(nil, fields(json.RawMessage(is))); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s counts as %v, want %v", is, got, want)
 		}
 	}
 }

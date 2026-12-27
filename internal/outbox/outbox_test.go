@@ -340,3 +340,18 @@ func TestDisksAreNoDevices(t *testing.T) {
 		t.Errorf("the batch has %v and errors %v", b.rows, b.errs)
 	}
 }
+
+func TestEyeNetworkChangesNeedNoDevice(t *testing.T) {
+	t.Parallel()
+	change := &eventsv1.EyeNetworkChange{EyeId: "east", SiteId: "hq"}
+	away, back := newDevice("acme", ""), newDevice("acme", "")
+	away.DeviceId, back.DeviceId = nil, nil
+	away.Detail = &eventsv1.Event_EyeElsewhere{EyeElsewhere: change}
+	back.Detail = &eventsv1.Event_EyeBack{EyeBack: change}
+	var b Batch
+	b.Event(away)
+	b.Event(back)
+	if len(b.errs) > 0 || b.Len() != 2 || b.rows[0].subject != "evt.acme.eye.elsewhere" || b.rows[1].subject != "evt.acme.eye.back" {
+		t.Errorf("the batch has %v and errors %v", b.rows, b.errs)
+	}
+}

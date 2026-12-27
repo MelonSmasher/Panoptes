@@ -171,9 +171,9 @@ type InfrastructureServiceClient interface {
 	// compares against approved hardware before sending SNMPv2c. Always asks for the administrator's password.
 	ApproveInfrastructureMac(context.Context, *connect.Request[v1.ApproveInfrastructureMacRequest]) (*connect.Response[v1.ApproveInfrastructureMacResponse], error)
 	// MarkInfrastructureDeviceReplaced says that other hardware is in a device's place, or that it has another SNMPv3 engine. It's for where no
-	// eye can see its MAC address, such as behind a router: see maybe_replaced. The login then goes to whoever answers at the address, and what
-	// that says goes on with the device's history. Always asks for the administrator's password. It's FAILED_PRECONDITION if it isn't read over
-	// SNMPv3 at its address.
+	// eye can see its MAC address, such as behind a router: see maybe_replaced. The login then goes to whoever answers at the address. If that's
+	// other hardware, it gets an entry of its own, with the same settings, and this one goes out of service with its history. Always asks for the
+	// administrator's password. It's FAILED_PRECONDITION if it isn't read over SNMPv3 at its address.
 	MarkInfrastructureDeviceReplaced(context.Context, *connect.Request[v1.MarkInfrastructureDeviceReplacedRequest]) (*connect.Response[v1.MarkInfrastructureDeviceReplacedResponse], error)
 	// RemoveInfrastructureMac removes a previously approved MAC address from a switch.
 	RemoveInfrastructureMac(context.Context, *connect.Request[v1.RemoveInfrastructureMacRequest]) (*connect.Response[v1.RemoveInfrastructureMacResponse], error)
@@ -771,9 +771,9 @@ type InfrastructureServiceHandler interface {
 	// compares against approved hardware before sending SNMPv2c. Always asks for the administrator's password.
 	ApproveInfrastructureMac(context.Context, *connect.Request[v1.ApproveInfrastructureMacRequest]) (*connect.Response[v1.ApproveInfrastructureMacResponse], error)
 	// MarkInfrastructureDeviceReplaced says that other hardware is in a device's place, or that it has another SNMPv3 engine. It's for where no
-	// eye can see its MAC address, such as behind a router: see maybe_replaced. The login then goes to whoever answers at the address, and what
-	// that says goes on with the device's history. Always asks for the administrator's password. It's FAILED_PRECONDITION if it isn't read over
-	// SNMPv3 at its address.
+	// eye can see its MAC address, such as behind a router: see maybe_replaced. The login then goes to whoever answers at the address. If that's
+	// other hardware, it gets an entry of its own, with the same settings, and this one goes out of service with its history. Always asks for the
+	// administrator's password. It's FAILED_PRECONDITION if it isn't read over SNMPv3 at its address.
 	MarkInfrastructureDeviceReplaced(context.Context, *connect.Request[v1.MarkInfrastructureDeviceReplacedRequest]) (*connect.Response[v1.MarkInfrastructureDeviceReplacedResponse], error)
 	// RemoveInfrastructureMac removes a previously approved MAC address from a switch.
 	RemoveInfrastructureMac(context.Context, *connect.Request[v1.RemoveInfrastructureMacRequest]) (*connect.Response[v1.RemoveInfrastructureMacResponse], error)

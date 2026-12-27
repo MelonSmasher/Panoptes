@@ -1,4 +1,6 @@
 import { useState } from "react";
+import type { usePull } from "../../map/Pulled";
+import { OffButton, VlanOffAnswer } from "../../map/VlanOff";
 import { Untrusted } from "../../../text/Untrusted";
 import type { SwitchVlan } from "../data/network";
 
@@ -6,7 +8,7 @@ import type { SwitchVlan } from "../data/network";
 const most = 10;
 
 /** The VLANs that a switch knows, with its own addresses in them. Of many, it's first those with an address. */
-export function Vlans({ vlans }: { vlans: SwitchVlan[] }) {
+export function Vlans({ id: device, vlans, pull }: { id: string; vlans: SwitchVlan[]; pull: ReturnType<typeof usePull> }) {
   const [all, setAll] = useState(false);
   if (vlans.length === 0) return null;
   const its = vlans.filter((v) => v.addresses.length > 0);
@@ -14,6 +16,7 @@ export function Vlans({ vlans }: { vlans: SwitchVlan[] }) {
   return (
     <section className="its-vlans">
       <h3>Its VLANs</h3>
+      {pull.vlan !== undefined && <VlanOffAnswer pick={{ deviceId: device, vlan: pull.vlan }} close={pull.close} />}
       <ul>
         {shown.map(({ id, name, addresses }) => (
           <li key={id}>
@@ -29,6 +32,9 @@ export function Vlans({ vlans }: { vlans: SwitchVlan[] }) {
                 ))}
               </span>
             )}
+            <OffButton vlan={id} pull={pull} label={`What if VLAN ${id} is off?`}>
+              What if it's off?
+            </OffButton>
           </li>
         ))}
       </ul>

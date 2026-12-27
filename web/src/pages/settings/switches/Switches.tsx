@@ -16,7 +16,7 @@ import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../../search/data/context";
 import { portsQuery, waitingQuery } from "../../search/data/queries";
-import { Ago } from "../../search/parts/Ago";
+import { Ago, clockTime } from "../../search/parts/Ago";
 import { Pivot } from "../../search/parts/Pivot";
 import { WaitingAddresses } from "../../search/parts/WaitingAddresses";
 import { partQuery, switchesQuery, useChange, useSettingsApi } from "../data/source";
@@ -283,6 +283,11 @@ function About({ one }: { one: Switch }) {
         )}
       </p>
       {!one.access && <p className="entry__alarm">It has no login, so it isn't read.</p>}
+      {one.decides && (
+        <p>
+          Other hardware may be at its address. Panoptes decides at {one.decides > new Date() ? <time dateTime={one.decides.toISOString()}>{clockTime(one.decides)}</time> : "the next reading"}.
+        </p>
+      )}
       {one.access?.version === "v2c" && <p className="quiet">SNMPv2c, not encrypted</p>}
       {/* What that means is said once, above all of them. */}
       {warnings.filter((warning) => !warning.startsWith("SNMPv2c isn't encrypted")).map((warning) => (

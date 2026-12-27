@@ -110,6 +110,7 @@ func (r *listedRange) readSweeps(ctx context.Context, tx pgx.Tx, orgID, eye stri
 	if err != nil {
 		return fmt.Errorf("reading when an eye went through a range: %w", err)
 	}
+	e.IndexSweeps()
 	return nil
 }
 
@@ -118,7 +119,7 @@ func (r *listedRange) readSweeps(ctx context.Context, tx pgx.Tx, orgID, eye stri
 //
 // Those that are read have an interface there, and one in another network too: a switch that's only managed there isn't
 // asked, because it knows hardly anybody. The others are only known by an address that somebody names: the eye's gateway, a
-// router that DHCP names, or an active virtual gateway (named as a gateway on attached ranges, or any in the subnet on routed
+// router that DHCP names, to an eye or in a server's own list, or an active virtual gateway (named as a gateway on attached ranges, or any in the subnet on routed
 // ranges), behind which there have to be at least two routers that are read on that subnet.
 var networkRouters = `
 	WITH near AS (
@@ -132,6 +133,9 @@ var networkRouters = `
 				AND g.ip <<= ANY ($6::cidr[])
 		UNION SELECT g.ip FROM dhcp_gateways g JOIN ranges x ON x.org_id = g.org_id AND x.eye_id = g.eye_id AND x.interface = g.interface
 			WHERE g.org_id = $1 AND x.address_space_id = $2 AND x.cidr && $3::cidr AND g.named_on >= $5::text::date
+				AND g.ip <<= ANY ($6::cidr[])
+		UNION SELECT g.ip FROM dhcp_scopes c JOIN lease_servers s USING (org_id, server_id) CROSS JOIN LATERAL unnest(c.gateways) AS g (ip)
+			WHERE c.org_id = $1 AND s.address_space_id = $2 AND s.removed_at IS NULL AND c.active AND c.network && $3::cidr AND c.given_at >= $5::text::date
 				AND g.ip <<= ANY ($6::cidr[])
 	), virtual AS (
 		SELECT DISTINCT v.ip FROM virtual_gateways v
@@ -282,12 +286,30 @@ func prefixMask256(sub netip.Prefix) string {
 	return string(bits[:])
 }
 
+// verdict is whether an address looks free. Without a sign of anybody, it's the same for all addresses about which the same is known, and that
+// can be tens of thousands.
+func (r *listedRange) verdict(ip netip.Addr, sign looksfree.Day) looksfree.Verdict {
+	key, cacheable := r.quietKey(ip)
+	if sign != 0 || !cacheable {
+		return r.free.Address(ip, sign)
+	}
+	v, known := r.verdicts[key]
+	if !known {
+		if r.verdicts == nil {
+			r.verdicts = map[quietKey]looksfree.Verdict{}
+		}
+		v = r.free.Address(ip, sign)
+		r.verdicts[key] = v
+	}
+	return v
+}
+
 // looksFree adds to a silent address whether it looks free.
 func (r *listedRange) looksFree(ip netip.Addr, s *signsOf, out *apiv1.AddressStretch) {
 	if r.free == nil || out.GetState() != apiv1.AddressStretch_STATE_SILENT {
 		return
 	}
-	v := r.free.Address(ip, s.sign())
+	v := r.verdict(ip, s.sign())
 	if out.LooksFree = v.Free; v.Free {
 		out.FreeSince = day(v.Since).String() //nolint:gosec // days
 	}
@@ -315,21 +337,29 @@ var lacks = map[looksfree.Lack]apiv1.ListRangeAddressesResponse_Lack{
 	looksfree.RouterStartless: apiv1.ListRangeAddressesResponse_LACK_ROUTER_STARTLESS, looksfree.RouterOther: apiv1.ListRangeAddressesResponse_LACK_ROUTER_OTHER,
 	looksfree.RouterUntested: apiv1.ListRangeAddressesResponse_LACK_ROUTER_UNTESTED, looksfree.KeptApart: apiv1.ListRangeAddressesResponse_LACK_KEPT_APART,
 	looksfree.NobodySaysReach: apiv1.ListRangeAddressesResponse_LACK_NOBODY_SAYS_REACH, looksfree.NotLookedAt: apiv1.ListRangeAddressesResponse_LACK_NOT_LOOKED_AT,
-	looksfree.TooFewDays: apiv1.ListRangeAddressesResponse_LACK_TOO_FEW_DAYS,
+	looksfree.TooFewDays: apiv1.ListRangeAddressesResponse_LACK_TOO_FEW_DAYS, looksfree.DHCPOther: apiv1.ListRangeAddressesResponse_LACK_DHCP_OTHER,
 }
 
-// lacking is what every address of a block lacks, how many days have to come, and whether any address relied on all_reachable.
+// lacking is what every address of a block lacks, how many days have to come, and whether any address relied on all_reachable. If each of them
+// lacks something, but not all the same, it's all that any of them lacks.
 // An address without any sign that isn't left out stands for all of them.
 func (r *listedRange) lacking(p netip.Prefix) (out []apiv1.ListRangeAddressesResponse_Lack, days int, reliedOnReach bool) {
-	var common []looksfree.Lack
-	most, any := 0, false
+	var common, some []looksfree.Lack
+	most, any, free := 0, false, false
 	for n := range addressesIn(p) {
-		v := r.free.Address(after(p.Addr(), n), 0)
+		v := r.verdict(after(p.Addr(), n), 0)
 		if slices.Contains(v.Lacks, looksfree.LeftOut) {
 			continue
 		}
 		if v.ReliedOnReach {
 			reliedOnReach = true
+		}
+		free = free || v.Free
+		for _, l := range v.Lacks {
+			// The first and the last address of a network always lack one, and that's nothing about the others.
+			if !slices.Contains(some, l) && !r.edge(after(p.Addr(), n)) {
+				some = append(some, l)
+			}
 		}
 		if !any {
 			common, any = v.Lacks, true
@@ -337,6 +367,9 @@ func (r *listedRange) lacking(p netip.Prefix) (out []apiv1.ListRangeAddressesRes
 			common = slices.DeleteFunc(slices.Clone(common), func(l looksfree.Lack) bool { return !slices.Contains(v.Lacks, l) })
 		}
 		most = max(most, v.Count)
+	}
+	if len(common) == 0 && !free {
+		common = some
 	}
 	for _, l := range common {
 		if x := lacks[l]; x != 0 {

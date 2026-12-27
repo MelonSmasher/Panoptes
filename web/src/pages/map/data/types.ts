@@ -11,7 +11,9 @@ export interface MapApi {
 export type Pick = {
   /** Empty: all of it. A LAG's name is all of its cables. */
   port?: string;
-} & ({ siteId: string; node: string; /** What's on the other end of a cable. */ other?: { node: string; port: string } } | { /** In the inventory, for a page that has no map. */ deviceId: string });
+  /** Only this VLAN is gone, and everything else stays: on that port, or without one, everywhere that it's connected to from there. */
+  vlan?: number;
+} & ({ siteId: string; /** Empty with a VLAN: the part of it with the most devices. */ node: string; /** What's on the other end of a cable. */ other?: { node: string; port: string } } | { /** In the inventory, for a page that has no map. */ deviceId: string });
 
 export interface Named {
   id: string;
@@ -152,7 +154,7 @@ export interface Pulled {
   /** Of the devices: something that says that it routes is still there for them. */
   stillHasRouter: number;
   unknown: { reason: "no_network" | "no_gateway" | "gateway_not_placed" | "no_way" | "behind_which" | "no_place" | "which_vlan" | "other_switch" | "not_ours" | "between" | "another_router" | "other"; network: string; devices: number; /** The switch that nobody reads and that may have another way, for "between". */ notRead?: string }[];
-  eyes: { name: string; /** Nobody knows whether it's cut off. */ unknown: boolean; /** Those that no other eye hears. */ networks: string[]; switches: string[]; /** As for a machine. */ notRead?: string }[];
+  eyes: { name: string; /** Nobody knows whether it's cut off. */ unknown: boolean; /** Those that no other eye hears. */ networks: string[]; switches: string[]; /** As for a machine. */ notRead?: string; /** It isn't cut off, and only wouldn't hear the VLAN any more. */ onlyHears?: boolean; /** No other eye hears that. */ onlyOne?: boolean }[];
   lag?: { cables: number; up: number; left: number };
   /** How many switches it's made of, if there are several. */
   stack: number;
@@ -168,6 +170,80 @@ export interface Pulled {
   stpBlocked?: boolean;
   /** When that was read, if spanning tree was left out of the latest reading. */
   stpReadAt?: Date;
+  /** Set if it's about a VLAN. The devices are then those that keep no other network. */
+  off?: VlanOff;
+}
+
+/** What else there is to say if only a VLAN is gone. */
+export interface VlanOff {
+  vlan: number;
+  /** How many keep another network. */
+  lose: number;
+  /** What else these have isn't known. */
+  loseRestUnknown: number;
+  mayLose: number;
+  /** Set if it's none at all: that's certain, or nobody is seen there, or nobody can say. */
+  nobody?: "proven" | "seen" | "unknown";
+  /** Those that stand by themselves, the most important first. They aren't in the groups. */
+  servers: VlanServer[];
+  /** Others may use one of them, and nobody can say who. */
+  othersUnknown: boolean;
+  /** Servers that send their lists, and fit no device. */
+  serversWithoutPlace: string[];
+  /** Two or more: they lose this link. */
+  routers: { machine: PulledMachine; /** Its default route goes through the VLAN. */ defaultRoute: boolean }[];
+  /** Those whose management address is in it. */
+  managed: Machines;
+  /** Names of Wi-Fi that lead into it, and on which access points. */
+  wifi: { name: string; on: Machines }[];
+  scopes: { network: string; givenOut: number }[];
+  /** Ports that have it, with a machine on them that nobody has seen in it. */
+  quietPorts: { ports: number; list: { switch: Named; port: string; device: Named; type: string }[] };
+  /** Where this part of it is, and the other parts with the same number. */
+  sites: Named[];
+  otherParts: { /** One of its switches, to ask there. */ switch: Named; sites: Named[]; devices: number }[];
+  /** Switches that it may go on to. Those say nothing about it. */
+  mayGoOnTo: string[];
+  /** It's the port's untagged one. */
+  untagged: boolean;
+  /** Nobody knows its gateway, and it would be in two parts. */
+  twoParts: boolean;
+}
+
+export interface Machines {
+  switches: number;
+  accessPoints: number;
+  /** Critical ones first. There can be more. */
+  list: PulledMachine[];
+}
+
+export interface VlanServer {
+  device: PulledDevice;
+  /** The switch that it's on. */
+  on: Named;
+  needs: Need[];
+}
+
+/** Who needs a server from other networks, and how that's known. */
+export interface Need {
+  from: "scopes" | "heard" | "sign_ins" | "dns";
+  /** The server's name and its device don't confirm each other. */
+  probably: boolean;
+  /** Networks, or for sign-ins, devices. */
+  number: number;
+  /** Each with how many addresses it gave out there, or how many signed in. */
+  networks: { cidr: string; number: number }[];
+  /** For the addresses that it gives out: who else does. */
+  shared?: "only_one" | "one_of_two" | "both_lost" | "partner_unknown";
+}
+
+/** What a device or a machine has in a VLAN that's off, and what it keeps. */
+export interface InVlan {
+  fate: "cut_off" | "loses" | "rest_unknown" | "may";
+  keeps: number[];
+  tagged: boolean;
+  address: string;
+  services: ("dhcp" | "dns" | "directory" | "sign_in" | "files" | "database" | "web")[];
 }
 
 export interface PulledDevice {
@@ -179,6 +255,8 @@ export interface PulledDevice {
   /** As in the inventory. Empty if that isn't known. */
   type: string;
   vlans: number[];
+  /** Set if it's about a VLAN. */
+  inVlan?: InVlan;
 }
 
 export interface PulledGroup {
@@ -203,6 +281,9 @@ export interface PulledGroup {
   /** Also finds those that have left. Empty if it would find others too. */
   query: string;
   ports: string[];
+  /** If it's about a VLAN: how many of them keep another one, and in which of the two parts they'd be. */
+  lose?: number;
+  part?: number;
 }
 
 export interface PulledGateway {
@@ -224,6 +305,8 @@ export interface PulledGateway {
   /** The networks where nobody names a gateway, and it's only taken for it because it says that it routes. */
   guessedFor: string[];
   pulled: boolean;
+  /** Itself in the inventory, if it's about a VLAN. */
+  device?: string;
 }
 
 export interface PulledMachine {
@@ -249,6 +332,8 @@ export interface PulledMachine {
   on: string;
   onDevice: string;
   vlans: number[];
+  /** The one that it's read at. For a router, the one in the VLAN that this is about. */
+  address?: string;
 }
 
 export interface PulledWay {

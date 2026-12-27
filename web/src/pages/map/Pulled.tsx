@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { OpeningRow } from "../../parts/OpeningRow";
 import { QueryLink } from "../../parts/QueryLink";
@@ -21,34 +21,38 @@ export function PullButton({ pull }: { pull: ReturnType<typeof usePull> }) {
   const button = useRef<HTMLButtonElement>(null);
   const { asked, returning } = pull;
   useEffect(() => {
-    if (asked || !returning.current) return;
-    returning.current = false;
+    if (asked || returning.current !== "pull") return;
+    returning.current = undefined;
     button.current?.focus();
   }, [asked, returning]);
   if (asked) return null;
   return (
-    <button ref={button} className="word" type="button" onClick={pull.ask}>
+    <button ref={button} className="word" type="button" onClick={() => pull.ask()}>
       What if I pull this?
     </button>
   );
 }
 
-/** Whether somebody has asked about what's chosen now. Once something else is, they haven't yet. */
+/** Whether somebody has asked about what's chosen now, and about which VLAN if it's only that. Once something else is chosen, they haven't yet. */
 export function usePull(about: string) {
-  const [asked, setAsked] = useState<string>();
-  /** Set once somebody has put it back: the focus goes to the button that they asked with. */
-  const returning = useRef(false);
+  const [asked, setAsked] = useState<{ about: string; vlan?: number }>();
+  /** Set once somebody has put it back: the focus goes to the button that they asked with. For a VLAN's, that's its number. */
+  const returning = useRef<number | "pull">(undefined);
+  const now = asked?.about === about ? asked : undefined;
   return {
-    asked: asked === about,
+    asked: now !== undefined,
+    vlan: now?.vlan,
     returning,
-    ask() {
-      returning.current = false;
-      setAsked(about);
+    ask(vlan?: number) {
+      returning.current = undefined;
+      setAsked({ about, vlan });
     },
     close() {
-      returning.current = true;
+      returning.current = now?.vlan ?? "pull";
       setAsked(undefined);
     },
+    /** Because somebody asks about something else. */
+    leave: () => setAsked(undefined),
   };
 }
 
@@ -59,10 +63,12 @@ export interface Cut {
   port(name: string): boolean;
 }
 
-export function cutBy({ behind, groups, eyes }: Pulled, map: SiteMap, root: string): Cut {
+export function cutBy({ behind, groups, eyes, off: vlan }: Pulled, map: SiteMap, root: string): Cut {
   const off = new Set(eyes.filter((e) => !e.unknown).map((e) => e.name));
   const nodes = new Set([...behind.filter((m) => !m.wayUnknown).map((m) => m.node), ...map.nodes.filter((n) => n.kind === "eye" && off.has(n.name)).map((n) => n.id)]);
   const ports = new Set(groups.filter((g) => g.node === root && !g.may).flatMap((g) => g.ports));
+  // Without a VLAN, every machine is still there.
+  if (vlan) return { node: () => false, port: (name) => ports.has(name) };
   return { node: (id) => nodes.has(id), port: (name) => nodes.has(root) || ports.has(name) };
 }
 
@@ -73,12 +79,30 @@ interface Props {
   close(): void;
 }
 
+/** Who would be cut off, and where they are. */
+export const PulledAnswer = ({ pick, what, close }: Props) => (
+  <Asked pick={pick} title={`If you pull ${what}`} back="Put it back" waiting="Working out who would be cut off…" close={close}>
+    {(data) => <Answer data={data} />}
+  </Asked>
+);
+
+interface AskedProps {
+  pick: Pick;
+  title: string;
+  /** What the button that ends it is called. */
+  back: string;
+  waiting: string;
+  close(): void;
+  children(data: Pulled): ReactNode;
+}
+
 /**
- * Who would be cut off, and where they are. The bar stays in sight for as long as things are hollow that are there, because hollow means gone
+ * What would be if something were gone. The bar stays in sight for as long as things are hollow that are there, because hollow means gone
  * everywhere else.
  */
-export function PulledAnswer({ pick, what, close }: Props) {
-  const { data, error, refetch } = useQuery(pullQuery(useMapApi(), pick));
+export function Asked({ pick, title, back, waiting, close, children }: AskedProps) {
+  // Asking about another part of the same VLAN doesn't empty the page meanwhile.
+  const { data, error, refetch, isPlaceholderData } = useQuery({ ...pullQuery(useMapApi(), pick), placeholderData: pick.vlan === undefined ? undefined : keepPreviousData });
   // Escape ends it from anywhere, also from the drawing.
   const end = useEffectEvent(close);
   useEffect(() => {
@@ -97,10 +121,10 @@ export function PulledAnswer({ pick, what, close }: Props) {
     <>
       <div className="pulled__bar bleed">
         <p>
-          <strong>If you pull {what}</strong>
+          <strong>{title}</strong>
         </p>
         <button className="word" type="button" onClick={close}>
-          Put it back
+          {back}
         </button>
       </div>
       <section
@@ -109,13 +133,13 @@ export function PulledAnswer({ pick, what, close }: Props) {
           section.current = element;
           arrival.ref(element);
         }}
-        className="pulled" aria-label={`If you pull ${what}`}>
+        className="pulled" aria-label={title} aria-busy={isPlaceholderData}>
         {data ? (
-          <Answer data={data} />
+          children(data)
         ) : error ? (
           <ErrorNotice error={error} onRetry={() => void refetch()} />
         ) : (
-          <p role="status">Working out who would be cut off…</p>
+          <p role="status">{waiting}</p>
         )}
       </section>
     </>
@@ -150,11 +174,11 @@ function Answer({ data }: { data: Pulled }) {
 }
 
 /** Names such as gw-office stay on one line, unless they're longer than a phone is wide. */
-const whole = (sentence: string) => sentence.split(/([^\s,]*-[^\s,]*)/).map((part, i) => (i % 2 && part.length <= 16 ? <span key={i} className="pulled__name">{part}</span> : part));
+export const whole = (sentence: string) => sentence.split(/([^\s,]*-[^\s,]*)/).map((part, i) => (i % 2 && part.length <= 16 ? <span key={i} className="pulled__name">{part}</span> : part));
 
 /** With more devices than this, only the switches are listed until somebody opens one. */
-const mostOpen = 12;
-const mostRows = 10;
+export const mostOpen = 12;
+export const mostRows = 10;
 
 function Rows({ title, rows, startOpen }: { title: string; rows: Row[]; startOpen: boolean }) {
   const [all, setAll] = useState(false);
@@ -238,7 +262,7 @@ function OneRow({ row, columns, startOpen }: { row: Row; columns: number; startO
 }
 
 /** What's on that port, as everywhere a port is named. */
-const PortLink = ({ of, port, on }: { of: string; port: string; on: string }) => (
+export const PortLink = ({ of, port, on }: { of: string; port: string; on: string }) => (
   <QueryLink query={of && addTerm(termFor("switch", of), termFor("switch.port", port))} label={`${visible(port)} of ${visible(on)}`}>
     <Untrusted text={port} />
   </QueryLink>

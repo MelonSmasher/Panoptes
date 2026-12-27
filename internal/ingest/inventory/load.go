@@ -104,15 +104,17 @@ const readThere = `(a.address_space_id, a.ip) IN (SELECT d.address_space_id, d.a
 // Whoever answers in its place can make up such a list, or gives its own. So the list has to come from the SNMPv3 engine
 // that the login is for, on hardware that nothing contradicts (see noteHardware) and that isn't a part of a stack that
 // has split, and at least one of the MACs has to be a maker-assigned one of the device's own. If that isn't so, nothing is shared, and two who answer there are in dispute.
+// One that somebody has set by hand can have started again without having said anything of its hardware yet. That contradicts nothing. See stillSet.
 //
 // A device that's read with a community string can leave out the MAC that it answers with. If that's the one that its login has been approved
 // for, it counts as well, also if it's on a device of its own because it was seen at another address, such as an IPv6 one. A pair has two, and
 // they're two devices.
 var routerShares = `CASE WHEN a.router_device_id IS NOT NULL AND ` + readThere + ` THEN ARRAY(SELECT n.mac FROM infrastructure_devices d
 		JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id) JOIN infrastructure_state t USING (org_id, infrastructure_device_id)
-		JOIN LATERAL (SELECT h.engine_id, h.last_at, h.unclear_since, h.part_since FROM infrastructure_hardware h
+		JOIN LATERAL (SELECT h.engine_id, h.last_at, h.unclear_since, h.part_since, h.part_serials, h.part_ports FROM infrastructure_hardware h
 			WHERE h.org_id = d.org_id AND h.infrastructure_device_id = d.infrastructure_device_id ORDER BY h.first_at DESC LIMIT 1) h
-			ON h.engine_id = s.engine_id AND h.last_at >= t.interfaces_at AND h.unclear_since IS NULL AND h.part_since IS NULL
+			ON h.engine_id = s.engine_id AND h.last_at >= t.interfaces_at AND h.unclear_since IS NULL
+				AND (h.part_since IS NULL OR NOT d.by_network AND h.part_serials = '{}' AND h.part_ports = '{}')
 		JOIN infrastructure_interfaces n ON n.org_id = d.org_id AND n.infrastructure_device_id = d.infrastructure_device_id
 		JOIN device_macs m ON m.org_id = n.org_id AND m.mac = n.mac AND m.device_id <> a.router_device_id AND (m.address_space_id = a.address_space_id
 			OR m.address_space_id = '' AND NOT EXISTS (SELECT 1 FROM device_macs x WHERE x.org_id = m.org_id AND x.mac = m.mac AND x.address_space_id = a.address_space_id))

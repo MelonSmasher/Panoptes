@@ -7,6 +7,8 @@ export interface FacePort {
   used: boolean;
   /** What's in it is new or wrong. The words next to it say which. */
   marked?: boolean;
+  /** It would be cut off, so what's marked is hollow too. */
+  off?: boolean;
 }
 
 /** What there is to see of a switch from the front, in its own order. */
@@ -80,7 +82,7 @@ export function Face({ front, chosen, size = "small" }: Props) {
     <svg className={`face face--${size}`} viewBox={`0 0 ${width} ${total}`} width={width} height={total} aria-hidden="true">
       {cells.map((c) =>
         c.marked ? (
-          <path key={c.name} className="face__marked" d={cut({ ...c, y: c.y + down(c.y) }, tall)} />
+          <path key={c.name} className={c.off ? "face__marked face__marked--off" : "face__marked"} d={c.off ? cut({ ...c, x: c.x + 0.5, y: c.y + down(c.y) + 0.5, width: c.width - 1 }, tall - 1) : cut({ ...c, y: c.y + down(c.y) }, tall)} />
         ) : c.used || c === mine ? (
           <rect key={c.name} className={c === mine ? "face__chosen" : "face__used"} x={c.x} y={c.y + down(c.y)} width={c.width} height={tall} />
         ) : (

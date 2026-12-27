@@ -26,6 +26,8 @@ type Try struct {
 	// SingleApproved says that the address, or the device with an open binding there, is read as a single device
 	// (printer, battery backup or storage box).
 	SingleApproved bool
+	// Elsewhere says that the eye is in another network than before.
+	Elsewhere bool
 }
 
 // ReadWell is an SQL condition: the login of the device d works, by what its eye has read last. What a device is comes first and every hour, so
@@ -83,7 +85,8 @@ func Tries(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Try, error
 		aboutAddress("t.address_space_id", "t.ip")+`, `+inNetwork("t.address_space_id", "t.ip", "t.eye_id", "t.login_id")+`,
 			EXISTS (SELECT 1 FROM single_approvals sa WHERE sa.org_id = $1
 				AND ((sa.address_space_id = t.address_space_id AND sa.ip = t.ip)
-					OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = t.address_space_id AND b.ip = t.ip AND b.closed_at IS NULL AND b.device_id = sa.device_id)))
+					OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = t.address_space_id AND b.ip = t.ip AND b.closed_at IS NULL AND b.device_id = sa.device_id))),
+			`+Elsewhere("$1", "t.eye_id")+`
 		FROM gear_tries t JOIN snmp_logins l USING (org_id, login_id) JOIN management_networks m USING (org_id, management_network_id)
 		WHERE t.org_id = $1 AND t.state = 'trying' AND ($2 = '' OR t.eye_id = $2) ORDER BY t.try_id COLLATE "C"`, orgID, eyeID)
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Try, error) {
@@ -94,7 +97,7 @@ func Tries(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Try, error
 		if err := row.Scan(slices.Concat(
 			[]any{&t.ID, &t.Eye, &t.LoginID, &t.Space, &t.NetworkID, &t.At, &t.Engine, &t.Made, &t.Pressed, &t.Stale, &t.Deleted, &v3, &encrypted, &t.LeftAlone, &paired, &t.EyeLetIn, &t.EyeSaysWhere},
 			aboutAddressDest(&t.Asked),
-			[]any{&in, &n.HasLogin, &n.HasEye, &t.SingleApproved},
+			[]any{&in, &n.HasLogin, &n.HasEye, &t.SingleApproved, &t.Elsewhere},
 		)...); err != nil {
 			return t, err
 		}
@@ -124,6 +127,9 @@ func Tries(ctx context.Context, q db.Querier, orgID, eyeID string) ([]Try, error
 // MayTry is May for a try. This is only for SNMPv3 with encryption: nobody has pressed for a MAC address here, which every
 // community string takes.
 func MayTry(t Try) Reason {
+	if t.Elsewhere {
+		return AnotherNetwork
+	}
 	if t.Login == V2C {
 		return V2CWaits
 	}

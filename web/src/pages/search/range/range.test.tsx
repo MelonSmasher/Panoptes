@@ -72,8 +72,7 @@ test("says whose word it relies on, what's missing, and lets editors confirm rea
   });
   await screen.findByRole("heading", { level: 1 });
   const text = document.querySelector("main")!.textContent!;
-  expect(text).toContain("There's no DHCP here.");
-  expect(screen.getByText("There's no DHCP here.").title).toBe("kim said so 5 days ago");
+  expect((await screen.findByText("There's no DHCP here.")).title).toBe("kim said so 5 days ago");
   expect(screen.getByText("All devices here can reach each other.").title).toBe("sam said so 5 days ago");
   expect(text).toContain("Nothing here looks free yet. 7 more days still have to count. What was said about DHCP is too old.");
   expect(row(/^192\.0\.2\.0/).textContent).toContain("No host can have it");
@@ -438,6 +437,60 @@ test("what's red on the first page is red here, with why, and it says if that is
   cleanup();
   with_({ wrong: 30, marks: [mark] });
   expect(await screen.findByText("There's more that's new or wrong than what's red here.")).toBeTruthy();
+});
+
+test("a server's own list says what DHCP gives out if nobody has, and who else does", async () => {
+  const listed = { spans: [{ first: "192.0.2.4", last: "192.0.2.5" }], servers: ["DHCP East", "DHCP West"], others: [] };
+  const by = { id: "u", name: "kim" };
+  const context = async (more: Partial<RangeAddresses>) => {
+    cleanup();
+    renderSearch("/range/r1", { rangeAddresses: async () => range({ dhcpPart: undefined, dhcpHeard: { first: "192.0.2.5", last: "192.0.2.5" }, ...more }) });
+    await screen.findByRole("heading", { level: 1 });
+    if (!more.dhcpListed || more.dhcpListed.servers.length > 0) await screen.findByText(/^DHCP gives out/);
+    return [...document.querySelectorAll(".range__context p")].map((p) => p.textContent);
+  };
+  expect(await context({ dhcpListed: listed })).toEqual(["DHCP gives out 192.0.2.4 to 192.0.2.5."]);
+  expect(screen.getByText("DHCP gives out 192.0.2.4 to 192.0.2.5.").title).toBe("DHCP East and DHCP West say so");
+  // It's also there if somebody's word doesn't count any more, and then that one isn't.
+  expect(await context({ dhcpPart: { spans: [], by, at: new Date() }, dhcpListed: { ...listed, servers: ["DHCP East"] } })).toEqual(["DHCP gives out 192.0.2.4 to 192.0.2.5."]);
+  expect(screen.getByText("DHCP gives out 192.0.2.4 to 192.0.2.5.").title).toBe("DHCP East says so");
+  expect((await context({ dhcpListed: { ...listed, others: ["192.0.2.9"] }, lacks: ["dhcp_other"] }))[1]).toBe("Nothing here looks free yet. 192.0.2.9 gives out addresses here too.");
+  expect((await context({ dhcpListed: { ...listed, others: ["192.0.2.9", "DHCP North"] }, lacks: ["dhcp_other"] }))[1]).toBe("Nothing here looks free yet. 192.0.2.9 and DHCP North give out addresses here too.");
+  expect((await context({ dhcpListed: listed, lacks: ["dhcp_other"] }))[1]).toBe("Nothing here looks free yet. Another DHCP server gives out addresses here too.");
+  const old = { dhcpListed: { spans: [], servers: [], others: ["DHCP East"] }, lacks: ["dhcp_outdated" as const] };
+  expect(await context(old)).toEqual(["Nothing here looks free yet. The list of DHCP East is too old."]);
+  // Nor does it say what somebody said, if that's too old as well.
+  expect(await context({ ...old, dhcpPart: { spans: [{ first: "192.0.2.4", last: "192.0.2.5" }], by, at: new Date() } })).toEqual(["Nothing here looks free yet. The list of DHCP East is too old."]);
+  const many = Array.from({ length: 9 }, (_, i) => ({ first: `192.0.2.${10 * i}`, last: `192.0.2.${10 * i}` }));
+  expect((await context({ dhcpListed: { ...listed, spans: many } }))[0]).toBe("DHCP gives out 192.0.2.0, 192.0.2.10, 192.0.2.20, 192.0.2.30, 192.0.2.40, and 4 more parts.");
+});
+
+test("the page says once which addresses DHCP gives out", async () => {
+  const lines = async (first: string, last: string, block = "198.51.100.0/24") => {
+    cleanup();
+    const dhcpListed = { spans: [{ first, last }], servers: ["DHCP East"], others: [] };
+    renderSearch("/range/range_warehouse", { rangeAddresses: async () => range({ cidr: "198.51.100.0/24", block, dhcpPart: undefined, dhcpListed }) });
+    await screen.findByRole("list", { name: "What DHCP has given out" });
+    return document.querySelector(".range__context")?.textContent;
+  };
+  expect(await lines("198.51.100.10", "198.51.100.209")).toBeUndefined();
+  expect(await lines("198.51.100.10", "198.51.100.99")).toBe("DHCP gives out 198.51.100.10 to 198.51.100.99.");
+  // Only a part of a larger range is on the page.
+  expect(await lines("198.51.100.10", "198.51.100.127", "198.51.100.0/25")).toBeUndefined();
+  expect(await lines("198.51.100.128", "198.51.100.209", "198.51.100.128/25")).toBeUndefined();
+  expect(await lines("198.51.100.128", "198.51.100.200", "198.51.100.128/25")).toBe("DHCP gives out 198.51.100.128 to 198.51.100.200.");
+});
+
+test("what DHCP gives to devices as their gateway or DNS server says so, and nobody can reserve it", async () => {
+  renderSearch("/range/r1", { rangeAddresses: async () => range({ stretches: [
+    stretch({ first: "192.0.2.1", last: "192.0.2.1", state: "unsure", doubt: "gateway" }),
+    stretch({ first: "192.0.2.2", last: "192.0.2.3", state: "unsure", doubt: "dns_server" }),
+    stretch({ first: "192.0.2.4", last: "192.0.2.4", state: "unsure", doubt: "listed", on: "2026-12-20" }),
+  ] }) });
+  await screen.findByRole("heading", { level: 1 });
+  expect(rows()[0]).toBe("192.0.2.1Gateway, by DHCP");
+  expect(rows()[1]).toBe("192.0.2.2 to .32 addressesDNS server, by DHCP");
+  expect(screen.getAllByRole("button", { name: /^Reserve (?!addresses)|^Reserve$/ })).toHaveLength(1);
 });
 
 test("that nobody has said what DHCP gives out is there once, with what follows from it", async () => {

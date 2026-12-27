@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/api/v1/address.proto.
  */
 export const file_panoptes_api_v1_address: GenFile = /*@__PURE__*/
-  fileDesc("Ch1wYW5vcHRlcy9hcGkvdjEvYWRkcmVzcy5wcm90bxIPcGFub3B0ZXMuYXBpLnYxIlkKF1Jlc2VydmVBZGRyZXNzZXNSZXF1ZXN0EhAKCHJhbmdlX2lkGAEgASgJEg0KBWZpcnN0GAIgASgJEgwKBGxhc3QYAyABKAkSDwoHcHVycG9zZRgEIAEoCSJNChhSZXNlcnZlQWRkcmVzc2VzUmVzcG9uc2USMQoLcmVzZXJ2YXRpb24YASABKAsyHC5wYW5vcHRlcy5hcGkudjEuUmVzZXJ2YXRpb24iMgoYQ2FuY2VsUmVzZXJ2YXRpb25SZXF1ZXN0EhYKDnJlc2VydmF0aW9uX2lkGAEgASgJIhsKGUNhbmNlbFJlc2VydmF0aW9uUmVzcG9uc2UidgoSU2V0RGhjcFBhcnRSZXF1ZXN0EhAKCHJhbmdlX2lkGAEgASgJEisKBXNwYW5zGAIgAygLMhwucGFub3B0ZXMuYXBpLnYxLkFkZHJlc3NTcGFuEg8KB3Vua25vd24YAyABKAgSEAoIcmV2aXNpb24YBCABKAkiFQoTU2V0RGhjcFBhcnRSZXNwb25zZSI9ChZTZXRBbGxSZWFjaGFibGVSZXF1ZXN0EhAKCHJhbmdlX2lkGAEgASgJEhEKCXJlYWNoYWJsZRgCIAEoCCIZChdTZXRBbGxSZWFjaGFibGVSZXNwb25zZSJaCgxBbGxSZWFjaGFibGUSIgoCYnkYASABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSJgoCYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjUKFUxldEdvT2ZBZGRyZXNzUmVxdWVzdBIQCghyYW5nZV9pZBgBIAEoCRIKCgJpcBgCIAEoCSIYChZMZXRHb09mQWRkcmVzc1Jlc3BvbnNlIjIKEkxvb2tVcE5hbWVzUmVxdWVzdBIQCghyYW5nZV9pZBgBIAEoCRIKCgJpcBgCIAEoCSJPChNMb29rVXBOYW1lc1Jlc3BvbnNlEg0KBW5hbWVzGAEgAygJEhIKCnVuYW5zd2VyZWQYAiABKAgSFQoNbm9ib2R5X3RvX2FzaxgDIAEoCCKfAQoLUmVzZXJ2YXRpb24SFgoOcmVzZXJ2YXRpb25faWQYASABKAkSDQoFZmlyc3QYAiABKAkSDAoEbGFzdBgDIAEoCRIPCgdwdXJwb3NlGAQgASgJEiIKAmJ5GAUgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEiYKAmF0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIqCgtBZGRyZXNzU3BhbhINCgVmaXJzdBgBIAEoCRIMCgRsYXN0GAIgASgJIpUBCghEaGNwUGFydBIrCgVzcGFucxgBIAMoCzIcLnBhbm9wdGVzLmFwaS52MS5BZGRyZXNzU3BhbhIiCgJieRgCIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBImCgJhdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV2aXNpb24YBCABKAkiPAoZTGlzdFJhbmdlQWRkcmVzc2VzUmVxdWVzdBIQCghyYW5nZV9pZBgBIAEoCRINCgVibG9jaxgCIAEoCSLXBgoaTGlzdFJhbmdlQWRkcmVzc2VzUmVzcG9uc2USDAoEY2lkchgBIAEoCRIkCgRzaXRlGAIgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEi0KDWFkZHJlc3Nfc3BhY2UYAyABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSEwoLd2luZG93X2RheXMYBCABKA0SLQoGYmxvY2tzGAUgAygLMh0ucGFub3B0ZXMuYXBpLnYxLkFkZHJlc3NCbG9jaxINCgVibG9jaxgGIAEoCRIyCglzdHJldGNoZXMYByADKAsyHy5wYW5vcHRlcy5hcGkudjEuQWRkcmVzc1N0cmV0Y2gSLAoJZGhjcF9wYXJ0GAggASgLMhkucGFub3B0ZXMuYXBpLnYxLkRoY3BQYXJ0EjAKCmRoY3BfaGVhcmQYCSABKAsyHC5wYW5vcHRlcy5hcGkudjEuQWRkcmVzc1NwYW4SPwoFbGFja3MYCiADKA4yMC5wYW5vcHRlcy5hcGkudjEuTGlzdFJhbmdlQWRkcmVzc2VzUmVzcG9uc2UuTGFjaxIRCglkYXlzX2xlZnQYCyABKA0SNAoNYWxsX3JlYWNoYWJsZRgMIAEoCzIdLnBhbm9wdGVzLmFwaS52MS5BbGxSZWFjaGFibGUSFwoPcmVsaWVkX29uX3JlYWNoGA0gASgIEg4KBnJvdXRlZBgOIAEoCBIVCg1kaGNwX3JldmlzaW9uGA8gASgJIqQCCgRMYWNrEhQKEExBQ0tfVU5TUEVDSUZJRUQQABITCg9MQUNLX05PX05FVFdPUksQARIVChFMQUNLX0RIQ1BfVU5LTk9XThACEhYKEkxBQ0tfREhDUF9PVVREQVRFRBADEhYKEkxBQ0tfUk9VVEVSX1VOUkVBRBAEEhkKFUxBQ0tfUk9VVEVSX1NUQVJUTEVTUxAFEhUKEUxBQ0tfUk9VVEVSX09USEVSEAYSGAoUTEFDS19ST1VURVJfVU5URVNURUQQBxITCg9MQUNLX0tFUFRfQVBBUlQQCBIaChZMQUNLX05PQk9EWV9TQVlTX1JFQUNIEAkSFgoSTEFDS19OT1RfTE9PS0VEX0FUEAoSFQoRTEFDS19UT09fRkVXX0RBWVMQCyJ5CgxBZGRyZXNzQmxvY2sSDAoEY2lkchgBIAEoCRIOCgZpbl91c2UYAiABKA0SCwoDaGFkGAMgASgNEg4KBnVuc3VyZRgEIAEoDRIOCgZzaWxlbnQYBSABKA0SEAoIcmVzZXJ2ZWQYBiABKA0SDAoEZGhjcBgHIAEoDSLgBwoOQWRkcmVzc1N0cmV0Y2gSDQoFZmlyc3QYASABKAkSDAoEbGFzdBgCIAEoCRI0CgVzdGF0ZRgDIAEoDjIlLnBhbm9wdGVzLmFwaS52MS5BZGRyZXNzU3RyZXRjaC5TdGF0ZRI2CgZob2xkZXIYBCABKA4yJi5wYW5vcHRlcy5hcGkudjEuQWRkcmVzc1N0cmV0Y2guSG9sZGVyEjQKBWRvdWJ0GAUgASgOMiUucGFub3B0ZXMuYXBpLnYxLkFkZHJlc3NTdHJldGNoLkRvdWJ0EiMKA3dobxgGIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBILCgNtYWMYByABKAkSMAoMbGFzdF9zZWVuX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIKCgJvbhgJIAEoCRINCgVzaW5jZRgKIAEoCRITCgtkYXlzX2xvb2tlZBgLIAEoDRITCgtsb25nZXN0X2dhcBgMIAEoDRIxCgtyZXNlcnZhdGlvbhgNIAEoCzIcLnBhbm9wdGVzLmFwaS52MS5SZXNlcnZhdGlvbhISCgpsb29rc19mcmVlGA4gASgIEhIKCmZyZWVfc2luY2UYDyABKAkSDwoHbm9faG9zdBgQIAEoCBI0ChByZW1lbWJlcmVkX3NpbmNlGBEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKHAQoFU3RhdGUSFQoRU1RBVEVfVU5TUEVDSUZJRUQQABIQCgxTVEFURV9JTl9VU0UQARINCglTVEFURV9IQUQQAhIQCgxTVEFURV9VTlNVUkUQAxIQCgxTVEFURV9TSUxFTlQQBBISCg5TVEFURV9SRVNFUlZFRBAFEg4KClNUQVRFX0RIQ1AQBiKHAQoGSG9sZGVyEhYKEkhPTERFUl9VTlNQRUNJRklFRBAAEhEKDUhPTERFUl9ERVZJQ0UQARIOCgpIT0xERVJfRVlFEAISEQoNSE9MREVSX1JPVVRFUhADEhoKFkhPTERFUl9WSVJUVUFMX0dBVEVXQVkQBBITCg9IT0xERVJfU09NRUJPRFkQBSKtAQoFRG91YnQSFQoRRE9VQlRfVU5TUEVDSUZJRUQQABIQCgxET1VCVF9MSVNURUQQARIRCg1ET1VCVF9FTlRFUkVEEAISEAoMRE9VQlRfTEVBU0VEEAMSEwoPRE9VQlRfQVNLRURfRk9SEAQSFAoQRE9VQlRfU1BPS0VOX0ZPUhAFEhIKDkRPVUJUX0xFRlRfT1VUEAYSFwoTRE9VQlRfTk9UX0xPT0tFRF9BVBAHInkKGUxpc3RBZGRyZXNzSG9sZGVyc1JlcXVlc3QSCgoCaXAYASABKAkSGAoQYWRkcmVzc19zcGFjZV9pZBgCIAEoCRImCgJhdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGY3Vyc29yGAQgASgJIpgCChpMaXN0QWRkcmVzc0hvbGRlcnNSZXNwb25zZRIvCgdob2xkZXJzGAEgAygLMh4ucGFub3B0ZXMuYXBpLnYxLkFkZHJlc3NIb2xkZXISEwoLbmV4dF9jdXJzb3IYAiABKAkSLgoGb3RoZXJzGAMgAygLMh4ucGFub3B0ZXMuYXBpLnYxLkFkZHJlc3NIb2xkZXISNAoJdW53YXRjaGVkGAQgAygLMiEucGFub3B0ZXMuYXBpLnYxLlVud2F0Y2hlZEFkZHJlc3MSGgoSd2F0Y2hpbmdfZm9yZ290dGVuGAUgASgIEjIKCmFsc29fdXNpbmcYBiADKAsyHi5wYW5vcHRlcy5hcGkudjEuQWRkcmVzc0hvbGRlciK5AQoQVW53YXRjaGVkQWRkcmVzcxItCg1hZGRyZXNzX3NwYWNlGAEgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEigKBGZyb20YAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKAnRvGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIkCgRleWVzGAQgAygLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkItoDCg1BZGRyZXNzSG9sZGVyEiYKBmRldmljZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIPCgdyZXRpcmVkGAIgASgIEi0KDWFkZHJlc3Nfc3BhY2UYAyABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSCwoDbWFjGAQgASgJEigKBGZyb20YBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoCdG8YByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDWVuZGVkX2JlY2F1c2UYCCABKAkSEQoJY29udGVzdGVkGAkgASgIEg8KB2NlcnRhaW4YCiABKAgSLwoLc2Vlbl9iZWZvcmUYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnNlZW5fYWZ0ZXIYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjQKEHJlbWVtYmVyZWRfc2luY2UYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wMsAGCg5BZGRyZXNzU2VydmljZRJtChJMaXN0QWRkcmVzc0hvbGRlcnMSKi5wYW5vcHRlcy5hcGkudjEuTGlzdEFkZHJlc3NIb2xkZXJzUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5MaXN0QWRkcmVzc0hvbGRlcnNSZXNwb25zZRJtChJMaXN0UmFuZ2VBZGRyZXNzZXMSKi5wYW5vcHRlcy5hcGkudjEuTGlzdFJhbmdlQWRkcmVzc2VzUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5MaXN0UmFuZ2VBZGRyZXNzZXNSZXNwb25zZRJnChBSZXNlcnZlQWRkcmVzc2VzEigucGFub3B0ZXMuYXBpLnYxLlJlc2VydmVBZGRyZXNzZXNSZXF1ZXN0GikucGFub3B0ZXMuYXBpLnYxLlJlc2VydmVBZGRyZXNzZXNSZXNwb25zZRJqChFDYW5jZWxSZXNlcnZhdGlvbhIpLnBhbm9wdGVzLmFwaS52MS5DYW5jZWxSZXNlcnZhdGlvblJlcXVlc3QaKi5wYW5vcHRlcy5hcGkudjEuQ2FuY2VsUmVzZXJ2YXRpb25SZXNwb25zZRJYCgtTZXREaGNwUGFydBIjLnBhbm9wdGVzLmFwaS52MS5TZXREaGNwUGFydFJlcXVlc3QaJC5wYW5vcHRlcy5hcGkudjEuU2V0RGhjcFBhcnRSZXNwb25zZRJkCg9TZXRBbGxSZWFjaGFibGUSJy5wYW5vcHRlcy5hcGkudjEuU2V0QWxsUmVhY2hhYmxlUmVxdWVzdBooLnBhbm9wdGVzLmFwaS52MS5TZXRBbGxSZWFjaGFibGVSZXNwb25zZRJhCg5MZXRHb09mQWRkcmVzcxImLnBhbm9wdGVzLmFwaS52MS5MZXRHb09mQWRkcmVzc1JlcXVlc3QaJy5wYW5vcHRlcy5hcGkudjEuTGV0R29PZkFkZHJlc3NSZXNwb25zZRJYCgtMb29rVXBOYW1lcxIjLnBhbm9wdGVzLmFwaS52MS5Mb29rVXBOYW1lc1JlcXVlc3QaJC5wYW5vcHRlcy5hcGkudjEuTG9va1VwTmFtZXNSZXNwb25zZULAAQoTY29tLnBhbm9wdGVzLmFwaS52MUIMQWRkcmVzc1Byb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9hcGkvdjE7YXBpdjGiAgNQQViqAg9QYW5vcHRlcy5BcGkuVjHKAg9QYW5vcHRlc1xBcGlcVjHiAhtQYW5vcHRlc1xBcGlcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6QXBpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
+  fileDesc("Ch1wYW5vcHRlcy9hcGkvdjEvYWRkcmVzcy5wcm90bxIPcGFub3B0ZXMuYXBpLnYxIlkKF1Jlc2VydmVBZGRyZXNzZXNSZXF1ZXN0EhAKCHJhbmdlX2lkGAEgASgJEg0KBWZpcnN0GAIgASgJEgwKBGxhc3QYAyABKAkSDwoHcHVycG9zZRgEIAEoCSJNChhSZXNlcnZlQWRkcmVzc2VzUmVzcG9uc2USMQoLcmVzZXJ2YXRpb24YASABKAsyHC5wYW5vcHRlcy5hcGkudjEuUmVzZXJ2YXRpb24iMgoYQ2FuY2VsUmVzZXJ2YXRpb25SZXF1ZXN0EhYKDnJlc2VydmF0aW9uX2lkGAEgASgJIhsKGUNhbmNlbFJlc2VydmF0aW9uUmVzcG9uc2UidgoSU2V0RGhjcFBhcnRSZXF1ZXN0EhAKCHJhbmdlX2lkGAEgASgJEisKBXNwYW5zGAIgAygLMhwucGFub3B0ZXMuYXBpLnYxLkFkZHJlc3NTcGFuEg8KB3Vua25vd24YAyABKAgSEAoIcmV2aXNpb24YBCABKAkiFQoTU2V0RGhjcFBhcnRSZXNwb25zZSI9ChZTZXRBbGxSZWFjaGFibGVSZXF1ZXN0EhAKCHJhbmdlX2lkGAEgASgJEhEKCXJlYWNoYWJsZRgCIAEoCCIZChdTZXRBbGxSZWFjaGFibGVSZXNwb25zZSJaCgxBbGxSZWFjaGFibGUSIgoCYnkYASABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSJgoCYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjUKFUxldEdvT2ZBZGRyZXNzUmVxdWVzdBIQCghyYW5nZV9pZBgBIAEoCRIKCgJpcBgCIAEoCSIYChZMZXRHb09mQWRkcmVzc1Jlc3BvbnNlIjIKEkxvb2tVcE5hbWVzUmVxdWVzdBIQCghyYW5nZV9pZBgBIAEoCRIKCgJpcBgCIAEoCSJPChNMb29rVXBOYW1lc1Jlc3BvbnNlEg0KBW5hbWVzGAEgAygJEhIKCnVuYW5zd2VyZWQYAiABKAgSFQoNbm9ib2R5X3RvX2FzaxgDIAEoCCKfAQoLUmVzZXJ2YXRpb24SFgoOcmVzZXJ2YXRpb25faWQYASABKAkSDQoFZmlyc3QYAiABKAkSDAoEbGFzdBgDIAEoCRIPCgdwdXJwb3NlGAQgASgJEiIKAmJ5GAUgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEiYKAmF0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIqCgtBZGRyZXNzU3BhbhINCgVmaXJzdBgBIAEoCRIMCgRsYXN0GAIgASgJIpUBCghEaGNwUGFydBIrCgVzcGFucxgBIAMoCzIcLnBhbm9wdGVzLmFwaS52MS5BZGRyZXNzU3BhbhIiCgJieRgCIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBImCgJhdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV2aXNpb24YBCABKAkicgoKRGhjcExpc3RlZBIrCgVzcGFucxgBIAMoCzIcLnBhbm9wdGVzLmFwaS52MS5BZGRyZXNzU3BhbhInCgdzZXJ2ZXJzGAIgAygLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEg4KBm90aGVycxgDIAMoCSI8ChlMaXN0UmFuZ2VBZGRyZXNzZXNSZXF1ZXN0EhAKCHJhbmdlX2lkGAEgASgJEg0KBWJsb2NrGAIgASgJIp4HChpMaXN0UmFuZ2VBZGRyZXNzZXNSZXNwb25zZRIMCgRjaWRyGAEgASgJEiQKBHNpdGUYAiABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSLQoNYWRkcmVzc19zcGFjZRgDIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBITCgt3aW5kb3dfZGF5cxgEIAEoDRItCgZibG9ja3MYBSADKAsyHS5wYW5vcHRlcy5hcGkudjEuQWRkcmVzc0Jsb2NrEg0KBWJsb2NrGAYgASgJEjIKCXN0cmV0Y2hlcxgHIAMoCzIfLnBhbm9wdGVzLmFwaS52MS5BZGRyZXNzU3RyZXRjaBIsCglkaGNwX3BhcnQYCCABKAsyGS5wYW5vcHRlcy5hcGkudjEuRGhjcFBhcnQSMAoKZGhjcF9oZWFyZBgJIAEoCzIcLnBhbm9wdGVzLmFwaS52MS5BZGRyZXNzU3BhbhI/CgVsYWNrcxgKIAMoDjIwLnBhbm9wdGVzLmFwaS52MS5MaXN0UmFuZ2VBZGRyZXNzZXNSZXNwb25zZS5MYWNrEhEKCWRheXNfbGVmdBgLIAEoDRI0Cg1hbGxfcmVhY2hhYmxlGAwgASgLMh0ucGFub3B0ZXMuYXBpLnYxLkFsbFJlYWNoYWJsZRIXCg9yZWxpZWRfb25fcmVhY2gYDSABKAgSDgoGcm91dGVkGA4gASgIEhUKDWRoY3BfcmV2aXNpb24YDyABKAkSMAoLZGhjcF9saXN0ZWQYECABKAsyGy5wYW5vcHRlcy5hcGkudjEuRGhjcExpc3RlZCK5AgoETGFjaxIUChBMQUNLX1VOU1BFQ0lGSUVEEAASEwoPTEFDS19OT19ORVRXT1JLEAESFQoRTEFDS19ESENQX1VOS05PV04QAhIWChJMQUNLX0RIQ1BfT1VUREFURUQQAxIWChJMQUNLX1JPVVRFUl9VTlJFQUQQBBIZChVMQUNLX1JPVVRFUl9TVEFSVExFU1MQBRIVChFMQUNLX1JPVVRFUl9PVEhFUhAGEhgKFExBQ0tfUk9VVEVSX1VOVEVTVEVEEAcSEwoPTEFDS19LRVBUX0FQQVJUEAgSGgoWTEFDS19OT0JPRFlfU0FZU19SRUFDSBAJEhYKEkxBQ0tfTk9UX0xPT0tFRF9BVBAKEhUKEUxBQ0tfVE9PX0ZFV19EQVlTEAsSEwoPTEFDS19ESENQX09USEVSEAwieQoMQWRkcmVzc0Jsb2NrEgwKBGNpZHIYASABKAkSDgoGaW5fdXNlGAIgASgNEgsKA2hhZBgDIAEoDRIOCgZ1bnN1cmUYBCABKA0SDgoGc2lsZW50GAUgASgNEhAKCHJlc2VydmVkGAYgASgNEgwKBGRoY3AYByABKA0iiQgKDkFkZHJlc3NTdHJldGNoEg0KBWZpcnN0GAEgASgJEgwKBGxhc3QYAiABKAkSNAoFc3RhdGUYAyABKA4yJS5wYW5vcHRlcy5hcGkudjEuQWRkcmVzc1N0cmV0Y2guU3RhdGUSNgoGaG9sZGVyGAQgASgOMiYucGFub3B0ZXMuYXBpLnYxLkFkZHJlc3NTdHJldGNoLkhvbGRlchI0CgVkb3VidBgFIAEoDjIlLnBhbm9wdGVzLmFwaS52MS5BZGRyZXNzU3RyZXRjaC5Eb3VidBIjCgN3aG8YBiABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSCwoDbWFjGAcgASgJEjAKDGxhc3Rfc2Vlbl9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCgoCb24YCSABKAkSDQoFc2luY2UYCiABKAkSEwoLZGF5c19sb29rZWQYCyABKA0SEwoLbG9uZ2VzdF9nYXAYDCABKA0SMQoLcmVzZXJ2YXRpb24YDSABKAsyHC5wYW5vcHRlcy5hcGkudjEuUmVzZXJ2YXRpb24SEgoKbG9va3NfZnJlZRgOIAEoCBISCgpmcmVlX3NpbmNlGA8gASgJEg8KB25vX2hvc3QYECABKAgSNAoQcmVtZW1iZXJlZF9zaW5jZRgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAihwEKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASEAoMU1RBVEVfSU5fVVNFEAESDQoJU1RBVEVfSEFEEAISEAoMU1RBVEVfVU5TVVJFEAMSEAoMU1RBVEVfU0lMRU5UEAQSEgoOU1RBVEVfUkVTRVJWRUQQBRIOCgpTVEFURV9ESENQEAYihwEKBkhvbGRlchIWChJIT0xERVJfVU5TUEVDSUZJRUQQABIRCg1IT0xERVJfREVWSUNFEAESDgoKSE9MREVSX0VZRRACEhEKDUhPTERFUl9ST1VURVIQAxIaChZIT0xERVJfVklSVFVBTF9HQVRFV0FZEAQSEwoPSE9MREVSX1NPTUVCT0RZEAUi1gEKBURvdWJ0EhUKEURPVUJUX1VOU1BFQ0lGSUVEEAASEAoMRE9VQlRfTElTVEVEEAESEQoNRE9VQlRfRU5URVJFRBACEhAKDERPVUJUX0xFQVNFRBADEhMKD0RPVUJUX0FTS0VEX0ZPUhAEEhQKEERPVUJUX1NQT0tFTl9GT1IQBRISCg5ET1VCVF9MRUZUX09VVBAGEhcKE0RPVUJUX05PVF9MT09LRURfQVQQBxIRCg1ET1VCVF9HQVRFV0FZEAgSFAoQRE9VQlRfRE5TX1NFUlZFUhAJInkKGUxpc3RBZGRyZXNzSG9sZGVyc1JlcXVlc3QSCgoCaXAYASABKAkSGAoQYWRkcmVzc19zcGFjZV9pZBgCIAEoCRImCgJhdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGY3Vyc29yGAQgASgJIpgCChpMaXN0QWRkcmVzc0hvbGRlcnNSZXNwb25zZRIvCgdob2xkZXJzGAEgAygLMh4ucGFub3B0ZXMuYXBpLnYxLkFkZHJlc3NIb2xkZXISEwoLbmV4dF9jdXJzb3IYAiABKAkSLgoGb3RoZXJzGAMgAygLMh4ucGFub3B0ZXMuYXBpLnYxLkFkZHJlc3NIb2xkZXISNAoJdW53YXRjaGVkGAQgAygLMiEucGFub3B0ZXMuYXBpLnYxLlVud2F0Y2hlZEFkZHJlc3MSGgoSd2F0Y2hpbmdfZm9yZ290dGVuGAUgASgIEjIKCmFsc29fdXNpbmcYBiADKAsyHi5wYW5vcHRlcy5hcGkudjEuQWRkcmVzc0hvbGRlciK5AQoQVW53YXRjaGVkQWRkcmVzcxItCg1hZGRyZXNzX3NwYWNlGAEgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEigKBGZyb20YAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKAnRvGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIkCgRleWVzGAQgAygLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkItoDCg1BZGRyZXNzSG9sZGVyEiYKBmRldmljZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIPCgdyZXRpcmVkGAIgASgIEi0KDWFkZHJlc3Nfc3BhY2UYAyABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSCwoDbWFjGAQgASgJEigKBGZyb20YBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3Rfc2Vlbl9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoCdG8YByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDWVuZGVkX2JlY2F1c2UYCCABKAkSEQoJY29udGVzdGVkGAkgASgIEg8KB2NlcnRhaW4YCiABKAgSLwoLc2Vlbl9iZWZvcmUYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnNlZW5fYWZ0ZXIYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjQKEHJlbWVtYmVyZWRfc2luY2UYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wMsAGCg5BZGRyZXNzU2VydmljZRJtChJMaXN0QWRkcmVzc0hvbGRlcnMSKi5wYW5vcHRlcy5hcGkudjEuTGlzdEFkZHJlc3NIb2xkZXJzUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5MaXN0QWRkcmVzc0hvbGRlcnNSZXNwb25zZRJtChJMaXN0UmFuZ2VBZGRyZXNzZXMSKi5wYW5vcHRlcy5hcGkudjEuTGlzdFJhbmdlQWRkcmVzc2VzUmVxdWVzdBorLnBhbm9wdGVzLmFwaS52MS5MaXN0UmFuZ2VBZGRyZXNzZXNSZXNwb25zZRJnChBSZXNlcnZlQWRkcmVzc2VzEigucGFub3B0ZXMuYXBpLnYxLlJlc2VydmVBZGRyZXNzZXNSZXF1ZXN0GikucGFub3B0ZXMuYXBpLnYxLlJlc2VydmVBZGRyZXNzZXNSZXNwb25zZRJqChFDYW5jZWxSZXNlcnZhdGlvbhIpLnBhbm9wdGVzLmFwaS52MS5DYW5jZWxSZXNlcnZhdGlvblJlcXVlc3QaKi5wYW5vcHRlcy5hcGkudjEuQ2FuY2VsUmVzZXJ2YXRpb25SZXNwb25zZRJYCgtTZXREaGNwUGFydBIjLnBhbm9wdGVzLmFwaS52MS5TZXREaGNwUGFydFJlcXVlc3QaJC5wYW5vcHRlcy5hcGkudjEuU2V0RGhjcFBhcnRSZXNwb25zZRJkCg9TZXRBbGxSZWFjaGFibGUSJy5wYW5vcHRlcy5hcGkudjEuU2V0QWxsUmVhY2hhYmxlUmVxdWVzdBooLnBhbm9wdGVzLmFwaS52MS5TZXRBbGxSZWFjaGFibGVSZXNwb25zZRJhCg5MZXRHb09mQWRkcmVzcxImLnBhbm9wdGVzLmFwaS52MS5MZXRHb09mQWRkcmVzc1JlcXVlc3QaJy5wYW5vcHRlcy5hcGkudjEuTGV0R29PZkFkZHJlc3NSZXNwb25zZRJYCgtMb29rVXBOYW1lcxIjLnBhbm9wdGVzLmFwaS52MS5Mb29rVXBOYW1lc1JlcXVlc3QaJC5wYW5vcHRlcy5hcGkudjEuTG9va1VwTmFtZXNSZXNwb25zZULAAQoTY29tLnBhbm9wdGVzLmFwaS52MUIMQWRkcmVzc1Byb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9hcGkvdjE7YXBpdjGiAgNQQViqAg9QYW5vcHRlcy5BcGkuVjHKAg9QYW5vcHRlc1xBcGlcVjHiAhtQYW5vcHRlc1xBcGlcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6QXBpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
 
 /**
  * @generated from message panoptes.api.v1.ReserveAddressesRequest
@@ -407,6 +407,40 @@ export const DhcpPartSchema: GenMessage<DhcpPart> = /*@__PURE__*/
   messageDesc(file_panoptes_api_v1_address, 15);
 
 /**
+ * DhcpListed is what DHCP servers say in their own lists that they give out in a block. If there are no servers, their lists are too old.
+ *
+ * @generated from message panoptes.api.v1.DhcpListed
+ */
+export type DhcpListed = Message<"panoptes.api.v1.DhcpListed"> & {
+  /**
+   * Everything that one of them can give out, in order.
+   *
+   * @generated from field: repeated panoptes.api.v1.AddressSpan spans = 1;
+   */
+  spans: AddressSpan[];
+
+  /**
+   * @generated from field: repeated panoptes.api.v1.Named servers = 2;
+   */
+  servers: Named[];
+
+  /**
+   * Who gives out addresses there too, and hasn't said everything about it within the last hour: by name, or by address if only an eye has
+   * heard it. It's empty if nobody knows who that is.
+   *
+   * @generated from field: repeated string others = 3;
+   */
+  others: string[];
+};
+
+/**
+ * Describes the message panoptes.api.v1.DhcpListed.
+ * Use `create(DhcpListedSchema)` to create a new message.
+ */
+export const DhcpListedSchema: GenMessage<DhcpListed> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_address, 16);
+
+/**
  * @generated from message panoptes.api.v1.ListRangeAddressesRequest
  */
 export type ListRangeAddressesRequest = Message<"panoptes.api.v1.ListRangeAddressesRequest"> & {
@@ -428,7 +462,7 @@ export type ListRangeAddressesRequest = Message<"panoptes.api.v1.ListRangeAddres
  * Use `create(ListRangeAddressesRequestSchema)` to create a new message.
  */
 export const ListRangeAddressesRequestSchema: GenMessage<ListRangeAddressesRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_address, 16);
+  messageDesc(file_panoptes_api_v1_address, 17);
 
 /**
  * @generated from message panoptes.api.v1.ListRangeAddressesResponse
@@ -532,6 +566,13 @@ export type ListRangeAddressesResponse = Message<"panoptes.api.v1.ListRangeAddre
    * @generated from field: string dhcp_revision = 15;
    */
   dhcpRevision: string;
+
+  /**
+   * What DHCP servers say themselves, if that's what counts in the block because nobody's word does. Unset if none does.
+   *
+   * @generated from field: panoptes.api.v1.DhcpListed dhcp_listed = 16;
+   */
+  dhcpListed?: DhcpListed | undefined;
 };
 
 /**
@@ -539,7 +580,7 @@ export type ListRangeAddressesResponse = Message<"panoptes.api.v1.ListRangeAddre
  * Use `create(ListRangeAddressesResponseSchema)` to create a new message.
  */
 export const ListRangeAddressesResponseSchema: GenMessage<ListRangeAddressesResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_address, 17);
+  messageDesc(file_panoptes_api_v1_address, 18);
 
 /**
  * Lack is something that has to be known before an address can look free.
@@ -567,7 +608,8 @@ export enum ListRangeAddressesResponse_Lack {
   DHCP_UNKNOWN = 2,
 
   /**
-   * Somebody has, but DHCP gave out others since then, an unknown server turned up, or it's another network.
+   * Somebody has, but DHCP gave out others since then, an unknown server turned up, or it's another network. Or only a server has, and
+   * its list is too old.
    *
    * @generated from enum value: LACK_DHCP_OUTDATED = 3;
    */
@@ -626,13 +668,20 @@ export enum ListRangeAddressesResponse_Lack {
    * @generated from enum value: LACK_TOO_FEW_DAYS = 11;
    */
   TOO_FEW_DAYS = 11,
+
+  /**
+   * Only the servers' own lists say what DHCP gives out, and there's another server without one. See DhcpListed.others.
+   *
+   * @generated from enum value: LACK_DHCP_OTHER = 12;
+   */
+  DHCP_OTHER = 12,
 }
 
 /**
  * Describes the enum panoptes.api.v1.ListRangeAddressesResponse.Lack.
  */
 export const ListRangeAddressesResponse_LackSchema: GenEnum<ListRangeAddressesResponse_Lack> = /*@__PURE__*/
-  enumDesc(file_panoptes_api_v1_address, 17, 0);
+  enumDesc(file_panoptes_api_v1_address, 18, 0);
 
 /**
  * AddressBlock is how many of 256 addresses are in each state.
@@ -681,7 +730,7 @@ export type AddressBlock = Message<"panoptes.api.v1.AddressBlock"> & {
  * Use `create(AddressBlockSchema)` to create a new message.
  */
 export const AddressBlockSchema: GenMessage<AddressBlock> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_address, 18);
+  messageDesc(file_panoptes_api_v1_address, 19);
 
 /**
  * AddressStretch is addresses in a row about which the same can be said. Days are in UTC, such as 2026-11-03.
@@ -806,7 +855,7 @@ export type AddressStretch = Message<"panoptes.api.v1.AddressStretch"> & {
  * Use `create(AddressStretchSchema)` to create a new message.
  */
 export const AddressStretchSchema: GenMessage<AddressStretch> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_address, 19);
+  messageDesc(file_panoptes_api_v1_address, 20);
 
 /**
  * @generated from enum panoptes.api.v1.AddressStretch.State
@@ -864,7 +913,7 @@ export enum AddressStretch_State {
  * Describes the enum panoptes.api.v1.AddressStretch.State.
  */
 export const AddressStretch_StateSchema: GenEnum<AddressStretch_State> = /*@__PURE__*/
-  enumDesc(file_panoptes_api_v1_address, 19, 0);
+  enumDesc(file_panoptes_api_v1_address, 20, 0);
 
 /**
  * Whose it is if it's in use.
@@ -909,7 +958,7 @@ export enum AddressStretch_Holder {
  * Describes the enum panoptes.api.v1.AddressStretch.Holder.
  */
 export const AddressStretch_HolderSchema: GenEnum<AddressStretch_Holder> = /*@__PURE__*/
-  enumDesc(file_panoptes_api_v1_address, 19, 1);
+  enumDesc(file_panoptes_api_v1_address, 20, 1);
 
 /**
  * Why it's unsure.
@@ -970,13 +1019,25 @@ export enum AddressStretch_Doubt {
    * @generated from enum value: DOUBT_NOT_LOOKED_AT = 7;
    */
   NOT_LOOKED_AT = 7,
+
+  /**
+   * DHCP gives it to devices as their gateway, or as a DNS server. Nobody can reserve it, whether it answers or not.
+   *
+   * @generated from enum value: DOUBT_GATEWAY = 8;
+   */
+  GATEWAY = 8,
+
+  /**
+   * @generated from enum value: DOUBT_DNS_SERVER = 9;
+   */
+  DNS_SERVER = 9,
 }
 
 /**
  * Describes the enum panoptes.api.v1.AddressStretch.Doubt.
  */
 export const AddressStretch_DoubtSchema: GenEnum<AddressStretch_Doubt> = /*@__PURE__*/
-  enumDesc(file_panoptes_api_v1_address, 19, 2);
+  enumDesc(file_panoptes_api_v1_address, 20, 2);
 
 /**
  * @generated from message panoptes.api.v1.ListAddressHoldersRequest
@@ -1014,7 +1075,7 @@ export type ListAddressHoldersRequest = Message<"panoptes.api.v1.ListAddressHold
  * Use `create(ListAddressHoldersRequestSchema)` to create a new message.
  */
 export const ListAddressHoldersRequestSchema: GenMessage<ListAddressHoldersRequest> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_address, 20);
+  messageDesc(file_panoptes_api_v1_address, 21);
 
 /**
  * @generated from message panoptes.api.v1.ListAddressHoldersResponse
@@ -1070,7 +1131,7 @@ export type ListAddressHoldersResponse = Message<"panoptes.api.v1.ListAddressHol
  * Use `create(ListAddressHoldersResponseSchema)` to create a new message.
  */
 export const ListAddressHoldersResponseSchema: GenMessage<ListAddressHoldersResponse> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_address, 21);
+  messageDesc(file_panoptes_api_v1_address, 22);
 
 /**
  * UnwatchedAddress is a time in which no eye was looking at an address: they were all offline, had lost what they
@@ -1109,7 +1170,7 @@ export type UnwatchedAddress = Message<"panoptes.api.v1.UnwatchedAddress"> & {
  * Use `create(UnwatchedAddressSchema)` to create a new message.
  */
 export const UnwatchedAddressSchema: GenMessage<UnwatchedAddress> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_address, 22);
+  messageDesc(file_panoptes_api_v1_address, 23);
 
 /**
  * @generated from message panoptes.api.v1.AddressHolder
@@ -1218,7 +1279,7 @@ export type AddressHolder = Message<"panoptes.api.v1.AddressHolder"> & {
  * Use `create(AddressHolderSchema)` to create a new message.
  */
 export const AddressHolderSchema: GenMessage<AddressHolder> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_address, 23);
+  messageDesc(file_panoptes_api_v1_address, 24);
 
 /**
  * AddressService is about IP addresses, whoever has them.

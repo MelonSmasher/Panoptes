@@ -64,6 +64,8 @@ const (
 	RetiredIsRead      Mistake = "goes on trying the login where something was that's retired"
 	HandIsForgotten    Mistake = "never asks again for what was set by hand, once it's retired"
 	HandIsGivenAway    Mistake = "sends the login of what was set by hand to whoever has its address now"
+	HandGoesAtOnce     Mistake = "takes what was set by hand out of service as soon as it doesn't answer"
+	ReplacedGoesAtOnce Mistake = "takes what a network has found out of service as soon as other hardware has its address"
 	HandIsAskedAlways  Mistake = "goes on asking in each hour for what was set by hand and is retired"
 	ForgetsOpen        Mistake = "asks no more where somebody has signed and it's open who that is, once the MAC address is another one"
 	RefusalIsGone      Mistake = "takes a refusal for a sign that a device is gone, where nobody sees MAC addresses"
@@ -87,7 +89,7 @@ var Mistakes = []Mistake{
 	TriesAllCopies, HidesBehindMAC, MACSkipsPause, ForgetsAdmitted, StartIsAnother, OutageIsMove, MovesFromNAT, KeepsGoneEyes, GivesAnew, SwitchesAtOnce, HidesEngines, TriesEngines,
 	OneMACIsAnother, MovesOnOneNumber, SplitsAtStart, WaitsBesideWhole, WakesForMoves,
 	OldEyeCounts, OpenIsSomebody, KeepsNames, SwapIsPair, RetiredIsRead,
-	HandIsForgotten, HandIsGivenAway, HandIsAskedAlways, ForgetsOpen, RefusalIsGone, WaitsForever, OldPlaceCounts, UnclearForever, ForgetsPeople, DeafForEDP, ForgetsEngine,
+	HandIsForgotten, HandIsGivenAway, HandGoesAtOnce, ReplacedGoesAtOnce, HandIsAskedAlways, ForgetsOpen, RefusalIsGone, WaitsForever, OldPlaceCounts, UnclearForever, ForgetsPeople, DeafForEDP, ForgetsEngine,
 }
 
 // Judge are the decisions that the real code has functions of its own for already. The rest of the server can't be asked without a database.
@@ -1554,6 +1556,12 @@ func (r *Reference) retires() {
 		other := s.rec != nil && s.rec != x && r.now.Sub(s.rec.readHere) <= 2*time.Hour
 		// Other hardware has signed there. Which device that is can still be open, but it isn't this one.
 		other = other || s.held != nil && r.mistake != OpenIsSomebody && r.now.Sub(s.signedAt) <= 2*time.Hour && r.same(x.Reading, *s.held, true) == hardware.Another
+		if _, hand := r.hand[x.at]; r.mistake == HandGoesAtOnce && hand && !life && !other || r.mistake == ReplacedGoesAtOnce && !hand && other {
+			if x.state, x.why = Retired, ""; s.rec == x {
+				s.rec = nil
+			}
+			continue
+		}
 		somebody := sees && len(s.macs) > 0 || !sees && r.now.Sub(at) < 25*time.Hour
 		told := other || sees && len(s.macs) == 1 && !x.signed || len(s.macs) <= 1 && r.now.Sub(s.turned) < 25*time.Hour && (sees || s.quiet || r.mistake == RefusalIsGone) && (!s.quiet || !at.After(s.turned)) // it was silent then, and somebody is there now
 		unknown := somebody && !told                                                                                                                                                                             // where nobody sees MAC addresses, a refusal doesn't say who that is (section 10, 7)

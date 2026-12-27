@@ -303,6 +303,22 @@ func TestIntegrationWhatAlertsSay(t *testing.T) {
 			details: `{"enrolled_at":"2027-01-14T22:05:00Z","eyes":[{"id":"east","name":"East"}],"state":"unapproved"}`,
 		},
 		{
+			what: "an eye elsewhere",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_EyeElsewhere{EyeElsewhere: &eventsv1.EyeNetworkChange{SiteId: "hq", EyeId: "east", Name: "East"}}
+			}),
+			says:    []string{"The eye East is in another network than before, so nothing is read there.", "Site: Main Office"},
+			details: `{"eyes":[{"id":"east","name":"East"}],"state":"elsewhere"}`,
+		},
+		{
+			what: "an eye back",
+			event: w.event("", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_EyeBack{EyeBack: &eventsv1.EyeNetworkChange{SiteId: "hq", EyeId: "east", Name: "East"}}
+			}),
+			says:    []string{"The eye East is back.", "Site: Main Office"},
+			details: `{"eyes":[{"id":"east","name":"East"}],"state":"back"}`,
+		},
+		{
 			what: "two machines with the keys of one eye",
 			event: w.event("", func(ev *eventsv1.Event) {
 				ev.Detail = &eventsv1.Event_EyeCopied{EyeCopied: &eventsv1.EyeCopied{SiteId: "hq", EyeId: "east", Name: "East", StartedAt: []*timestamppb.Timestamp{

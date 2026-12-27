@@ -166,7 +166,8 @@ func checkCandidates(ctx context.Context, tx db.Querier, org string, now time.Ti
     ) p ON true
 	WHERE NOT `+claimed+` AND d.same_as IS NULL
 		AND NOT EXISTS (SELECT 1 FROM exclusions x WHERE x.org_id=$1 AND (x.address_space_id IS NULL OR x.address_space_id=d.address_space_id) AND x.cidr >>= d.address)
-		AND NOT EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id=$1 AND h.infrastructure_device_id=d.infrastructure_device_id AND h.part_since IS NOT NULL)
+		-- A part of a stack. For what's set by hand, it says that it's unclear who's there, and somebody is asked about that. See stillSet in internal/ingest/by_hand.go.
+		AND NOT (d.by_network AND EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id=$1 AND h.infrastructure_device_id=d.infrastructure_device_id AND h.part_since IS NOT NULL))
 		AND NOT EXISTS (SELECT 1 FROM engine_answers e JOIN infrastructure_hardware h ON h.org_id=e.org_id AND h.engine_id=e.engine_id
 			WHERE e.org_id=$1 AND h.infrastructure_device_id=d.infrastructure_device_id AND e.answered_at>$3-interval '26 hours'
 				AND (`+elsewhere+` OR d.displaced_at IS NOT NULL AND e.ip=d.address AND e.address_space_id=d.address_space_id))

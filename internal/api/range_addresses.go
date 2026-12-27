@@ -78,6 +78,8 @@ type signsOf struct {
 	// reserved is for what somebody keeps it, and dhcp whether DHCP gives it out.
 	reserved *apiv1.Reservation
 	dhcp     bool
+	// givenAs is what DHCP says to devices that it is: their gateway or a DNS server.
+	givenAs apiv1.AddressStretch_Doubt
 }
 
 // goneThrough is an eye having gone through a network on a day.
@@ -121,6 +123,8 @@ func (s *signsOf) judge(ip netip.Addr, looks []goneThrough, now time.Time, windo
 		return &apiv1.AddressStretch{State: apiv1.AddressStretch_STATE_IN_USE, Holder: s.own, Who: &apiv1.Named{Name: s.ownName}}
 	case s.seen >= recent:
 		return &apiv1.AddressStretch{State: apiv1.AddressStretch_STATE_IN_USE, Holder: apiv1.AddressStretch_HOLDER_SOMEBODY, On: s.seen.String()}
+	case s.givenAs != 0:
+		return &apiv1.AddressStretch{State: apiv1.AddressStretch_STATE_UNSURE, Doubt: s.givenAs}
 	case s.held && !gone:
 		return about(apiv1.AddressStretch_STATE_HAD)
 	case s.reserved != nil:
@@ -190,67 +194,114 @@ type listedRange struct {
 	net         netip.Prefix
 	signs       map[netip.Addr]*signsOf
 	looks       []goneThrough
+	history     looksfree.History[goneThrough]
 	now         time.Time
 	window      int
 	reserved    []*apiv1.Reservation
 	reach       *apiv1.AllReachable
 	free        *looksfree.Range
 	dhcpPart    *apiv1.DhcpPart
+	// isProxy says which addresses are those of the configured proxies.
+	isProxy func(netip.Addr) bool
+	// near and nearLists are what listsAt remembers.
+	near      netip.Prefix
+	nearLists []*looksfree.List
 	// dhcpRevision is there also if nobody has said anything.
 	dhcpRevision string
 	routed       bool
 	// special are the parts that an eye left out on some day, or looked at by themselves. quiet caches what's known of an
-	// address outside of them without a sign of anybody, keyed by its real network (or the zero prefix outside all networks).
-	special []netip.Prefix
-	quiet   map[netip.Prefix]*apiv1.AddressStretch
+	// address without a sign of anybody, by all that can make a difference.
+	special        []netip.Prefix
+	specialByBlock looksfree.History[netip.Prefix]
+	quiet          map[quietKey]*apiv1.AddressStretch
+	// words caches whether somebody's word about DHCP counts, and verdicts whether such an address looks free, in the same way.
+	words    map[quietKey]bool
+	verdicts map[quietKey]looksfree.Verdict
+}
+
+// quietKey is the network that an address is in (or the zero prefix outside all networks), whether it's the first or the last one there, the
+// network of the servers' lists, the special parts, and whether DHCP gives it out.
+type quietKey struct {
+	net, list   netip.Prefix
+	special     [2]netip.Prefix
+	edge, given bool
 }
 
 // at says what's known of an address.
 func (r *listedRange) at(ip netip.Addr) *apiv1.AddressStretch {
 	edge := r.edge(ip)
-	if r.signs[ip] != nil || edge || slices.ContainsFunc(r.special, func(p netip.Prefix) bool { return p.Contains(ip) }) {
-		out := judge(ip, r.signs[ip], r.looks, r.now, r.window)
-		r.looksFree(ip, r.signs[ip], out)
+	s := r.signs[ip]
+	given := r.givenOut(ip, s)
+	if given != (s != nil && s.dhcp) {
+		var other signsOf
+		if s != nil {
+			other = *s
+		}
+		other.dhcp, s = given, &other
+	}
+	if r.signs[ip] != nil || edge {
+		out := judge(ip, s, r.history.At(ip, r.looks), r.now, r.window)
+		r.looksFree(ip, s, out)
 		out.NoHost = edge
 		return out
 	}
 	// The same can be said of all quiet addresses in the same single network, and a large range can have tens of thousands.
 	key, cacheable := r.quietKey(ip)
 	if !cacheable {
-		out := judge(ip, nil, r.looks, r.now, r.window)
-		r.looksFree(ip, nil, out)
+		out := judge(ip, s, r.history.At(ip, r.looks), r.now, r.window)
+		r.looksFree(ip, s, out)
 		return out
 	}
+	key.given = given
 	if r.quiet == nil {
-		r.quiet = map[netip.Prefix]*apiv1.AddressStretch{}
+		r.quiet = map[quietKey]*apiv1.AddressStretch{}
 	}
 	cached := r.quiet[key]
 	if cached == nil {
-		cached = judge(ip, nil, r.looks, r.now, r.window)
-		r.looksFree(ip, nil, cached)
+		cached = judge(ip, s, r.history.At(ip, r.looks), r.now, r.window)
+		r.looksFree(ip, s, cached)
 		r.quiet[key] = cached
 	}
 	return proto.CloneOf(cached)
 }
 
-// quietKey returns the single real network containing ip (or the zero prefix if outside all networks), or false if
-// overlapping networks contain ip and it should not share a cache entry.
-func (r *listedRange) quietKey(ip netip.Addr) (netip.Prefix, bool) {
-	if r.free == nil || !r.free.InNetwork(ip) {
-		return netip.Prefix{}, true
+// quietKey returns what an address without a sign has in common with others: the single real network containing ip (or the zero prefix if
+// outside all networks), the single network of a server's list, and the special parts. It's false if there are more of them than that, and
+// then it should not share a cache entry.
+func (r *listedRange) quietKey(ip netip.Addr) (key quietKey, one bool) {
+	n := 0
+	for _, p := range r.specialByBlock.At(ip, r.special) {
+		if !p.Contains(ip) {
+			continue
+		}
+		if n == len(key.special) {
+			return quietKey{}, false
+		}
+		key.special[n] = p
+		n++
 	}
-	var match netip.Prefix
+	if r.free == nil {
+		return key, true
+	}
+	switch lists := r.listsAt(ip); len(lists) {
+	case 0:
+	case 1:
+		key.list = lists[0].Net
+	default:
+		return quietKey{}, false
+	}
+	key.edge = r.edge(ip)
 	for _, p := range r.free.Networks {
 		p = p.Masked()
 		if p.Bits() > 30 || !p.Contains(ip) {
 			continue
 		}
-		if match.IsValid() && match != p {
-			return netip.Prefix{}, false
+		if key.net.IsValid() && key.net != p {
+			return quietKey{}, false
 		}
-		match = p
+		key.net = p
 	}
-	return match, true
+	return key, true
 }
 
 // edge is whether an address is the first or the last one of a network, which no host has.
@@ -260,8 +311,10 @@ func (r *listedRange) edge(ip netip.Addr) bool {
 
 // findSpecial finds what wasn't always looked at along with the rest of the range.
 func (r *listedRange) findSpecial() {
+	seen := make(map[netip.Prefix]bool)
 	add := func(p netip.Prefix) {
-		if p.Overlaps(r.net) && !slices.Contains(r.special, p) {
+		if p.Overlaps(r.net) && !seen[p] {
+			seen[p] = true
 			r.special = append(r.special, p)
 		}
 	}
@@ -273,6 +326,12 @@ func (r *listedRange) findSpecial() {
 			add(p)
 		}
 	}
+}
+
+// indexHistory runs after readFree has added any extra prefixes covered by individual eyes.
+func (r *listedRange) indexHistory() {
+	r.history = looksfree.ByBlock(r.looks, func(l *goneThrough) netip.Prefix { return l.net })
+	r.specialByBlock = looksfree.ByBlock(r.special, func(p *netip.Prefix) netip.Prefix { return *p })
 }
 
 // blocksOf cuts a network into parts of up to 256 addresses.
@@ -332,9 +391,13 @@ var rangeSigns = `
 	LEFT JOIN LATERAL (SELECT d.device_id, ` + calledName + ` AS name FROM device_macs k JOIN devices d ON d.org_id = $1 AND d.device_id = k.device_id
 		WHERE k.org_id = $1 AND k.mac = q.mac AND k.address_space_id IN ('', $2) ORDER BY k.address_space_id DESC LIMIT 1) m ON true`
 
+func (s *Server) newRange(id string) *listedRange {
+	return &listedRange{id: id, signs: map[netip.Addr]*signsOf{}, now: s.now(), window: s.cfg.WindowDays, isProxy: s.cfg.Proxies.has}
+}
+
 // readRange reads all that's known about the addresses of a range.
 func (s *Server) readRange(ctx context.Context, orgID, id string) (*listedRange, error) {
-	r := &listedRange{id: id, signs: map[netip.Addr]*signsOf{}, now: s.now(), window: s.cfg.WindowDays}
+	r := s.newRange(id)
 	return r, pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error { return r.read(ctx, tx, orgID) })
 }
 
@@ -378,7 +441,14 @@ func (r *listedRange) read(ctx context.Context, tx pgx.Tx, orgID string) error {
 	if err := r.readSaid(ctx, tx, orgID); err != nil {
 		return err
 	}
-	return r.readFree(ctx, tx, orgID)
+	if err := r.readFree(ctx, tx, orgID); err != nil {
+		return err
+	}
+	r.indexHistory()
+	if err := r.readLists(ctx, tx, orgID); err != nil {
+		return err
+	}
+	return r.readGivenAs(ctx, tx, orgID)
 }
 
 func (r *listedRange) scan(row pgx.CollectableRow) error {
@@ -442,6 +512,7 @@ func (s addressService) ListRangeAddresses(ctx context.Context, req *connect.Req
 	}
 	missing, left, relied := r.lacking(blocks[chosen])
 	resp.Lacks, resp.DaysLeft, resp.AllReachable, resp.ReliedOnReach, resp.Routed = missing, uint32(left), r.reach, relied, r.routed //nolint:gosec // up to 30
+	resp.DhcpListed = r.dhcpListed(blocks[chosen])
 	return connect.NewResponse(resp), nil
 }
 

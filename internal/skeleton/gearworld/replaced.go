@@ -48,6 +48,37 @@ var Replaced = []Story{
 		s.Hours(36)
 		s.apart(old, next)
 	}},
+	{"set by hand: a broken switch gets a successor with its configuration", func(s *Scene) {
+		old := s.gear("old", "192.0.2.1")
+		s.do(SetByHand{At: old.at0(), Port: 161, Eye: "eye-1", Login: loginV3, Password: true}, true)
+		s.Hours(6)
+		id := s.want(old, Read).ID
+		next := s.replaces(old)
+		s.Hours(24)
+		if g := s.want(next, Read); g.ID == id {
+			s.t.Errorf("the new one is %s, which is the old one", g.ID)
+		}
+	}},
+	{"set by hand: the other one of two that share an address answers there for three hours", func(s *Scene) {
+		first := s.gear("old", "192.0.2.1")
+		s.do(SetByHand{At: first.at0(), Port: 161, Eye: "eye-1", Login: loginV3, Password: true}, true)
+		s.Hours(6)
+		id := s.want(first, Read).ID
+		s.leave(first)
+		other := s.add("next", 8, []Place{first.at0()}, loginV3.ID)
+		other.engine = first.engine
+		s.start(other)
+		s.Hours(3)
+		if g := s.want(other, Read); g.ID == id {
+			s.t.Errorf("the other one is %s, which is the first one", g.ID)
+		}
+		s.leave(other)
+		first.on, first.gone = true, false // it has been running all along
+		s.Hours(3)
+		if g := s.want(first, Read); g.ID != id {
+			s.t.Errorf("the first one is back as %s, and was %s", g.ID, id)
+		}
+	}},
 	{"set by hand: a broken switch gets a successor with its configuration, and is set at another site", func(s *Scene) {
 		s.twoSites()
 		old := s.gear("old", "192.0.2.1")

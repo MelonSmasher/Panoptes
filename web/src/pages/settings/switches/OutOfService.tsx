@@ -80,6 +80,7 @@ function OutEntry({ one }: { one: Switch }) {
       <p>
         {outSince && <>Out of service for <Ago date={outSince} words={forHowLong(outSince)} /></>}
         {one.retiredAfterDays ? `, after ${one.retiredAfterDays} days without a sign` : ""}
+        {one.replacedBy && <>, because <Link to={`/settings/switches/edit/${encodeURIComponent(one.replacedBy.id)}`}>other hardware</Link> is at its address</>}
       </p>
       {one.retiredAfterDays && one.message ? <p>{one.message}</p> : null}
       <p>

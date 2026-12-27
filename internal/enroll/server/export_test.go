@@ -20,3 +20,7 @@ func TellSingleUnread(ctx context.Context, pool *pgxpool.Pool) error {
 func AskAtOnce(ctx context.Context, configs Configs, pool *pgxpool.Pool) error {
 	return (&Finisher{Configs: configs, Pool: pool}).askAtOnce(ctx)
 }
+
+func TellNetworkChange(ctx context.Context, configs Configs, pool *pgxpool.Pool) error {
+	return (&Finisher{Configs: configs, Pool: pool}).tellNetworkChange(ctx)
+}

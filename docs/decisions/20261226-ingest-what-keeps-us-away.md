@@ -33,6 +33,18 @@ because somebody has stolen it. After a restore, all of that was as in the backu
   stopped, and nothing about the network, its eyes and its logins is different. The same goes for community strings. Otherwise, those that go on by
   themselves do so an hour after the restore, and in the others, somebody has to press again.
 - **Every eye gets a new config.** One that was away when somebody excluded something has the same config as the backup, and would count as up to date.
+- **If somebody has taken something away for good, nothing else in the same place comes back either.** The backup can have one there that the file never knew:
+  somebody has made it again after the wrong backup, say, and taken that one away.
+- **If somebody has taken something away and made it again, only what's stricter counts for the one in the backup.** It has another ID then, and the file
+  doesn't always know that the first one was taken away. Gear that's left alone in a network stays so, and nothing new gets the logins that the network has
+  in the backup until somebody says which one it is.
+- **Of trying every port, only a no comes back.** A yes is one to what the page has said about it, so somebody has to say it again.
+- **If nobody may take pictures of cameras any more, no device says that it has one.** There are no pictures in a backup, but the database in it still
+  refers to them.
+- **A worker that somebody has moved to a site that the backup doesn't know scans nothing** until somebody says where. It keeps its sites from before, because
+  one without any would scan everything in its address spaces, but it loses the address spaces.
+- **If a login was entered again or deleted since the backup, nothing new gets the one from the backup,** whichever network goes by it. The file has when each login was
+  entered, and not the login.
 - **Keys that were shut out are shut out from the restore on,** and not from when it was: the message bus only hears of recent ones. If an eye has enrolled
   again since the backup, its page says that it has to do that once more, and not that somebody has shut it out, unless somebody has done so since.
 - **Versions can know different things.** Each kind has its part of the file, and what a version doesn't know stays as it is. If a version that doesn't know
@@ -41,11 +53,15 @@ because somebody has stolen it. After a restore, all of that was as in the backu
 - **A file that can't be read is left alone,** because it can be there again later. One that makes no sense is put aside, and the doctor says so. If its disk
   doesn't answer for 10 seconds, the installation starts without it.
 - **The clock can have been wrong.** Which restore it was says whether the file knows it, and not which came first. A backup that seems to be from after its
-  own restore counts as older than all that's in the file. And nothing gets an earlier time than the clock has ever shown.
+  own restore counts as older than all that's in the file, except for what its log of changes has from later. And nothing gets an earlier time than the
+  clock has ever shown. If the clock had gone back when something was noted, a backup can only seem to be from after that, so whatever is stricter counts.
+- **An older version can have restored the database in between,** and somebody can have made a backup after that. Nothing that people had said before is in
+  there. So the file has all restores that it knows of, and if there are several that it doesn't know, the oldest of their backups counts.
 - **Whoever restores a backup sees what came back,** what's gone again, and what couldn't be brought back, by name.
 
 There are no passwords in the file, and only the application can read it. It has IDs, networks and addresses, MAC addresses and SNMP engine IDs of gear,
-names of eyes, workers and switches, the reasons that people gave for exclusions, who has chosen gear, and when logins were entered.
+names of eyes, workers, switches and logins, the reasons that people gave for exclusions, who has chosen gear and decided about pictures of cameras, and when logins
+were entered.
 
 **What it doesn't have:**
 
@@ -53,9 +69,24 @@ names of eyes, workers and switches, the reasons that people gave for exclusions
   restored, and the same key opens it, its file counts, and only for what's stricter: it can be from a copy that somebody has tried something with.
   `stricter.go` says of each field which value is the stricter one, and a test wants every column of these tables to be there, or a reason why not.
   It doesn't have which devices were deleted, because a new host is the way to get one back.
-- Devices that aren't scanned, pictures that aren't taken, networks for visitors, and the sites of workers are as in the backup, for now.
+- Single devices that aren't scanned, and those that no pictures are taken of, are as in the backup, for now.
 - People, keys and channels for messages that were removed since are back. `docs/operations.md` says so.
 - If somebody puts the volume of the database back by themselves, without `restore.sh`, only the log of changes tells. What gear to leave alone counts as
   taken back then.
+
+**What's known, and stays so:**
+
+- On a new host without a newer backup, nobody knows what was taken away before the last restore on the old one: only the file there has that. So an even older
+  backup that's restored after that brings it back.
+- The first version with this file, of 26 December 2026, didn't note the places of what was taken away. If somebody had made something again there after the
+  wrong backup, and then taken it away, the right backup brings the first one back.
+- Only one thing may go wrong at a time. If the clock goes back between two backups, and one of them is restored on a new host after that, or on one where the
+  disk with the file was away, or after an older version has restored something, the older one of the two can count as the newer one: nobody has a file that
+  knows what the clock has shown.
+
+**How it's tested.** People do these things in an order that nobody has thought of: they restore the wrong backup, make something again, and restore the right
+one. So `TestIntegrationInAnyOrder` plays random stories and only knows two sentences: nothing is allowed after a restore that somebody has last forbidden, as
+far as the file or the backup can know that, and no login goes to new gear where nobody has put it. If a story goes wrong, it's made as short as possible, and
+goes into `inThisOrder`. `PANOPTES_TEST_SEEDS=1000-5000` looks through more of them.
 
 If somebody can change something new in the web UI, a test asks whether that keeps anybody away, see `Actions` in `keepaway`.

@@ -29,8 +29,10 @@ type Scope struct {
 	InUse    *int `json:"in_use"`
 	Free     *int
 	Reserved *int
-	// Given is what its devices are given. It's read on its own: see readGiven.
-	Given json.RawMessage
+	// Given is what its devices are given, and Excluded what the server leaves out between From and To. Each is read on its own: see
+	// readGiven and readExcluded.
+	Given    json.RawMessage
+	Excluded json.RawMessage
 }
 
 const (
@@ -53,6 +55,9 @@ type scope struct {
 	InUse    int          `json:"in_use"`
 	Free     int          `json:"free"`
 	Reserved int          `json:"reserved"`
+	// nil: it doesn't say what it leaves out.
+	ExcludedFirsts []netip.Addr `json:"excluded_firsts"`
+	ExcludedLasts  []netip.Addr `json:"excluded_lasts"`
 }
 
 // readScopes checks the networks of a post. all are those that the server has, also if it couldn't say how full one is. gives has those
@@ -78,7 +83,8 @@ func readScopes(said []Scope) (list []scope, all []netip.Prefix, gives []given, 
 		if firstErr != nil || lastErr != nil || !n.Contains(first) || !n.Contains(last) || last.Less(first) || !count(s.InUse) || !count(s.Free) || !count(s.Reserved) {
 			continue
 		}
-		list = append(list, scope{n, first, last, s.Active, s.Failover, *s.InUse, *s.Free, *s.Reserved})
+		firsts, lasts := readExcluded(n, s.Excluded)
+		list = append(list, scope{n, first, last, s.Active, s.Failover, *s.InUse, *s.Free, *s.Reserved, firsts, lasts})
 	}
 	return list, all, gives, nil
 }
@@ -101,10 +107,11 @@ func takeScopes(ctx context.Context, tx pgx.Tx, org, server, space string, list 
 	if err != nil {
 		return fmt.Errorf("leases: dropping networks: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO dhcp_scopes (org_id, server_id, network, first_ip, last_ip, active, paired, in_use, free, reserved, read_at)
-		SELECT $1, $2, x.network, x.first_ip, x.last_ip, x.active, x.paired, x.in_use, x.free, x.reserved, $4 FROM jsonb_populate_recordset(NULL::dhcp_scopes, $3) x
+	if _, err := tx.Exec(ctx, `INSERT INTO dhcp_scopes (org_id, server_id, network, first_ip, last_ip, active, paired, in_use, free, reserved, excluded_firsts, excluded_lasts, read_at)
+		SELECT $1, $2, x.network, x.first_ip, x.last_ip, x.active, x.paired, x.in_use, x.free, x.reserved, x.excluded_firsts, x.excluded_lasts, $4 FROM jsonb_populate_recordset(NULL::dhcp_scopes, $3) x
 		ON CONFLICT (org_id, server_id, network) DO UPDATE SET first_ip = EXCLUDED.first_ip, last_ip = EXCLUDED.last_ip, active = EXCLUDED.active, paired = EXCLUDED.paired,
-			in_use = EXCLUDED.in_use, free = EXCLUDED.free, reserved = EXCLUDED.reserved, read_at = EXCLUDED.read_at`, org, server, list, now); err != nil {
+			in_use = EXCLUDED.in_use, free = EXCLUDED.free, reserved = EXCLUDED.reserved, excluded_firsts = EXCLUDED.excluded_firsts,
+			excluded_lasts = EXCLUDED.excluded_lasts, read_at = EXCLUDED.read_at`, org, server, list, now); err != nil {
 		return fmt.Errorf("leases: storing networks: %w", err)
 	}
 	read := make([]netip.Prefix, len(list))

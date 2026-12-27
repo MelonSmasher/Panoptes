@@ -510,8 +510,11 @@ func (s eyeService) RevokeEye(ctx context.Context, req *connect.Request[apiv1.Re
 			WHERE org_id = $1 AND ended_silent AND range_id IN (SELECT range_id FROM ranges WHERE org_id = $1 AND eye_id = $2)`, who.orgID, id); err != nil {
 			return fmt.Errorf("clearing silent coverage mark: %w", err)
 		}
+		if _, err := tx.Exec(ctx, `UPDATE eye_heartbeats SET elsewhere_told = false WHERE org_id = $1 AND eye_id = $2`, who.orgID, id); err != nil {
+			return err
+		}
 		// Nobody believes what it said about its network and its computer any more.
-		for _, table := range []string{"eye_gateways", "eye_cards", "eye_addresses", "eye_networks"} {
+		for _, table := range []string{"eye_gateways", "eye_cards", "eye_addresses", "eye_networks", "eye_network_reports"} {
 			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE org_id = $1 AND eye_id = $2`, who.orgID, id); err != nil {
 				return fmt.Errorf("forgetting what a revoked eye said: %w", err)
 			}

@@ -9,10 +9,10 @@ import { allVlans, paceWords, vlanWords } from "../../ports/words";
 import type { Attached, SwitchPort } from "../data/network";
 import { Ago } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
-import { onOrBehind, onPort } from "../parts/ports";
+import { onOrBehind, onPort, untaggedOn } from "../parts/ports";
 import type { Trouble } from "../parts/trouble";
 import { searchPath } from "../query/build";
-import { InTrouble, look, state, untaggedOn } from "./portState";
+import { InTrouble, look, state } from "./portState";
 import "./porttable.css";
 
 interface Props {

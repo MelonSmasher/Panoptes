@@ -536,6 +536,8 @@ type Event struct {
 	//	*Event_EyeOnline
 	//	*Event_EyeUnapproved
 	//	*Event_EyeCopied
+	//	*Event_EyeElsewhere
+	//	*Event_EyeBack
 	//	*Event_EyeOverrun
 	//	*Event_EyeLastWatch
 	//	*Event_EyeDisagreement
@@ -984,6 +986,24 @@ func (x *Event) GetEyeCopied() *EyeCopied {
 	if x != nil {
 		if x, ok := x.Detail.(*Event_EyeCopied); ok {
 			return x.EyeCopied
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetEyeElsewhere() *EyeNetworkChange {
+	if x != nil {
+		if x, ok := x.Detail.(*Event_EyeElsewhere); ok {
+			return x.EyeElsewhere
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetEyeBack() *EyeNetworkChange {
+	if x != nil {
+		if x, ok := x.Detail.(*Event_EyeBack); ok {
+			return x.EyeBack
 		}
 	}
 	return nil
@@ -1464,6 +1484,14 @@ type Event_EyeCopied struct {
 	EyeCopied *EyeCopied `protobuf:"bytes,146,opt,name=eye_copied,json=eyeCopied,proto3,oneof"`
 }
 
+type Event_EyeElsewhere struct {
+	EyeElsewhere *EyeNetworkChange `protobuf:"bytes,215,opt,name=eye_elsewhere,json=eyeElsewhere,proto3,oneof"`
+}
+
+type Event_EyeBack struct {
+	EyeBack *EyeNetworkChange `protobuf:"bytes,216,opt,name=eye_back,json=eyeBack,proto3,oneof"`
+}
+
 type Event_EyeOverrun struct {
 	// From ingest.
 	EyeOverrun *EyeOverrun `protobuf:"bytes,133,opt,name=eye_overrun,json=eyeOverrun,proto3,oneof"`
@@ -1687,6 +1715,10 @@ func (*Event_EyeOnline) isEvent_Detail() {}
 func (*Event_EyeUnapproved) isEvent_Detail() {}
 
 func (*Event_EyeCopied) isEvent_Detail() {}
+
+func (*Event_EyeElsewhere) isEvent_Detail() {}
+
+func (*Event_EyeBack) isEvent_Detail() {}
 
 func (*Event_EyeOverrun) isEvent_Detail() {}
 
@@ -7649,6 +7681,66 @@ func (x *DeviceWhoseChanged) GetOldAccount() string {
 	return ""
 }
 
+type EyeNetworkChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EyeId         string                 `protobuf:"bytes,1,opt,name=eye_id,json=eyeId,proto3" json:"eye_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	SiteId        string                 `protobuf:"bytes,3,opt,name=site_id,json=siteId,proto3" json:"site_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EyeNetworkChange) Reset() {
+	*x = EyeNetworkChange{}
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[80]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EyeNetworkChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EyeNetworkChange) ProtoMessage() {}
+
+func (x *EyeNetworkChange) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[80]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EyeNetworkChange.ProtoReflect.Descriptor instead.
+func (*EyeNetworkChange) Descriptor() ([]byte, []int) {
+	return file_panoptes_events_v1_events_proto_rawDescGZIP(), []int{80}
+}
+
+func (x *EyeNetworkChange) GetEyeId() string {
+	if x != nil {
+		return x.EyeId
+	}
+	return ""
+}
+
+func (x *EyeNetworkChange) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *EyeNetworkChange) GetSiteId() string {
+	if x != nil {
+		return x.SiteId
+	}
+	return ""
+}
+
 type DeviceIpConflict_Host struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty for a virtual gateway: no device has that.
@@ -7663,7 +7755,7 @@ type DeviceIpConflict_Host struct {
 
 func (x *DeviceIpConflict_Host) Reset() {
 	*x = DeviceIpConflict_Host{}
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[80]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7675,7 +7767,7 @@ func (x *DeviceIpConflict_Host) String() string {
 func (*DeviceIpConflict_Host) ProtoMessage() {}
 
 func (x *DeviceIpConflict_Host) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[80]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7734,7 +7826,7 @@ type RuleMatched_Match struct {
 
 func (x *RuleMatched_Match) Reset() {
 	*x = RuleMatched_Match{}
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[81]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7746,7 +7838,7 @@ func (x *RuleMatched_Match) String() string {
 func (*RuleMatched_Match) ProtoMessage() {}
 
 func (x *RuleMatched_Match) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[81]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7837,7 +7929,7 @@ type EyeDisagreement_Side struct {
 
 func (x *EyeDisagreement_Side) Reset() {
 	*x = EyeDisagreement_Side{}
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[82]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7849,7 +7941,7 @@ func (x *EyeDisagreement_Side) String() string {
 func (*EyeDisagreement_Side) ProtoMessage() {}
 
 func (x *EyeDisagreement_Side) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[82]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7899,7 +7991,7 @@ type SwitchPortErrors_Port struct {
 
 func (x *SwitchPortErrors_Port) Reset() {
 	*x = SwitchPortErrors_Port{}
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[83]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7911,7 +8003,7 @@ func (x *SwitchPortErrors_Port) String() string {
 func (*SwitchPortErrors_Port) ProtoMessage() {}
 
 func (x *SwitchPortErrors_Port) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[83]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7968,7 +8060,7 @@ type SwitchPowerShort_Unit struct {
 
 func (x *SwitchPowerShort_Unit) Reset() {
 	*x = SwitchPowerShort_Unit{}
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[84]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7980,7 +8072,7 @@ func (x *SwitchPowerShort_Unit) String() string {
 func (*SwitchPowerShort_Unit) ProtoMessage() {}
 
 func (x *SwitchPowerShort_Unit) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[84]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8029,7 +8121,7 @@ type GearQuestion_Gear struct {
 
 func (x *GearQuestion_Gear) Reset() {
 	*x = GearQuestion_Gear{}
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[85]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8041,7 +8133,7 @@ func (x *GearQuestion_Gear) String() string {
 func (*GearQuestion_Gear) ProtoMessage() {}
 
 func (x *GearQuestion_Gear) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_events_v1_events_proto_msgTypes[85]
+	mi := &file_panoptes_events_v1_events_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8082,7 +8174,7 @@ var File_panoptes_events_v1_events_proto protoreflect.FileDescriptor
 
 const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1fpanoptes/events/v1/events.proto\x12\x12panoptes.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xce.\n" +
+	"\x1fpanoptes/events/v1/events.proto\x12\x12panoptes.events.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe0/\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12;\n" +
@@ -8135,7 +8227,9 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"eye_online\x18\x83\x01 \x01(\v2\x1d.panoptes.events.v1.EyeOnlineH\x00R\teyeOnline\x12K\n" +
 	"\x0eeye_unapproved\x18\x84\x01 \x01(\v2!.panoptes.events.v1.EyeUnapprovedH\x00R\reyeUnapproved\x12?\n" +
 	"\n" +
-	"eye_copied\x18\x92\x01 \x01(\v2\x1d.panoptes.events.v1.EyeCopiedH\x00R\teyeCopied\x12B\n" +
+	"eye_copied\x18\x92\x01 \x01(\v2\x1d.panoptes.events.v1.EyeCopiedH\x00R\teyeCopied\x12L\n" +
+	"\reye_elsewhere\x18\xd7\x01 \x01(\v2$.panoptes.events.v1.EyeNetworkChangeH\x00R\feyeElsewhere\x12B\n" +
+	"\beye_back\x18\xd8\x01 \x01(\v2$.panoptes.events.v1.EyeNetworkChangeH\x00R\aeyeBack\x12B\n" +
 	"\veye_overrun\x18\x85\x01 \x01(\v2\x1e.panoptes.events.v1.EyeOverrunH\x00R\n" +
 	"eyeOverrun\x12I\n" +
 	"\x0eeye_last_watch\x18\x88\x01 \x01(\v2 .panoptes.events.v1.EyeLastWatchH\x00R\feyeLastWatch\x12Q\n" +
@@ -8684,7 +8778,11 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\rold_ownership\x18\x02 \x01(\tR\foldOwnership\x12\x18\n" +
 	"\aaccount\x18\x03 \x01(\tR\aaccount\x12\x1f\n" +
 	"\vold_account\x18\x04 \x01(\tR\n" +
-	"oldAccount*\xaf\x02\n" +
+	"oldAccount\"V\n" +
+	"\x10EyeNetworkChange\x12\x15\n" +
+	"\x06eye_id\x18\x01 \x01(\tR\x05eyeId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x17\n" +
+	"\asite_id\x18\x03 \x01(\tR\x06siteId*\xaf\x02\n" +
 	"\vQuietReason\x12\x1c\n" +
 	"\x18QUIET_REASON_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19QUIET_REASON_NEW_COVERAGE\x10\x01\x12\x1b\n" +
@@ -8722,7 +8820,7 @@ func file_panoptes_events_v1_events_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_events_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_panoptes_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 86)
+var file_panoptes_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 87)
 var file_panoptes_events_v1_events_proto_goTypes = []any{
 	(QuietReason)(0),              // 0: panoptes.events.v1.QuietReason
 	(Transport)(0),                // 1: panoptes.events.v1.Transport
@@ -8811,16 +8909,17 @@ var file_panoptes_events_v1_events_proto_goTypes = []any{
 	(*VulnNamed)(nil),             // 84: panoptes.events.v1.VulnNamed
 	(*VulnEpss)(nil),              // 85: panoptes.events.v1.VulnEpss
 	(*DeviceWhoseChanged)(nil),    // 86: panoptes.events.v1.DeviceWhoseChanged
-	(*DeviceIpConflict_Host)(nil), // 87: panoptes.events.v1.DeviceIpConflict.Host
-	(*RuleMatched_Match)(nil),     // 88: panoptes.events.v1.RuleMatched.Match
-	(*EyeDisagreement_Side)(nil),  // 89: panoptes.events.v1.EyeDisagreement.Side
-	(*SwitchPortErrors_Port)(nil), // 90: panoptes.events.v1.SwitchPortErrors.Port
-	(*SwitchPowerShort_Unit)(nil), // 91: panoptes.events.v1.SwitchPowerShort.Unit
-	(*GearQuestion_Gear)(nil),     // 92: panoptes.events.v1.GearQuestion.Gear
-	(*timestamppb.Timestamp)(nil), // 93: google.protobuf.Timestamp
+	(*EyeNetworkChange)(nil),      // 87: panoptes.events.v1.EyeNetworkChange
+	(*DeviceIpConflict_Host)(nil), // 88: panoptes.events.v1.DeviceIpConflict.Host
+	(*RuleMatched_Match)(nil),     // 89: panoptes.events.v1.RuleMatched.Match
+	(*EyeDisagreement_Side)(nil),  // 90: panoptes.events.v1.EyeDisagreement.Side
+	(*SwitchPortErrors_Port)(nil), // 91: panoptes.events.v1.SwitchPortErrors.Port
+	(*SwitchPowerShort_Unit)(nil), // 92: panoptes.events.v1.SwitchPowerShort.Unit
+	(*GearQuestion_Gear)(nil),     // 93: panoptes.events.v1.GearQuestion.Gear
+	(*timestamppb.Timestamp)(nil), // 94: google.protobuf.Timestamp
 }
 var file_panoptes_events_v1_events_proto_depIdxs = []int32{
-	93,  // 0: panoptes.events.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
+	94,  // 0: panoptes.events.v1.Event.occurred_at:type_name -> google.protobuf.Timestamp
 	0,   // 1: panoptes.events.v1.Event.quiet_because:type_name -> panoptes.events.v1.QuietReason
 	8,   // 2: panoptes.events.v1.Event.device_new:type_name -> panoptes.events.v1.DeviceNew
 	9,   // 3: panoptes.events.v1.Event.device_returned:type_name -> panoptes.events.v1.DeviceReturned
@@ -8855,120 +8954,122 @@ var file_panoptes_events_v1_events_proto_depIdxs = []int32{
 	42,  // 32: panoptes.events.v1.Event.eye_online:type_name -> panoptes.events.v1.EyeOnline
 	43,  // 33: panoptes.events.v1.Event.eye_unapproved:type_name -> panoptes.events.v1.EyeUnapproved
 	44,  // 34: panoptes.events.v1.Event.eye_copied:type_name -> panoptes.events.v1.EyeCopied
-	45,  // 35: panoptes.events.v1.Event.eye_overrun:type_name -> panoptes.events.v1.EyeOverrun
-	46,  // 36: panoptes.events.v1.Event.eye_last_watch:type_name -> panoptes.events.v1.EyeLastWatch
-	47,  // 37: panoptes.events.v1.Event.eye_disagreement:type_name -> panoptes.events.v1.EyeDisagreement
-	48,  // 38: panoptes.events.v1.Event.switch_claims_host:type_name -> panoptes.events.v1.SwitchClaimsHost
-	49,  // 39: panoptes.events.v1.Event.gateway_new:type_name -> panoptes.events.v1.GatewayNew
-	51,  // 40: panoptes.events.v1.Event.bus_filling:type_name -> panoptes.events.v1.BusFilling
-	52,  // 41: panoptes.events.v1.Event.bus_set_aside:type_name -> panoptes.events.v1.BusSetAside
-	70,  // 42: panoptes.events.v1.Event.bus_suspended:type_name -> panoptes.events.v1.BusSuspended
-	53,  // 43: panoptes.events.v1.Event.bus_unguarded:type_name -> panoptes.events.v1.BusUnguarded
-	54,  // 44: panoptes.events.v1.Event.bus_guarded:type_name -> panoptes.events.v1.BusGuarded
-	55,  // 45: panoptes.events.v1.Event.worker_unguarded:type_name -> panoptes.events.v1.WorkerUnguarded
-	56,  // 46: panoptes.events.v1.Event.worker_guarded:type_name -> panoptes.events.v1.WorkerGuarded
-	57,  // 47: panoptes.events.v1.Event.switch_unread:type_name -> panoptes.events.v1.SwitchUnread
-	63,  // 48: panoptes.events.v1.Event.switch_read_again:type_name -> panoptes.events.v1.SwitchReadAgain
-	61,  // 49: panoptes.events.v1.Event.gear_question:type_name -> panoptes.events.v1.GearQuestion
-	13,  // 50: panoptes.events.v1.Event.switch_on_port:type_name -> panoptes.events.v1.SwitchOnPort
-	62,  // 51: panoptes.events.v1.Event.signin_guessing:type_name -> panoptes.events.v1.SigninGuessing
-	58,  // 52: panoptes.events.v1.Event.switch_port_errors:type_name -> panoptes.events.v1.SwitchPortErrors
-	59,  // 53: panoptes.events.v1.Event.switch_power_short:type_name -> panoptes.events.v1.SwitchPowerShort
-	60,  // 54: panoptes.events.v1.Event.switch_power_refused:type_name -> panoptes.events.v1.SwitchPowerRefused
-	64,  // 55: panoptes.events.v1.Event.worker_shut_out:type_name -> panoptes.events.v1.WorkerShutOut
-	65,  // 56: panoptes.events.v1.Event.range_rounds_stopped:type_name -> panoptes.events.v1.RangeRoundsStopped
-	67,  // 57: panoptes.events.v1.Event.device_rounds_off:type_name -> panoptes.events.v1.DeviceRoundsOff
-	68,  // 58: panoptes.events.v1.Event.device_single_unread:type_name -> panoptes.events.v1.DeviceSingleUnread
-	69,  // 59: panoptes.events.v1.Event.device_single_read_again:type_name -> panoptes.events.v1.DeviceSingleReadAgain
-	71,  // 60: panoptes.events.v1.Event.disk_filling:type_name -> panoptes.events.v1.DiskFilling
-	76,  // 61: panoptes.events.v1.Event.disk_freed:type_name -> panoptes.events.v1.DiskFreed
-	72,  // 62: panoptes.events.v1.Event.deletion_announced:type_name -> panoptes.events.v1.DeletionAnnounced
-	73,  // 63: panoptes.events.v1.Event.deletion_done:type_name -> panoptes.events.v1.DeletionDone
-	32,  // 64: panoptes.events.v1.Event.rule_matched:type_name -> panoptes.events.v1.RuleMatched
-	33,  // 65: panoptes.events.v1.Event.rule_failing:type_name -> panoptes.events.v1.RuleFailing
-	34,  // 66: panoptes.events.v1.Event.rule_works_again:type_name -> panoptes.events.v1.RuleWorksAgain
-	74,  // 67: panoptes.events.v1.Event.search_unreliable:type_name -> panoptes.events.v1.SearchUnreliable
-	75,  // 68: panoptes.events.v1.Event.search_reliable:type_name -> panoptes.events.v1.SearchReliable
-	86,  // 69: panoptes.events.v1.Event.device_whose_changed:type_name -> panoptes.events.v1.DeviceWhoseChanged
-	66,  // 70: panoptes.events.v1.Event.dhcp_network_full:type_name -> panoptes.events.v1.DhcpNetwork
-	66,  // 71: panoptes.events.v1.Event.dhcp_network_freed:type_name -> panoptes.events.v1.DhcpNetwork
-	93,  // 72: panoptes.events.v1.DeviceNew.visitor_since:type_name -> google.protobuf.Timestamp
-	93,  // 73: panoptes.events.v1.DeviceReturned.last_seen_at:type_name -> google.protobuf.Timestamp
-	14,  // 74: panoptes.events.v1.DeviceMoved.from:type_name -> panoptes.events.v1.Location
-	14,  // 75: panoptes.events.v1.DeviceMoved.to:type_name -> panoptes.events.v1.Location
-	14,  // 76: panoptes.events.v1.DeviceVlanChanged.from:type_name -> panoptes.events.v1.Location
-	14,  // 77: panoptes.events.v1.DeviceVlanChanged.to:type_name -> panoptes.events.v1.Location
-	14,  // 78: panoptes.events.v1.DeviceNewOnPort.location:type_name -> panoptes.events.v1.Location
-	14,  // 79: panoptes.events.v1.SwitchOnPort.location:type_name -> panoptes.events.v1.Location
-	93,  // 80: panoptes.events.v1.DeviceStale.last_seen_at:type_name -> google.protobuf.Timestamp
-	87,  // 81: panoptes.events.v1.DeviceIpConflict.hosts:type_name -> panoptes.events.v1.DeviceIpConflict.Host
-	1,   // 82: panoptes.events.v1.ServiceOpened.transport:type_name -> panoptes.events.v1.Transport
-	1,   // 83: panoptes.events.v1.ServiceClosed.transport:type_name -> panoptes.events.v1.Transport
-	93,  // 84: panoptes.events.v1.CertificateSummary.not_after:type_name -> google.protobuf.Timestamp
-	1,   // 85: panoptes.events.v1.ServiceCertChanged.transport:type_name -> panoptes.events.v1.Transport
-	23,  // 86: panoptes.events.v1.ServiceCertChanged.old:type_name -> panoptes.events.v1.CertificateSummary
-	23,  // 87: panoptes.events.v1.ServiceCertChanged.new:type_name -> panoptes.events.v1.CertificateSummary
-	1,   // 88: panoptes.events.v1.ServiceHostkeyChanged.transport:type_name -> panoptes.events.v1.Transport
-	1,   // 89: panoptes.events.v1.ServiceCertExpiring.transport:type_name -> panoptes.events.v1.Transport
-	23,  // 90: panoptes.events.v1.ServiceCertExpiring.certificate:type_name -> panoptes.events.v1.CertificateSummary
-	1,   // 91: panoptes.events.v1.ServiceDatabaseOpen.transport:type_name -> panoptes.events.v1.Transport
-	1,   // 92: panoptes.events.v1.ServicePageChanged.transport:type_name -> panoptes.events.v1.Transport
-	30,  // 93: panoptes.events.v1.ServicePageChanged.old:type_name -> panoptes.events.v1.PageSummary
-	30,  // 94: panoptes.events.v1.ServicePageChanged.new:type_name -> panoptes.events.v1.PageSummary
-	1,   // 95: panoptes.events.v1.ServiceSiteChanged.transport:type_name -> panoptes.events.v1.Transport
-	1,   // 96: panoptes.events.v1.ServiceUncommon.transport:type_name -> panoptes.events.v1.Transport
-	88,  // 97: panoptes.events.v1.RuleMatched.matches:type_name -> panoptes.events.v1.RuleMatched.Match
-	35,  // 98: panoptes.events.v1.RuleFailing.rules:type_name -> panoptes.events.v1.TroubledRule
-	35,  // 99: panoptes.events.v1.RuleWorksAgain.rules:type_name -> panoptes.events.v1.TroubledRule
-	93,  // 100: panoptes.events.v1.TroubledRule.since:type_name -> google.protobuf.Timestamp
-	93,  // 101: panoptes.events.v1.TroubledRule.last_worked:type_name -> google.protobuf.Timestamp
-	3,   // 102: panoptes.events.v1.DeviceUpdated.reason:type_name -> panoptes.events.v1.DeviceUpdated.Reason
-	78,  // 103: panoptes.events.v1.EyeOffline.eyes:type_name -> panoptes.events.v1.SilentEye
-	78,  // 104: panoptes.events.v1.EyeOnline.eyes:type_name -> panoptes.events.v1.SilentEye
-	93,  // 105: panoptes.events.v1.EyeUnapproved.enrolled_at:type_name -> google.protobuf.Timestamp
-	93,  // 106: panoptes.events.v1.EyeCopied.started_at:type_name -> google.protobuf.Timestamp
-	2,   // 107: panoptes.events.v1.EyeOverrun.kind:type_name -> panoptes.events.v1.EyeOverrunKind
-	4,   // 108: panoptes.events.v1.EyeLastWatch.reason:type_name -> panoptes.events.v1.EyeLastWatch.Reason
-	93,  // 109: panoptes.events.v1.EyeLastWatch.left_at:type_name -> google.protobuf.Timestamp
-	89,  // 110: panoptes.events.v1.EyeDisagreement.eyes:type_name -> panoptes.events.v1.EyeDisagreement.Side
-	93,  // 111: panoptes.events.v1.EyeDisagreement.since:type_name -> google.protobuf.Timestamp
-	14,  // 112: panoptes.events.v1.SwitchClaimsHost.plugged_in:type_name -> panoptes.events.v1.Location
-	50,  // 113: panoptes.events.v1.GatewayNew.gateway:type_name -> panoptes.events.v1.VirtualGateway
-	14,  // 114: panoptes.events.v1.GatewayNew.plugged_in:type_name -> panoptes.events.v1.Location
-	5,   // 115: panoptes.events.v1.VirtualGateway.protocol:type_name -> panoptes.events.v1.VirtualGateway.Protocol
-	93,  // 116: panoptes.events.v1.BusUnguarded.last_looked_at:type_name -> google.protobuf.Timestamp
-	93,  // 117: panoptes.events.v1.WorkerUnguarded.since:type_name -> google.protobuf.Timestamp
-	93,  // 118: panoptes.events.v1.SwitchUnread.since:type_name -> google.protobuf.Timestamp
-	90,  // 119: panoptes.events.v1.SwitchPortErrors.ports:type_name -> panoptes.events.v1.SwitchPortErrors.Port
-	91,  // 120: panoptes.events.v1.SwitchPowerShort.units:type_name -> panoptes.events.v1.SwitchPowerShort.Unit
-	92,  // 121: panoptes.events.v1.GearQuestion.gear:type_name -> panoptes.events.v1.GearQuestion.Gear
-	93,  // 122: panoptes.events.v1.WorkerShutOut.since:type_name -> google.protobuf.Timestamp
-	93,  // 123: panoptes.events.v1.RangeRoundsStopped.until:type_name -> google.protobuf.Timestamp
-	6,   // 124: panoptes.events.v1.DeviceRoundsOff.reason:type_name -> panoptes.events.v1.DeviceRoundsOff.Reason
-	93,  // 125: panoptes.events.v1.DeviceRoundsOff.until:type_name -> google.protobuf.Timestamp
-	93,  // 126: panoptes.events.v1.DeviceSingleUnread.since:type_name -> google.protobuf.Timestamp
-	93,  // 127: panoptes.events.v1.BusSuspended.until:type_name -> google.protobuf.Timestamp
-	77,  // 128: panoptes.events.v1.DiskFilling.loud_eyes:type_name -> panoptes.events.v1.LoudEye
-	93,  // 129: panoptes.events.v1.DeletionAnnounced.from:type_name -> google.protobuf.Timestamp
-	93,  // 130: panoptes.events.v1.DeletionDone.day:type_name -> google.protobuf.Timestamp
-	93,  // 131: panoptes.events.v1.SearchUnreliable.since:type_name -> google.protobuf.Timestamp
-	93,  // 132: panoptes.events.v1.SilentEye.last_heard_at:type_name -> google.protobuf.Timestamp
-	81,  // 133: panoptes.events.v1.Vulnerability.services:type_name -> panoptes.events.v1.VulnerableService
-	1,   // 134: panoptes.events.v1.VulnerableService.transport:type_name -> panoptes.events.v1.Transport
-	80,  // 135: panoptes.events.v1.VulnNew.vulnerabilities:type_name -> panoptes.events.v1.Vulnerability
-	80,  // 136: panoptes.events.v1.VulnKev.vulnerabilities:type_name -> panoptes.events.v1.Vulnerability
-	80,  // 137: panoptes.events.v1.VulnNamed.vulnerabilities:type_name -> panoptes.events.v1.Vulnerability
-	80,  // 138: panoptes.events.v1.VulnEpss.vulnerabilities:type_name -> panoptes.events.v1.Vulnerability
-	50,  // 139: panoptes.events.v1.DeviceIpConflict.Host.gateway:type_name -> panoptes.events.v1.VirtualGateway
-	1,   // 140: panoptes.events.v1.RuleMatched.Match.transport:type_name -> panoptes.events.v1.Transport
-	93,  // 141: panoptes.events.v1.RuleMatched.Match.observed_at:type_name -> google.protobuf.Timestamp
-	93,  // 142: panoptes.events.v1.RuleMatched.Match.restored_at:type_name -> google.protobuf.Timestamp
-	93,  // 143: panoptes.events.v1.SwitchPortErrors.Port.since:type_name -> google.protobuf.Timestamp
-	144, // [144:144] is the sub-list for method output_type
-	144, // [144:144] is the sub-list for method input_type
-	144, // [144:144] is the sub-list for extension type_name
-	144, // [144:144] is the sub-list for extension extendee
-	0,   // [0:144] is the sub-list for field type_name
+	87,  // 35: panoptes.events.v1.Event.eye_elsewhere:type_name -> panoptes.events.v1.EyeNetworkChange
+	87,  // 36: panoptes.events.v1.Event.eye_back:type_name -> panoptes.events.v1.EyeNetworkChange
+	45,  // 37: panoptes.events.v1.Event.eye_overrun:type_name -> panoptes.events.v1.EyeOverrun
+	46,  // 38: panoptes.events.v1.Event.eye_last_watch:type_name -> panoptes.events.v1.EyeLastWatch
+	47,  // 39: panoptes.events.v1.Event.eye_disagreement:type_name -> panoptes.events.v1.EyeDisagreement
+	48,  // 40: panoptes.events.v1.Event.switch_claims_host:type_name -> panoptes.events.v1.SwitchClaimsHost
+	49,  // 41: panoptes.events.v1.Event.gateway_new:type_name -> panoptes.events.v1.GatewayNew
+	51,  // 42: panoptes.events.v1.Event.bus_filling:type_name -> panoptes.events.v1.BusFilling
+	52,  // 43: panoptes.events.v1.Event.bus_set_aside:type_name -> panoptes.events.v1.BusSetAside
+	70,  // 44: panoptes.events.v1.Event.bus_suspended:type_name -> panoptes.events.v1.BusSuspended
+	53,  // 45: panoptes.events.v1.Event.bus_unguarded:type_name -> panoptes.events.v1.BusUnguarded
+	54,  // 46: panoptes.events.v1.Event.bus_guarded:type_name -> panoptes.events.v1.BusGuarded
+	55,  // 47: panoptes.events.v1.Event.worker_unguarded:type_name -> panoptes.events.v1.WorkerUnguarded
+	56,  // 48: panoptes.events.v1.Event.worker_guarded:type_name -> panoptes.events.v1.WorkerGuarded
+	57,  // 49: panoptes.events.v1.Event.switch_unread:type_name -> panoptes.events.v1.SwitchUnread
+	63,  // 50: panoptes.events.v1.Event.switch_read_again:type_name -> panoptes.events.v1.SwitchReadAgain
+	61,  // 51: panoptes.events.v1.Event.gear_question:type_name -> panoptes.events.v1.GearQuestion
+	13,  // 52: panoptes.events.v1.Event.switch_on_port:type_name -> panoptes.events.v1.SwitchOnPort
+	62,  // 53: panoptes.events.v1.Event.signin_guessing:type_name -> panoptes.events.v1.SigninGuessing
+	58,  // 54: panoptes.events.v1.Event.switch_port_errors:type_name -> panoptes.events.v1.SwitchPortErrors
+	59,  // 55: panoptes.events.v1.Event.switch_power_short:type_name -> panoptes.events.v1.SwitchPowerShort
+	60,  // 56: panoptes.events.v1.Event.switch_power_refused:type_name -> panoptes.events.v1.SwitchPowerRefused
+	64,  // 57: panoptes.events.v1.Event.worker_shut_out:type_name -> panoptes.events.v1.WorkerShutOut
+	65,  // 58: panoptes.events.v1.Event.range_rounds_stopped:type_name -> panoptes.events.v1.RangeRoundsStopped
+	67,  // 59: panoptes.events.v1.Event.device_rounds_off:type_name -> panoptes.events.v1.DeviceRoundsOff
+	68,  // 60: panoptes.events.v1.Event.device_single_unread:type_name -> panoptes.events.v1.DeviceSingleUnread
+	69,  // 61: panoptes.events.v1.Event.device_single_read_again:type_name -> panoptes.events.v1.DeviceSingleReadAgain
+	71,  // 62: panoptes.events.v1.Event.disk_filling:type_name -> panoptes.events.v1.DiskFilling
+	76,  // 63: panoptes.events.v1.Event.disk_freed:type_name -> panoptes.events.v1.DiskFreed
+	72,  // 64: panoptes.events.v1.Event.deletion_announced:type_name -> panoptes.events.v1.DeletionAnnounced
+	73,  // 65: panoptes.events.v1.Event.deletion_done:type_name -> panoptes.events.v1.DeletionDone
+	32,  // 66: panoptes.events.v1.Event.rule_matched:type_name -> panoptes.events.v1.RuleMatched
+	33,  // 67: panoptes.events.v1.Event.rule_failing:type_name -> panoptes.events.v1.RuleFailing
+	34,  // 68: panoptes.events.v1.Event.rule_works_again:type_name -> panoptes.events.v1.RuleWorksAgain
+	74,  // 69: panoptes.events.v1.Event.search_unreliable:type_name -> panoptes.events.v1.SearchUnreliable
+	75,  // 70: panoptes.events.v1.Event.search_reliable:type_name -> panoptes.events.v1.SearchReliable
+	86,  // 71: panoptes.events.v1.Event.device_whose_changed:type_name -> panoptes.events.v1.DeviceWhoseChanged
+	66,  // 72: panoptes.events.v1.Event.dhcp_network_full:type_name -> panoptes.events.v1.DhcpNetwork
+	66,  // 73: panoptes.events.v1.Event.dhcp_network_freed:type_name -> panoptes.events.v1.DhcpNetwork
+	94,  // 74: panoptes.events.v1.DeviceNew.visitor_since:type_name -> google.protobuf.Timestamp
+	94,  // 75: panoptes.events.v1.DeviceReturned.last_seen_at:type_name -> google.protobuf.Timestamp
+	14,  // 76: panoptes.events.v1.DeviceMoved.from:type_name -> panoptes.events.v1.Location
+	14,  // 77: panoptes.events.v1.DeviceMoved.to:type_name -> panoptes.events.v1.Location
+	14,  // 78: panoptes.events.v1.DeviceVlanChanged.from:type_name -> panoptes.events.v1.Location
+	14,  // 79: panoptes.events.v1.DeviceVlanChanged.to:type_name -> panoptes.events.v1.Location
+	14,  // 80: panoptes.events.v1.DeviceNewOnPort.location:type_name -> panoptes.events.v1.Location
+	14,  // 81: panoptes.events.v1.SwitchOnPort.location:type_name -> panoptes.events.v1.Location
+	94,  // 82: panoptes.events.v1.DeviceStale.last_seen_at:type_name -> google.protobuf.Timestamp
+	88,  // 83: panoptes.events.v1.DeviceIpConflict.hosts:type_name -> panoptes.events.v1.DeviceIpConflict.Host
+	1,   // 84: panoptes.events.v1.ServiceOpened.transport:type_name -> panoptes.events.v1.Transport
+	1,   // 85: panoptes.events.v1.ServiceClosed.transport:type_name -> panoptes.events.v1.Transport
+	94,  // 86: panoptes.events.v1.CertificateSummary.not_after:type_name -> google.protobuf.Timestamp
+	1,   // 87: panoptes.events.v1.ServiceCertChanged.transport:type_name -> panoptes.events.v1.Transport
+	23,  // 88: panoptes.events.v1.ServiceCertChanged.old:type_name -> panoptes.events.v1.CertificateSummary
+	23,  // 89: panoptes.events.v1.ServiceCertChanged.new:type_name -> panoptes.events.v1.CertificateSummary
+	1,   // 90: panoptes.events.v1.ServiceHostkeyChanged.transport:type_name -> panoptes.events.v1.Transport
+	1,   // 91: panoptes.events.v1.ServiceCertExpiring.transport:type_name -> panoptes.events.v1.Transport
+	23,  // 92: panoptes.events.v1.ServiceCertExpiring.certificate:type_name -> panoptes.events.v1.CertificateSummary
+	1,   // 93: panoptes.events.v1.ServiceDatabaseOpen.transport:type_name -> panoptes.events.v1.Transport
+	1,   // 94: panoptes.events.v1.ServicePageChanged.transport:type_name -> panoptes.events.v1.Transport
+	30,  // 95: panoptes.events.v1.ServicePageChanged.old:type_name -> panoptes.events.v1.PageSummary
+	30,  // 96: panoptes.events.v1.ServicePageChanged.new:type_name -> panoptes.events.v1.PageSummary
+	1,   // 97: panoptes.events.v1.ServiceSiteChanged.transport:type_name -> panoptes.events.v1.Transport
+	1,   // 98: panoptes.events.v1.ServiceUncommon.transport:type_name -> panoptes.events.v1.Transport
+	89,  // 99: panoptes.events.v1.RuleMatched.matches:type_name -> panoptes.events.v1.RuleMatched.Match
+	35,  // 100: panoptes.events.v1.RuleFailing.rules:type_name -> panoptes.events.v1.TroubledRule
+	35,  // 101: panoptes.events.v1.RuleWorksAgain.rules:type_name -> panoptes.events.v1.TroubledRule
+	94,  // 102: panoptes.events.v1.TroubledRule.since:type_name -> google.protobuf.Timestamp
+	94,  // 103: panoptes.events.v1.TroubledRule.last_worked:type_name -> google.protobuf.Timestamp
+	3,   // 104: panoptes.events.v1.DeviceUpdated.reason:type_name -> panoptes.events.v1.DeviceUpdated.Reason
+	78,  // 105: panoptes.events.v1.EyeOffline.eyes:type_name -> panoptes.events.v1.SilentEye
+	78,  // 106: panoptes.events.v1.EyeOnline.eyes:type_name -> panoptes.events.v1.SilentEye
+	94,  // 107: panoptes.events.v1.EyeUnapproved.enrolled_at:type_name -> google.protobuf.Timestamp
+	94,  // 108: panoptes.events.v1.EyeCopied.started_at:type_name -> google.protobuf.Timestamp
+	2,   // 109: panoptes.events.v1.EyeOverrun.kind:type_name -> panoptes.events.v1.EyeOverrunKind
+	4,   // 110: panoptes.events.v1.EyeLastWatch.reason:type_name -> panoptes.events.v1.EyeLastWatch.Reason
+	94,  // 111: panoptes.events.v1.EyeLastWatch.left_at:type_name -> google.protobuf.Timestamp
+	90,  // 112: panoptes.events.v1.EyeDisagreement.eyes:type_name -> panoptes.events.v1.EyeDisagreement.Side
+	94,  // 113: panoptes.events.v1.EyeDisagreement.since:type_name -> google.protobuf.Timestamp
+	14,  // 114: panoptes.events.v1.SwitchClaimsHost.plugged_in:type_name -> panoptes.events.v1.Location
+	50,  // 115: panoptes.events.v1.GatewayNew.gateway:type_name -> panoptes.events.v1.VirtualGateway
+	14,  // 116: panoptes.events.v1.GatewayNew.plugged_in:type_name -> panoptes.events.v1.Location
+	5,   // 117: panoptes.events.v1.VirtualGateway.protocol:type_name -> panoptes.events.v1.VirtualGateway.Protocol
+	94,  // 118: panoptes.events.v1.BusUnguarded.last_looked_at:type_name -> google.protobuf.Timestamp
+	94,  // 119: panoptes.events.v1.WorkerUnguarded.since:type_name -> google.protobuf.Timestamp
+	94,  // 120: panoptes.events.v1.SwitchUnread.since:type_name -> google.protobuf.Timestamp
+	91,  // 121: panoptes.events.v1.SwitchPortErrors.ports:type_name -> panoptes.events.v1.SwitchPortErrors.Port
+	92,  // 122: panoptes.events.v1.SwitchPowerShort.units:type_name -> panoptes.events.v1.SwitchPowerShort.Unit
+	93,  // 123: panoptes.events.v1.GearQuestion.gear:type_name -> panoptes.events.v1.GearQuestion.Gear
+	94,  // 124: panoptes.events.v1.WorkerShutOut.since:type_name -> google.protobuf.Timestamp
+	94,  // 125: panoptes.events.v1.RangeRoundsStopped.until:type_name -> google.protobuf.Timestamp
+	6,   // 126: panoptes.events.v1.DeviceRoundsOff.reason:type_name -> panoptes.events.v1.DeviceRoundsOff.Reason
+	94,  // 127: panoptes.events.v1.DeviceRoundsOff.until:type_name -> google.protobuf.Timestamp
+	94,  // 128: panoptes.events.v1.DeviceSingleUnread.since:type_name -> google.protobuf.Timestamp
+	94,  // 129: panoptes.events.v1.BusSuspended.until:type_name -> google.protobuf.Timestamp
+	77,  // 130: panoptes.events.v1.DiskFilling.loud_eyes:type_name -> panoptes.events.v1.LoudEye
+	94,  // 131: panoptes.events.v1.DeletionAnnounced.from:type_name -> google.protobuf.Timestamp
+	94,  // 132: panoptes.events.v1.DeletionDone.day:type_name -> google.protobuf.Timestamp
+	94,  // 133: panoptes.events.v1.SearchUnreliable.since:type_name -> google.protobuf.Timestamp
+	94,  // 134: panoptes.events.v1.SilentEye.last_heard_at:type_name -> google.protobuf.Timestamp
+	81,  // 135: panoptes.events.v1.Vulnerability.services:type_name -> panoptes.events.v1.VulnerableService
+	1,   // 136: panoptes.events.v1.VulnerableService.transport:type_name -> panoptes.events.v1.Transport
+	80,  // 137: panoptes.events.v1.VulnNew.vulnerabilities:type_name -> panoptes.events.v1.Vulnerability
+	80,  // 138: panoptes.events.v1.VulnKev.vulnerabilities:type_name -> panoptes.events.v1.Vulnerability
+	80,  // 139: panoptes.events.v1.VulnNamed.vulnerabilities:type_name -> panoptes.events.v1.Vulnerability
+	80,  // 140: panoptes.events.v1.VulnEpss.vulnerabilities:type_name -> panoptes.events.v1.Vulnerability
+	50,  // 141: panoptes.events.v1.DeviceIpConflict.Host.gateway:type_name -> panoptes.events.v1.VirtualGateway
+	1,   // 142: panoptes.events.v1.RuleMatched.Match.transport:type_name -> panoptes.events.v1.Transport
+	94,  // 143: panoptes.events.v1.RuleMatched.Match.observed_at:type_name -> google.protobuf.Timestamp
+	94,  // 144: panoptes.events.v1.RuleMatched.Match.restored_at:type_name -> google.protobuf.Timestamp
+	94,  // 145: panoptes.events.v1.SwitchPortErrors.Port.since:type_name -> google.protobuf.Timestamp
+	146, // [146:146] is the sub-list for method output_type
+	146, // [146:146] is the sub-list for method input_type
+	146, // [146:146] is the sub-list for extension type_name
+	146, // [146:146] is the sub-list for extension extendee
+	0,   // [0:146] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_events_v1_events_proto_init() }
@@ -9010,6 +9111,8 @@ func file_panoptes_events_v1_events_proto_init() {
 		(*Event_EyeOnline)(nil),
 		(*Event_EyeUnapproved)(nil),
 		(*Event_EyeCopied)(nil),
+		(*Event_EyeElsewhere)(nil),
+		(*Event_EyeBack)(nil),
 		(*Event_EyeOverrun)(nil),
 		(*Event_EyeLastWatch)(nil),
 		(*Event_EyeDisagreement)(nil),
@@ -9067,14 +9170,14 @@ func file_panoptes_events_v1_events_proto_init() {
 	}
 	file_panoptes_events_v1_events_proto_msgTypes[64].OneofWrappers = []any{}
 	file_panoptes_events_v1_events_proto_msgTypes[73].OneofWrappers = []any{}
-	file_panoptes_events_v1_events_proto_msgTypes[81].OneofWrappers = []any{}
+	file_panoptes_events_v1_events_proto_msgTypes[82].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_events_v1_events_proto_rawDesc), len(file_panoptes_events_v1_events_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   86,
+			NumMessages:   87,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

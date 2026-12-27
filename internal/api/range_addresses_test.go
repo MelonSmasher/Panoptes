@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 )
 
@@ -154,6 +156,7 @@ func TestManyAddressesShareAnAnswer(t *testing.T) {
 		}
 	}
 	r.findSpecial()
+	r.indexHistory()
 	if len(r.special) != 2 {
 		t.Errorf("special are %v", r.special)
 	}
@@ -183,9 +186,36 @@ func BenchmarkAddressesOfALargeRange(b *testing.B) {
 		r.signs[after(r.net.Addr(), n*8)] = &signsOf{seen: dayOf(now) - 200}
 	}
 	r.findSpecial()
+	r.indexHistory()
 	for b.Loop() {
 		for n := range 65536 {
 			r.at(after(r.net.Addr(), n))
+		}
+	}
+}
+
+func TestRangeHistoryByBlock(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	p := netip.MustParsePrefix
+	r := &listedRange{net: p("192.0.0.0/22"), now: now, window: 30}
+	for n := range day(40) {
+		r.looks = append(r.looks,
+			goneThrough{on: dayOf(now) - n, net: p("192.0.0.0/24")},
+			goneThrough{on: dayOf(now) - n, net: p("192.0.1.0/25"), skipped: []netip.Prefix{p("192.0.1.32/27")}},
+			goneThrough{on: dayOf(now) - n, net: p("192.0.1.64/26")},
+		)
+	}
+	r.findSpecial()
+	r.indexHistory()
+	if len(r.history) != 2 || len(r.specialByBlock) != 2 {
+		t.Fatalf("got %d blocks", len(r.history))
+	}
+	for n := range addressesIn(r.net) {
+		ip := after(r.net.Addr(), n)
+		got, want := r.at(ip), judge(ip, nil, r.looks, now, 30)
+		if !proto.Equal(got, want) {
+			t.Fatalf("%s: got %v, want %v", ip, got, want)
 		}
 	}
 }

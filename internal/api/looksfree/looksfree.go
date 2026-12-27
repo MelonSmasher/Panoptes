@@ -54,6 +54,7 @@ const (
 	NobodySaysReach Lack = "nobody_says_reach" // no router can tell whether that's so, and nobody has said that it isn't
 	NotLookedAt     Lack = "not_looked_at"     // nobody has gone through it since yesterday
 	TooFewDays      Lack = "too_few_days"
+	DHCPOther       Lack = "dhcp_other" // only the servers' own lists say it, and another one that's known there hasn't said everything lately
 )
 
 // These are about a single address.
@@ -96,8 +97,9 @@ type Eye struct {
 	// Attached is whether it's in the network itself. Otherwise it only gets there through a router.
 	Attached bool
 	// Ranges are this eye's configured prefixes overlapping the range. An eye covering an address still counts even with no sweeps.
-	Ranges []netip.Prefix
-	Sweeps []Swept // the newest first
+	Ranges  []netip.Prefix
+	Sweeps  []Swept // the newest first
+	history History[Swept]
 	// Routers are the caches of the network that are read, and Unread whether there are others.
 	Routers []Router
 	Unread  bool
@@ -113,7 +115,7 @@ func (e *Eye) covers(ip netip.Addr) bool {
 	if len(e.Ranges) > 0 {
 		return slices.ContainsFunc(e.Ranges, func(p netip.Prefix) bool { return p.Contains(ip) })
 	}
-	return len(e.Sweeps) == 0 || slices.ContainsFunc(e.Sweeps, func(s Swept) bool { return s.Net.Contains(ip) })
+	return len(e.Sweeps) == 0 || slices.ContainsFunc(e.history.At(ip, e.Sweeps), func(s Swept) bool { return s.Net.Contains(ip) })
 }
 
 func (e *Eye) coverage(net netip.Prefix, on Day) Coverage {
@@ -139,6 +141,8 @@ type Range struct {
 	Networks []netip.Prefix
 	Eyes     []Eye
 	DHCP     *DHCP
+	// Lists are what DHCP servers say themselves. It counts where nobody's word does.
+	Lists []List
 	// Reach is that somebody has said that all devices here can reach each other. Nil: nobody has.
 	Reach *Said
 }
@@ -165,8 +169,8 @@ func (r *Range) Address(ip netip.Addr, sign Day) Verdict {
 	if !r.InNetwork(ip) {
 		lack(NoNetwork)
 	}
-	var moved Day // since when it's been this network, for any of the eyes
-	var looked, dhcpUnanchored bool
+	var looked bool
+	var w word
 	for i := range r.Eyes {
 		e := &r.Eyes[i]
 		if !e.covers(ip) {
@@ -181,12 +185,7 @@ func (r *Range) Address(ip netip.Addr, sign Day) Verdict {
 		if v.Since == 0 || (c.since > 0 && c.since < v.Since) {
 			v.Since = c.since
 		}
-		if c.moved > moved {
-			moved = c.moved
-		}
-		if r.DHCP != nil && !c.anchored(DayOf(r.DHCP.At)) {
-			dhcpUnanchored = true
-		}
+		w.add(r, c)
 		if c.usedWord {
 			v.ReliedOnReach = true
 		}
@@ -195,17 +194,51 @@ func (r *Range) Address(ip netip.Addr, sign Day) Verdict {
 		lack(NotLookedAt)
 		v.Count = 0
 	}
-	switch {
-	case r.DHCP == nil:
-		lack(DHCPUnknown)
-	case dhcpUnanchored || r.Now.Sub(r.DHCP.At) > dhcpLasts || r.DHCP.Rogue.After(r.DHCP.At) || (r.DHCP.Outside > 0 && r.DHCP.Outside >= DayOf(r.DHCP.At)) || (moved > 0 && moved >= DayOf(r.DHCP.At)):
-		lack(DHCPOutdated)
+	if l := w.lack(r); l != "" {
+		if l = r.listed(ip, l); l != "" {
+			lack(l)
+		}
 	}
 	if v.Since > 0 && sign >= v.Since {
 		lack(Sign)
 	}
 	v.Free = len(v.Lacks) == 0
 	return v
+}
+
+// word is whether what somebody has said about DHCP still counts, by what the eyes have seen since.
+type word struct {
+	moved      Day // since when it's been this network, for any of the eyes
+	unanchored bool
+}
+
+func (w *word) add(r *Range, c counted) {
+	w.moved = max(w.moved, c.moved)
+	w.unanchored = w.unanchored || r.DHCP != nil && !c.anchored(DayOf(r.DHCP.At))
+}
+
+func (w word) lack(r *Range) Lack {
+	switch d := r.DHCP; {
+	case d == nil:
+		return DHCPUnknown
+	case w.unanchored || r.Now.Sub(d.At) > dhcpLasts || d.Rogue.After(d.At) || (d.Outside > 0 && d.Outside >= DayOf(d.At)) || (w.moved > 0 && w.moved >= DayOf(d.At)):
+		return DHCPOutdated
+	}
+	return ""
+}
+
+// WordCounts is whether somebody has said what DHCP gives out there, and that still counts.
+func (r *Range) WordCounts(ip netip.Addr) bool {
+	if r.DHCP == nil {
+		return false
+	}
+	var w word
+	for i := range r.Eyes {
+		if e := &r.Eyes[i]; e.covers(ip) {
+			w.add(r, r.count(e, ip))
+		}
+	}
+	return w.lack(r) == ""
 }
 
 // Edge is whether an address is the first or last address of any containing network that has them (smaller than /31).
@@ -290,8 +323,9 @@ func (r *Range) count(e *Eye, ip netip.Addr) counted {
 	excluded := false // whether it was left out lately
 	sawUntested := false
 	stopCounting := false
-	for i := range e.Sweeps {
-		s := &e.Sweeps[i]
+	sweeps := e.history.At(ip, e.Sweeps)
+	for i := range sweeps {
+		s := &sweeps[i]
 		if !s.Net.Contains(ip) {
 			continue
 		}

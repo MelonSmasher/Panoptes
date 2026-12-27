@@ -54,7 +54,12 @@ func TestIntegrationAnAddressWhoseDeviceIsDisplaced(t *testing.T) {
 		}
 	}
 	is("in use", start, 1)
-	must(t, pool, `UPDATE infrastructure_hardware SET part_since = now()`) // it isn't known yet which part of it goes on as this device
+	must(t, pool, `UPDATE infrastructure_hardware SET part_since = now()`)
+	is("somebody has set it by hand, and it has started again", start, 1)
+	must(t, pool, `UPDATE infrastructure_hardware SET part_serials = '{SN9}'`)
+	is("and then it has another serial number", start, 0)
+	must(t, pool, `UPDATE infrastructure_hardware SET part_serials = '{}'`)
+	must(t, pool, `UPDATE infrastructure_devices SET by_network = true`) // it isn't known yet which part of it goes on as this device
 	is("a part of a stack that has split", start, 0)
 	must(t, pool, `UPDATE infrastructure_hardware SET part_since = NULL`)
 	is("the stack is whole again", start, 1)
@@ -248,5 +253,22 @@ func TestIntegrationWhenAMACWasFirstSeen(t *testing.T) {
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestIntegrationFastClockCannotDiscardSwitchEvidence(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.NewBeside(t, dbtest.Usual).Seen
+	seed(t, pool)
+	must(t, pool, `INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id)
+		VALUES ('acme', 'sw1', 'sw1', '192.0.2.1', 'hq', 'lan', 'east')`)
+	must(t, pool, `INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, part_since, identity_at)
+		VALUES ('acme', 'sw1', now(), now(), now(), now())`)
+	if err := EndWaits(t.Context(), pool, time.Now().Add(24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var waiting bool
+	if err := pool.QueryRow(t.Context(), `SELECT part_since IS NOT NULL FROM infrastructure_hardware WHERE infrastructure_device_id='sw1'`).Scan(&waiting); err != nil || !waiting {
+		t.Fatalf("pending evidence was lost with a fast clock: %v", err)
 	}
 }

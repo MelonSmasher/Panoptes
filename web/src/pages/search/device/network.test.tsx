@@ -571,7 +571,7 @@ describe("a switch", () => {
     vlans[4]!.addresses = [{ address: "203.0.113.1/25", down: true }];
     vlans.push({ id: 4001, name: "xlink", addresses: [{ address: "198.51.100.18/29", down: false }] });
     renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, vlans }) });
-    const list = async () => within((await screen.findByRole("heading", { name: "Its VLANs" })).parentElement!).getAllByRole("listitem").map((x) => [...x.children].map((c) => c.textContent));
+    const list = async () => within((await screen.findByRole("heading", { name: "Its VLANs" })).parentElement!).getAllByRole("listitem").map((x) => [...x.children].slice(0, -1).map((c) => c.textContent)); // the last one asks what if it's off
     expect(await list()).toEqual([["5", "floor 5", "203.0.113.1/25 down"], ["4001", "xlink", "198.51.100.18/29"]]);
     await user.click(screen.getByRole("button", { name: "Show all 41 VLANs" }));
     expect(await list()).toHaveLength(41);

@@ -234,6 +234,8 @@ type World struct {
 	triedAt   map[Place]int   // the hour in which a login last went there
 	// answeredAt says where and when a reading was given, and whether that address is its own.
 	answeredAt []given
+	// backup is how many readings there were at the backup.
+	backup int
 	// Story says that everything is checked in every hour.
 	Story bool
 	lacks map[Part]bool

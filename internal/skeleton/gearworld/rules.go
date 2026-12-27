@@ -585,7 +585,7 @@ func (w *World) checkGear() {
 				of[b] = append(of[b], g.ID)
 			}
 		}
-		w.checkState(g, newest)
+		w.checkState(g, newest, gear)
 		if was, ok := w.lastAt2[g.ID]; ok && was != g.At && g.State == Read && !slices.Contains(w.sys.Alerts(), Alert{AlertMoved, g.At}) {
 			w.breaks(RuleMoves, "%s was at %v, is at %v, and nobody was told", g.ID, was, g.At)
 		}
@@ -628,7 +628,23 @@ func (w *World) checkGear() {
 // thorough says whether all histories are looked at in this hour. They get long.
 func (w *World) thorough() bool { return w.hour%12 == 0 || w.Story }
 
-func (w *World) checkState(g Gear, b *box) {
+// succeeded says that something was set by hand, and that other hardware has its place: an entry that's in service there, and that has answered there since. Then the old
+// one goes out of service at once (coordinator, 2026-12-26). Whatever else is there, or if nothing is, it takes the seven days.
+func (w *World) succeeded(g Gear, b *box, gear []Gear) bool {
+	if _, hand := w.allowed.hand[g.At]; !hand {
+		return false
+	}
+	return slices.ContainsFunc(gear, func(o Gear) bool {
+		if o.ID == g.ID || o.At != g.At || o.State != Read || len(o.History) == 0 {
+			return false
+		}
+		// It may have been read somewhere else until now, or there, but before the one that goes.
+		n, its := o.History[len(o.History)-1], g.History[len(g.History)-1]
+		return w.answeredAt[n].at == g.At && w.answeredAt[n].when.After(w.answeredAt[its].when) && w.counts(w.answers[n]) != w.counts(b)
+	})
+}
+
+func (w *World) checkState(g Gear, b *box, gear []Gear) {
 	if g.State != Read && g.State != Retired && !b.breaks && len(w.at(g.At)) == 1 && w.Now.Sub(b.changed) > 6*time.Hour && w.lastRead[b].Equal(w.Now) && w.readBy[b].hour == w.hour && w.Now.Sub(w.before[b]) <= time.Hour && slices.Contains(b.at, g.At) &&
 		slices.ContainsFunc(w.boxes, func(o *box) bool { return o.breaks && o.on }) {
 		w.breaks(RuleOthers, "%s has been read all the while, and is %q (%s)", b.name, g.State, g.Why)
@@ -642,7 +658,7 @@ func (w *World) checkState(g Gear, b *box) {
 	}
 	now := g.State == Retired
 	// Whoever was only read through somebody else, who has gone, can't be known to be there.
-	if _, itself := w.lastTask(b); itself && now && !w.put[g.ID] && w.lastState[g.ID] != Retired {
+	if _, itself := w.lastTask(b); itself && now && !w.put[g.ID] && w.lastState[g.ID] != Retired && !w.succeeded(g, b, gear) {
 		switch {
 		case w.Now.Sub(b.lastVisible) < week-day:
 			w.breaks(RuleAlive, "%s is retired, and was there %v ago", b.name, w.Now.Sub(b.lastVisible))

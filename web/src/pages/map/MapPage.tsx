@@ -27,6 +27,8 @@ import type { MapNode, MapSite, Pick, SiteMap } from "./data/types";
 import { endQuery, inVlan, linkKey, look } from "./links";
 import { SwitchChooser } from "./SwitchChooser";
 import { cutBy, PullButton, PulledAnswer, usePull, type Cut } from "./Pulled";
+import { VlanOffAnswer } from "./VlanOff";
+import { vlansThere } from "./vlanOff";
 import { aboutNode, addressOf, beyondOf, connectionsOf, isGear, kinds, mostFaces, mostOf, nameOf, onPort, portRanges, portsOf, portWords, rootOf, topOf, troubleAt, wiring, wrongWith, type Beyond, type Connection } from "./view";
 import "../../parts/section.css";
 import "./map.css";
@@ -172,11 +174,17 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
   const whole = "all";
   const pull = usePull(chosen ?? whole);
   const at = { siteId: map.site.id, node: root.id };
-  const pick: Pick = cable ? { ...at, port: cable.here.port, other: { node: cable.node.id, port: cable.there.port } } : { ...at, port };
+  const picked = cable ? { ...at, port: cable.here.port, other: { node: cable.node.id, port: cable.there.port } } : { ...at, port };
+  const pick: Pick = pull.vlan === undefined ? picked : { ...picked, vlan: pull.vlan };
   const { data: pulled } = useQuery({ ...pullQuery(useMapApi(), pick), enabled: pull.asked });
   const cut = pull.asked && pulled ? cutBy(pulled, map, root.id) : undefined;
   const pulling = cable && cable.link.cables > 1 ? `all ${cable.link.cables} cables` : "the cable";
   const what = cable ? `${pulling} to ${visible(nameOf(cable.node))}` : port !== undefined ? `port ${visible(port)}` : visible(nameOf(root));
+  // What's on it, from both ends if both are read.
+  const names = new Map(others.map((node, i) => [node.id, faces[i]?.data]));
+  const own = cable?.here.port ?? port;
+  const there = [{ of: ports, port: own, heard: root.ports.find((p) => p.name === own)?.vlans }, ...(cable ? [{ of: names.get(cable.node.id), port: cable.there.port, heard: undefined }] : [])];
+  const onIt = vlansThere(there.map(({ of, port, heard }) => ({ port: of?.ports.find((p) => p.name === port), names: of?.vlans, heard })));
   const { neighbors, cables } = wiring(connections, fronts, (node) => frontOf.get(node.id), (node) => beyond.get(node.id)?.length ?? 0);
   // A drawing that's wider than the page hides what's at its right end, and the list hides nothing.
   const board = width >= leastDrawn ? layOutBoard({ fronts, neighbors, cables, width }) : undefined;
@@ -184,14 +192,19 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
   // Every socket that's drawn, as on the switch's own page.
   const sockets = fronts.flatMap((f) => [...f.ports, ...f.uplinks]);
   const looks = new Set(connections.map((c) => look(c.link)));
+  const about = (c: Connection) => aboutNode(c.node, onPort(root, c, vlan, ports?.ports), vlan);
   return (
     <>
       {cable ? (
-        <ChosenCable key={cable.key} beyond={beyond.get(cable.node.id) ?? []} root={root} front={faceWith(fronts, cable.here.members[0] ?? cable.here.port)} otherFront={frontOf.get(cable.node.id)} connection={cable} trouble={troubleAt(cable, trouble)} onTop={onTop} pull={root.polled && cable.link.current ? pull : undefined} close={close} />
+        <ChosenCable key={cable.key} beyond={beyond.get(cable.node.id) ?? []} root={root} front={faceWith(fronts, cable.here.members[0] ?? cable.here.port)} otherFront={frontOf.get(cable.node.id)} connection={cable} trouble={troubleAt(cable, trouble)} onTop={onTop} pull={root.polled && cable.link.current ? pull : undefined} vlans={onIt} only={vlan} close={close} />
       ) : port !== undefined ? (
-        <ChosenPort key={port} root={root} front={faceWith(fronts, port)} port={port} details={ports?.ports.find((p) => p.name === port)} trouble={trouble.get(port)} pull={pull} close={close} />
+        <ChosenPort key={port} root={root} front={faceWith(fronts, port)} port={port} details={ports?.ports.find((p) => p.name === port)} trouble={trouble.get(port)} pull={pull} vlans={onIt} only={vlan} close={close} />
       ) : null}
-      {pull.asked && <PulledAnswer key={`pull ${chosen ?? whole}`} pick={pick} what={what} close={pull.close} />}
+      {pull.vlan !== undefined ? (
+        <VlanOffAnswer key={`off ${chosen ?? whole}`} pick={{ ...picked, vlan: pull.vlan }} on={cable ? what : `${visible(port ?? "")} of ${visible(nameOf(root))}`} close={pull.close} />
+      ) : (
+        pull.asked && <PulledAnswer key={`pull ${chosen ?? whole}`} pick={pick} what={what} close={pull.close} />
+      )}
       <About map={map} vlan={vlan} />
       <div className={root.stale ? "map__board map__board--was" : "map__board"} ref={box}>
         <header className="map__top">
@@ -213,10 +226,10 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
         </header>
         {drawn ? (
           <div className="map__scroll">
-            <Board beyond={beyond} onTop={onTop} root={root} fronts={fronts} board={board} all={all} connections={connections} trouble={trouble} leadsOn={leadsOn} only={only} vlan={vlan} cut={cut} chosen={chosen} onChoose={choose} />
+            <Board beyond={beyond} onTop={onTop} root={root} fronts={fronts} board={board} all={all} connections={connections} trouble={trouble} leadsOn={leadsOn} only={only} vlan={vlan} cut={cut} about={about} chosen={chosen} onChoose={choose} />
           </div>
         ) : (
-          <PortList beyond={beyond} wide={width >= leastDrawn} root={root} fronts={fronts} all={all} connections={connections} trouble={trouble} vlan={vlan} cut={cut} chosen={chosen} onChoose={choose} />
+          <PortList beyond={beyond} wide={width >= leastDrawn} root={root} fronts={fronts} all={all} connections={connections} trouble={trouble} cut={cut} about={about} chosen={chosen} onChoose={choose} />
         )}
         {folded.length > 0 && (
           <ul className="map__folded">
@@ -235,7 +248,7 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
                   {shown && (
                     <ul className="map__rows map__rows--wide" aria-label={`The ${kinds[kind].many}`}>
                       {rowsOf(own, fronts, trouble).map(({ key, ...row }) => (
-                        <PortRow key={key} {...row} beyond={beyond} root={root} fronts={fronts} vlan={vlan} cut={cut} chosen={chosen === key} onChoose={choose} />
+                        <PortRow key={key} {...row} beyond={beyond} fronts={fronts} cut={cut} about={about} chosen={chosen === key} onChoose={choose} />
                       ))}
                     </ul>
                   )}
@@ -354,8 +367,8 @@ interface PortListProps {
   all: Connection[];
   connections: Connection[];
   trouble: Map<string, Trouble>;
-  vlan?: number;
   cut?: Cut;
+  about(connection: Connection): string;
   chosen?: string;
   onChoose(id: string): void;
 }
@@ -386,13 +399,16 @@ function rowsOf(connections: Connection[], fronts: Front[], trouble: Map<string,
  * A port has one line. What it leads to comes first, or somebody would take a device behind an access point for
  * what's plugged in.
  */
-function PortList({ beyond, wide, root, fronts, all, connections, trouble, vlan, cut, chosen, onChoose }: PortListProps) {
+function PortList({ beyond, wide, root, fronts, all, connections, trouble, cut, about, chosen, onChoose }: PortListProps) {
   const gone = connections.filter((c) => !c.link.current).flatMap(portsOf);
   // Something at the other end says so, whatever the switch calls the port.
   const wired = new Set(all.filter((c) => c.link.current).flatMap(portsOf));
   const disconnected = new Set(all.filter((c) => cut?.node(c.node.id)).flatMap(portsOf));
   const mark = (front: Front): Front => {
-    const own = (p: Front["ports"][number]) => ({ ...p, used: (p.used || wired.has(p.name)) && !cut?.port(p.name) && !disconnected.has(p.name), marked: trouble.has(p.name) || gone.includes(p.name) });
+    const own = (p: Front["ports"][number]) => {
+      const off = cut?.port(p.name) || disconnected.has(p.name);
+      return { ...p, used: (p.used || wired.has(p.name)) && !off, marked: trouble.has(p.name) || gone.includes(p.name), off: off && !gone.includes(p.name) };
+    };
     return { ports: front.ports.map(own), uplinks: front.uplinks.map(own) };
   };
   // Nobody should take somebody behind an access point for what's plugged in, only because that one is with its kind.
@@ -410,7 +426,7 @@ function PortList({ beyond, wide, root, fronts, all, connections, trouble, vlan,
       ))}
       <ul className={wide ? "map__rows map__rows--wide" : "map__rows"}>
         {rows.map(({ key, ...row }) => (
-          <PortRow key={key} {...row} beyond={beyond} root={root} fronts={fronts} vlan={vlan} cut={cut} chosen={chosen === key} onChoose={onChoose} />
+          <PortRow key={key} {...row} beyond={beyond} fronts={fronts} cut={cut} about={about} chosen={chosen === key} onChoose={onChoose} />
         ))}
         {others > 0 && (
           <li className="map__others">
@@ -424,28 +440,29 @@ function PortList({ beyond, wide, root, fronts, all, connections, trouble, vlan,
 
 interface PortRowProps extends Omit<Row, "key"> {
   beyond: Map<string, Beyond[]>;
-  root: MapNode;
   fronts: Front[];
-  vlan?: number;
   cut?: Cut;
+  about(connection: Connection): string;
   chosen: boolean;
   onChoose(id: string): void;
 }
 
 /** One port, and what it leads to. */
-function PortRow({ ports: own, connection: c, trouble: found, beyond, root, fronts, vlan, cut, chosen, onChoose }: PortRowProps) {
+function PortRow({ ports: own, connection: c, trouble: found, beyond, fronts, cut, about, chosen, onChoose }: PortRowProps) {
   const uplinks = new Set(fronts.flatMap((f) => f.uplinks.map((p) => p.name)));
   const socket = (port: string) => (port ? portWords(port, uplinks.has(port), fronts.length > 1) : "?");
   const wrong = c && wrongWith(c);
   const left = c && !c.link.current;
   const off = cut && (c ? cut.node(c.node.id) : own.every(cut.port));
+  // A port of a switch that's pulled is hollow too, also if whoever is at the other end goes on without it.
+  const hollow = off || (cut && own.every(cut.port));
   // The neighbor itself, or somebody behind it.
   const itself = !c || found?.names[0] === nameOf(c.node);
   const doubt = c && doubts[look(c.link)];
   return (
     <li>
       <button type="button" aria-pressed={chosen} onClick={() => onChoose(c ? c.key : portKey(own[0]!))}>
-        <span className={["plate", found && "plate--bad", left && "plate--was plate--bad", off && !found && !left && "plate--was"].filter(Boolean).join(" ")}>{own.map(socket).join(", ")}</span>
+        <span className={["plate", found && "plate--bad", left && "plate--was plate--bad", hollow && !left && "plate--was"].filter(Boolean).join(" ")}>{own.map(socket).join(", ")}</span>
         <span className="map__who">
           <strong>
             <Untrusted text={c ? nameOf(c.node) : found!.names[0]!} name />
@@ -453,7 +470,7 @@ function PortRow({ ports: own, connection: c, trouble: found, beyond, root, fron
           </strong>
           {c && (
             <span className="quiet">
-              <Untrusted text={aboutNode(c.node, onPort(root, c, vlan), vlan)} />
+              <Untrusted text={about(c)} />
               {doubt && `. ${doubt}`}
               {c.link.current && c.link.stpState === "blocked" && ". Blocked by spanning tree"}
               {c.link.current && c.link.stpState === "unknown" && ". Spanning tree state isn't known"}

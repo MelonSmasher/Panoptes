@@ -43,9 +43,9 @@ func (s *switches) noteHardware(ctx context.Context, p *polled, before, at time.
 	var first time.Time
 	var was hardware.Facts
 	var macs []net.HardwareAddr
-	var unclear *time.Time
-	err := s.QueryRow(ctx, `SELECT first_at, serial_numbers, port_macs, unclear_since FROM infrastructure_hardware
-		WHERE org_id = $1 AND infrastructure_device_id = $2 ORDER BY first_at DESC LIMIT 1`, s.org, p.ID).Scan(&first, &was.Serials, &macs, &unclear)
+	var unclear, since *time.Time
+	err := s.QueryRow(ctx, `SELECT first_at, serial_numbers, port_macs, unclear_since, part_since FROM infrastructure_hardware
+		WHERE org_id = $1 AND infrastructure_device_id = $2 ORDER BY first_at DESC LIMIT 1`, s.org, p.ID).Scan(&first, &was.Serials, &macs, &unclear, &since)
 	fresh := errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !fresh {
 		return fmt.Errorf("ingest: reading what a device was made of: %w", err)
@@ -55,6 +55,8 @@ func (s *switches) noteHardware(ctx context.Context, p *polled, before, at time.
 	}
 	keep := was
 	switch v := hardware.CompareHere(was, is); {
+	case since != nil:
+		// It's only known in part who's there. What was there before stays as it was until the rest comes. See stillSet.
 	case fresh || v == hardware.Another:
 		first, keep, unclear = at, is, nil
 	case v == hardware.Same:

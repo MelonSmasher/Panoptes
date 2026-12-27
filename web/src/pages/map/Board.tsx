@@ -5,7 +5,7 @@ import { visible } from "../../text/untrusted";
 import { Untrusted } from "../../text/Untrusted";
 import { breakAt, sizes, type Board as Drawing, type Cell, type Point } from "./board";
 import { look } from "./links";
-import { aboutNode, carries, hasVlan, kinds, labelOf, mostBeyond, nameOf, onPort, portsOf, portWords, wrongWith, type Beyond, type Connection } from "./view";
+import { carries, hasVlan, kinds, labelOf, mostBeyond, nameOf, portsOf, portWords, wrongWith, type Beyond, type Connection } from "./view";
 import type { Trouble } from "../search/parts/trouble";
 import type { MapNode } from "./data/types";
 import type { Cut } from "./Pulled";
@@ -28,6 +28,8 @@ interface Props {
   vlan?: number;
   /** What would be cut off, if somebody asked. */
   cut?: Cut;
+  /** What to say about a neighbor below its name. */
+  about(connection: Connection): string;
   /** The key of a cable, or a port as portKey writes it. */
   chosen?: string;
   onChoose(id: string): void;
@@ -41,7 +43,7 @@ const line = (path: Point[]) => path.map(({ x, y }, i) => `${i === 0 ? "M" : "L"
 const at = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({ left: x, top: y, width, height }) as CSSProperties;
 
 /** The switch as it is, with a cable from each port to what's connected there. */
-export function Board({ beyond, root, fronts, board, all, connections, trouble, leadsOn, only, vlan, cut, chosen, onChoose, onTop }: Props) {
+export function Board({ beyond, root, fronts, board, all, connections, trouble, leadsOn, only, vlan, cut, about: aboutIt, chosen, onChoose, onTop }: Props) {
   const by = new Map(connections.map((c) => [c.key, c]));
   const wires = board.wires.map((wire) => ({ ...wire, connection: by.get(wire.id)! }));
   // What's in a port, whether or not its cable is drawn. The first one has it, if two say the same port.
@@ -103,7 +105,7 @@ export function Board({ beyond, root, fronts, board, all, connections, trouble, 
           const off = cut?.node(node.id) ?? false;
           const on = own.some((c) => c.key === chosen);
           const behind = beyond.get(node.id) ?? [];
-          const about = aboutNode(node, onPort(root, first, vlan), vlan);
+          const about = aboutIt(first);
           return (
             <li key={box.id} className={vlan !== undefined && !hasVlan(root, node, own, vlan) ? "neighbor neighbor--dim" : "neighbor"} style={{ left: box.x, top: box.y, width: Math.max(box.width, box.cells.length > 0 ? 150 : 0) }}>
               <button
@@ -256,7 +258,7 @@ function Ports({ root, cells, cabled, trouble, only, cut, chosen, onChoose }: Po
         // What's new or wrong stays red: that's so, and this is only a thought.
         const off = cut !== undefined && (cut.port(cell.name) || (wire !== undefined && cut.node(wire.node.id)));
         // Something else can be in it by now. Solid is what's there.
-        const className = ["socket", ((off && !wrong && !gone) || (!cell.used && (!wire || gone))) && "socket--free", wrong && "socket--bad", gone && "socket--gone", only && !only.has(cell.name) && "socket--dim"].filter(Boolean).join(" ");
+        const className = ["socket", ((off && !wrong && !gone) || (!cell.used && (!wire || gone))) && "socket--free", wrong && "socket--bad", wrong && off && !gone && "socket--off", gone && "socket--gone", only && !only.has(cell.name) && "socket--dim"].filter(Boolean).join(" ");
         if (at_ < 0) {
           return (
             <span key={cell.name} className={className} style={at(cell)} aria-hidden="true">

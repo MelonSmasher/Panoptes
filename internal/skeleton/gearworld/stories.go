@@ -1610,23 +1610,8 @@ var Stories = []Story{
 			s.t.Errorf("it was %s, and is %s", was, g.ID)
 		}
 	}},
-	{"a stack moves, and an hour later it has a new master and another chassis", func(s *Scene) {
-		s.pressed()
-		stack := s.gear("stack", "192.0.2.1")
-		stack.made.Serials, stack.oneMAC = []string{"A", "B", "C", "D"}, true
-		s.Hours(5)
-		was := s.of(stack).ID
-		stack.marked, stack.strong = false, false // only its MAC address says what it is
-		s.move(stack, at(home, "192.0.2.9"))
-		s.Hour()
-		stack.made.Serials, stack.mac, stack.engine = []string{"B", "C", "D", "E"}, s.newMAC(), "engine-of-the-next-one"
-		s.start(stack)
-		s.Hours(9 * 24)
-		if g := s.want(stack, Read); g.ID != was || g.At != stack.at[0] {
-			s.t.Errorf("it was %s, and is %s at %v", was, g.ID, g.At)
-		}
-		s.counted(stack, 1)
-	}},
+	{"a stack moves, and an hour later it has a new master and another chassis", movesAndChanges(false)},
+	{"a stack moves, and an hour later it has a new master and another chassis, and a neighbor names it", movesAndChanges(true)},
 	{"the master of a stack of two fails, and the other one goes on with a MAC address of its own", func(s *Scene) {
 		stack := s.gear("stack", "192.0.2.1")
 		stack.made.Serials, stack.oneMAC = []string{"A", "B"}, true
@@ -2001,5 +1986,29 @@ func printerComes(s *Scene, later int) {
 	}
 	if slices.ContainsFunc(g.History, func(n int) bool { return s.answers[n] == printer }) {
 		s.t.Error("something of the printer counts as the access point's")
+	}
+}
+
+// movesAndChanges has a stack move, and get a new master, a new MAC address and another chassis right after that. By the design it's asked again, because
+// something has signed there and it's open who that is. The server only goes by what the new master shows itself, as a neighbor that names it: anybody could
+// have got its place (coordinator, 2026-12-27).
+func movesAndChanges(named bool) func(*Scene) {
+	return func(s *Scene) {
+		s.pressed()
+		stack := s.gear("stack", "192.0.2.1")
+		stack.made.Serials, stack.oneMAC = []string{"A", "B", "C", "D"}, true
+		s.Hours(5)
+		was := s.of(stack).ID
+		stack.marked, stack.strong = false, false // only its MAC address says what it is
+		s.move(stack, at(home, "192.0.2.9"))
+		s.Hour()
+		stack.made.Serials, stack.mac, stack.engine = []string{"B", "C", "D", "E"}, s.newMAC(), "engine-of-the-next-one"
+		stack.marked, stack.strong = named, named
+		s.start(stack)
+		s.Hours(9 * 24)
+		if g := s.want(stack, Read); g.ID != was || g.At != stack.at[0] {
+			s.t.Errorf("it was %s, and is %s at %v", was, g.ID, g.At)
+		}
+		s.counted(stack, 1)
 	}
 }

@@ -22,6 +22,20 @@ take. Whoever is told that wrongly has two devices with one address, and an outa
   new servers per segment per day bounds worst-case growth to ~8,000 rows / ~1 MB per segment under sustained spoofing, and a
   handful of rows in normal operation), no address given out outside the part on or after the day it was said, and no network
   move on or after that day.
+- **If nobody has said it, or that doesn't count any more, the servers' own lists do.** An address looks free by them only if every
+  DHCP server that's known for its network has said everything about that network, completely and within the hour. Whatever is
+  missing, half, old or contradictory means that it doesn't look free.
+  - A server has said everything about a network (`dhcp_scopes.complete_at`) once all parts of one list are there, that list has its
+    range and could read its leases, and nothing about it has changed since. A trigger takes that back, so an older version that
+    still runs during an update does too.
+  - What it gives out is its range, without what it leaves out, and with what it sets aside. If it doesn't say what it leaves out,
+    that's nothing. A network that's switched off says nothing, but that has to be said within the hour as well.
+  - A server is known for a network if it has ever described it and is still there, if an eye has heard it there within 30 days, if it
+    has leases there, or as the partner of another one. One that an eye hears is only excused where its own list says everything.
+  - `looksfree.Lists` decides all of that. The API only reads what's known.
+- **It's no gateway and no DNS server** that DHCP gives to devices in any network, by a server's list or as an eye has heard it.
+  Such an address is somebody's, whether it answers or not, and nobody can reserve it. A gateway from a list also counts as a router
+  of that network, and if nobody reads it, nobody can ask it whom it knows.
 - **The address is one that a host can have,** in a real network (`/30` or larger) that an eye or an in-service router has an
   interface in, and never the first or last address of any containing network.
 - **Behind a router:** a sweep only counts if every expected context of every router of that network was read in the hour

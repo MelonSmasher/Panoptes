@@ -1,0 +1,348 @@
+{
+  "access point": {
+    "vlanOff": {
+      "vlan": 30,
+      "name": "guests",
+      "nobody": "NOBODY_SEEN",
+      "serversWithoutPlace": [
+        "dhcp-02"
+      ],
+      "wifi": [
+        {
+          "name": "Guests",
+          "on": {
+            "accessPoints": 1,
+            "list": [
+              {
+                "nodeId": "u-p5L8Zz7NViQb",
+                "name": "ap-annex-03",
+                "kind": "KIND_ACCESS_POINT",
+                "lastSeenAt": "2026-03-01T12:00:00Z",
+                "deviceId": "ap-annex-03",
+                "port": "1:43",
+                "on": "sw-annex-04",
+                "onDeviceId": "sw-annex-04",
+                "vlans": [
+                  10,
+                  30
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "clients": {
+    "devices": 3,
+    "groups": [
+      {
+        "nodeId": "d-sw-annex-04",
+        "name": "sw-annex-04",
+        "devices": 3,
+        "list": [
+          {
+            "device": {
+              "id": "desk-annex-02",
+              "name": "desk-annex-02"
+            },
+            "port": "1:3",
+            "type": "general purpose",
+            "vlans": [
+              10
+            ],
+            "fate": "FATE_CUT_OFF",
+            "address": "10.10.0.42"
+          },
+          {
+            "device": {
+              "id": "desk-annex-11",
+              "name": "desk-annex-11"
+            },
+            "port": "1:7",
+            "type": "general purpose",
+            "vlans": [
+              10
+            ],
+            "fate": "FATE_CUT_OFF",
+            "address": "10.10.0.51"
+          },
+          {
+            "device": {
+              "id": "prn-annex",
+              "name": "prn-annex"
+            },
+            "port": "1:8",
+            "type": "printer",
+            "vlans": [
+              10
+            ],
+            "fate": "FATE_CUT_OFF",
+            "address": "10.10.0.60"
+          }
+        ],
+        "ports": [
+          "1:3",
+          "1:7",
+          "1:8"
+        ],
+        "kinds": [
+          {
+            "type": "general purpose",
+            "devices": 2
+          },
+          {
+            "type": "printer",
+            "devices": 1
+          }
+        ],
+        "vlans": [
+          10
+        ],
+        "deviceId": "sw-annex-04",
+        "portsDeviceId": "sw-annex-04"
+      }
+    ],
+    "gateways": [
+      {
+        "name": "core-north",
+        "address": "10.10.0.1",
+        "nodeId": "d-core-north",
+        "networks": [
+          "10.10.0.0/24"
+        ],
+        "measured": true,
+        "deviceId": "core-north"
+      }
+    ],
+    "vlanOff": {
+      "vlan": 10,
+      "name": "clients",
+      "networks": [
+        "10.10.0.0/24"
+      ],
+      "othersUnknown": true,
+      "serversWithoutPlace": [
+        "dhcp-02"
+      ],
+      "managed": {
+        "accessPoints": 1,
+        "list": [
+          {
+            "nodeId": "u-p5L8Zz7NViQb",
+            "name": "ap-annex-03",
+            "kind": "KIND_ACCESS_POINT",
+            "lastSeenAt": "2026-03-01T12:00:00Z",
+            "deviceId": "ap-annex-03",
+            "port": "1:43",
+            "on": "sw-annex-04",
+            "onDeviceId": "sw-annex-04",
+            "vlans": [
+              10,
+              30
+            ],
+            "address": "10.10.0.70"
+          }
+        ]
+      }
+    }
+  },
+  "servers": {
+    "devices": 4,
+    "critical": 1,
+    "gateways": [
+      {
+        "name": "core-north",
+        "address": "10.20.0.1",
+        "nodeId": "d-core-north",
+        "networks": [
+          "10.20.0.0/24"
+        ],
+        "pulled": true,
+        "measured": true,
+        "deviceId": "core-north"
+      }
+    ],
+    "eyes": [
+      {
+        "name": "eye-main",
+        "networks": [
+          "10.20.0.0/24"
+        ],
+        "onlyHears": true,
+        "onlyOne": true
+      }
+    ],
+    "vlanOff": {
+      "vlan": 20,
+      "name": "servers",
+      "networks": [
+        "10.20.0.0/24"
+      ],
+      "servers": [
+        {
+          "device": {
+            "device": {
+              "id": "dc-01",
+              "name": "dc-01"
+            },
+            "critical": true,
+            "port": "1:3",
+            "type": "general purpose",
+            "vlans": [
+              20
+            ],
+            "fate": "FATE_CUT_OFF",
+            "address": "10.20.0.10",
+            "services": [
+              "SERVICE_DNS",
+              "SERVICE_DIRECTORY"
+            ]
+          },
+          "on": "sw-server-01",
+          "onDeviceId": "sw-server-01",
+          "needs": [
+            {
+              "from": "FROM_DNS",
+              "number": 2,
+              "networks": [
+                {
+                  "cidr": "10.10.0.0/24"
+                },
+                {
+                  "cidr": "10.30.0.0/24"
+                }
+              ],
+              "shared": "SHARED_ONLY_ONE"
+            }
+          ]
+        },
+        {
+          "device": {
+            "device": {
+              "id": "dhcp-1",
+              "name": "dhcp-1"
+            },
+            "port": "1:7",
+            "type": "general purpose",
+            "vlans": [
+              20
+            ],
+            "fate": "FATE_CUT_OFF",
+            "address": "10.20.0.12",
+            "services": [
+              "SERVICE_DHCP"
+            ]
+          },
+          "on": "sw-server-01",
+          "onDeviceId": "sw-server-01",
+          "needs": [
+            {
+              "from": "FROM_SCOPES",
+              "number": 2,
+              "networks": [
+                {
+                  "cidr": "10.30.0.0/24",
+                  "number": 140
+                },
+                {
+                  "cidr": "10.10.0.0/24",
+                  "number": 97
+                }
+              ],
+              "shared": "SHARED_ONLY_ONE"
+            }
+          ]
+        },
+        {
+          "device": {
+            "device": {
+              "id": "nps-01",
+              "name": "nps-01"
+            },
+            "port": "1:9",
+            "type": "general purpose",
+            "vlans": [
+              20
+            ],
+            "fate": "FATE_CUT_OFF",
+            "address": "10.20.0.14",
+            "services": [
+              "SERVICE_SIGN_IN"
+            ]
+          },
+          "on": "sw-server-01",
+          "onDeviceId": "sw-server-01",
+          "needs": [
+            {
+              "from": "FROM_SIGN_INS",
+              "number": 2
+            }
+          ]
+        },
+        {
+          "device": {
+            "device": {
+              "id": "files-01",
+              "name": "files-01"
+            },
+            "port": "1:12",
+            "type": "general purpose",
+            "vlans": [
+              20
+            ],
+            "fate": "FATE_CUT_OFF",
+            "address": "10.20.0.31",
+            "services": [
+              "SERVICE_FILES"
+            ]
+          },
+          "on": "sw-server-01",
+          "onDeviceId": "sw-server-01"
+        }
+      ],
+      "othersUnknown": true,
+      "serversWithoutPlace": [
+        "dhcp-02"
+      ],
+      "scopes": [
+        {
+          "network": "10.20.0.0/24",
+          "givenOut": 3
+        }
+      ],
+      "sites": [
+        {
+          "id": "hq",
+          "name": "Main"
+        }
+      ]
+    }
+  },
+  "unsaid": {
+    "atLeast": true,
+    "goesBy": [
+      {
+        "nodeId": "d-sw-library-02",
+        "name": "sw-library-02",
+        "kind": "KIND_SWITCH",
+        "lastSeenAt": "2026-03-01T12:00:00Z",
+        "deviceId": "sw-library-02"
+      }
+    ],
+    "vlanOff": {
+      "vlan": 88,
+      "name": "old",
+      "nobody": "NOBODY_KNOWS",
+      "serversWithoutPlace": [
+        "dhcp-02"
+      ],
+      "sites": [
+        {
+          "id": "hq",
+          "name": "Main"
+        }
+      ]
+    }
+  }
+}

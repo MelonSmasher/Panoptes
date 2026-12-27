@@ -15,7 +15,7 @@ import (
 // for the address alone no longer entitles anyone there to a login. Who
 // needs the check is up to the caller: this only says who may get it.
 func Daily(ctx context.Context, q db.Querier, org, eye string) (map[string]Device, error) {
-	return mayCheck(ctx, q, dailySQL, org, eye)
+	return mayCheck(ctx, q, dailySQL+" AND NOT "+Elsewhere("d.org_id", "d.last_poller_eye_id"), org, eye)
 }
 
 // DailyIfRetired says which of these devices are checked every day, or could be if they went out of service at this moment. It's the same query as

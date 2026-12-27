@@ -56,6 +56,15 @@ const namedLately = 20 * time.Minute
 // It comes after the inventory is written, because a deletion takes devices before eye_networks too.
 func learnWhoIsAround(ctx context.Context, tx pgx.Tx, log *slog.Logger, r *run, proxies func(identity.MAC) bool) error {
 	fail := func(err error) error { return fmt.Errorf("ingest: learning who is around eye %s: %w", r.eye, err) }
+	// A report of another network freezes the old evidence, even if the range
+	// has been replaced or its learned record was deleted in the meantime.
+	var away bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM eye_network_reports WHERE org_id = $1 AND eye_id = $2 AND state = 'another')`, r.org, r.eye).Scan(&away); err != nil {
+		return fail(err)
+	}
+	if away {
+		return nil
+	}
 	var m networks.Mark
 	var eye string
 	var cidr netip.Prefix
@@ -63,7 +72,7 @@ func learnWhoIsAround(ctx context.Context, tx pgx.Tx, log *slog.Logger, r *run, 
 	var at *time.Time
 	err := tx.QueryRow(ctx, `SELECT eye_id, cidr, gateways, members, known, counted, chosen, counted_at FROM eye_networks WHERE org_id = $1 AND range_id = $2 FOR UPDATE`, r.org, r.rng.ID).
 		Scan(&eye, &cidr, &gateways, &members, &known, &m.Counted, &m.Chosen, &at)
-	anew := errors.Is(err, pgx.ErrNoRows) || err == nil && eye != r.eye
+	anew := errors.Is(err, pgx.ErrNoRows) || err == nil && (eye != r.eye || cidr != r.rng.Prefix)
 	if err != nil && !anew {
 		return fail(err)
 	}
@@ -114,9 +123,10 @@ func learnWhoIsAround(ctx context.Context, tx pgx.Tx, log *slog.Logger, r *run, 
 	case len(s.Answers) == 0:
 		column = "silent_sweeps"
 	}
-	if anew || cidr != r.rng.Prefix { // the counts are about other addresses
+	if anew {
 		if _, err := tx.Exec(ctx, `INSERT INTO eye_networks AS n (org_id, range_id, eye_id, cidr, since) VALUES ($1, $2, $3, $4, $5)
 			ON CONFLICT (org_id, range_id) DO UPDATE SET eye_id = EXCLUDED.eye_id, cidr = EXCLUDED.cidr, since = EXCLUDED.since, own_sweeps = 0, other_sweeps = 0, silent_sweeps = 0, early_sweeps = 0,
+				gateways = '[]', members = '[]', known = '[]', told = '', counted = '0', chosen = '0', counted_at = NULL,
 				with_gateway = array_fill(0, ARRAY[33]), without_gateway = array_fill(0, ARRAY[33])`, r.org, r.rng.ID, r.eye, r.rng.Prefix, r.started); err != nil {
 			return fail(err)
 		}

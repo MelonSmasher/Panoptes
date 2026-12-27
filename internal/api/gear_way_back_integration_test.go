@@ -268,6 +268,7 @@ func TestIntegrationNoWayBackNoWayOut(t *testing.T) {
 	}
 	for _, c := range []struct{ name, with, without string }{
 		{"it has never said what it's made of", `UPDATE infrastructure_hardware SET serial_numbers='{}',port_macs='{}'`, `UPDATE infrastructure_hardware SET serial_numbers='{OLD1}',port_macs='{00:00:5e:00:7f:01}'`},
+		{"it's unclear whether other hardware is there", `UPDATE infrastructure_hardware SET part_since=now()-interval '20 days',unclear_since=now()-interval '19 days',part_ports='{00:00:5e:00:7f:02}'`, `UPDATE infrastructure_hardware SET part_since=NULL,unclear_since=NULL,part_ports='{}'`},
 		{"another record has the same hardware", `INSERT INTO infrastructure_devices(org_id,infrastructure_device_id,name,address,site_id,address_space_id,out_of_service_at) VALUES('acme','twin','Twin','192.0.2.99','hq','lan',now()-interval '1 year')`, `DELETE FROM infrastructure_devices WHERE infrastructure_device_id='twin'`},
 		{"nothing keeps its login from others", `UPDATE infrastructure_snmp SET priv_protocol='none'`, `UPDATE infrastructure_snmp SET priv_protocol='aes128'`},
 		{"its network is gone", `UPDATE infrastructure_devices SET by_network=true`, `UPDATE infrastructure_devices SET by_network=false`},

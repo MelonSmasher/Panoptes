@@ -12,12 +12,12 @@ import (
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 )
 
-// Another switch at the same place is noticed at its first reading, and a stack that has lost its master isn't one.
+// Another switch at the same place is noticed once an hour has passed, and a stack that has lost its master isn't one.
 func TestIntegrationWhatWasThereBefore(t *testing.T) {
 	t.Parallel()
 	c := newClocked(t)
 	target := &envelopev1.Target{Target: &envelopev1.Target_Device{Device: &envelopev1.DeviceTarget{InfrastructureDeviceId: "access-1"}}}
-	engine := &envelopev1.SnmpEngine{Id: []byte("\x80\x00\x7e\xd9\x04core"), Boots: 3, Seconds: 600}
+	started := -10.0
 	// interfaces delivers a reading of the ports of these switches, three each, and one that's virtual.
 	interfaces := func(m float64, units ...byte) {
 		t.Helper()
@@ -32,7 +32,7 @@ func TestIntegrationWhatWasThereBefore(t *testing.T) {
 		vlan := c.eth(900, "vlan30", upNow, -60)
 		vlan.IfType, vlan.Mac = proto.Uint32(136), []byte{0, 0, 0x5e, 0, 0xff, 1}
 		c.w.one(t, c.i, c.w.run("east", c.w.at(m), envelopev1.Method_METHOD_SNMP_INTERFACES, target, func(x *envelopev1.SnapshotChunk) {
-			x.Header.SnmpEngine = engine
+			x.Header.SnmpEngine = &envelopev1.SnmpEngine{Id: []byte("\x80\x00\x7e\xd9\x04core"), Boots: 3, Seconds: uint32(60 * (m - started))}
 			x.Rows = &envelopev1.SnapshotChunk_SnmpInterfaces{SnmpInterfaces: &envelopev1.SnmpInterfacesRows{Interfaces: append(rows, vlan)}}
 		}))
 	}
@@ -63,32 +63,33 @@ func TestIntegrationWhatWasThereBefore(t *testing.T) {
 	made(1, "SN1", "SN2")
 	interfaces(15, 1, 2)
 	is("once it has said its numbers", "0.0 to 15.0 SN1+SN2 "+one+" "+two+" ")
-	c.w.want(t, "the engine", `SELECT encode(engine_id, 'hex') AS a, engine_boots AS b, `+fmt.Sprintf(minutes, "engine_started_at", c.w.at(0).Format("2006-01-02T15:04:05Z07:00"))+` AS c FROM infrastructure_hardware`, "80007ed904636f7265 3 5.0")
+	c.w.want(t, "the engine", `SELECT encode(engine_id, 'hex') AS a, engine_boots AS b, `+fmt.Sprintf(minutes, "engine_started_at", c.w.at(0).Format("2006-01-02T15:04:05Z07:00"))+` AS c FROM infrastructure_hardware`, "80007ed904636f7265 3 -10.0")
 
+	started = 25
 	interfaces(30, 2)
 	is("without its master", "0.0 to 30.0 SN1+SN2 "+two+" ")
 	made(31, "SN2", "N/A")
 	interfaces(45, 2)
 	is("once it has said so", "0.0 to 45.0 SN2 "+two+" ")
 
-	// A new one comes, with the old one's configuration: its name, its address and its engine. It hasn't said its
-	// serial number yet, and the old one's isn't taken for its own.
-	interfaces(60, 3)
-	is("another switch", "0.0 to 45.0 SN2 "+two+" ", "60.0 to 60.0  "+three+" ")
-	made(61, "SN3")
-	interfaces(75, 3)
-	is("with its number", "0.0 to 45.0 SN2 "+two+" ", "60.0 to 75.0 SN3 "+three+" ")
-
 	// It contradicts itself: the number is the same, and none of the ports.
-	made(76, "SN3")
-	interfaces(90, 1)
-	is("it contradicts itself", "0.0 to 45.0 SN2 "+two+" ", "60.0 to 90.0 SN3 "+three+" 90.0")
-	interfaces(105, 3)
-	is("it doesn't any more", "0.0 to 45.0 SN2 "+two+" ", "60.0 to 105.0 SN3 "+three+" ")
+	made(55, "SN2")
+	interfaces(60, 1)
+	is("it contradicts itself", "0.0 to 60.0 SN2 "+two+" 60.0")
+	interfaces(75, 2)
+	is("it doesn't any more", "0.0 to 75.0 SN2 "+two+" ")
 
 	// An older reading that comes late says nothing about now.
-	interfaces(50, 1)
-	is("an old reading", "0.0 to 45.0 SN2 "+two+" ", "60.0 to 105.0 SN3 "+three+" ")
+	interfaces(50, 3)
+	is("an old reading", "0.0 to 75.0 SN2 "+two+" ")
+
+	// A new one comes, with the old one's configuration: its name, its address and its engine. What it says isn't the old one's.
+	started = 80
+	interfaces(90, 3)
+	is("something else, maybe", "0.0 to 75.0 SN2 "+two+" ")
+	interfaces(150, 3)
+	is("another switch", "0.0 to 75.0 SN2 "+two+" ", "150.0 to 150.0  "+three+" ")
+	c.w.want(t, "what it's marked as, and its serial numbers", `SELECT d.displaced_at IS NOT NULL AND d.other_at IS NOT NULL AS a, (SELECT string_agg(serial_number, '+' ORDER BY serial_number) FROM infrastructure_units WHERE class = 'chassis' AND serial_number <> '') AS b FROM infrastructure_devices d`, "true SN2")
 }
 
 // Some switches make up the MACs of all their ports. That says nothing about the hardware, and it contradicts nothing
@@ -118,6 +119,8 @@ func TestIntegrationWhomALoginIsFor(t *testing.T) {
 	var bridge []byte
 	read := func(m float64, version uint64, engine string, unit byte) {
 		t.Helper()
+		// Other hardware gets an entry of its own, unless somebody saves this one again until then. See setByHand in internal/api/infrastructure.go.
+		c.w.exec(t, `UPDATE infrastructure_devices SET displaced_at = NULL, other_at = NULL`)
 		env := c.w.run("east", c.w.at(m), envelopev1.Method_METHOD_SNMP_INTERFACES, target, func(x *envelopev1.SnapshotChunk) {
 			if engine != "" {
 				x.Header.SnmpEngine = &envelopev1.SnmpEngine{Id: []byte(engine), Boots: 3, Seconds: 600}
@@ -134,6 +137,13 @@ func TestIntegrationWhomALoginIsFor(t *testing.T) {
 			env.ConfigVersion = proto.Uint64(version)
 		}
 		c.w.one(t, c.i, env)
+	}
+	// other is something else that answers there from then on. It's marked after an hour, and what comes after that is from when somebody has saved it again.
+	other := func(m float64, engine string, unit byte) {
+		t.Helper()
+		for _, after := range []float64{0, 60, 70} {
+			read(m+after, 8, engine, unit)
+		}
 	}
 	is := func(what, now, ever string) {
 		t.Helper()
@@ -158,21 +168,21 @@ func TestIntegrationWhomALoginIsFor(t *testing.T) {
 	c.w.want(t, "the ones before, for good", `SELECT convert_from(engine_id, 'UTF8') AS a, round(extract(epoch FROM gone_at - '`+c.w.at(0).Format(time.RFC3339)+`') / 60) AS b FROM infrastructure_former_engines ORDER BY gone_at`, "engine-1 45", "engine-2 90")
 	read(105, 8, "", 2)
 	is("other hardware, over SNMPv2c", "engine-3", "never")
-	read(120, 8, "stranger", 3)
+	other(120, "stranger", 3)
 	is("other hardware, and it has signed", "engine-3", "stranger")
-	read(135, 8, "stranger", 3)
+	read(205, 8, "stranger", 3)
 	is("it's still there", "engine-3", "stranger")
-	read(150, 8, "engine-3", 1)
+	other(220, "engine-3", 1)
 	is("the device is back", "engine-3", "engine-3")
-	read(165, 8, "stranger", 3)
+	other(305, "stranger", 3)
+	is("the other one is there again", "engine-3", "stranger")
 	c.w.exec(t, `UPDATE infrastructure_snmp SET approved_macs = '{00:00:5e:00:03:02}'`)
-	read(180, 8, "stranger", 3)
+	read(390, 8, "stranger", 3)
 	is("somebody has said that it's the device now", "stranger", "stranger")
 	// Its bridge has a MAC address of its own, which is no interface's, and that's the one that was approved.
 	bridge = []byte{0, 0, 0x5e, 0, 5, 0x99}
 	c.w.exec(t, `UPDATE infrastructure_snmp SET approved_macs = '{00:00:5e:00:05:99}'`)
-	read(195, 8, "engine-5", 5)
-	read(210, 8, "engine-5", 5)
+	other(405, "engine-5", 5)
 	is("one that's known by its bridge", "engine-5", "engine-5")
 }
 
@@ -212,6 +222,7 @@ func TestIntegrationWhichMACsAreItsOwn(t *testing.T) {
 	unit, bridge := byte(0x11), []byte(nil)
 	read := func(m float64, engine string) {
 		t.Helper()
+		c.w.exec(t, `UPDATE infrastructure_devices SET displaced_at = NULL, other_at = NULL`) // somebody has saved it again
 		c.w.one(t, c.i, c.w.run("east", c.w.at(m), envelopev1.Method_METHOD_SNMP_INTERFACES, gearTarget("access-1"), func(x *envelopev1.SnapshotChunk) {
 			if engine != "" {
 				signedBy(x, engine, 3, 900)

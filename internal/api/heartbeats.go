@@ -447,6 +447,9 @@ func (h *heartbeats) store(ctx context.Context, beat *bus.Heartbeat, received ti
 		if err := storeOwnAddresses(ctx, tx, beat, received); err != nil {
 			return err
 		}
+		if err := storeNetworks(ctx, tx, beat, received); err != nil {
+			return err
+		}
 		// An eye that has restarted doesn't know how long something has been going on.
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO eye_collector_status AS s (org_id, eye_id, collector, target, state, message, since, reported_at)

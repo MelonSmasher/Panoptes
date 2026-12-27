@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -57,6 +58,8 @@ type realGear struct {
 
 	now time.Time
 	// added is what was set by hand last, and sweepsSince how many sweeps there were since then.
+	backedUp    time.Time
+	inBackup    int // how many readings
 	added       gearworld.Place
 	sweepsSince int
 	watched     string
@@ -123,8 +126,6 @@ func newRealGear(t testing.TB) *realGear {
 	}
 	t.Cleanup(g.super.Close)
 	t.Cleanup(g.shows)
-	g.ingest = g.world.ingest(t, Config{FirstCycle: time.Minute, Now: func() time.Time { return g.now }})
-	g.ingest.log = slog.New(slog.NewTextHandler(&g.log, nil))
 	g.root(`INSERT INTO address_spaces (org_id, address_space_id, name) VALUES ('acme', 'home', 'Home'), ('acme', 'branch', 'Branch')`)
 	g.root(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'home', 'At home', 'home'), ('acme', 'branch', 'At the branch', 'branch')`)
 	g.root(`INSERT INTO users (org_id, user_id, username, role, password_hash) VALUES ('acme', 'boss', 'boss', 'admin', '$argon2id$x')`)
@@ -134,25 +135,13 @@ func newRealGear(t testing.TB) *realGear {
 	if g.key, err = nkeys.CreateCurveKeys(); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := secrets.Parse(strings.Repeat("a1", secrets.KeySize))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if g.srv, err = api.New(api.Config{Pool: g.pool, Log: slog.New(slog.DiscardHandler), Secrets: keys, Configs: &server.Configs{Key: g.key}, ReadsGear: true}); err != nil {
-		t.Fatal(err)
-	}
-	g.ends = &server.Finisher{Configs: server.Configs{Key: g.key, Secrets: keys, ReadsGear: true}, Pool: g.pool, Log: slog.New(slog.NewTextHandler(&g.log, nil))}
+	g.starts()
 	g.root(`CREATE SCHEMA test; GRANT USAGE ON SCHEMA test TO PUBLIC;
 		CREATE FUNCTION test.breaks() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'this can''t be stored' USING ERRCODE = 'check_violation'; END $$;
 		CREATE TRIGGER breaks BEFORE INSERT OR UPDATE ON infrastructure_interfaces FOR EACH ROW WHEN (NEW.name = '` + cantBeStored + `') EXECUTE FUNCTION test.breaks();
 		CREATE FUNCTION test.fails() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '` + gearworld.AlwaysFails + `' USING ERRCODE = 'check_violation'; END $$;
 		CREATE TRIGGER fails BEFORE INSERT ON infrastructure_devices FOR EACH ROW WHEN (NEW.name LIKE '%` + gearworld.AlwaysFails + `%') EXECUTE FUNCTION test.fails()`)
 	g.tends(g.start)
-	web := httptest.NewTLSServer(g.srv.Handler())
-	t.Cleanup(web.Close)
-	c := &http.Client{Transport: cookies{web.Client().Transport}}
-	g.gear, g.set = apiv1connect.NewInfrastructureServiceClient(c, web.URL), apiv1connect.NewSettingsServiceClient(c, web.URL)
-	g.people = apiv1connect.NewEyeServiceClient(c, web.URL)
 	g.signsIn(true)
 	for _, own := range []string{"192.0.0.0/16", "198.51.100.0/24", "203.0.113.0/24"} { // the examples' networks are somebody else's otherwise
 		if _, err := g.set.AddOwnedNetwork(t.Context(), connect.NewRequest(&apiv1.AddOwnedNetworkRequest{Cidr: own})); err != nil {
@@ -160,6 +149,62 @@ func newRealGear(t testing.TB) *realGear {
 		}
 	}
 	return g
+}
+
+// starts begins the server's programs, or begins them anew on whatever is in the database by then.
+func (g *realGear) starts() {
+	g.t.Helper()
+	g.ingest = g.world.ingest(g.t, Config{FirstCycle: time.Minute, Now: func() time.Time { return g.now }})
+	g.ingest.log = slog.New(slog.NewTextHandler(&g.log, nil))
+	keys, err := secrets.Parse(strings.Repeat("a1", secrets.KeySize))
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	if g.srv, err = api.New(api.Config{Pool: g.pool, Log: slog.New(slog.DiscardHandler), Secrets: keys, Configs: &server.Configs{Key: g.key}, ReadsGear: true}); err != nil {
+		g.t.Fatal(err)
+	}
+	g.ends = &server.Finisher{Configs: server.Configs{Key: g.key, Secrets: keys, ReadsGear: true}, Pool: g.pool, Log: slog.New(slog.NewTextHandler(&g.log, nil))}
+	web := httptest.NewTLSServer(g.srv.Handler())
+	g.t.Cleanup(web.Close)
+	c := &http.Client{Transport: cookies{web.Client().Transport}}
+	g.gear, g.set = apiv1connect.NewInfrastructureServiceClient(c, web.URL), apiv1connect.NewSettingsServiceClient(c, web.URL)
+	g.people = apiv1connect.NewEyeServiceClient(c, web.URL)
+}
+
+// BackUp implements gearworld.Restorer.
+func (g *realGear) BackUp() {
+	g.t.Helper()
+	// The stories make their networks as pages did that asked for a press first. Those of today go on by themselves after a restore, see AddManagementNetworks,
+	// and the others wait for another press.
+	g.root(`UPDATE management_networks SET goes_on = true WHERE reads_since IS NOT NULL`)
+	var sql strings.Builder
+	sql.WriteString("CREATE SCHEMA backup;\n")
+	for table := range tablesOf(g.t, g.super) {
+		sql.WriteString("CREATE TABLE backup." + table + " AS SELECT * FROM public." + table + ";\n")
+	}
+	g.root(sql.String())
+	g.backedUp, g.inBackup = g.now, len(g.readings)
+}
+
+// Restore implements gearworld.Restorer. After the tables, it does what restore.sh does about gear. The volume with what people have said since isn't
+// there, so nothing else comes back.
+func (g *realGear) Restore(now time.Time) {
+	g.t.Helper()
+	g.now = now
+	tables := tablesOf(g.t, g.super)
+	var sql strings.Builder
+	sql.WriteString("BEGIN; SET LOCAL session_replication_role = replica; TRUNCATE " + strings.Join(slices.Sorted(maps.Keys(tables)), ", ") + ";\n")
+	for table, columns := range tables {
+		sql.WriteString("INSERT INTO public." + table + " (" + columns + ") OVERRIDING SYSTEM VALUE SELECT " + columns + " FROM backup." + table + ";\n")
+	}
+	g.root(sql.String() + "COMMIT")
+	g.root(`UPDATE infrastructure_snmp SET pressed_address_at = NULL`)
+	g.root(`UPDATE management_networks SET v2c_sent_by_itself_since = NULL`)
+	g.root(`UPDATE gear_tries SET state = 'dropped', ended_at = $1, put_away = false, why = 'the database was restored from a backup' WHERE state = 'trying'`, now)
+	g.root(`UPDATE management_networks SET reads_since = NULL, widened_at = $1 WHERE reads_since IS NOT NULL`, now)
+	g.root(`INSERT INTO restores (org_id, restored_at, backup_from) VALUES ('acme', $1, $2)`, now, g.backedUp)
+	g.readings, g.configs, g.versions = g.readings[:g.inBackup], map[string]*enrollv1.EyeConfig{}, map[string]uint64{}
+	g.starts()
 }
 
 // Lacks says what random networks have to do without.
@@ -669,6 +714,11 @@ func (g *realGear) brings() {
 		if strong && s.MAC != (identity.MAC{}) {
 			g.root(`INSERT INTO device_types (org_id, device_id, type, network_type, confidence, rule, reasons, rules_version, decided_at)
 				SELECT m.org_id, m.device_id, 'WAP', 'WAP', 0.9, 'x', '[]', 1, $2 FROM device_macs m WHERE m.org_id = 'acme' AND m.mac = $1::text::macaddr ON CONFLICT DO NOTHING`, s.MAC.String(), g.now)
+			// For a while, the inventory takes whoever is at the address of gear for that. Then only a neighbor says that this one is gear too.
+			g.root(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, mac, sender, capabilities, addresses, first_seen, last_seen)
+				SELECT 'acme', 'eye-1', 'eth0', 'lldp', $1, '1', $1::text::macaddr, $1::text::macaddr, '{bridge}', ARRAY[$3::inet], $4, $4 FROM bindings b JOIN devices d USING (org_id, device_id)
+				WHERE b.org_id = 'acme' AND b.closed_at IS NULL AND b.address_space_id = $2 AND b.ip = $3::inet AND b.mac = $1::text::macaddr AND d.kind = 'infrastructure' AND NOT EXISTS (SELECT 1 FROM device_macs m WHERE m.org_id = 'acme' AND m.mac = b.mac)
+				ON CONFLICT (org_id, eye_id, interface, protocol, neighbor, remote_port) DO UPDATE SET last_seen = EXCLUDED.last_seen, addresses = EXCLUDED.addresses`, s.MAC.String(), s.At.Space, s.At.IP, g.now)
 		}
 	}
 	for s, strong := range g.marked {
@@ -1135,10 +1185,12 @@ var openStories = map[string]string{
 	"a stack splits, and somebody shows its MAC address and never signs":          lastMember,
 	"a stack splits, and somebody shows its MAC address and turns down the login": lastMember,
 	"gear that says nothing about itself is only known by its address":            "after a restart it's unclear until somebody clicks (section 11, 2)",
-	// ingest/tries.go, stillIt: what was set by hand is never compared. Decided on 2026-12-26: a device is the hardware, and somebody has set the
-	// address with its login and eye. So other hardware there gets an entry of its own, set by hand with the same login, eye, name and site. The old
-	// one keeps its history and goes out of service by itself. It takes the same proof as in a network: a stack that has lost a unit isn't other hardware.
-	"set by hand: a broken switch gets a successor with its configuration, and is set at another site": "what's set by hand goes on with the history of the switch that was there before",
+	// The successor has an entry of its own. Once the old one is repaired and somebody sets it at the other site, that's a second entry of the same hardware,
+	// as for all that went out of service and is set by hand again. Decided on 2026-12-26: the two are joined without a person, if the new one has signed, it's
+	// surely the same hardware, and Panoptes took the old one out itself.
+	"set by hand: a broken switch gets a successor with its configuration, and is set at another site": "what's set by hand again doesn't go on with its old entry",
+	// Decided on 2026-12-27: whoever is at a switch's address with a MAC address that isn't the switch's has to show itself that it's gear.
+	"a stack moves, and an hour later it has a new master and another chassis": "nothing says any more that it's gear, so it waits for a person",
 	// until an eye knows its network. By reading; see facts.go, Only, and poller.go, guarded
 	"an eye is taken to another network with the same addresses":                                                         notItsNetwork,
 	"an eye is in another network with the same addresses for eight days":                                                notItsNetwork,
@@ -1159,6 +1211,8 @@ func wholeWorld() bool { return os.Getenv("PANOPTES_GEAR_WORLD") != "" }
 
 // quickStories are played each time: those about who gets a login, and what's most common. PANOPTES_GEAR_WORLD=1 plays all of them.
 var quickStories = map[string]bool{
+	"set by hand: a broken switch gets a successor with its configuration":                                           true,
+	"set by hand: the other one of two that share an address answers there for three hours":                          true,
 	"known gear moves to a free address, and a host gets it in the same hour":                                        true,
 	"a host acts like a switch, SNMPv3":                                                                              true,
 	"two switches restored from one config, with one engine ID":                                                      true,
@@ -1283,8 +1337,15 @@ func TestIntegrationGearWorldStories(t *testing.T) {
 		"four access points with new engine IDs swap their addresses in a power cut, with older eyes",
 		"known gear moves to a free address, and a host gets it in the same hour",
 		"known gear moves to a free address, and a host gets it in the same hour, with older eyes",
+		"switches have moved since a backup, and it's restored",
+		"a stack moves, and an hour later it has a new master and another chassis, and a neighbor names it",
+		"a switch moves away, and a host gets its address while all eyes are off",
+		"a switch moves away, and a host gets its address while the server is off",
+		"a switch is out of reach, and a host has its address once it's back at another one",
 		"a new passphrase is only on half of the switches for three days, and a new switch comes with it",
+		"set by hand: a broken switch gets a successor with its configuration",
 		"set by hand: a broken switch gets a successor with its configuration, and is set at another site",
+		"set by hand: the other one of two that share an address answers there for three hours",
 	} {
 		i := slices.IndexFunc(stories, func(s gearworld.Story) bool { return s.Name == name })
 		if i < 0 {

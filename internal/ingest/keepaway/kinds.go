@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
 
 // kind is one sort of what keeps eyes and workers away. Its SQL has the organization as $1, the key of a single one as $2, and what the file says
@@ -30,16 +32,25 @@ type kind struct {
 	// remove is for what somebody has taken away since the backup, and change for what's different. Without the first, that isn't this file's
 	// business.
 	remove, change []string
+	// fallen is for what remove can't take away: it returns what somebody has left of it, and everything that goes by it changes.
+	fallen func(value json.RawMessage) json.RawMessage
 	// add is for what the backup doesn't have. It has a $4 as well: whether change has just taken it away, to make room for another one. If something
 	// else has its place, instead is what happens to that. lost is for what's still missing after all kinds are back. Both are only for what's newer than
 	// the backup.
 	add, instead, lost []string
+	// addOnlyGuards means add protects future discoveries but leaves existing rows at this place untouched.
+	addOnlyGuards bool
+	// does is for what the api has functions for, because there's more to it than one row. It takes the place of change and add, and returns whether
+	// that has changed anything.
+	does func(ctx context.Context, tx pgx.Tx, org string, is map[string]any) (bool, error)
 	// loses says whether lost is for one of them at all. was is all that's in the file.
 	loses func(key string, is map[string]any, was contents) bool
 	// resume is for what a restore has paused, and only if the file knows all that's newer than the backup.
 	resume []string
 	// place are the fields of which only one can be the same at a time.
 	place []string
+	// madeAgain is for what the backup has in the place of something that somebody has made again since, on top of what's stricter, see inPlaceOf.
+	madeAgain func(counts map[string]any)
 
 	// says and takes are the actions in the log of changes by which people change one of them, and take it away. If a kind has none that take
 	// something away, whatever isn't there any more was taken away. stays says that nobody ever takes one away.
@@ -116,6 +127,11 @@ const saidOfIt = `EXISTS (SELECT 1 FROM audit_log a WHERE a.org_id = $1 AND a.ob
 // networkActions are those by which people say how a management network is.
 var networkActions = []string{"management_network.added", "management_network.changed", "management_network.asked", "management_network.left_alone", "management_network.looked_at_again"}
 
+const (
+	networks = "management networks"
+	gear     = "gear to read or to leave alone"
+)
+
 // kinds are all of them, in the order in which they come back. TestEveryChangeIsThoughtOf has what isn't in here, and why.
 var kinds = []kind{
 	{
@@ -184,7 +200,7 @@ var kinds = []kind{
 		},
 	},
 	{
-		name: "management networks", rules: networkRules, whole: wholeNetwork, place: []string{"space", "cidr"}, saidIn: "alone", says: networkActions, takes: []string{"management_network.deleted"},
+		name: networks, rules: networkRules, whole: wholeNetwork, place: []string{"space", "cidr"}, madeAgain: withOldLogins, saidIn: "alone", says: networkActions, takes: []string{"management_network.deleted"},
 		called: func(_ string, is map[string]any) string { return calledBy(is["cidr"], nil) },
 		// One that's left alone has its eyes and its logins somewhere else, until somebody has it looked at again.
 		read: `SELECT management_network_id, jsonb_build_object('space', address_space_id, 'cidr', cidr, 'site', site_id, 'asks', asks, 'once', asked_once_a_day,
@@ -252,17 +268,23 @@ var kinds = []kind{
 			AND NOT EXISTS (SELECT 1 FROM management_networks m WHERE m.org_id = $1 AND m.address_space_id = x.space AND m.cidr >>= d.address AND NOT m.cidr && x.cidr)`},
 	},
 	{
-		name: "gear to read or to leave alone", rules: gearRules, whole: wholeGear, columns: choiceColumns, saidIn: "chosen_at",
+		name: gear, rules: gearRules, whole: wholeGear, place: []string{"space", "about"}, columns: choiceColumns, saidIn: "chosen_at",
 		called: func(key string, is map[string]any) string { return calledBy(is["ip"], is["wanted"]) },
-		read:   `SELECT management_network_id || ' ' || about, to_jsonb(g) - '{org_id,management_network_id,about}'::text[] FROM gear_choices g WHERE org_id = $1`,
+		read: `SELECT management_network_id || ' ' || about, to_jsonb(g) - '{org_id,management_network_id,about}'::text[] || jsonb_build_object('space', m.address_space_id, 'about', about)
+			FROM gear_choices g JOIN management_networks m USING (org_id, management_network_id) WHERE org_id = $1`,
 		remove: []string{`DELETE FROM gear_choices WHERE org_id = $1 AND management_network_id = split_part($2, ' ', 1) AND about = split_part($2, ' ', 2)`},
 		change: []string{`UPDATE gear_choices g SET ({columns}) = ROW({x}) FROM jsonb_populate_record(NULL::gear_choices, $3::jsonb) x WHERE g.org_id = $1 AND g.management_network_id = split_part($2, ' ', 1) AND g.about = split_part($2, ' ', 2)`},
 		add: []string{`INSERT INTO gear_choices (org_id, management_network_id, about, {columns}) SELECT $1, m.management_network_id, split_part($2, ' ', 2), {x} FROM jsonb_populate_record(NULL::gear_choices, $3::jsonb) x, management_networks m
 			WHERE m.org_id = $1 AND m.management_network_id = split_part($2, ' ', 1) ON CONFLICT DO NOTHING`},
+		// Its network was made since the backup. If there's another one around it, such as the one from before, it's left alone in there. Nothing is read
+		// because of this.
+		instead: []string{`INSERT INTO gear_choices AS g (org_id, management_network_id, about, {columns}) SELECT $1, m.management_network_id, split_part($2, ' ', 2), {x}
+			FROM jsonb_populate_record(NULL::gear_choices, $3::jsonb) x, jsonb_to_record($3::jsonb) w (space text), management_networks m
+			WHERE m.org_id = $1 AND m.address_space_id = w.space AND m.cidr >>= x.ip AND x.wanted = 'leave' AND NOT ` + saidOfIt + ` ON CONFLICT DO NOTHING`},
 	},
 	{
 		// Those that somebody has deleted are in another file, see deletion.Journal.RestoreGear.
-		name: "switches", rules: switchRules, whole: wholeSwitch, place: []string{"space", "ip"}, columns: []string{"careful_neighbors", "topology_every", "fdb_every", "neighbors_every", "port_health"},
+		name: "switches", addOnlyGuards: true, rules: switchRules, whole: wholeSwitch, place: []string{"space", "ip"}, columns: []string{"careful_neighbors", "topology_every", "fdb_every", "neighbors_every", "port_health"},
 		says:    []string{"switch.added", "switch.changed", "switch.out_of_service", "switch.brought_back", "switch.read_by_press", "switch.mac_approved", "switch.replaced", "switch.mac_removed"},
 		called:  func(_ string, is map[string]any) string { return calledBy(is["name"], is["ip"]) },
 		matters: []string{"away", "ip", "outdated", "withdrawn", "careful_neighbors", "topology_every", "fdb_every", "neighbors_every", "port_health"},
@@ -284,7 +306,7 @@ var kinds = []kind{
 				|| CASE WHEN o.away OR d.poller_eye_id IS NULL AND NOT d.by_network THEN jsonb_build_object('since', d.out_of_service_at, 'mac', coalesce(s.approved_macs[1], (SELECT b.mac FROM bindings b WHERE b.org_id = d.org_id AND b.address_space_id = d.address_space_id AND b.ip = d.address AND b.device_id = d.device_id AND b.closed_at IS NULL AND NOT b.contested LIMIT 1),
 					(SELECT v.mac FROM device_macs v WHERE v.org_id = d.org_id AND v.device_id = d.device_id ORDER BY v.mac LIMIT 1))) ELSE '{}' END
 			FROM infrastructure_devices d LEFT JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
-				CROSS JOIN LATERAL (SELECT CASE WHEN d.same_as IS NULL AND d.retired_after IS NULL THEN d.out_of_service_at IS NOT NULL END AS away) o
+				CROSS JOIN LATERAL (SELECT CASE WHEN d.same_as IS NULL AND d.retired_after IS NULL AND NOT ` + inventory.GivenWay("d") + ` THEN d.out_of_service_at IS NOT NULL END AS away) o
 			WHERE d.org_id = $1`,
 		change: []string{
 			`UPDATE infrastructure_snmp s SET ({columns}) = ROW({x}) FROM jsonb_populate_record(NULL::infrastructure_snmp, $3::jsonb) x WHERE s.org_id = $1 AND s.infrastructure_device_id = $2 AND x.careful_neighbors IS NOT NULL`,
@@ -335,7 +357,8 @@ var kinds = []kind{
 			`UPDATE eye_keys SET revoked_at = now(), enrolled_again = coalesce(($3::jsonb ->> 'again')::boolean, false) WHERE org_id = $1 AND nkey = $2 AND revoked_at IS NULL`,
 			// As when somebody presses for it: nobody believes what it said any more, and no token lets it in again.
 			`DELETE FROM eye_gateways WHERE org_id = $1 AND eye_id = ` + shutOut, `DELETE FROM eye_cards WHERE org_id = $1 AND eye_id = ` + shutOut, `DELETE FROM eye_addresses WHERE org_id = $1 AND eye_id = ` + shutOut,
-			`DELETE FROM eye_networks WHERE org_id = $1 AND eye_id = ` + shutOut,
+			`DELETE FROM eye_networks WHERE org_id = $1 AND eye_id = ` + shutOut, `UPDATE eye_heartbeats SET elsewhere_told = false WHERE org_id = $1 AND eye_id = ` + shutOut,
+			`DELETE FROM eye_network_reports WHERE org_id = $1 AND eye_id = ` + shutOut,
 			`UPDATE enrollment_tokens SET revoked_at = now() WHERE org_id = $1 AND eye_id = ` + shutOut + ` AND used_at IS NULL AND revoked_at IS NULL`,
 		},
 	},
@@ -374,6 +397,7 @@ var kinds = []kind{
 			FROM jsonb_to_record($3::jsonb) x (reads timestamptz, widened timestamptz, v2c timestamptz, space text, cidr cidr, eyes jsonb, logins jsonb)
 			WHERE m.org_id = $1 AND m.management_network_id = $2 AND m.outdated = '' AND (x.space, x.cidr, x.eyes, x.logins) = (m.address_space_id, m.cidr, ` + ofEyes + `, ` + ofLogins + `)`},
 	},
+	visitorNetworks, everyPort, cameraPictures, workerPlaces, enteredLogins,
 }
 
 // decided says that somebody has had a say in a management network, or in something that's in there. One that only Panoptes has made can be made again.
@@ -382,8 +406,8 @@ func decided(key string, is map[string]any, was contents) bool {
 	if err != nil || is["by_itself"] != true || is["alone"] != nil {
 		return true
 	}
-	if gear := was.kinds["gear to read or to leave alone"]; gear != nil {
-		for about, e := range gear.Is {
+	if chosen := was.kinds[gear]; chosen != nil {
+		for about, e := range chosen.Is {
 			if strings.HasPrefix(about, key+" ") && fields(e.Is)["wanted"] == "leave" {
 				return true
 			}

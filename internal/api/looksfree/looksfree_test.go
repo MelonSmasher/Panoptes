@@ -3,6 +3,7 @@ package looksfree
 import (
 	"math/rand/v2"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -512,11 +513,15 @@ func known(r *Range, answered, listed int) {
 
 // Whatever is taken away from what's known, an address that didn't look free doesn't begin to.
 // Covers a second eye without sweeps, a context that disappears, a network that changed long ago, and days with and without laptops.
+//
+// It also covers what DHCP servers say themselves. All that anybody can stop to know is there, but one thing: nobody can miss a server that
+// has never been heard of.
 func TestKnowingLessNeverFreesAnAddress(t *testing.T) {
 	t.Parallel()
 	static20 := fakeHashes(11, 20)
 	laptops80 := fakeHashes(12, 80)
-	for seed := range uint64(3000) {
+	freed := 0
+	for seed := range uint64(12000) {
 		rnd := rand.New(rand.NewPCG(seed, 1)) //nolint:gosec // a test
 		build := []func(func(*Range)) *Range{good, routed, noRouter}[rnd.IntN(3)]
 		from := rnd.IntN(30)
@@ -605,13 +610,41 @@ func TestKnowingLessNeverFreesAnAddress(t *testing.T) {
 		if rnd.IntN(3) == 0 {
 			sign = today - Day(rnd.IntN(40))
 		}
-		before := r.Address(it, sign)
+		var scopes []Scope
+		var heard []Heard
+		if seed%2 == 1 {
+			scopes, heard = randomLists(rnd)
+			if r.Lists = Lists(scopes, heard, now); rnd.IntN(4) != 0 {
+				r.DHCP = nil // or it's somebody's word that counts, for as long as it does
+			}
+		}
+		// An address that DHCP gives out doesn't look free either.
+		free := func() (Verdict, bool) {
+			v := r.Address(it, sign)
+			given := !r.WordCounts(it) && slices.ContainsFunc(r.Lists, func(l List) bool { return l.Net.Contains(it) && l.Gives(it) })
+			return v, v.Free && !given
+		}
+		before, wasFree := free()
+		if wasFree && !r.WordCounts(it) {
+			if why := notSaid(scopes, heard, it); why != "" {
+				t.Fatalf("seed %d: the address looks free, though %s\n%+v\n%+v", seed, why, scopes, heard)
+			}
+			freed++
+		}
 		// Now somebody knows less.
 		what := ""
 		e := &r.Eyes[rnd.IntN(len(r.Eyes))]
 		at := 0
 		if len(e.Sweeps) > 0 {
 			at = rnd.IntN(len(e.Sweeps))
+		}
+		if len(scopes) > 0 && rnd.IntN(3) != 0 {
+			what, scopes, heard = lessOfLists(rnd, scopes, heard)
+			r.Lists = Lists(scopes, heard, now)
+			if after, isFree := free(); isFree && !wasFree {
+				t.Fatalf("seed %d: %s, and the address looks free now; before that it was %s\n%+v\n%+v\n%s", seed, what, text(before), scopes, heard, text(after))
+			}
+			continue
 		}
 		switch rnd.IntN(11) {
 		case 0:
@@ -655,8 +688,62 @@ func TestKnowingLessNeverFreesAnAddress(t *testing.T) {
 				what, e.Sweeps[at].Places = "the place of a day is gone", nil
 			}
 		}
-		if after := r.Address(it, sign); after.Free && !before.Free {
-			t.Fatalf("seed %d: %s, and the address looks free now; before that it was %s", seed, what, text(before))
+		if after, isFree := free(); isFree && !wasFree {
+			t.Fatalf("seed %d: %s, and the address looks free now; before that it was %s\n%+v\n%+v\n%s", seed, what, text(before), scopes, heard, text(after))
+		}
+	}
+	if freed < 100 {
+		t.Errorf("only %d addresses looked free by a server's list, so this shows little", freed)
+	}
+}
+
+func TestSweepHistoryByBlock(t *testing.T) {
+	t.Parallel()
+	p := netip.MustParsePrefix
+	for _, wide := range []bool{false, true} {
+		r := good(nil)
+		e := &r.Eyes[0]
+		e.Ranges = nil // coverage comes from sweeps, including an empty block
+		original := e.Sweeps
+		e.Sweeps = nil
+		for n, s := range original {
+			other := s
+			other.Net = p("192.0.3.0/24")
+			e.Sweeps = append(e.Sweeps, other)
+			if n == 2 {
+				s.Skipped = []netip.Prefix{p("192.0.2.64/26")}
+			}
+			if n == 5 {
+				s.Net = p("192.0.2.128/25")
+			}
+			if n == 8 && wide {
+				s.Net = p("192.0.0.0/16")
+			}
+			e.Sweeps = append(e.Sweeps, s)
+		}
+		full := *r
+		full.Eyes = slices.Clone(r.Eyes)
+		e.IndexSweeps()
+		if (e.history == nil) != wide {
+			t.Fatalf("unexpected index for wide=%t", wide)
+		}
+		if !wide {
+			rows := e.history.At(it, e.Sweeps)
+			if len(rows) != len(original) {
+				t.Fatalf("got %d rows for one block", len(rows))
+			}
+			for i := range rows {
+				if rows[i].On != original[i].On {
+					t.Fatalf("sweep %d out of order", i)
+				}
+			}
+		}
+		for _, addr := range []string{"192.0.2.77", "192.0.2.151", "192.0.3.14", "192.0.4.15"} {
+			ip := netip.MustParseAddr(addr)
+			got, want := r.Address(ip, 0), full.Address(ip, 0)
+			if !reflect.DeepEqual(got, want) || r.WordCounts(ip) != full.WordCounts(ip) {
+				t.Errorf("wide=%t, %s: got %+v, want %+v", wide, ip, got, want)
+			}
 		}
 	}
 }

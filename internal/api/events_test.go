@@ -35,3 +35,20 @@ func TestWhyQuiet(t *testing.T) {
 		}
 	}
 }
+
+func TestEyeNetworkChangeDescription(t *testing.T) {
+	t.Parallel()
+	change := &eventsv1.EyeNetworkChange{EyeId: "east", Name: "East", SiteId: "hq"}
+	for _, ev := range []*eventsv1.Event{
+		{Detail: &eventsv1.Event_EyeElsewhere{EyeElsewhere: change}},
+		{Detail: &eventsv1.Event_EyeBack{EyeBack: change}},
+	} {
+		var log eventLog
+		var e apiv1.Event
+		log.describe(&e, ev)
+		eyes := e.GetEyes().GetEyes()
+		if len(eyes) != 1 || eyes[0].GetId() != "east" || eyes[0].GetName() != "East" || len(log.placed) != 1 || log.placed[0].siteID != "hq" {
+			t.Errorf("wrong eye or site for %T: %v, %v", ev.GetDetail(), &e, log.placed)
+		}
+	}
+}

@@ -48,7 +48,8 @@ test("what's known of every address of a range, and nothing to rely on from a ne
       return {
         cidr: "192.0.2.0/29", site: { id: "s", name: "Office" }, addressSpace: { id: "lan", name: "LAN" }, windowDays: 30, block: "192.0.2.0/29", blocks: [{ cidr: "192.0.2.0/29", inUse: 1, had: 2, unsure: 3, silent: 2, reserved: 4, dhcp: 5 }],
         dhcpPart: { spans: [{ first: "192.0.2.5", last: "192.0.2.6" }], by: { id: "u", name: "kim" }, at: timestampFromDate(seen) }, dhcpHeard: { first: "192.0.2.5", last: "192.0.2.5" },
-        lacks: [ApiLack.TOO_FEW_DAYS, 99 as ApiLack], daysLeft: 12,
+        dhcpListed: { spans: [{ first: "192.0.2.4", last: "192.0.2.6" }], servers: [{ id: "one", name: "DHCP 1" }], others: ["192.0.2.9"] },
+        lacks: [ApiLack.TOO_FEW_DAYS, 99 as ApiLack, ApiLack.DHCP_OTHER], daysLeft: 12,
         allReachable: { by: { id: "u", name: "kim" }, at: timestampFromDate(seen) }, reliedOnReach: true, routed: true,
         stretches: [
           { first: "192.0.2.5", last: "192.0.2.5", state: State.RESERVED, reservation: { reservationId: "k", first: "192.0.2.5", last: "192.0.2.6", purpose: "Rack 4", by: { id: "u", name: "kim" }, at: timestampFromDate(seen) } },
@@ -65,7 +66,8 @@ test("what's known of every address of a range, and nothing to rely on from a ne
   expect(await api.rangeAddresses("r1", "192.0.2.0/29")).toEqual({
     cidr: "192.0.2.0/29", site: { id: "s", name: "Office" }, space: { id: "lan", name: "LAN" }, windowDays: 30, block: "192.0.2.0/29", blocks: [{ cidr: "192.0.2.0/29", in_use: 1, had: 2, unsure: 3, silent: 2, reserved: 4, dhcp: 5 }],
     dhcpPart: { spans: [{ first: "192.0.2.5", last: "192.0.2.6" }], by: { id: "u", name: "kim" }, at: seen }, dhcpHeard: { first: "192.0.2.5", last: "192.0.2.5" },
-    lacks: ["too_few_days"], daysLeft: 12,
+    dhcpListed: { spans: [{ first: "192.0.2.4", last: "192.0.2.6" }], servers: ["DHCP 1"], others: ["192.0.2.9"] },
+    lacks: ["too_few_days", "dhcp_other"], daysLeft: 12,
     allReachable: { by: { id: "u", name: "kim" }, at: seen }, reliedOnReach: true, routed: true,
     stretches: [
       { ...plain, first: "192.0.2.5", last: "192.0.2.5", state: "reserved", reservation: { id: "k", first: "192.0.2.5", last: "192.0.2.6", purpose: "Rack 4", by: { id: "u", name: "kim" }, at: seen } },

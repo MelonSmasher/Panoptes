@@ -169,7 +169,7 @@ func TestNever(t *testing.T) {
 		}
 	}
 	for _, want := range append(slices.Clone(Reasons), Yes) {
-		if !seen[want] && want != NoAnswer {
+		if !seen[want] && want != NoAnswer && want != AnotherNetwork { // which are decided elsewhere
 			t.Errorf("no case came to %q", want)
 		}
 	}

@@ -14,6 +14,8 @@ import { namesOf, type Trouble } from "../search/parts/trouble";
 import type { LinkEnd, MapNode } from "./data/types";
 import { endQuery, workedOut } from "./links";
 import { PullButton, type usePull } from "./Pulled";
+import { VlanChoice } from "./VlanOff";
+import type { VlanThere } from "./vlanOff";
 import { kinds, nameOf, type Beyond, type Connection } from "./view";
 
 interface CableProps {
@@ -29,6 +31,9 @@ interface CableProps {
   onTop(node: MapNode): void;
   /** Works out who'd be cut off without it. Not set if it isn't there any more. */
   pull?: ReturnType<typeof usePull>;
+  /** What's on it, and the only one that the map is about now. */
+  vlans: VlanThere[];
+  only?: number;
   close(): void;
 }
 
@@ -36,7 +41,7 @@ interface CableProps {
 const about = ({ model, system, description, device }: MapNode): string => [model, system].filter(Boolean).join(", ") || (device ? "" : description);
 
 /** The chosen cable: both of its ends, what it is, and who says so. */
-export function ChosenCable({ beyond, root, front, otherFront, connection, trouble, onTop, pull, close }: CableProps) {
+export function ChosenCable({ beyond, root, front, otherFront, connection, trouble, onTop, pull, vlans, only, close }: CableProps) {
   const { here, there, node, link } = connection;
   return (
     <section {...useArrival(close)} className="chosen bleed" aria-label={`The cable between ${visible(nameOf(root))} and ${visible(nameOf(node))}`}>
@@ -88,15 +93,21 @@ export function ChosenCable({ beyond, root, front, otherFront, connection, troub
               {node.polled ? "All of its ports" : "The device"}
             </Link>
           )}
-          <button className="word" type="button" onClick={close}>
-            Close
-          </button>
+          {pull?.vlan === undefined && <CloseIt close={close} />}
         </p>
+        {pull && <VlanChoice vlans={vlans} only={only} pull={pull} />}
       </div>
       <End node={node} end={there} front={otherFront} right />
     </section>
   );
 }
+
+/** Not there while there's an answer about a VLAN: that has its own right below. */
+const CloseIt = ({ close }: { close(): void }) => (
+  <button className="word" type="button" onClick={close}>
+    Close
+  </button>
+);
 
 function End({ node, end, front, right = false }: { node: MapNode; end: LinkEnd; front?: Front; right?: boolean }) {
   const query = endQuery(end, node);
@@ -172,13 +183,15 @@ interface PortProps {
   details?: SwitchPort;
   trouble?: Trouble;
   pull: ReturnType<typeof usePull>;
+  vlans: VlanThere[];
+  only?: number;
   close(): void;
 }
 
 const mostNames = 5;
 
 /** The chosen port, if nothing on the map is connected there: who's plugged in. */
-export function ChosenPort({ root, front, port, details, trouble, pull, close }: PortProps) {
+export function ChosenPort({ root, front, port, details, trouble, pull, vlans, only, close }: PortProps) {
   const known = root.ports.find((p) => p.name === port);
   const { on, behind, somewhere } = details ? onOrBehind(details) : { on: [], behind: [], somewhere: false };
   const first = on.slice(0, mostNames);
@@ -256,10 +269,9 @@ export function ChosenPort({ root, front, port, details, trouble, pull, close }:
         <p className="chosen__do">
           <PullButton pull={pull} />
           {query && <QueryLink className="word" query={query}>Search for what's on it</QueryLink>}
-          <button className="word" type="button" onClick={close}>
-            Close
-          </button>
+          {pull.vlan === undefined && <CloseIt close={close} />}
         </p>
+        <VlanChoice vlans={vlans} only={only} pull={pull} />
       </div>
     </section>
   );

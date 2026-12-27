@@ -6,7 +6,7 @@ import (
 )
 
 // More are the stories about what happens to real networks and hasn't happened to ours yet.
-var More = slices.Concat(Abroad, Replaced, Proxied, AllAtOnce, Joined, Pinned)
+var More = slices.Concat(Abroad, Replaced, Proxied, AllAtOnce, Joined, Pinned, Restored, HandedOver)
 
 // AllAtOnce are the stories of something that's done to many switches.
 var AllAtOnce = []Story{

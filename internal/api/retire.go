@@ -25,7 +25,7 @@ func (s *Server) checkSilentGear(ctx context.Context) {
 		return
 	}
 	for ctx.Err() == nil {
-		if err := errors.Join(s.retireGear(ctx), s.checkReturns(ctx)); err != nil && ctx.Err() == nil {
+		if err := errors.Join(s.giveSuccessors(ctx), s.retireGear(ctx), s.checkReturns(ctx)); err != nil && ctx.Err() == nil {
 			s.log.WarnContext(ctx, "couldn't check which network gear is gone", "error", err)
 		}
 		select {

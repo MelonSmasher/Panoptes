@@ -64,6 +64,8 @@ func TestEventTypes(t *testing.T) {
 		132: "eye.unapproved",
 		133: "eye.overrun",
 		146: "eye.copied",
+		215: "eye.elsewhere",
+		216: "eye.back",
 		136: "eye.last_watch",
 		143: "eye.disagreement",
 		144: "switch.claims_host",

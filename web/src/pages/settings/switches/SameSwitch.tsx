@@ -44,13 +44,13 @@ function inCommon(a: Switch, b: Switch): "address" | "name" | undefined {
   return a.settings.name.toLowerCase() === b.settings.name.toLowerCase() ? "name" : undefined;
 }
 
-/** Asks about an entry that has something in common with this one, unless somebody has said that they're two. */
+/** Asks about an entry that has something in common with this one, unless somebody has said that they're two, or its hardware has. */
 export function AskIfSame({ one, always = false }: { one: Switch; always?: boolean }) {
   const { all = [] } = useAll();
   const alike = all.filter((s) => canBeOne(one, s) && inCommon(one, s));
   const { data, isPending } = useQuery({ ...switchDecisionsQuery(useSettingsApi(), one.deviceId), enabled: alike.length > 0 });
   const apart = new Set(data?.filter((d) => d.what === "kept_apart").map((d) => d.other.id));
-  const other = alike.find((s) => !apart.has(s.deviceId));
+  const other = alike.find((s) => !apart.has(s.deviceId) && s.id !== one.replacedBy?.id && s.replacedBy?.id !== one.id);
   if (other && !isPending) {
     return (
       <p>

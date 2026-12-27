@@ -42,6 +42,7 @@ const patience = 10 * time.Second
 // Nothing makes eyes or workers go where neither the backup nor the file has them go. stopped is when the installation that this one replaces has
 // stopped, or zero if nobody knows. Whoever restores the database sees in the log what came back, and what couldn't.
 func (f File) Restore(ctx context.Context, pool *pgxpool.Pool, org string, stopped time.Time, log *slog.Logger) error {
+	f.nobody = true
 	there, done, err := f.bringBack(ctx, pool, org, stopped, log)
 	if err == nil && there && !done {
 		return errNothingDone // nobody may believe that it has worked
@@ -91,14 +92,19 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		r, behind = &report{}, false
 		clear(counts)
-		last, err := lastRestore(ctx, tx, org)
-		if err != nil || last.at.IsZero() {
+		all, err := restoresOf(ctx, tx, org)
+		if err != nil || len(all) == 0 {
 			return err
+		}
+		last := func(k kind) restore {
+			r := all.unknownTo(was.kinds[k.name])
+			r.nobody = f.nobody
+			return r
 		}
 		var todo []kind
 		for _, k := range kinds {
 			// One that isn't in there is from after that file. Nobody has written it down yet.
-			if s := was.kinds[k.name]; s != nil && last.unknownTo(s) {
+			if s := was.kinds[k.name]; s != nil && last(k).unknown {
 				if other {
 					k.tolerant = r
 				}
@@ -128,7 +134,7 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 					return err
 				}
 			}
-			if lost[k.name], err = k.bringBack(ctx, tx, org, counts[k.name], last, r); err != nil {
+			if lost[k.name], err = k.bringBack(ctx, tx, org, counts[k.name], last(k), r); err != nil {
 				return err
 			}
 		}
@@ -149,7 +155,7 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 			if other {
 				break // that isn't stricter
 			}
-			if err := k.goOn(ctx, tx, org, was.kinds[k.name], last, stopped); err != nil {
+			if err := k.goOn(ctx, tx, org, was.kinds[k.name], last(k), stopped); err != nil {
 				return err
 			}
 		}
@@ -163,7 +169,7 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 				maps.DeleteFunc(counts[k.name].Is, func(key string, _ entry) bool {
 					_, there := now[key]
 					// If there's no way to bring one back that isn't there, the database hasn't seen it at all.
-					return slices.Contains(r.refused[k.name], key) || !there && len(k.add) == 0
+					return slices.Contains(r.refused[k.name], key) || !there && len(k.add) == 0 && k.does == nil
 				})
 			}
 		}
@@ -186,18 +192,36 @@ func (k kind) bringBack(ctx context.Context, tx pgx.Tx, org string, was *section
 	if err != nil {
 		return nil, err
 	}
-	said, err := k.saidSince(ctx, tx, org, last.since, had)
+	said, err := k.saidSince(ctx, tx, org, was, last, had)
 	if err != nil {
 		return nil, err
 	}
-	// newer says that the file has a newer word on what's in the backup, and nobody has said anything since.
-	newer := func(key string, at time.Time) bool {
-		_, since := said[key]
-		_, there := had[key]
-		return there && !since && at.After(last.backup)
+	knows, err := k.knows(ctx, tx, org, had)
+	if err != nil {
+		return nil, err
 	}
+	// quiet says that people haven't said anything about what's in the backup after that, and newer that the file has a newer word on it as well.
+	quiet := func(key string, at time.Time) bool {
+		when, since := said[key]
+		_, there := had[key]
+		// If there were several restores, the file can have a word from after the first of them.
+		return there && (!since || last.several && at.After(when)) && !knows[key].After(at)
+	}
+	newer := func(key string, at time.Time) bool { return at.After(last.backup) && quiet(key, at) }
 	for _, key := range slices.Sorted(maps.Keys(was.Gone)) {
 		if newer(key, was.Gone[key]) {
+			if changed, err := k.run(ctx, tx, k.remove, org, key, nil, false); err != nil {
+				return nil, err
+			} else if changed && k.fallen != nil {
+				r.not.add(k, key, k.fallen(had[key]), had[key])
+			} else if changed {
+				r.gone.add(k, key, had[key], nil)
+			}
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(had)) {
+		at, nowhere := was.Nowhere[k.placeOf(had[key])]
+		if _, known := was.Is[key]; nowhere && !known && newer(key, at) {
 			if changed, err := k.run(ctx, tx, k.remove, org, key, nil, false); err != nil {
 				return nil, err
 			} else if changed {
@@ -207,10 +231,21 @@ func (k kind) bringBack(ctx context.Context, tx pgx.Tx, org string, was *section
 	}
 	keys := slices.Sorted(maps.Keys(was.Is))
 	for _, key := range keys {
-		if e := was.Is[key]; newer(key, e.At) && !bytes.Equal(had[key], e.Is) {
-			if _, err := k.run(ctx, tx, k.change, org, key, e.Is, false); err != nil {
-				return nil, err
+		e := was.Is[key]
+		is := e.Is
+		if e.Behind && !newer(key, e.At) && quiet(key, e.At) { // nobody knows which one is newer
+			counts := k.stricter(fields(had[key]), fields(e.Is))
+			if counts == nil {
+				continue
 			}
+			if is, err = json.Marshal(counts); err != nil {
+				return nil, fmt.Errorf("keepaway: %w", err)
+			}
+		} else if !newer(key, e.At) || bytes.Equal(had[key], e.Is) {
+			continue
+		}
+		if _, err := k.put(ctx, tx, k.change, org, key, is, false); err != nil {
+			return nil, err
 		}
 	}
 	now, err := k.all(ctx, tx, org)
@@ -229,10 +264,28 @@ func (k kind) bringBack(ctx context.Context, tx pgx.Tx, org string, was *section
 		}
 		delete(taken, key)
 		_, before := had[key]
-		if added[key], err = k.run(ctx, tx, k.add, org, key, was.Is[key].Is, before); err != nil {
+		if added[key], err = k.put(ctx, tx, k.add, org, key, was.Is[key].Is, before); err != nil {
 			return nil, err
 		}
-		if added[key] || !was.Is[key].At.After(last.backup) {
+		if added[key] && !k.addOnlyGuards || !was.Is[key].At.After(last.backup) && !was.Is[key].Behind {
+			continue
+		}
+		for _, other := range k.inItsPlace(key, was, now) {
+			counts := k.inPlaceOf(fields(now[other]), fields(was.Is[key].Is))
+			if _, since := said[other]; since || counts == nil {
+				continue
+			}
+			is, err := json.Marshal(counts)
+			if err != nil {
+				return nil, fmt.Errorf("keepaway: %w", err)
+			}
+			changed, err := k.put(ctx, tx, k.change, org, other, is, false)
+			if err != nil {
+				return nil, err
+			}
+			added[key] = added[key] || changed
+		}
+		if added[key] {
 			continue
 		}
 		if added[key], err = k.run(ctx, tx, k.instead, org, key, was.Is[key].Is, before); err != nil {
@@ -251,7 +304,7 @@ func (k kind) bringBack(ctx context.Context, tx pgx.Tx, org string, was *section
 			r.back.add(k, key, e.Is, nil)
 		}
 		_, away := taken[key]
-		part := there && len(k.change) > 0 && newer(key, e.At) && k.lacks(is, e.Is)
+		part := there && (len(k.change) > 0 || k.does != nil) && newer(key, e.At) && k.lacks(is, e.Is)
 		if part || !there && !away && !added[key] && k.misses(e.Is) && !k.another(e.Is, now) {
 			r.not.add(k, key, e.Is, is)
 		}
@@ -280,15 +333,29 @@ var parameter = regexp.MustCompile(`\$([1-4])`)
 
 // run executes statements about one of them. It returns whether that has changed anything.
 func (k kind) run(ctx context.Context, tx pgx.Tx, statements []string, org, key string, is json.RawMessage, before bool) (changed bool, err error) {
-	if k.tolerant == nil || len(statements) == 0 {
-		return k.exec(ctx, tx, statements, org, key, is, before)
+	if len(statements) == 0 {
+		return false, nil
+	}
+	return k.tolerate(ctx, tx, key, is, func(tx pgx.Tx) (bool, error) { return k.exec(ctx, tx, statements, org, key, is, before) })
+}
+
+// errNoSense is for what nobody can make sense of. If that's in a file of this host's own, whoever restores the database hears that it isn't back.
+var errNoSense = errors.New("that makes no sense")
+
+// tolerate does something about one of them. If that's from a newer backup, and the database doesn't take it, it's as if nobody had tried.
+func (k kind) tolerate(ctx context.Context, tx pgx.Tx, key string, is json.RawMessage, do func(tx pgx.Tx) (bool, error)) (changed bool, err error) {
+	if k.tolerant == nil {
+		if changed, err = do(tx); errors.Is(err, errNoSense) {
+			return false, nil
+		}
+		return changed, err
 	}
 	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
-		changed, err = k.exec(ctx, tx, statements, org, key, is, before)
+		changed, err = do(tx)
 		return err
 	})
 	// 22 is a value that makes no sense, and 23 one that isn't allowed there.
-	if pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && (strings.HasPrefix(pe.Code, "22") || strings.HasPrefix(pe.Code, "23")) {
+	if pe := (*pgconn.PgError)(nil); errors.Is(err, errNoSense) || errors.As(err, &pe) && (strings.HasPrefix(pe.Code, "22") || strings.HasPrefix(pe.Code, "23")) {
 		k.tolerant.refuse(k, key, is)
 		return false, nil
 	}
@@ -325,13 +392,8 @@ func (k kind) logged(ctx context.Context, tx pgx.Tx, org string, actions []strin
 	if len(actions) == 0 || len(keys) == 0 {
 		return last, nil
 	}
-	objects := make([]string, 0, len(actions))
-	for _, a := range actions {
-		of, _, _ := strings.Cut(a, ".")
-		objects = append(objects, of)
-	}
 	rows, _ := tx.Query(ctx, `SELECT object_id, max(at) FROM audit_log WHERE org_id = $1 AND object_kind = ANY ($2) AND object_id = ANY ($3) AND action = ANY ($4) AND at > $5 AND (NOT $6 OR actor_kind <> 'nobody') GROUP BY object_id`,
-		org, objects, keys, actions, since, byPeople)
+		org, objectsOf(actions), keys, actions, since, byPeople)
 	var key string
 	var at time.Time
 	if _, err := pgx.ForEachRow(rows, []any{&key, &at}, func() error { last[key] = at; return nil }); err != nil {
@@ -340,16 +402,71 @@ func (k kind) logged(ctx context.Context, tx pgx.Tx, org string, actions []strin
 	return last, nil
 }
 
-// saidSince returns which of those in the database people have said something about since then.
-func (k kind) saidSince(ctx context.Context, tx pgx.Tx, org string, since time.Time, now map[string]json.RawMessage) (map[string]time.Time, error) {
+// knows returns when people have last said something about what's in a backup, by its own log of changes. If that's later than in the file, it's newer,
+// whenever the backup seems to be from.
+func (k kind) knows(ctx context.Context, tx pgx.Tx, org string, now map[string]json.RawMessage) (map[string]time.Time, error) {
+	return k.logged(ctx, tx, org, k.says, time.Time{}, slices.Collect(maps.Keys(now)), true)
+}
+
+// words returns how often people have said something about what's in the database.
+func (k kind) words(ctx context.Context, tx pgx.Tx, org string, now map[string]json.RawMessage) (map[string]int, error) {
+	words := map[string]int{}
+	if len(k.says) == 0 || len(now) == 0 {
+		return words, nil
+	}
+	rows, _ := tx.Query(ctx, `SELECT object_id, count(*) FROM audit_log WHERE org_id = $1 AND action = ANY ($2) AND object_id = ANY ($3) AND object_kind = ANY ($4) AND actor_kind <> 'nobody' GROUP BY 1`,
+		org, k.says, slices.Collect(maps.Keys(now)), objectsOf(k.says))
+	var key string
+	var n int
+	if _, err := pgx.ForEachRow(rows, []any{&key, &n}, func() error { words[key] = n; return nil }); err != nil {
+		return nil, fmt.Errorf("keepaway: counting what people have changed: %w", err)
+	}
+	return words, nil
+}
+
+// objectsOf returns what these actions are about, as the log of changes calls it.
+func objectsOf(actions []string) (objects []string) {
+	for _, a := range actions {
+		of, _, _ := strings.Cut(a, ".")
+		objects = append(objects, of)
+	}
+	return objects
+}
+
+// takenBefore adds what the log of changes has, if there was no file until now: on a new host, or before there were any.
+func (k kind) takenBefore(ctx context.Context, tx pgx.Tx, org string, is *section) error {
+	rows, _ := tx.Query(ctx, `SELECT object_id, max(at) FROM audit_log WHERE org_id = $1 AND action = ANY ($2) GROUP BY object_id`, org, append([]string{}, k.takes...))
+	var key string
+	var at time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&key, &at}, func() error {
+		if _, there := is.Is[key]; !there && at.After(is.Gone[key]) {
+			is.Gone[key] = at.UTC()
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("keepaway: reading what people have taken away: %w", err)
+	}
+	return nil
+}
+
+// saidSince returns which of those in the database people have said something about since it was restored. What the backup's log of changes has from
+// later than that was there already: the clock was ahead once.
+func (k kind) saidSince(ctx context.Context, tx pgx.Tx, org string, was *section, last restore, now map[string]json.RawMessage) (map[string]time.Time, error) {
+	since := last.since
+	if last.nobody && !last.several {
+		return nil, nil
+	}
 	said, err := k.logged(ctx, tx, org, k.says, since, slices.Collect(maps.Keys(now)), true)
-	if err != nil || k.saidIn == "" {
-		return said, err
+	if err != nil {
+		return nil, err
 	}
 	for key, value := range now {
 		if at := k.saidAt(value); at.After(since) {
 			said[key] = at
 		}
+	}
+	if last.several { // the file can have something that was said after the first of them
+		maps.DeleteFunc(said, func(key string, at time.Time) bool { return !at.After(was.Is[key].At) })
 	}
 	return said, nil
 }

@@ -227,6 +227,38 @@ test("the list says which one went out of service by itself", async () => {
   expect((await row(attic!.settings.name)).textContent).not.toContain("without a sign");
 });
 
+test("one whose address other hardware has says so, and isn't taken for that one", async () => {
+  const api = createSampleSettings();
+  const [old] = await api.outOfService();
+  const used = await api.switches();
+  const next = used.find((s) => s.settings.address === old!.settings.address)!;
+  const second = { ...next, id: "switch_second", deviceId: "dev_second", settings: { ...next.settings, name: "sw-second", address: "192.0.2.44" } };
+  const replaced = { ...old!, replacedBy: { id: next.id, name: next.settings.name } };
+  // Of this one, nobody knows. Once the page asks about it, it has loaded what it needs to ask about the other one, too.
+  const unknown = { ...old!, id: "switch_unknown", deviceId: "dev_unknown", settings: { ...old!.settings, name: "sw-unknown", address: second.settings.address } };
+  renderSettings(out, { api: { ...api, switches: async () => [...used, second], outOfService: async () => [replaced, unknown] } });
+  await within(await row("sw-unknown")).findByRole("link", { name: "Is it the same device?" });
+  expect((await row("sw-unknown")).textContent).not.toContain("other hardware");
+  const one = await row(old!.settings.name);
+  expect(one.textContent).toContain("Out of service for 12 days, because other hardware is at its address");
+  expect(within(one).getByRole("link", { name: "other hardware" }).getAttribute("href")).toBe(`/settings/switches/edit/${next.id}`);
+  expect(within(one).queryByRole("link", { name: "Is it the same device?" })).toBeNull();
+  expect(within(one).getByRole("link", { name: /^It's the same device as another one/ })).toBeTruthy();
+});
+
+test("nor is the other hardware taken for the one whose address it has", async () => {
+  const api = createSampleSettings();
+  const [old] = await api.outOfService();
+  const used = await api.switches();
+  const next = used.find((s) => s.settings.address === old!.settings.address)!;
+  const second = { ...next, id: "switch_second", deviceId: "dev_second", settings: { ...next.settings, name: "sw-second", address: "192.0.2.44" } };
+  const replaced = { ...old!, replacedBy: { id: next.id, name: next.settings.name } };
+  const unknown = { ...old!, id: "switch_unknown", deviceId: "dev_unknown", settings: { ...old!.settings, name: "sw-unknown", address: second.settings.address } };
+  renderSettings("/settings/switches", { api: { ...api, switches: async () => [...used, second], outOfService: async () => [replaced, unknown] } });
+  await within(await row("sw-second")).findByRole("link", { name: "Is it the same device?" });
+  expect(within(await row(next.settings.name)).queryByRole("link", { name: "Is it the same device?" })).toBeNull();
+});
+
 test("one that Panoptes took out can be kept out for good", async () => {
   const user = userEvent.setup();
   const api = createSampleSettings();

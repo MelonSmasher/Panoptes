@@ -804,16 +804,21 @@ func (g *pullGraph) findSpot(at place) spot {
 	if s.shared = number != 0; !s.shared {
 		return s
 	}
+	twins := g.pairedPorts(at, number)
+	if len(twins) == 1 {
+		s.twin = g.plug(twins[0])
+	}
+	return s
+}
+
+func (g *pullGraph) pairedPorts(at place, number int64) []place {
 	var twins []place
 	for p := range g.in.states {
 		if to := g.m.at(p.node, p.port); p.node != at.node && g.in.states[p].mlag == number && g.linked(p.node, at.node) && !slices.Contains(twins, to) {
 			twins = append(twins, to)
 		}
 	}
-	if len(twins) == 1 {
-		s.twin = g.plug(twins[0])
-	}
-	return s
+	return twins
 }
 
 func (g *pullGraph) mlag(at place) int64 {
@@ -1508,7 +1513,7 @@ func (p *puller) answer(req *apiv1.WhatIfPulledRequest) (*apiv1.WhatIfPulledResp
 	left := p.placeless(others, groups)
 	p.behind()
 	p.countPlaceless(left)
-	p.putGroups(groups, total)
+	p.putGroups(groups, total, nil)
 	for _, m := range p.resp.GetBehind() {
 		m.Devices = p.on[m.GetNodeId()]
 	}
@@ -1704,9 +1709,10 @@ func sortPulled(list []*apiv1.WhatIfPulledResponse_Device) {
 	})
 }
 
-func (p *puller) putGroups(groups map[string]*pulledGroup, total map[place]map[string]bool) {
+func (p *puller) putGroups(groups map[string]*pulledGroup, total map[place]map[string]bool, rank map[string]int) {
 	for _, g := range groups {
 		sortPulled(g.List)
+		prioritizeServers(g.List, rank)
 		g.Ports = slices.SortedFunc(maps.Keys(g.ports), func(a, b string) int {
 			order := func(port string) int {
 				if known := p.m.ports[place{g.GetNodeId(), port}]; known != nil {
@@ -1724,7 +1730,7 @@ func (p *puller) putGroups(groups map[string]*pulledGroup, total map[place]map[s
 			g.DeviceId = p.m.nodes[g.GetNodeId()].GetDevice().GetId()
 		}
 		// A query finds whole ports and whole switches. It mustn't find more than what's lost.
-		if d := p.m.devices[g.GetNodeId()]; d != nil && d.device != nil {
+		if d := p.m.devices[g.GetNodeId()]; total != nil && d != nil && d.device != nil {
 			whole := with("switch", d.device.GetId())
 			if int(g.GetDevices()) >= len(total[place{node: g.GetNodeId()}]) {
 				g.Query = whole

@@ -125,6 +125,16 @@ message DhcpPart {
   string revision = 4;
 }
 
+// DhcpListed is what DHCP servers say in their own lists that they give out in a block. If there are no servers, their lists are too old.
+message DhcpListed {
+  // Everything that one of them can give out, in order.
+  repeated AddressSpan spans = 1;
+  repeated Named servers = 2;
+  // Who gives out addresses there too, and hasn't said everything about it within the last hour: by name, or by address if only an eye has
+  // heard it. It's empty if nobody knows who that is.
+  repeated string others = 3;
+}
+
 message ListRangeAddressesRequest {
   string range_id = 1;
   // Which 256 addresses to list, such as 192.0.2.0/24. Empty for the first ones.
@@ -161,6 +171,8 @@ message ListRangeAddressesResponse {
   // What's said about DHCP right now, also if nobody has said anything: with another network or address space, it's another one.
   // Send it back with SetDhcpPart.
   string dhcp_revision = 15;
+  // What DHCP servers say themselves, if that's what counts in the block because nobody's word does. Unset if none does.
+  DhcpListed dhcp_listed = 16;
 
   // Lack is something that has to be known before an address can look free.
   enum Lack {
@@ -169,7 +181,8 @@ message ListRangeAddressesResponse {
     LACK_NO_NETWORK = 1;
     // Nobody has said which part DHCP gives out.
     LACK_DHCP_UNKNOWN = 2;
-    // Somebody has, but DHCP gave out others since then, an unknown server turned up, or it's another network.
+    // Somebody has, but DHCP gave out others since then, an unknown server turned up, or it's another network. Or only a server has, and
+    // its list is too old.
     LACK_DHCP_OUTDATED = 3;
     // A router there isn't read.
     LACK_ROUTER_UNREAD = 4;
@@ -186,6 +199,8 @@ message ListRangeAddressesResponse {
     // No eye has gone through it since yesterday.
     LACK_NOT_LOOKED_AT = 10;
     LACK_TOO_FEW_DAYS = 11;
+    // Only the servers' own lists say what DHCP gives out, and there's another server without one. See DhcpListed.others.
+    LACK_DHCP_OTHER = 12;
   }
 }
 
@@ -244,6 +259,9 @@ message AddressStretch {
     DOUBT_LEFT_OUT = 6;
     // No eye has looked at it, or not lately.
     DOUBT_NOT_LOOKED_AT = 7;
+    // DHCP gives it to devices as their gateway, or as a DNS server. Nobody can reserve it, whether it answers or not.
+    DOUBT_GATEWAY = 8;
+    DOUBT_DNS_SERVER = 9;
   }
 
   string first = 1;

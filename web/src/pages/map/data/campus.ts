@@ -145,7 +145,7 @@ export function createCampus({ now = Date.now(), oneSite = false }: { now?: numb
       return;
     }
     found.neighbors = [];
-    Object.assign(found, { lag, status: "up", role: uplink ? "uplink" : "edge", roleReason: uplink ? "neighbor" : "", leadsTo: leadsTo.device, attachedCount: uplink ? 0 : 1, pvid: uplink ? undefined : 40, untagged: uplink ? [] : [40] });
+    Object.assign(found, { lag, status: "up", role: uplink ? "uplink" : "edge", roleReason: uplink ? "neighbor" : "", leadsTo: leadsTo.device, pluggedIn: leadsTo.device && { device: leadsTo.device, read: leadsTo.polled, behind: 0 }, attachedCount: uplink ? 0 : 1, pvid: uplink ? undefined : 40, untagged: uplink ? [] : [40] });
   }
 
   function cable(a: string, aPorts: string[], b: string, bPorts: string[], more: Partial<MapLink> & { lag?: [string, string] } = {}) {

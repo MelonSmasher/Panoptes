@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeAuth, page, renderApp } from "../../test/render";
 import { SearchApiProvider } from "../search/data/context";
 import { createSampleApi } from "../search/data/sample";
+import type { SwitchPort } from "../search/data/network";
 import type { SearchApi } from "../search/data/types";
 import { createCampus } from "./data/campus";
 import { createSampleMap } from "./data/sample";
 import { MapApiProvider } from "./data/source";
 import type { MapApi, MapLink, MapNode, SiteMap } from "./data/types";
 import MapPage from "./MapPage";
-import { labelOf, portRanges, portWords, rootOf } from "./view";
+import { connectionsOf, labelOf, onPort, portRanges, portWords, rootOf } from "./view";
 
 interface Options {
   map?: Partial<MapApi>;
@@ -37,7 +38,7 @@ test("starts with the site that has the most to show, and the switch with the mo
   expect(await screen.findByRole("heading", { level: 2, name: "sw-office" })).toBeTruthy();
   await screen.findByText(/of 50 ports in use/);
   // Each says in words what its line does.
-  expect((await neighbor("ap-lobby")).textContent).toBe("ap-lobby13 behind it, access point on Gi1/0/24");
+  await waitFor(async () => expect((await neighbor("ap-lobby")).textContent).toBe("ap-lobby13 behind it, access point on Gi1/0/24"));
   expect((await neighbor("gw-office")).textContent).toBe("gw-officeRouter, router on lag1");
   const drawn = (await board()).querySelectorAll(".wire");
   expect([...drawn].map((g) => g.getAttribute("class")).toSorted()).toEqual([...Array(3).fill("wire wire--one"), "wire wire--both", "wire wire--both wire--blocked", "wire wire--guess", "wire wire--one wire--many"].toSorted());
@@ -179,6 +180,11 @@ describe("on a phone, the list", () => {
     await waitFor(() => expect(used()).toBeGreaterThan(0));
     await user.click(await button(/^What if I pull this/));
     await waitFor(() => expect(used()).toBe(0));
+    expect(document.querySelectorAll(".map__list .face__marked--off").length).toBeGreaterThan(0);
+    // The router goes on without the switch, and the port that leads to it is one of the switch's own.
+    const router = await screen.findByRole("button", { name: /gw-office/ });
+    expect(router.textContent).not.toContain("cut off");
+    expect(router.querySelector(".plate")!.className).toContain("plate--was");
     await user.click(await screen.findByRole("button", { name: "Put it back" }));
     expect(used()).toBeGreaterThan(0);
   });
@@ -548,7 +554,7 @@ describe("getting around", () => {
   test("one that's read and doesn't say what's on it isn't empty: the port that leads there knows", async () => {
     const user = userEvent.setup();
     renderMap("/map/site_office", showing(({ nodes }) => ({ nodes: nodes.map((n) => (n.name === "ap-lobby" || n.name === "eye-office" ? { ...n, kind: "access_point" as const, polled: true, devices: 0, vlans: [], ports: [] } : n)) })));
-    expect((await neighbor("ap-lobby")).textContent).toBe("ap-lobby13 behind it, access point on Gi1/0/24");
+    await waitFor(async () => expect((await neighbor("ap-lobby")).textContent).toBe("ap-lobby13 behind it, access point on Gi1/0/24"));
     expect((await neighbor("eye-office")).textContent).toBe("eye-officeAccess point, access point on Gi1/0/47");
     await user.click(screen.getByRole("combobox", { name: "Switch" }));
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([expect.stringMatching(/^sw-office\d+ devices$/), "ap-lobbyaccess point", "eye-officeaccess point"]);
@@ -767,13 +773,18 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
   test("never hides what's really new or wrong, and doesn't look like it", async () => {
     const user = userEvent.setup();
     renderMap("/map/site_office");
-    const wrong = async () => [...(await board()).querySelectorAll(".socket--bad, .socket--gone")].map((e) => `${e.className} ${e.textContent}`);
+    const wrong = async () => [...(await board()).querySelectorAll(".socket--bad, .socket--gone")].map((e) => `${e.className.replace(" socket--off", "")} ${e.textContent}`);
     await screen.findByText(/of 50 ports in use/);
     await waitFor(async () => expect((await wrong()).length).toBeGreaterThan(0));
     const before = await wrong();
     await user.click(await button(/^What if I pull this/));
     await waitFor(async () => expect((await answer("sw-office")).textContent).toMatch(/devices and \d+ access points would be cut off/));
     expect(await wrong()).toEqual(before);
+    // They're cut off too, so they're red and hollow. What's really gone looks as it did.
+    const off = [...(await board()).querySelectorAll(".socket--bad")].filter((e) => !e.matches(".socket--gone"));
+    expect(off.length).toBeGreaterThan(0);
+    expect(off.every((e) => e.matches(".socket--off"))).toBe(true);
+    expect((await board()).querySelector(".socket--gone.socket--off")).toBeNull();
     // The eye is cut off with it, and it's a machine of its own.
     expect((await neighbor("eye-office")).textContent).toContain("would be cut off");
     expect((await board()).querySelectorAll("button.socket--free").length).toBeGreaterThan(5);
@@ -782,7 +793,7 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     act(() => (document.activeElement as HTMLElement).blur());
     await user.keyboard("{Escape}");
     expect(screen.queryByText("If you pull sw-office")).toBeNull();
-    expect((await board()).querySelectorAll("button.socket--free")).toHaveLength(0);
+    expect((await board()).querySelectorAll("button.socket--free, .socket--off")).toHaveLength(0);
   });
 
   test("is asked anew for whatever is chosen next", async () => {
@@ -797,7 +808,7 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     expect(asked).toHaveBeenCalledTimes(1);
     await user.click(await button(/^What if I pull this/));
     const said = await answer("the cable to ap-lobby");
-    await within(said).findByText(/^13 devices and 1 access point would be cut off$/);
+    await waitFor(() => expect(said.textContent).toMatch(/^ap-lobby and 13 devices would be cut off/));
     expect(asked.mock.calls[1]![0]).toMatchObject({ node: "sw_office", port: "Gi1/0/24", other: { node: "ap1", port: "eth0" } });
   });
 
@@ -810,6 +821,19 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     expect(said.textContent).not.toMatch(/would be cut off|Nobody/);
     expect((await board()).textContent).not.toContain("would be cut off");
   });
+});
+
+test("what's behind an access point is all of its port, less itself if it's been seen there", () => {
+  const root = office.nodes.find((n) => n.name === "sw-office")!;
+  const cable = connectionsOf(office, root).find((c) => c.node.name === "ap-lobby")!;
+  const devices = root.ports.find((p) => p.name === cable.here.port)!.devices;
+  const read = (more: Partial<SwitchPort>) => [{ name: cable.here.port, role: "edge", attached: [], attachedCount: devices, ...more } as unknown as SwitchPort];
+  const it = { device: cable.node.device!, read: false };
+  expect(onPort(root, cable, undefined, read({ pluggedIn: { ...it, behind: devices } })).behind).toBe(devices);
+  expect(onPort(root, cable, undefined, read({ pluggedIn: { ...it, behind: devices - 1 } })).behind).toBe(devices - 1);
+  expect(onPort(root, cable, undefined, read({ attached: [{ device: it.device, current: true }] as SwitchPort["attached"] })).behind).toBe(devices - 1);
+  // Until the switch's ports are there, nobody knows.
+  expect(onPort(root, cable).behind).toBeUndefined();
 });
 
 test("the two ends of a stack keep their different unit numbers in a list", () => {

@@ -133,6 +133,8 @@ type Configs struct {
 	// ReadsGear has eyes take first looks at gear in management networks, and ask single addresses there at once who they
 	// are. See api.Config. While it's off, no config has any of that, whatever is in the database.
 	ReadsGear bool
+	// TellsNetworks has configs say by whom an eye recognizes its networks. From then on, it sends no login while others are around it.
+	TellsNetworks bool
 	// Trusted is inventory.TrustedAtFirst, unless a simulation says that its own time can be trusted.
 	Trusted func(context.Context, db.Querier, time.Time) (time.Time, error)
 }
@@ -226,6 +228,9 @@ func (c Configs) write(ctx context.Context, tx pgx.Tx, orgID, eyeID string, abov
 	if err := noteLeftAlone(ctx, tx, config); err != nil {
 		return 0, err
 	}
+	if err := noteNetworks(ctx, tx, config); err != nil {
+		return 0, err
+	}
 	if to.undecided {
 		if err := decide(ctx, tx, config, to); err != nil {
 			return 0, err
@@ -292,6 +297,11 @@ func (c Configs) build(ctx context.Context, tx pgx.Tx, orgID, eyeID string) (*en
 		return nil, to, false, fmt.Errorf("reading the single devices: %w", err)
 	}
 	if to.approved {
+		if c.TellsNetworks {
+			if err := addNetworks(ctx, tx, config); err != nil {
+				return nil, to, false, fmt.Errorf("reading by whom it recognizes its networks: %w", err)
+			}
+		}
 		if err := addDiscoveries(ctx, tx, config); err != nil {
 			return nil, to, false, fmt.Errorf("reading the management networks: %w", err)
 		}

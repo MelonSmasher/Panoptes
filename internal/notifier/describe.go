@@ -53,7 +53,7 @@ func triggerOf(ev *eventsv1.Event) alert.Trigger {
 		return alert.NewGateway
 	case *eventsv1.Event_DhcpNetworkFull, *eventsv1.Event_DhcpNetworkFreed:
 		return alert.DHCPFull
-	case *eventsv1.Event_EyeOffline, *eventsv1.Event_EyeOnline, *eventsv1.Event_EyeUnapproved, *eventsv1.Event_EyeCopied, *eventsv1.Event_EyeOverrun,
+	case *eventsv1.Event_EyeOffline, *eventsv1.Event_EyeOnline, *eventsv1.Event_EyeUnapproved, *eventsv1.Event_EyeCopied, *eventsv1.Event_EyeElsewhere, *eventsv1.Event_EyeBack, *eventsv1.Event_EyeOverrun,
 		*eventsv1.Event_EyeLastWatch, *eventsv1.Event_EyeDisagreement, *eventsv1.Event_SwitchClaimsHost, *eventsv1.Event_BusFilling, *eventsv1.Event_BusSetAside, *eventsv1.Event_DiskFilling, *eventsv1.Event_DiskFreed,
 		*eventsv1.Event_DeletionAnnounced, *eventsv1.Event_DeletionDone,
 		*eventsv1.Event_BusSuspended, *eventsv1.Event_BusUnguarded, *eventsv1.Event_BusGuarded, *eventsv1.Event_WorkerUnguarded, *eventsv1.Event_WorkerGuarded:
@@ -378,6 +378,23 @@ func (n *Notifier) describe(ctx context.Context, q db.Querier, ev *eventsv1.Even
 	case *eventsv1.Event_EyeUnapproved:
 		if err := n.aboutUnapproved(ctx, q, ev.GetOrgId(), detail.EyeUnapproved, what); err != nil {
 			return nil, false, err
+		}
+	case *eventsv1.Event_EyeElsewhere, *eventsv1.Event_EyeBack:
+		u := ev.GetEyeElsewhere()
+		state, words := "elsewhere", " is in another network than before, so nothing is read there."
+		if u == nil {
+			u, state, words = ev.GetEyeBack(), "back", " is back."
+		}
+		site, err := named(ctx, q, `SELECT name FROM sites WHERE org_id = $1 AND site_id = $2`, ev.GetOrgId(), u.GetSiteId())
+		if err != nil {
+			return nil, false, err
+		}
+		what.Site = &site
+		what.Title = alert.Say("The eye ", alert.From(u.GetName()), words)
+		what.Details["state"] = state
+		what.Details["eyes"] = []map[string]any{{"id": u.GetEyeId(), "name": u.GetName()}}
+		if n.cfg.PublicURL != "" {
+			what.URL = n.cfg.PublicURL + "/settings/eyes/" + u.GetEyeId()
 		}
 	case *eventsv1.Event_EyeCopied:
 		if err := n.aboutCopied(ctx, q, ev.GetOrgId(), detail.EyeCopied, what); err != nil {

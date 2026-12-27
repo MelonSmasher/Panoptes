@@ -22,6 +22,11 @@
   fill: var(--look);
 }
 
+.face__marked--off {
+  fill: none;
+  stroke: var(--look);
+}
+
 /* From when somebody could still read it. */
 .face--was {
   --face: var(--dim);

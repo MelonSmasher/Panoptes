@@ -174,6 +174,10 @@ func (x *Index) Near(f Found) []Known {
 // nothing.
 const StackStarts = 10 * time.Minute
 
+// Wait is how long it takes at most until it's decided whether other hardware is where somebody has set a device by hand. An eye reads what a device is made of
+// again right after a start, and only believes after half an hour that a part is gone. See madeOf.believes in internal/snmp.
+const Wait = time.Hour
+
 // Starting returns a known device whose chassis number something has said that had only just started, and that didn't look
 // like all of it. at is when it said so. It can be a stack whose other switches weren't there yet, with another master, and
 // so with a MAC address that nobody knows. Nothing follows from that. It has to be asked again.

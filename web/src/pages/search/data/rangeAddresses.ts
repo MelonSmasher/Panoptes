@@ -15,6 +15,11 @@ export interface RangeAddresses {
   stretches: Stretch[];
   /** What DHCP gives out, as somebody has said. No spans if there's no DHCP. Not set if nobody has said it. */
   dhcpPart?: { spans: Span[]; by: Named; at: Date };
+  /**
+   * What DHCP servers say themselves of the block. Only set if that's what counts, because nobody has said it, or too long ago. Without
+   * servers, their lists are too old. others give out addresses there too, and haven't said everything about it lately.
+   */
+  dhcpListed?: { spans: Span[]; servers: string[]; others: string[] };
   /** What's said about that right now, also if nobody has said it, to send back with a change. */
   dhcpRevision?: string;
   /** From where to where DHCP was heard giving out addresses lately. There can be more. */
@@ -35,6 +40,7 @@ export type Lack =
   | "no_network"
   | "dhcp_unknown"
   | "dhcp_outdated"
+  | "dhcp_other"
   | "router_unread"
   | "router_startless"
   | "router_other"
@@ -77,7 +83,7 @@ export interface Stretch {
   /** Had: a device had it, and nobody since. Unsure: nobody was seen there, and that says nothing. Silent: nobody has answered. The other two are what people have said. */
   state: AddressState;
   holder?: "device" | "eye" | "router" | "virtual_gateway" | "somebody";
-  doubt?: "listed" | "entered" | "leased" | "asked_for" | "spoken_for" | "left_out" | "not_looked_at";
+  doubt?: "listed" | "entered" | "leased" | "asked_for" | "spoken_for" | "left_out" | "not_looked_at" | "gateway" | "dns_server";
   /** The device that has or had it, the eye, the router, or who still asks for it. The ID is only there for a device. */
   who: Named;
   mac?: string;

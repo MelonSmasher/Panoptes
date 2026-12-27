@@ -121,13 +121,16 @@ func TestMakersAreRegistered(t *testing.T) {
 			}
 		}
 		for _, n := range names {
+			if m.Registered.fit(n) && GearMaker(n) != m.Name {
+				t.Errorf("registered name %q returned maker %q, want %q", n, GearMaker(n), m.Name)
+			}
 			if m.Registered.fit(n) && makerOf(n) != &makers()[i] {
 				t.Errorf("%q is in the list twice", n)
 			}
 		}
 	}
 	for _, n := range []string{"Apple, Inc.", "Samsung Electronics Co.,Ltd", "Huawei Device Co., Ltd.", "Intel Corporate", "Raspberry Pi Trading Ltd", "", "Private"} {
-		if MakesNetworkGear(n) {
+		if MakesNetworkGear(n) || GearMaker(n) != "" {
 			t.Errorf("%q makes network gear", n)
 		}
 	}

@@ -31,7 +31,8 @@ const (
 	ListRangeAddressesResponse_LACK_NO_NETWORK ListRangeAddressesResponse_Lack = 1
 	// Nobody has said which part DHCP gives out.
 	ListRangeAddressesResponse_LACK_DHCP_UNKNOWN ListRangeAddressesResponse_Lack = 2
-	// Somebody has, but DHCP gave out others since then, an unknown server turned up, or it's another network.
+	// Somebody has, but DHCP gave out others since then, an unknown server turned up, or it's another network. Or only a server has, and
+	// its list is too old.
 	ListRangeAddressesResponse_LACK_DHCP_OUTDATED ListRangeAddressesResponse_Lack = 3
 	// A router there isn't read.
 	ListRangeAddressesResponse_LACK_ROUTER_UNREAD ListRangeAddressesResponse_Lack = 4
@@ -48,6 +49,8 @@ const (
 	// No eye has gone through it since yesterday.
 	ListRangeAddressesResponse_LACK_NOT_LOOKED_AT ListRangeAddressesResponse_Lack = 10
 	ListRangeAddressesResponse_LACK_TOO_FEW_DAYS  ListRangeAddressesResponse_Lack = 11
+	// Only the servers' own lists say what DHCP gives out, and there's another server without one. See DhcpListed.others.
+	ListRangeAddressesResponse_LACK_DHCP_OTHER ListRangeAddressesResponse_Lack = 12
 )
 
 // Enum value maps for ListRangeAddressesResponse_Lack.
@@ -65,6 +68,7 @@ var (
 		9:  "LACK_NOBODY_SAYS_REACH",
 		10: "LACK_NOT_LOOKED_AT",
 		11: "LACK_TOO_FEW_DAYS",
+		12: "LACK_DHCP_OTHER",
 	}
 	ListRangeAddressesResponse_Lack_value = map[string]int32{
 		"LACK_UNSPECIFIED":       0,
@@ -79,6 +83,7 @@ var (
 		"LACK_NOBODY_SAYS_REACH": 9,
 		"LACK_NOT_LOOKED_AT":     10,
 		"LACK_TOO_FEW_DAYS":      11,
+		"LACK_DHCP_OTHER":        12,
 	}
 )
 
@@ -106,7 +111,7 @@ func (x ListRangeAddressesResponse_Lack) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ListRangeAddressesResponse_Lack.Descriptor instead.
 func (ListRangeAddressesResponse_Lack) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{17, 0}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{18, 0}
 }
 
 type AddressStretch_State int32
@@ -173,7 +178,7 @@ func (x AddressStretch_State) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AddressStretch_State.Descriptor instead.
 func (AddressStretch_State) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{19, 0}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{20, 0}
 }
 
 // Whose it is if it's in use.
@@ -233,7 +238,7 @@ func (x AddressStretch_Holder) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AddressStretch_Holder.Descriptor instead.
 func (AddressStretch_Holder) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{19, 1}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{20, 1}
 }
 
 // Why it's unsure.
@@ -255,6 +260,9 @@ const (
 	AddressStretch_DOUBT_LEFT_OUT AddressStretch_Doubt = 6
 	// No eye has looked at it, or not lately.
 	AddressStretch_DOUBT_NOT_LOOKED_AT AddressStretch_Doubt = 7
+	// DHCP gives it to devices as their gateway, or as a DNS server. Nobody can reserve it, whether it answers or not.
+	AddressStretch_DOUBT_GATEWAY    AddressStretch_Doubt = 8
+	AddressStretch_DOUBT_DNS_SERVER AddressStretch_Doubt = 9
 )
 
 // Enum value maps for AddressStretch_Doubt.
@@ -268,6 +276,8 @@ var (
 		5: "DOUBT_SPOKEN_FOR",
 		6: "DOUBT_LEFT_OUT",
 		7: "DOUBT_NOT_LOOKED_AT",
+		8: "DOUBT_GATEWAY",
+		9: "DOUBT_DNS_SERVER",
 	}
 	AddressStretch_Doubt_value = map[string]int32{
 		"DOUBT_UNSPECIFIED":   0,
@@ -278,6 +288,8 @@ var (
 		"DOUBT_SPOKEN_FOR":    5,
 		"DOUBT_LEFT_OUT":      6,
 		"DOUBT_NOT_LOOKED_AT": 7,
+		"DOUBT_GATEWAY":       8,
+		"DOUBT_DNS_SERVER":    9,
 	}
 )
 
@@ -305,7 +317,7 @@ func (x AddressStretch_Doubt) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AddressStretch_Doubt.Descriptor instead.
 func (AddressStretch_Doubt) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{19, 2}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{20, 2}
 }
 
 type ReserveAddressesRequest struct {
@@ -1163,6 +1175,70 @@ func (x *DhcpPart) GetRevision() string {
 	return ""
 }
 
+// DhcpListed is what DHCP servers say in their own lists that they give out in a block. If there are no servers, their lists are too old.
+type DhcpListed struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Everything that one of them can give out, in order.
+	Spans   []*AddressSpan `protobuf:"bytes,1,rep,name=spans,proto3" json:"spans,omitempty"`
+	Servers []*Named       `protobuf:"bytes,2,rep,name=servers,proto3" json:"servers,omitempty"`
+	// Who gives out addresses there too, and hasn't said everything about it within the last hour: by name, or by address if only an eye has
+	// heard it. It's empty if nobody knows who that is.
+	Others        []string `protobuf:"bytes,3,rep,name=others,proto3" json:"others,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DhcpListed) Reset() {
+	*x = DhcpListed{}
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DhcpListed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DhcpListed) ProtoMessage() {}
+
+func (x *DhcpListed) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DhcpListed.ProtoReflect.Descriptor instead.
+func (*DhcpListed) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *DhcpListed) GetSpans() []*AddressSpan {
+	if x != nil {
+		return x.Spans
+	}
+	return nil
+}
+
+func (x *DhcpListed) GetServers() []*Named {
+	if x != nil {
+		return x.Servers
+	}
+	return nil
+}
+
+func (x *DhcpListed) GetOthers() []string {
+	if x != nil {
+		return x.Others
+	}
+	return nil
+}
+
 type ListRangeAddressesRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	RangeId string                 `protobuf:"bytes,1,opt,name=range_id,json=rangeId,proto3" json:"range_id,omitempty"`
@@ -1174,7 +1250,7 @@ type ListRangeAddressesRequest struct {
 
 func (x *ListRangeAddressesRequest) Reset() {
 	*x = ListRangeAddressesRequest{}
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[16]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1186,7 +1262,7 @@ func (x *ListRangeAddressesRequest) String() string {
 func (*ListRangeAddressesRequest) ProtoMessage() {}
 
 func (x *ListRangeAddressesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[16]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1199,7 +1275,7 @@ func (x *ListRangeAddressesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRangeAddressesRequest.ProtoReflect.Descriptor instead.
 func (*ListRangeAddressesRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{16}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListRangeAddressesRequest) GetRangeId() string {
@@ -1245,14 +1321,16 @@ type ListRangeAddressesResponse struct {
 	Routed bool `protobuf:"varint,14,opt,name=routed,proto3" json:"routed,omitempty"`
 	// What's said about DHCP right now, also if nobody has said anything: with another network or address space, it's another one.
 	// Send it back with SetDhcpPart.
-	DhcpRevision  string `protobuf:"bytes,15,opt,name=dhcp_revision,json=dhcpRevision,proto3" json:"dhcp_revision,omitempty"`
+	DhcpRevision string `protobuf:"bytes,15,opt,name=dhcp_revision,json=dhcpRevision,proto3" json:"dhcp_revision,omitempty"`
+	// What DHCP servers say themselves, if that's what counts in the block because nobody's word does. Unset if none does.
+	DhcpListed    *DhcpListed `protobuf:"bytes,16,opt,name=dhcp_listed,json=dhcpListed,proto3" json:"dhcp_listed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListRangeAddressesResponse) Reset() {
 	*x = ListRangeAddressesResponse{}
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[17]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1264,7 +1342,7 @@ func (x *ListRangeAddressesResponse) String() string {
 func (*ListRangeAddressesResponse) ProtoMessage() {}
 
 func (x *ListRangeAddressesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[17]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1277,7 +1355,7 @@ func (x *ListRangeAddressesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRangeAddressesResponse.ProtoReflect.Descriptor instead.
 func (*ListRangeAddressesResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{17}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListRangeAddressesResponse) GetCidr() string {
@@ -1385,6 +1463,13 @@ func (x *ListRangeAddressesResponse) GetDhcpRevision() string {
 	return ""
 }
 
+func (x *ListRangeAddressesResponse) GetDhcpListed() *DhcpListed {
+	if x != nil {
+		return x.DhcpListed
+	}
+	return nil
+}
+
 // AddressBlock is how many of 256 addresses are in each state.
 type AddressBlock struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1401,7 +1486,7 @@ type AddressBlock struct {
 
 func (x *AddressBlock) Reset() {
 	*x = AddressBlock{}
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[18]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1413,7 +1498,7 @@ func (x *AddressBlock) String() string {
 func (*AddressBlock) ProtoMessage() {}
 
 func (x *AddressBlock) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[18]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1426,7 +1511,7 @@ func (x *AddressBlock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddressBlock.ProtoReflect.Descriptor instead.
 func (*AddressBlock) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{18}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *AddressBlock) GetCidr() string {
@@ -1519,7 +1604,7 @@ type AddressStretch struct {
 
 func (x *AddressStretch) Reset() {
 	*x = AddressStretch{}
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[19]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1531,7 +1616,7 @@ func (x *AddressStretch) String() string {
 func (*AddressStretch) ProtoMessage() {}
 
 func (x *AddressStretch) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[19]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1544,7 +1629,7 @@ func (x *AddressStretch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddressStretch.ProtoReflect.Descriptor instead.
 func (*AddressStretch) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{19}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *AddressStretch) GetFirst() string {
@@ -1681,7 +1766,7 @@ type ListAddressHoldersRequest struct {
 
 func (x *ListAddressHoldersRequest) Reset() {
 	*x = ListAddressHoldersRequest{}
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[20]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1693,7 +1778,7 @@ func (x *ListAddressHoldersRequest) String() string {
 func (*ListAddressHoldersRequest) ProtoMessage() {}
 
 func (x *ListAddressHoldersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[20]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1706,7 +1791,7 @@ func (x *ListAddressHoldersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAddressHoldersRequest.ProtoReflect.Descriptor instead.
 func (*ListAddressHoldersRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{20}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListAddressHoldersRequest) GetIp() string {
@@ -1760,7 +1845,7 @@ type ListAddressHoldersResponse struct {
 
 func (x *ListAddressHoldersResponse) Reset() {
 	*x = ListAddressHoldersResponse{}
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[21]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1772,7 +1857,7 @@ func (x *ListAddressHoldersResponse) String() string {
 func (*ListAddressHoldersResponse) ProtoMessage() {}
 
 func (x *ListAddressHoldersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[21]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1785,7 +1870,7 @@ func (x *ListAddressHoldersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAddressHoldersResponse.ProtoReflect.Descriptor instead.
 func (*ListAddressHoldersResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{21}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListAddressHoldersResponse) GetHolders() []*AddressHolder {
@@ -1846,7 +1931,7 @@ type UnwatchedAddress struct {
 
 func (x *UnwatchedAddress) Reset() {
 	*x = UnwatchedAddress{}
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[22]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1858,7 +1943,7 @@ func (x *UnwatchedAddress) String() string {
 func (*UnwatchedAddress) ProtoMessage() {}
 
 func (x *UnwatchedAddress) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[22]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1871,7 +1956,7 @@ func (x *UnwatchedAddress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnwatchedAddress.ProtoReflect.Descriptor instead.
 func (*UnwatchedAddress) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{22}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UnwatchedAddress) GetAddressSpace() *Named {
@@ -1945,7 +2030,7 @@ type AddressHolder struct {
 
 func (x *AddressHolder) Reset() {
 	*x = AddressHolder{}
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[23]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1957,7 +2042,7 @@ func (x *AddressHolder) String() string {
 func (*AddressHolder) ProtoMessage() {}
 
 func (x *AddressHolder) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_address_proto_msgTypes[23]
+	mi := &file_panoptes_api_v1_address_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1970,7 +2055,7 @@ func (x *AddressHolder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddressHolder.ProtoReflect.Descriptor instead.
 func (*AddressHolder) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{23}
+	return file_panoptes_api_v1_address_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *AddressHolder) GetDevice() *Named {
@@ -2119,10 +2204,15 @@ const file_panoptes_api_v1_address_proto_rawDesc = "" +
 	"\x05spans\x18\x01 \x03(\v2\x1c.panoptes.api.v1.AddressSpanR\x05spans\x12&\n" +
 	"\x02by\x18\x02 \x01(\v2\x16.panoptes.api.v1.NamedR\x02by\x12*\n" +
 	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x1a\n" +
-	"\brevision\x18\x04 \x01(\tR\brevision\"L\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\"\x8a\x01\n" +
+	"\n" +
+	"DhcpListed\x122\n" +
+	"\x05spans\x18\x01 \x03(\v2\x1c.panoptes.api.v1.AddressSpanR\x05spans\x120\n" +
+	"\aservers\x18\x02 \x03(\v2\x16.panoptes.api.v1.NamedR\aservers\x12\x16\n" +
+	"\x06others\x18\x03 \x03(\tR\x06others\"L\n" +
 	"\x19ListRangeAddressesRequest\x12\x19\n" +
 	"\brange_id\x18\x01 \x01(\tR\arangeId\x12\x14\n" +
-	"\x05block\x18\x02 \x01(\tR\x05block\"\xf0\a\n" +
+	"\x05block\x18\x02 \x01(\tR\x05block\"\xc3\b\n" +
 	"\x1aListRangeAddressesResponse\x12\x12\n" +
 	"\x04cidr\x18\x01 \x01(\tR\x04cidr\x12*\n" +
 	"\x04site\x18\x02 \x01(\v2\x16.panoptes.api.v1.NamedR\x04site\x12;\n" +
@@ -2141,7 +2231,9 @@ const file_panoptes_api_v1_address_proto_rawDesc = "" +
 	"\rall_reachable\x18\f \x01(\v2\x1d.panoptes.api.v1.AllReachableR\fallReachable\x12&\n" +
 	"\x0frelied_on_reach\x18\r \x01(\bR\rreliedOnReach\x12\x16\n" +
 	"\x06routed\x18\x0e \x01(\bR\x06routed\x12#\n" +
-	"\rdhcp_revision\x18\x0f \x01(\tR\fdhcpRevision\"\xa4\x02\n" +
+	"\rdhcp_revision\x18\x0f \x01(\tR\fdhcpRevision\x12<\n" +
+	"\vdhcp_listed\x18\x10 \x01(\v2\x1b.panoptes.api.v1.DhcpListedR\n" +
+	"dhcpListed\"\xb9\x02\n" +
 	"\x04Lack\x12\x14\n" +
 	"\x10LACK_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fLACK_NO_NETWORK\x10\x01\x12\x15\n" +
@@ -2155,7 +2247,8 @@ const file_panoptes_api_v1_address_proto_rawDesc = "" +
 	"\x16LACK_NOBODY_SAYS_REACH\x10\t\x12\x16\n" +
 	"\x12LACK_NOT_LOOKED_AT\x10\n" +
 	"\x12\x15\n" +
-	"\x11LACK_TOO_FEW_DAYS\x10\v\"\xab\x01\n" +
+	"\x11LACK_TOO_FEW_DAYS\x10\v\x12\x13\n" +
+	"\x0fLACK_DHCP_OTHER\x10\f\"\xab\x01\n" +
 	"\fAddressBlock\x12\x12\n" +
 	"\x04cidr\x18\x01 \x01(\tR\x04cidr\x12\x15\n" +
 	"\x06in_use\x18\x02 \x01(\rR\x05inUse\x12\x10\n" +
@@ -2163,7 +2256,7 @@ const file_panoptes_api_v1_address_proto_rawDesc = "" +
 	"\x06unsure\x18\x04 \x01(\rR\x06unsure\x12\x16\n" +
 	"\x06silent\x18\x05 \x01(\rR\x06silent\x12\x1a\n" +
 	"\breserved\x18\x06 \x01(\rR\breserved\x12\x12\n" +
-	"\x04dhcp\x18\a \x01(\rR\x04dhcp\"\xf8\b\n" +
+	"\x04dhcp\x18\a \x01(\rR\x04dhcp\"\xa1\t\n" +
 	"\x0eAddressStretch\x12\x14\n" +
 	"\x05first\x18\x01 \x01(\tR\x05first\x12\x12\n" +
 	"\x04last\x18\x02 \x01(\tR\x04last\x12;\n" +
@@ -2204,7 +2297,7 @@ const file_panoptes_api_v1_address_proto_rawDesc = "" +
 	"HOLDER_EYE\x10\x02\x12\x11\n" +
 	"\rHOLDER_ROUTER\x10\x03\x12\x1a\n" +
 	"\x16HOLDER_VIRTUAL_GATEWAY\x10\x04\x12\x13\n" +
-	"\x0fHOLDER_SOMEBODY\x10\x05\"\xad\x01\n" +
+	"\x0fHOLDER_SOMEBODY\x10\x05\"\xd6\x01\n" +
 	"\x05Doubt\x12\x15\n" +
 	"\x11DOUBT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fDOUBT_LISTED\x10\x01\x12\x11\n" +
@@ -2213,7 +2306,9 @@ const file_panoptes_api_v1_address_proto_rawDesc = "" +
 	"\x0fDOUBT_ASKED_FOR\x10\x04\x12\x14\n" +
 	"\x10DOUBT_SPOKEN_FOR\x10\x05\x12\x12\n" +
 	"\x0eDOUBT_LEFT_OUT\x10\x06\x12\x17\n" +
-	"\x13DOUBT_NOT_LOOKED_AT\x10\a\"\x99\x01\n" +
+	"\x13DOUBT_NOT_LOOKED_AT\x10\a\x12\x11\n" +
+	"\rDOUBT_GATEWAY\x10\b\x12\x14\n" +
+	"\x10DOUBT_DNS_SERVER\x10\t\"\x99\x01\n" +
 	"\x19ListAddressHoldersRequest\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\tR\x02ip\x12(\n" +
 	"\x10address_space_id\x18\x02 \x01(\tR\x0eaddressSpaceId\x12*\n" +
@@ -2275,7 +2370,7 @@ func file_panoptes_api_v1_address_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_address_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_panoptes_api_v1_address_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_panoptes_api_v1_address_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_panoptes_api_v1_address_proto_goTypes = []any{
 	(ListRangeAddressesResponse_Lack)(0), // 0: panoptes.api.v1.ListRangeAddressesResponse.Lack
 	(AddressStretch_State)(0),            // 1: panoptes.api.v1.AddressStretch.State
@@ -2297,80 +2392,84 @@ var file_panoptes_api_v1_address_proto_goTypes = []any{
 	(*Reservation)(nil),                  // 17: panoptes.api.v1.Reservation
 	(*AddressSpan)(nil),                  // 18: panoptes.api.v1.AddressSpan
 	(*DhcpPart)(nil),                     // 19: panoptes.api.v1.DhcpPart
-	(*ListRangeAddressesRequest)(nil),    // 20: panoptes.api.v1.ListRangeAddressesRequest
-	(*ListRangeAddressesResponse)(nil),   // 21: panoptes.api.v1.ListRangeAddressesResponse
-	(*AddressBlock)(nil),                 // 22: panoptes.api.v1.AddressBlock
-	(*AddressStretch)(nil),               // 23: panoptes.api.v1.AddressStretch
-	(*ListAddressHoldersRequest)(nil),    // 24: panoptes.api.v1.ListAddressHoldersRequest
-	(*ListAddressHoldersResponse)(nil),   // 25: panoptes.api.v1.ListAddressHoldersResponse
-	(*UnwatchedAddress)(nil),             // 26: panoptes.api.v1.UnwatchedAddress
-	(*AddressHolder)(nil),                // 27: panoptes.api.v1.AddressHolder
-	(*Named)(nil),                        // 28: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil),        // 29: google.protobuf.Timestamp
+	(*DhcpListed)(nil),                   // 20: panoptes.api.v1.DhcpListed
+	(*ListRangeAddressesRequest)(nil),    // 21: panoptes.api.v1.ListRangeAddressesRequest
+	(*ListRangeAddressesResponse)(nil),   // 22: panoptes.api.v1.ListRangeAddressesResponse
+	(*AddressBlock)(nil),                 // 23: panoptes.api.v1.AddressBlock
+	(*AddressStretch)(nil),               // 24: panoptes.api.v1.AddressStretch
+	(*ListAddressHoldersRequest)(nil),    // 25: panoptes.api.v1.ListAddressHoldersRequest
+	(*ListAddressHoldersResponse)(nil),   // 26: panoptes.api.v1.ListAddressHoldersResponse
+	(*UnwatchedAddress)(nil),             // 27: panoptes.api.v1.UnwatchedAddress
+	(*AddressHolder)(nil),                // 28: panoptes.api.v1.AddressHolder
+	(*Named)(nil),                        // 29: panoptes.api.v1.Named
+	(*timestamppb.Timestamp)(nil),        // 30: google.protobuf.Timestamp
 }
 var file_panoptes_api_v1_address_proto_depIdxs = []int32{
 	17, // 0: panoptes.api.v1.ReserveAddressesResponse.reservation:type_name -> panoptes.api.v1.Reservation
 	18, // 1: panoptes.api.v1.SetDhcpPartRequest.spans:type_name -> panoptes.api.v1.AddressSpan
-	28, // 2: panoptes.api.v1.AllReachable.by:type_name -> panoptes.api.v1.Named
-	29, // 3: panoptes.api.v1.AllReachable.at:type_name -> google.protobuf.Timestamp
-	28, // 4: panoptes.api.v1.Reservation.by:type_name -> panoptes.api.v1.Named
-	29, // 5: panoptes.api.v1.Reservation.at:type_name -> google.protobuf.Timestamp
+	29, // 2: panoptes.api.v1.AllReachable.by:type_name -> panoptes.api.v1.Named
+	30, // 3: panoptes.api.v1.AllReachable.at:type_name -> google.protobuf.Timestamp
+	29, // 4: panoptes.api.v1.Reservation.by:type_name -> panoptes.api.v1.Named
+	30, // 5: panoptes.api.v1.Reservation.at:type_name -> google.protobuf.Timestamp
 	18, // 6: panoptes.api.v1.DhcpPart.spans:type_name -> panoptes.api.v1.AddressSpan
-	28, // 7: panoptes.api.v1.DhcpPart.by:type_name -> panoptes.api.v1.Named
-	29, // 8: panoptes.api.v1.DhcpPart.at:type_name -> google.protobuf.Timestamp
-	28, // 9: panoptes.api.v1.ListRangeAddressesResponse.site:type_name -> panoptes.api.v1.Named
-	28, // 10: panoptes.api.v1.ListRangeAddressesResponse.address_space:type_name -> panoptes.api.v1.Named
-	22, // 11: panoptes.api.v1.ListRangeAddressesResponse.blocks:type_name -> panoptes.api.v1.AddressBlock
-	23, // 12: panoptes.api.v1.ListRangeAddressesResponse.stretches:type_name -> panoptes.api.v1.AddressStretch
-	19, // 13: panoptes.api.v1.ListRangeAddressesResponse.dhcp_part:type_name -> panoptes.api.v1.DhcpPart
-	18, // 14: panoptes.api.v1.ListRangeAddressesResponse.dhcp_heard:type_name -> panoptes.api.v1.AddressSpan
-	0,  // 15: panoptes.api.v1.ListRangeAddressesResponse.lacks:type_name -> panoptes.api.v1.ListRangeAddressesResponse.Lack
-	12, // 16: panoptes.api.v1.ListRangeAddressesResponse.all_reachable:type_name -> panoptes.api.v1.AllReachable
-	1,  // 17: panoptes.api.v1.AddressStretch.state:type_name -> panoptes.api.v1.AddressStretch.State
-	2,  // 18: panoptes.api.v1.AddressStretch.holder:type_name -> panoptes.api.v1.AddressStretch.Holder
-	3,  // 19: panoptes.api.v1.AddressStretch.doubt:type_name -> panoptes.api.v1.AddressStretch.Doubt
-	28, // 20: panoptes.api.v1.AddressStretch.who:type_name -> panoptes.api.v1.Named
-	29, // 21: panoptes.api.v1.AddressStretch.last_seen_at:type_name -> google.protobuf.Timestamp
-	17, // 22: panoptes.api.v1.AddressStretch.reservation:type_name -> panoptes.api.v1.Reservation
-	29, // 23: panoptes.api.v1.AddressStretch.remembered_since:type_name -> google.protobuf.Timestamp
-	29, // 24: panoptes.api.v1.ListAddressHoldersRequest.at:type_name -> google.protobuf.Timestamp
-	27, // 25: panoptes.api.v1.ListAddressHoldersResponse.holders:type_name -> panoptes.api.v1.AddressHolder
-	27, // 26: panoptes.api.v1.ListAddressHoldersResponse.others:type_name -> panoptes.api.v1.AddressHolder
-	26, // 27: panoptes.api.v1.ListAddressHoldersResponse.unwatched:type_name -> panoptes.api.v1.UnwatchedAddress
-	27, // 28: panoptes.api.v1.ListAddressHoldersResponse.also_using:type_name -> panoptes.api.v1.AddressHolder
-	28, // 29: panoptes.api.v1.UnwatchedAddress.address_space:type_name -> panoptes.api.v1.Named
-	29, // 30: panoptes.api.v1.UnwatchedAddress.from:type_name -> google.protobuf.Timestamp
-	29, // 31: panoptes.api.v1.UnwatchedAddress.to:type_name -> google.protobuf.Timestamp
-	28, // 32: panoptes.api.v1.UnwatchedAddress.eyes:type_name -> panoptes.api.v1.Named
-	28, // 33: panoptes.api.v1.AddressHolder.device:type_name -> panoptes.api.v1.Named
-	28, // 34: panoptes.api.v1.AddressHolder.address_space:type_name -> panoptes.api.v1.Named
-	29, // 35: panoptes.api.v1.AddressHolder.from:type_name -> google.protobuf.Timestamp
-	29, // 36: panoptes.api.v1.AddressHolder.last_seen_at:type_name -> google.protobuf.Timestamp
-	29, // 37: panoptes.api.v1.AddressHolder.to:type_name -> google.protobuf.Timestamp
-	29, // 38: panoptes.api.v1.AddressHolder.seen_before:type_name -> google.protobuf.Timestamp
-	29, // 39: panoptes.api.v1.AddressHolder.seen_after:type_name -> google.protobuf.Timestamp
-	29, // 40: panoptes.api.v1.AddressHolder.remembered_since:type_name -> google.protobuf.Timestamp
-	24, // 41: panoptes.api.v1.AddressService.ListAddressHolders:input_type -> panoptes.api.v1.ListAddressHoldersRequest
-	20, // 42: panoptes.api.v1.AddressService.ListRangeAddresses:input_type -> panoptes.api.v1.ListRangeAddressesRequest
-	4,  // 43: panoptes.api.v1.AddressService.ReserveAddresses:input_type -> panoptes.api.v1.ReserveAddressesRequest
-	6,  // 44: panoptes.api.v1.AddressService.CancelReservation:input_type -> panoptes.api.v1.CancelReservationRequest
-	8,  // 45: panoptes.api.v1.AddressService.SetDhcpPart:input_type -> panoptes.api.v1.SetDhcpPartRequest
-	10, // 46: panoptes.api.v1.AddressService.SetAllReachable:input_type -> panoptes.api.v1.SetAllReachableRequest
-	13, // 47: panoptes.api.v1.AddressService.LetGoOfAddress:input_type -> panoptes.api.v1.LetGoOfAddressRequest
-	15, // 48: panoptes.api.v1.AddressService.LookUpNames:input_type -> panoptes.api.v1.LookUpNamesRequest
-	25, // 49: panoptes.api.v1.AddressService.ListAddressHolders:output_type -> panoptes.api.v1.ListAddressHoldersResponse
-	21, // 50: panoptes.api.v1.AddressService.ListRangeAddresses:output_type -> panoptes.api.v1.ListRangeAddressesResponse
-	5,  // 51: panoptes.api.v1.AddressService.ReserveAddresses:output_type -> panoptes.api.v1.ReserveAddressesResponse
-	7,  // 52: panoptes.api.v1.AddressService.CancelReservation:output_type -> panoptes.api.v1.CancelReservationResponse
-	9,  // 53: panoptes.api.v1.AddressService.SetDhcpPart:output_type -> panoptes.api.v1.SetDhcpPartResponse
-	11, // 54: panoptes.api.v1.AddressService.SetAllReachable:output_type -> panoptes.api.v1.SetAllReachableResponse
-	14, // 55: panoptes.api.v1.AddressService.LetGoOfAddress:output_type -> panoptes.api.v1.LetGoOfAddressResponse
-	16, // 56: panoptes.api.v1.AddressService.LookUpNames:output_type -> panoptes.api.v1.LookUpNamesResponse
-	49, // [49:57] is the sub-list for method output_type
-	41, // [41:49] is the sub-list for method input_type
-	41, // [41:41] is the sub-list for extension type_name
-	41, // [41:41] is the sub-list for extension extendee
-	0,  // [0:41] is the sub-list for field type_name
+	29, // 7: panoptes.api.v1.DhcpPart.by:type_name -> panoptes.api.v1.Named
+	30, // 8: panoptes.api.v1.DhcpPart.at:type_name -> google.protobuf.Timestamp
+	18, // 9: panoptes.api.v1.DhcpListed.spans:type_name -> panoptes.api.v1.AddressSpan
+	29, // 10: panoptes.api.v1.DhcpListed.servers:type_name -> panoptes.api.v1.Named
+	29, // 11: panoptes.api.v1.ListRangeAddressesResponse.site:type_name -> panoptes.api.v1.Named
+	29, // 12: panoptes.api.v1.ListRangeAddressesResponse.address_space:type_name -> panoptes.api.v1.Named
+	23, // 13: panoptes.api.v1.ListRangeAddressesResponse.blocks:type_name -> panoptes.api.v1.AddressBlock
+	24, // 14: panoptes.api.v1.ListRangeAddressesResponse.stretches:type_name -> panoptes.api.v1.AddressStretch
+	19, // 15: panoptes.api.v1.ListRangeAddressesResponse.dhcp_part:type_name -> panoptes.api.v1.DhcpPart
+	18, // 16: panoptes.api.v1.ListRangeAddressesResponse.dhcp_heard:type_name -> panoptes.api.v1.AddressSpan
+	0,  // 17: panoptes.api.v1.ListRangeAddressesResponse.lacks:type_name -> panoptes.api.v1.ListRangeAddressesResponse.Lack
+	12, // 18: panoptes.api.v1.ListRangeAddressesResponse.all_reachable:type_name -> panoptes.api.v1.AllReachable
+	20, // 19: panoptes.api.v1.ListRangeAddressesResponse.dhcp_listed:type_name -> panoptes.api.v1.DhcpListed
+	1,  // 20: panoptes.api.v1.AddressStretch.state:type_name -> panoptes.api.v1.AddressStretch.State
+	2,  // 21: panoptes.api.v1.AddressStretch.holder:type_name -> panoptes.api.v1.AddressStretch.Holder
+	3,  // 22: panoptes.api.v1.AddressStretch.doubt:type_name -> panoptes.api.v1.AddressStretch.Doubt
+	29, // 23: panoptes.api.v1.AddressStretch.who:type_name -> panoptes.api.v1.Named
+	30, // 24: panoptes.api.v1.AddressStretch.last_seen_at:type_name -> google.protobuf.Timestamp
+	17, // 25: panoptes.api.v1.AddressStretch.reservation:type_name -> panoptes.api.v1.Reservation
+	30, // 26: panoptes.api.v1.AddressStretch.remembered_since:type_name -> google.protobuf.Timestamp
+	30, // 27: panoptes.api.v1.ListAddressHoldersRequest.at:type_name -> google.protobuf.Timestamp
+	28, // 28: panoptes.api.v1.ListAddressHoldersResponse.holders:type_name -> panoptes.api.v1.AddressHolder
+	28, // 29: panoptes.api.v1.ListAddressHoldersResponse.others:type_name -> panoptes.api.v1.AddressHolder
+	27, // 30: panoptes.api.v1.ListAddressHoldersResponse.unwatched:type_name -> panoptes.api.v1.UnwatchedAddress
+	28, // 31: panoptes.api.v1.ListAddressHoldersResponse.also_using:type_name -> panoptes.api.v1.AddressHolder
+	29, // 32: panoptes.api.v1.UnwatchedAddress.address_space:type_name -> panoptes.api.v1.Named
+	30, // 33: panoptes.api.v1.UnwatchedAddress.from:type_name -> google.protobuf.Timestamp
+	30, // 34: panoptes.api.v1.UnwatchedAddress.to:type_name -> google.protobuf.Timestamp
+	29, // 35: panoptes.api.v1.UnwatchedAddress.eyes:type_name -> panoptes.api.v1.Named
+	29, // 36: panoptes.api.v1.AddressHolder.device:type_name -> panoptes.api.v1.Named
+	29, // 37: panoptes.api.v1.AddressHolder.address_space:type_name -> panoptes.api.v1.Named
+	30, // 38: panoptes.api.v1.AddressHolder.from:type_name -> google.protobuf.Timestamp
+	30, // 39: panoptes.api.v1.AddressHolder.last_seen_at:type_name -> google.protobuf.Timestamp
+	30, // 40: panoptes.api.v1.AddressHolder.to:type_name -> google.protobuf.Timestamp
+	30, // 41: panoptes.api.v1.AddressHolder.seen_before:type_name -> google.protobuf.Timestamp
+	30, // 42: panoptes.api.v1.AddressHolder.seen_after:type_name -> google.protobuf.Timestamp
+	30, // 43: panoptes.api.v1.AddressHolder.remembered_since:type_name -> google.protobuf.Timestamp
+	25, // 44: panoptes.api.v1.AddressService.ListAddressHolders:input_type -> panoptes.api.v1.ListAddressHoldersRequest
+	21, // 45: panoptes.api.v1.AddressService.ListRangeAddresses:input_type -> panoptes.api.v1.ListRangeAddressesRequest
+	4,  // 46: panoptes.api.v1.AddressService.ReserveAddresses:input_type -> panoptes.api.v1.ReserveAddressesRequest
+	6,  // 47: panoptes.api.v1.AddressService.CancelReservation:input_type -> panoptes.api.v1.CancelReservationRequest
+	8,  // 48: panoptes.api.v1.AddressService.SetDhcpPart:input_type -> panoptes.api.v1.SetDhcpPartRequest
+	10, // 49: panoptes.api.v1.AddressService.SetAllReachable:input_type -> panoptes.api.v1.SetAllReachableRequest
+	13, // 50: panoptes.api.v1.AddressService.LetGoOfAddress:input_type -> panoptes.api.v1.LetGoOfAddressRequest
+	15, // 51: panoptes.api.v1.AddressService.LookUpNames:input_type -> panoptes.api.v1.LookUpNamesRequest
+	26, // 52: panoptes.api.v1.AddressService.ListAddressHolders:output_type -> panoptes.api.v1.ListAddressHoldersResponse
+	22, // 53: panoptes.api.v1.AddressService.ListRangeAddresses:output_type -> panoptes.api.v1.ListRangeAddressesResponse
+	5,  // 54: panoptes.api.v1.AddressService.ReserveAddresses:output_type -> panoptes.api.v1.ReserveAddressesResponse
+	7,  // 55: panoptes.api.v1.AddressService.CancelReservation:output_type -> panoptes.api.v1.CancelReservationResponse
+	9,  // 56: panoptes.api.v1.AddressService.SetDhcpPart:output_type -> panoptes.api.v1.SetDhcpPartResponse
+	11, // 57: panoptes.api.v1.AddressService.SetAllReachable:output_type -> panoptes.api.v1.SetAllReachableResponse
+	14, // 58: panoptes.api.v1.AddressService.LetGoOfAddress:output_type -> panoptes.api.v1.LetGoOfAddressResponse
+	16, // 59: panoptes.api.v1.AddressService.LookUpNames:output_type -> panoptes.api.v1.LookUpNamesResponse
+	52, // [52:60] is the sub-list for method output_type
+	44, // [44:52] is the sub-list for method input_type
+	44, // [44:44] is the sub-list for extension type_name
+	44, // [44:44] is the sub-list for extension extendee
+	0,  // [0:44] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_address_proto_init() }
@@ -2385,7 +2484,7 @@ func file_panoptes_api_v1_address_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_address_proto_rawDesc), len(file_panoptes_api_v1_address_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

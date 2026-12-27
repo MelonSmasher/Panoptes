@@ -2515,6 +2515,11 @@ type InfrastructureDevice struct {
 	// It isn't read because another SNMPv3 engine answers at its address, and its eye can't see whether it's the same device. If it was
 	// replaced, MarkInfrastructureDeviceReplaced has it read on.
 	MaybeReplaced bool `protobuf:"varint,46,opt,name=maybe_replaced,json=maybeReplaced,proto3" json:"maybe_replaced,omitempty"`
+	// The entry of the other hardware that has its address now, if it went out of service because of that. Only set as long as that one is in service.
+	ReplacedBy *Named `protobuf:"bytes,47,opt,name=replaced_by,json=replacedBy,proto3" json:"replaced_by,omitempty"`
+	// Other hardware may be at its address, and until that's decided, nothing that's read there is taken for this device. Only set as long as it's open. Once this time
+	// is over, the next reading that says what the device is made of decides.
+	DecidesAt *timestamppb.Timestamp `protobuf:"bytes,48,opt,name=decides_at,json=decidesAt,proto3" json:"decides_at,omitempty"`
 	// What the settings and credentials are right now. Send it back with UpdateInfrastructureDevice.
 	Revision      string `protobuf:"bytes,43,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2717,6 +2722,20 @@ func (x *InfrastructureDevice) GetMaybeReplaced() bool {
 		return x.MaybeReplaced
 	}
 	return false
+}
+
+func (x *InfrastructureDevice) GetReplacedBy() *Named {
+	if x != nil {
+		return x.ReplacedBy
+	}
+	return nil
+}
+
+func (x *InfrastructureDevice) GetDecidesAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DecidesAt
+	}
+	return nil
 }
 
 func (x *InfrastructureDevice) GetRevision() string {
@@ -7916,7 +7935,7 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"ByVrfEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x06\n" +
-	"\x04kind\"\xce\f\n" +
+	"\x04kind\"\xc2\r\n" +
 	"\x14InfrastructureDevice\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12C\n" +
 	"\bsettings\x18\x02 \x01(\v2'.panoptes.api.v1.InfrastructureSettingsR\bsettings\x12*\n" +
@@ -7947,7 +7966,11 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\x05found\x18\x1a \x01(\bR\x05found\x12,\n" +
 	"\x12retired_after_days\x18, \x01(\rR\x10retiredAfterDays\x12!\n" +
 	"\fneeds_person\x18- \x01(\bR\vneedsPerson\x12%\n" +
-	"\x0emaybe_replaced\x18. \x01(\bR\rmaybeReplaced\x12\x1a\n" +
+	"\x0emaybe_replaced\x18. \x01(\bR\rmaybeReplaced\x127\n" +
+	"\vreplaced_by\x18/ \x01(\v2\x16.panoptes.api.v1.NamedR\n" +
+	"replacedBy\x129\n" +
+	"\n" +
+	"decides_at\x180 \x01(\v2\x1a.google.protobuf.TimestampR\tdecidesAt\x12\x1a\n" +
 	"\brevision\x18+ \x01(\tR\brevision\x1a\x84\x01\n" +
 	"\n" +
 	"ClaimedMac\x12\x1c\n" +
@@ -8496,168 +8519,170 @@ var file_panoptes_api_v1_infrastructure_proto_depIdxs = []int32{
 	108, // 58: panoptes.api.v1.InfrastructureDevice.unseen:type_name -> panoptes.api.v1.InfrastructureDevice.ClaimedMac
 	119, // 59: panoptes.api.v1.InfrastructureDevice.out_of_service_at:type_name -> google.protobuf.Timestamp
 	119, // 60: panoptes.api.v1.InfrastructureDevice.displaced_at:type_name -> google.protobuf.Timestamp
-	33,  // 61: panoptes.api.v1.ListInfrastructureDevicesResponse.devices:type_name -> panoptes.api.v1.InfrastructureDevice
-	33,  // 62: panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	33,  // 63: panoptes.api.v1.BringInfrastructureDeviceBackResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	33,  // 64: panoptes.api.v1.ApproveInfrastructureMacResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	33,  // 65: panoptes.api.v1.MarkInfrastructureDeviceReplacedResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	33,  // 66: panoptes.api.v1.RemoveInfrastructureMacResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	31,  // 67: panoptes.api.v1.CreateInfrastructureDeviceRequest.settings:type_name -> panoptes.api.v1.InfrastructureSettings
-	32,  // 68: panoptes.api.v1.CreateInfrastructureDeviceRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	33,  // 69: panoptes.api.v1.CreateInfrastructureDeviceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	31,  // 70: panoptes.api.v1.UpdateInfrastructureDeviceRequest.settings:type_name -> panoptes.api.v1.InfrastructureSettings
-	32,  // 71: panoptes.api.v1.UpdateInfrastructureDeviceRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	33,  // 72: panoptes.api.v1.UpdateInfrastructureDeviceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
-	110, // 73: panoptes.api.v1.TestInfrastructureDeviceResponse.problem:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.Problem
-	111, // 74: panoptes.api.v1.TestInfrastructureDeviceResponse.system:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.System
-	112, // 75: panoptes.api.v1.TestInfrastructureDeviceResponse.checks:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.Check
-	31,  // 76: panoptes.api.v1.InfrastructureSuggestion.settings:type_name -> panoptes.api.v1.InfrastructureSettings
-	113, // 77: panoptes.api.v1.InfrastructureSuggestion.heard:type_name -> panoptes.api.v1.InfrastructureSuggestion.Sighting
-	119, // 78: panoptes.api.v1.InfrastructureSuggestion.last_seen:type_name -> google.protobuf.Timestamp
-	119, // 79: panoptes.api.v1.InfrastructureSuggestion.dismissed_at:type_name -> google.protobuf.Timestamp
-	56,  // 80: panoptes.api.v1.ListInfrastructureSuggestionsResponse.suggestions:type_name -> panoptes.api.v1.InfrastructureSuggestion
-	56,  // 81: panoptes.api.v1.ListInfrastructureSuggestionsResponse.dismissed:type_name -> panoptes.api.v1.InfrastructureSuggestion
-	109, // 82: panoptes.api.v1.SnmpLogin.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
-	114, // 83: panoptes.api.v1.SnmpLogin.devices:type_name -> panoptes.api.v1.SnmpLogin.Device
-	119, // 84: panoptes.api.v1.SnmpLogin.created_at:type_name -> google.protobuf.Timestamp
-	119, // 85: panoptes.api.v1.SnmpLogin.entered_at:type_name -> google.protobuf.Timestamp
-	63,  // 86: panoptes.api.v1.ListSnmpLoginsResponse.logins:type_name -> panoptes.api.v1.SnmpLogin
-	116, // 87: panoptes.api.v1.ListSnmpLoginsResponse.same:type_name -> panoptes.api.v1.ListSnmpLoginsResponse.Same
-	32,  // 88: panoptes.api.v1.CreateSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	63,  // 89: panoptes.api.v1.CreateSnmpLoginResponse.login:type_name -> panoptes.api.v1.SnmpLogin
-	32,  // 90: panoptes.api.v1.UpdateSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	63,  // 91: panoptes.api.v1.UpdateSnmpLoginResponse.login:type_name -> panoptes.api.v1.SnmpLogin
-	63,  // 92: panoptes.api.v1.PutSnmpLoginsTogetherResponse.login:type_name -> panoptes.api.v1.SnmpLogin
-	109, // 93: panoptes.api.v1.SingleSnmpLogin.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
-	119, // 94: panoptes.api.v1.SingleSnmpLogin.created_at:type_name -> google.protobuf.Timestamp
-	119, // 95: panoptes.api.v1.SingleSnmpLogin.entered_at:type_name -> google.protobuf.Timestamp
-	117, // 96: panoptes.api.v1.SingleSnmpLogin.devices:type_name -> panoptes.api.v1.SingleSnmpLogin.Device
-	74,  // 97: panoptes.api.v1.ListSingleSnmpLoginsResponse.logins:type_name -> panoptes.api.v1.SingleSnmpLogin
-	32,  // 98: panoptes.api.v1.CreateSingleSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	74,  // 99: panoptes.api.v1.CreateSingleSnmpLoginResponse.login:type_name -> panoptes.api.v1.SingleSnmpLogin
-	32,  // 100: panoptes.api.v1.UpdateSingleSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
-	74,  // 101: panoptes.api.v1.UpdateSingleSnmpLoginResponse.login:type_name -> panoptes.api.v1.SingleSnmpLogin
-	4,   // 102: panoptes.api.v1.SingleSnmpApproval.kind:type_name -> panoptes.api.v1.SingleDeviceKind
-	118, // 103: panoptes.api.v1.SingleSnmpApproval.address_space:type_name -> panoptes.api.v1.Named
-	118, // 104: panoptes.api.v1.SingleSnmpApproval.eye:type_name -> panoptes.api.v1.Named
-	118, // 105: panoptes.api.v1.SingleSnmpApproval.login:type_name -> panoptes.api.v1.Named
-	119, // 106: panoptes.api.v1.SingleSnmpApproval.issued_at:type_name -> google.protobuf.Timestamp
-	119, // 107: panoptes.api.v1.SingleSnmpApproval.eye_offline_since:type_name -> google.protobuf.Timestamp
-	119, // 108: panoptes.api.v1.SingleSnmpApproval.refused_since:type_name -> google.protobuf.Timestamp
-	119, // 109: panoptes.api.v1.SingleSnmpApproval.other_identity_since:type_name -> google.protobuf.Timestamp
-	83,  // 110: panoptes.api.v1.GetSingleSnmpResponse.approval:type_name -> panoptes.api.v1.SingleSnmpApproval
-	86,  // 111: panoptes.api.v1.GetSingleSnmpResponse.ended:type_name -> panoptes.api.v1.SingleSnmpEnding
-	4,   // 112: panoptes.api.v1.SingleSnmpEnding.kind:type_name -> panoptes.api.v1.SingleDeviceKind
-	119, // 113: panoptes.api.v1.SingleSnmpEnding.ended_at:type_name -> google.protobuf.Timestamp
-	4,   // 114: panoptes.api.v1.SingleSnmpTarget.kind:type_name -> panoptes.api.v1.SingleDeviceKind
-	87,  // 115: panoptes.api.v1.TestSingleSnmpRequest.target:type_name -> panoptes.api.v1.SingleSnmpTarget
-	121, // 116: panoptes.api.v1.TestSingleSnmpResponse.readings:type_name -> panoptes.api.v1.Device.Reading
-	87,  // 117: panoptes.api.v1.SaveSingleSnmpRequest.target:type_name -> panoptes.api.v1.SingleSnmpTarget
-	83,  // 118: panoptes.api.v1.SaveSingleSnmpResponse.approval:type_name -> panoptes.api.v1.SingleSnmpApproval
-	32,  // 119: panoptes.api.v1.AddManagementNetworksRequest.NewLogin.access:type_name -> panoptes.api.v1.SnmpAccess
-	118, // 120: panoptes.api.v1.Gear.V2c.logins:type_name -> panoptes.api.v1.Named
-	118, // 121: panoptes.api.v1.Gear.V2c.eye:type_name -> panoptes.api.v1.Named
-	22,  // 122: panoptes.api.v1.ListAllGearResponse.Network.gear:type_name -> panoptes.api.v1.Gear
-	119, // 123: panoptes.api.v1.ListGearResponse.GoesOn.since:type_name -> google.protobuf.Timestamp
-	118, // 124: panoptes.api.v1.ListGearResponse.GoesOn.logins:type_name -> panoptes.api.v1.Named
-	118, // 125: panoptes.api.v1.ListGearResponse.GoesOn.eyes:type_name -> panoptes.api.v1.Named
-	118, // 126: panoptes.api.v1.ListGearResponse.PausedLogin.login:type_name -> panoptes.api.v1.Named
-	119, // 127: panoptes.api.v1.ListGearResponse.PausedLogin.since:type_name -> google.protobuf.Timestamp
-	119, // 128: panoptes.api.v1.ListGearResponse.PausedLogin.until:type_name -> google.protobuf.Timestamp
-	107, // 129: panoptes.api.v1.SnmpAccess.Community.by_vrf:type_name -> panoptes.api.v1.SnmpAccess.Community.ByVrfEntry
-	118, // 130: panoptes.api.v1.InfrastructureDevice.ClaimedMac.device:type_name -> panoptes.api.v1.Named
-	118, // 131: panoptes.api.v1.InfrastructureDevice.Access.login:type_name -> panoptes.api.v1.Named
-	118, // 132: panoptes.api.v1.InfrastructureSuggestion.Sighting.device:type_name -> panoptes.api.v1.Named
-	118, // 133: panoptes.api.v1.InfrastructureSuggestion.Sighting.eye:type_name -> panoptes.api.v1.Named
-	118, // 134: panoptes.api.v1.SnmpLogin.Device.address_space:type_name -> panoptes.api.v1.Named
-	118, // 135: panoptes.api.v1.SnmpLogin.Device.poller:type_name -> panoptes.api.v1.Named
-	115, // 136: panoptes.api.v1.SnmpLogin.Device.waiting:type_name -> panoptes.api.v1.SnmpLogin.Waiting
-	119, // 137: panoptes.api.v1.SnmpLogin.Waiting.since:type_name -> google.protobuf.Timestamp
-	119, // 138: panoptes.api.v1.SnmpLogin.Waiting.tried_at:type_name -> google.protobuf.Timestamp
-	114, // 139: panoptes.api.v1.ListSnmpLoginsResponse.Same.devices:type_name -> panoptes.api.v1.SnmpLogin.Device
-	109, // 140: panoptes.api.v1.ListSnmpLoginsResponse.Same.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
-	118, // 141: panoptes.api.v1.ListSnmpLoginsResponse.Same.login:type_name -> panoptes.api.v1.Named
-	34,  // 142: panoptes.api.v1.InfrastructureService.ListInfrastructureDevices:input_type -> panoptes.api.v1.ListInfrastructureDevicesRequest
-	46,  // 143: panoptes.api.v1.InfrastructureService.CreateInfrastructureDevice:input_type -> panoptes.api.v1.CreateInfrastructureDeviceRequest
-	48,  // 144: panoptes.api.v1.InfrastructureService.UpdateInfrastructureDevice:input_type -> panoptes.api.v1.UpdateInfrastructureDeviceRequest
-	50,  // 145: panoptes.api.v1.InfrastructureService.DeleteInfrastructureDevice:input_type -> panoptes.api.v1.DeleteInfrastructureDeviceRequest
-	36,  // 146: panoptes.api.v1.InfrastructureService.TakeInfrastructureDeviceOutOfService:input_type -> panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceRequest
-	38,  // 147: panoptes.api.v1.InfrastructureService.BringInfrastructureDeviceBack:input_type -> panoptes.api.v1.BringInfrastructureDeviceBackRequest
-	40,  // 148: panoptes.api.v1.InfrastructureService.ApproveInfrastructureMac:input_type -> panoptes.api.v1.ApproveInfrastructureMacRequest
-	42,  // 149: panoptes.api.v1.InfrastructureService.MarkInfrastructureDeviceReplaced:input_type -> panoptes.api.v1.MarkInfrastructureDeviceReplacedRequest
-	44,  // 150: panoptes.api.v1.InfrastructureService.RemoveInfrastructureMac:input_type -> panoptes.api.v1.RemoveInfrastructureMacRequest
-	52,  // 151: panoptes.api.v1.InfrastructureService.TestInfrastructureDevice:input_type -> panoptes.api.v1.TestInfrastructureDeviceRequest
-	54,  // 152: panoptes.api.v1.InfrastructureService.PollInfrastructureDevice:input_type -> panoptes.api.v1.PollInfrastructureDeviceRequest
-	57,  // 153: panoptes.api.v1.InfrastructureService.ListInfrastructureSuggestions:input_type -> panoptes.api.v1.ListInfrastructureSuggestionsRequest
-	59,  // 154: panoptes.api.v1.InfrastructureService.DismissInfrastructureSuggestion:input_type -> panoptes.api.v1.DismissInfrastructureSuggestionRequest
-	61,  // 155: panoptes.api.v1.InfrastructureService.RestoreInfrastructureSuggestion:input_type -> panoptes.api.v1.RestoreInfrastructureSuggestionRequest
-	64,  // 156: panoptes.api.v1.InfrastructureService.ListSnmpLogins:input_type -> panoptes.api.v1.ListSnmpLoginsRequest
-	66,  // 157: panoptes.api.v1.InfrastructureService.CreateSnmpLogin:input_type -> panoptes.api.v1.CreateSnmpLoginRequest
-	68,  // 158: panoptes.api.v1.InfrastructureService.UpdateSnmpLogin:input_type -> panoptes.api.v1.UpdateSnmpLoginRequest
-	70,  // 159: panoptes.api.v1.InfrastructureService.DeleteSnmpLogin:input_type -> panoptes.api.v1.DeleteSnmpLoginRequest
-	72,  // 160: panoptes.api.v1.InfrastructureService.PutSnmpLoginsTogether:input_type -> panoptes.api.v1.PutSnmpLoginsTogetherRequest
-	14,  // 161: panoptes.api.v1.InfrastructureService.ListManagementNetworks:input_type -> panoptes.api.v1.ListManagementNetworksRequest
-	16,  // 162: panoptes.api.v1.InfrastructureService.CreateManagementNetwork:input_type -> panoptes.api.v1.CreateManagementNetworkRequest
-	18,  // 163: panoptes.api.v1.InfrastructureService.UpdateManagementNetwork:input_type -> panoptes.api.v1.UpdateManagementNetworkRequest
-	11,  // 164: panoptes.api.v1.InfrastructureService.StartAskingManagementNetwork:input_type -> panoptes.api.v1.StartAskingManagementNetworkRequest
-	20,  // 165: panoptes.api.v1.InfrastructureService.DeleteManagementNetwork:input_type -> panoptes.api.v1.DeleteManagementNetworkRequest
-	7,   // 166: panoptes.api.v1.InfrastructureService.AddManagementNetworks:input_type -> panoptes.api.v1.AddManagementNetworksRequest
-	9,   // 167: panoptes.api.v1.InfrastructureService.LeaveManagementNetworkAlone:input_type -> panoptes.api.v1.LeaveManagementNetworkAloneRequest
-	27,  // 168: panoptes.api.v1.InfrastructureService.ListGear:input_type -> panoptes.api.v1.ListGearRequest
-	25,  // 169: panoptes.api.v1.InfrastructureService.ListAllGear:input_type -> panoptes.api.v1.ListAllGearRequest
-	29,  // 170: panoptes.api.v1.InfrastructureService.ReadGear:input_type -> panoptes.api.v1.ReadGearRequest
-	23,  // 171: panoptes.api.v1.InfrastructureService.ReadGearOverV2C:input_type -> panoptes.api.v1.ReadGearOverV2CRequest
-	75,  // 172: panoptes.api.v1.InfrastructureService.ListSingleSnmpLogins:input_type -> panoptes.api.v1.ListSingleSnmpLoginsRequest
-	77,  // 173: panoptes.api.v1.InfrastructureService.CreateSingleSnmpLogin:input_type -> panoptes.api.v1.CreateSingleSnmpLoginRequest
-	79,  // 174: panoptes.api.v1.InfrastructureService.UpdateSingleSnmpLogin:input_type -> panoptes.api.v1.UpdateSingleSnmpLoginRequest
-	81,  // 175: panoptes.api.v1.InfrastructureService.DeleteSingleSnmpLogin:input_type -> panoptes.api.v1.DeleteSingleSnmpLoginRequest
-	84,  // 176: panoptes.api.v1.InfrastructureService.GetSingleSnmp:input_type -> panoptes.api.v1.GetSingleSnmpRequest
-	88,  // 177: panoptes.api.v1.InfrastructureService.TestSingleSnmp:input_type -> panoptes.api.v1.TestSingleSnmpRequest
-	90,  // 178: panoptes.api.v1.InfrastructureService.SaveSingleSnmp:input_type -> panoptes.api.v1.SaveSingleSnmpRequest
-	92,  // 179: panoptes.api.v1.InfrastructureService.StopSingleSnmp:input_type -> panoptes.api.v1.StopSingleSnmpRequest
-	35,  // 180: panoptes.api.v1.InfrastructureService.ListInfrastructureDevices:output_type -> panoptes.api.v1.ListInfrastructureDevicesResponse
-	47,  // 181: panoptes.api.v1.InfrastructureService.CreateInfrastructureDevice:output_type -> panoptes.api.v1.CreateInfrastructureDeviceResponse
-	49,  // 182: panoptes.api.v1.InfrastructureService.UpdateInfrastructureDevice:output_type -> panoptes.api.v1.UpdateInfrastructureDeviceResponse
-	51,  // 183: panoptes.api.v1.InfrastructureService.DeleteInfrastructureDevice:output_type -> panoptes.api.v1.DeleteInfrastructureDeviceResponse
-	37,  // 184: panoptes.api.v1.InfrastructureService.TakeInfrastructureDeviceOutOfService:output_type -> panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceResponse
-	39,  // 185: panoptes.api.v1.InfrastructureService.BringInfrastructureDeviceBack:output_type -> panoptes.api.v1.BringInfrastructureDeviceBackResponse
-	41,  // 186: panoptes.api.v1.InfrastructureService.ApproveInfrastructureMac:output_type -> panoptes.api.v1.ApproveInfrastructureMacResponse
-	43,  // 187: panoptes.api.v1.InfrastructureService.MarkInfrastructureDeviceReplaced:output_type -> panoptes.api.v1.MarkInfrastructureDeviceReplacedResponse
-	45,  // 188: panoptes.api.v1.InfrastructureService.RemoveInfrastructureMac:output_type -> panoptes.api.v1.RemoveInfrastructureMacResponse
-	53,  // 189: panoptes.api.v1.InfrastructureService.TestInfrastructureDevice:output_type -> panoptes.api.v1.TestInfrastructureDeviceResponse
-	55,  // 190: panoptes.api.v1.InfrastructureService.PollInfrastructureDevice:output_type -> panoptes.api.v1.PollInfrastructureDeviceResponse
-	58,  // 191: panoptes.api.v1.InfrastructureService.ListInfrastructureSuggestions:output_type -> panoptes.api.v1.ListInfrastructureSuggestionsResponse
-	60,  // 192: panoptes.api.v1.InfrastructureService.DismissInfrastructureSuggestion:output_type -> panoptes.api.v1.DismissInfrastructureSuggestionResponse
-	62,  // 193: panoptes.api.v1.InfrastructureService.RestoreInfrastructureSuggestion:output_type -> panoptes.api.v1.RestoreInfrastructureSuggestionResponse
-	65,  // 194: panoptes.api.v1.InfrastructureService.ListSnmpLogins:output_type -> panoptes.api.v1.ListSnmpLoginsResponse
-	67,  // 195: panoptes.api.v1.InfrastructureService.CreateSnmpLogin:output_type -> panoptes.api.v1.CreateSnmpLoginResponse
-	69,  // 196: panoptes.api.v1.InfrastructureService.UpdateSnmpLogin:output_type -> panoptes.api.v1.UpdateSnmpLoginResponse
-	71,  // 197: panoptes.api.v1.InfrastructureService.DeleteSnmpLogin:output_type -> panoptes.api.v1.DeleteSnmpLoginResponse
-	73,  // 198: panoptes.api.v1.InfrastructureService.PutSnmpLoginsTogether:output_type -> panoptes.api.v1.PutSnmpLoginsTogetherResponse
-	15,  // 199: panoptes.api.v1.InfrastructureService.ListManagementNetworks:output_type -> panoptes.api.v1.ListManagementNetworksResponse
-	17,  // 200: panoptes.api.v1.InfrastructureService.CreateManagementNetwork:output_type -> panoptes.api.v1.CreateManagementNetworkResponse
-	19,  // 201: panoptes.api.v1.InfrastructureService.UpdateManagementNetwork:output_type -> panoptes.api.v1.UpdateManagementNetworkResponse
-	12,  // 202: panoptes.api.v1.InfrastructureService.StartAskingManagementNetwork:output_type -> panoptes.api.v1.StartAskingManagementNetworkResponse
-	21,  // 203: panoptes.api.v1.InfrastructureService.DeleteManagementNetwork:output_type -> panoptes.api.v1.DeleteManagementNetworkResponse
-	8,   // 204: panoptes.api.v1.InfrastructureService.AddManagementNetworks:output_type -> panoptes.api.v1.AddManagementNetworksResponse
-	10,  // 205: panoptes.api.v1.InfrastructureService.LeaveManagementNetworkAlone:output_type -> panoptes.api.v1.LeaveManagementNetworkAloneResponse
-	28,  // 206: panoptes.api.v1.InfrastructureService.ListGear:output_type -> panoptes.api.v1.ListGearResponse
-	26,  // 207: panoptes.api.v1.InfrastructureService.ListAllGear:output_type -> panoptes.api.v1.ListAllGearResponse
-	30,  // 208: panoptes.api.v1.InfrastructureService.ReadGear:output_type -> panoptes.api.v1.ReadGearResponse
-	24,  // 209: panoptes.api.v1.InfrastructureService.ReadGearOverV2C:output_type -> panoptes.api.v1.ReadGearOverV2CResponse
-	76,  // 210: panoptes.api.v1.InfrastructureService.ListSingleSnmpLogins:output_type -> panoptes.api.v1.ListSingleSnmpLoginsResponse
-	78,  // 211: panoptes.api.v1.InfrastructureService.CreateSingleSnmpLogin:output_type -> panoptes.api.v1.CreateSingleSnmpLoginResponse
-	80,  // 212: panoptes.api.v1.InfrastructureService.UpdateSingleSnmpLogin:output_type -> panoptes.api.v1.UpdateSingleSnmpLoginResponse
-	82,  // 213: panoptes.api.v1.InfrastructureService.DeleteSingleSnmpLogin:output_type -> panoptes.api.v1.DeleteSingleSnmpLoginResponse
-	85,  // 214: panoptes.api.v1.InfrastructureService.GetSingleSnmp:output_type -> panoptes.api.v1.GetSingleSnmpResponse
-	89,  // 215: panoptes.api.v1.InfrastructureService.TestSingleSnmp:output_type -> panoptes.api.v1.TestSingleSnmpResponse
-	91,  // 216: panoptes.api.v1.InfrastructureService.SaveSingleSnmp:output_type -> panoptes.api.v1.SaveSingleSnmpResponse
-	93,  // 217: panoptes.api.v1.InfrastructureService.StopSingleSnmp:output_type -> panoptes.api.v1.StopSingleSnmpResponse
-	180, // [180:218] is the sub-list for method output_type
-	142, // [142:180] is the sub-list for method input_type
-	142, // [142:142] is the sub-list for extension type_name
-	142, // [142:142] is the sub-list for extension extendee
-	0,   // [0:142] is the sub-list for field type_name
+	118, // 61: panoptes.api.v1.InfrastructureDevice.replaced_by:type_name -> panoptes.api.v1.Named
+	119, // 62: panoptes.api.v1.InfrastructureDevice.decides_at:type_name -> google.protobuf.Timestamp
+	33,  // 63: panoptes.api.v1.ListInfrastructureDevicesResponse.devices:type_name -> panoptes.api.v1.InfrastructureDevice
+	33,  // 64: panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	33,  // 65: panoptes.api.v1.BringInfrastructureDeviceBackResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	33,  // 66: panoptes.api.v1.ApproveInfrastructureMacResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	33,  // 67: panoptes.api.v1.MarkInfrastructureDeviceReplacedResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	33,  // 68: panoptes.api.v1.RemoveInfrastructureMacResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	31,  // 69: panoptes.api.v1.CreateInfrastructureDeviceRequest.settings:type_name -> panoptes.api.v1.InfrastructureSettings
+	32,  // 70: panoptes.api.v1.CreateInfrastructureDeviceRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	33,  // 71: panoptes.api.v1.CreateInfrastructureDeviceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	31,  // 72: panoptes.api.v1.UpdateInfrastructureDeviceRequest.settings:type_name -> panoptes.api.v1.InfrastructureSettings
+	32,  // 73: panoptes.api.v1.UpdateInfrastructureDeviceRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	33,  // 74: panoptes.api.v1.UpdateInfrastructureDeviceResponse.device:type_name -> panoptes.api.v1.InfrastructureDevice
+	110, // 75: panoptes.api.v1.TestInfrastructureDeviceResponse.problem:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.Problem
+	111, // 76: panoptes.api.v1.TestInfrastructureDeviceResponse.system:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.System
+	112, // 77: panoptes.api.v1.TestInfrastructureDeviceResponse.checks:type_name -> panoptes.api.v1.TestInfrastructureDeviceResponse.Check
+	31,  // 78: panoptes.api.v1.InfrastructureSuggestion.settings:type_name -> panoptes.api.v1.InfrastructureSettings
+	113, // 79: panoptes.api.v1.InfrastructureSuggestion.heard:type_name -> panoptes.api.v1.InfrastructureSuggestion.Sighting
+	119, // 80: panoptes.api.v1.InfrastructureSuggestion.last_seen:type_name -> google.protobuf.Timestamp
+	119, // 81: panoptes.api.v1.InfrastructureSuggestion.dismissed_at:type_name -> google.protobuf.Timestamp
+	56,  // 82: panoptes.api.v1.ListInfrastructureSuggestionsResponse.suggestions:type_name -> panoptes.api.v1.InfrastructureSuggestion
+	56,  // 83: panoptes.api.v1.ListInfrastructureSuggestionsResponse.dismissed:type_name -> panoptes.api.v1.InfrastructureSuggestion
+	109, // 84: panoptes.api.v1.SnmpLogin.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
+	114, // 85: panoptes.api.v1.SnmpLogin.devices:type_name -> panoptes.api.v1.SnmpLogin.Device
+	119, // 86: panoptes.api.v1.SnmpLogin.created_at:type_name -> google.protobuf.Timestamp
+	119, // 87: panoptes.api.v1.SnmpLogin.entered_at:type_name -> google.protobuf.Timestamp
+	63,  // 88: panoptes.api.v1.ListSnmpLoginsResponse.logins:type_name -> panoptes.api.v1.SnmpLogin
+	116, // 89: panoptes.api.v1.ListSnmpLoginsResponse.same:type_name -> panoptes.api.v1.ListSnmpLoginsResponse.Same
+	32,  // 90: panoptes.api.v1.CreateSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	63,  // 91: panoptes.api.v1.CreateSnmpLoginResponse.login:type_name -> panoptes.api.v1.SnmpLogin
+	32,  // 92: panoptes.api.v1.UpdateSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	63,  // 93: panoptes.api.v1.UpdateSnmpLoginResponse.login:type_name -> panoptes.api.v1.SnmpLogin
+	63,  // 94: panoptes.api.v1.PutSnmpLoginsTogetherResponse.login:type_name -> panoptes.api.v1.SnmpLogin
+	109, // 95: panoptes.api.v1.SingleSnmpLogin.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
+	119, // 96: panoptes.api.v1.SingleSnmpLogin.created_at:type_name -> google.protobuf.Timestamp
+	119, // 97: panoptes.api.v1.SingleSnmpLogin.entered_at:type_name -> google.protobuf.Timestamp
+	117, // 98: panoptes.api.v1.SingleSnmpLogin.devices:type_name -> panoptes.api.v1.SingleSnmpLogin.Device
+	74,  // 99: panoptes.api.v1.ListSingleSnmpLoginsResponse.logins:type_name -> panoptes.api.v1.SingleSnmpLogin
+	32,  // 100: panoptes.api.v1.CreateSingleSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	74,  // 101: panoptes.api.v1.CreateSingleSnmpLoginResponse.login:type_name -> panoptes.api.v1.SingleSnmpLogin
+	32,  // 102: panoptes.api.v1.UpdateSingleSnmpLoginRequest.access:type_name -> panoptes.api.v1.SnmpAccess
+	74,  // 103: panoptes.api.v1.UpdateSingleSnmpLoginResponse.login:type_name -> panoptes.api.v1.SingleSnmpLogin
+	4,   // 104: panoptes.api.v1.SingleSnmpApproval.kind:type_name -> panoptes.api.v1.SingleDeviceKind
+	118, // 105: panoptes.api.v1.SingleSnmpApproval.address_space:type_name -> panoptes.api.v1.Named
+	118, // 106: panoptes.api.v1.SingleSnmpApproval.eye:type_name -> panoptes.api.v1.Named
+	118, // 107: panoptes.api.v1.SingleSnmpApproval.login:type_name -> panoptes.api.v1.Named
+	119, // 108: panoptes.api.v1.SingleSnmpApproval.issued_at:type_name -> google.protobuf.Timestamp
+	119, // 109: panoptes.api.v1.SingleSnmpApproval.eye_offline_since:type_name -> google.protobuf.Timestamp
+	119, // 110: panoptes.api.v1.SingleSnmpApproval.refused_since:type_name -> google.protobuf.Timestamp
+	119, // 111: panoptes.api.v1.SingleSnmpApproval.other_identity_since:type_name -> google.protobuf.Timestamp
+	83,  // 112: panoptes.api.v1.GetSingleSnmpResponse.approval:type_name -> panoptes.api.v1.SingleSnmpApproval
+	86,  // 113: panoptes.api.v1.GetSingleSnmpResponse.ended:type_name -> panoptes.api.v1.SingleSnmpEnding
+	4,   // 114: panoptes.api.v1.SingleSnmpEnding.kind:type_name -> panoptes.api.v1.SingleDeviceKind
+	119, // 115: panoptes.api.v1.SingleSnmpEnding.ended_at:type_name -> google.protobuf.Timestamp
+	4,   // 116: panoptes.api.v1.SingleSnmpTarget.kind:type_name -> panoptes.api.v1.SingleDeviceKind
+	87,  // 117: panoptes.api.v1.TestSingleSnmpRequest.target:type_name -> panoptes.api.v1.SingleSnmpTarget
+	121, // 118: panoptes.api.v1.TestSingleSnmpResponse.readings:type_name -> panoptes.api.v1.Device.Reading
+	87,  // 119: panoptes.api.v1.SaveSingleSnmpRequest.target:type_name -> panoptes.api.v1.SingleSnmpTarget
+	83,  // 120: panoptes.api.v1.SaveSingleSnmpResponse.approval:type_name -> panoptes.api.v1.SingleSnmpApproval
+	32,  // 121: panoptes.api.v1.AddManagementNetworksRequest.NewLogin.access:type_name -> panoptes.api.v1.SnmpAccess
+	118, // 122: panoptes.api.v1.Gear.V2c.logins:type_name -> panoptes.api.v1.Named
+	118, // 123: panoptes.api.v1.Gear.V2c.eye:type_name -> panoptes.api.v1.Named
+	22,  // 124: panoptes.api.v1.ListAllGearResponse.Network.gear:type_name -> panoptes.api.v1.Gear
+	119, // 125: panoptes.api.v1.ListGearResponse.GoesOn.since:type_name -> google.protobuf.Timestamp
+	118, // 126: panoptes.api.v1.ListGearResponse.GoesOn.logins:type_name -> panoptes.api.v1.Named
+	118, // 127: panoptes.api.v1.ListGearResponse.GoesOn.eyes:type_name -> panoptes.api.v1.Named
+	118, // 128: panoptes.api.v1.ListGearResponse.PausedLogin.login:type_name -> panoptes.api.v1.Named
+	119, // 129: panoptes.api.v1.ListGearResponse.PausedLogin.since:type_name -> google.protobuf.Timestamp
+	119, // 130: panoptes.api.v1.ListGearResponse.PausedLogin.until:type_name -> google.protobuf.Timestamp
+	107, // 131: panoptes.api.v1.SnmpAccess.Community.by_vrf:type_name -> panoptes.api.v1.SnmpAccess.Community.ByVrfEntry
+	118, // 132: panoptes.api.v1.InfrastructureDevice.ClaimedMac.device:type_name -> panoptes.api.v1.Named
+	118, // 133: panoptes.api.v1.InfrastructureDevice.Access.login:type_name -> panoptes.api.v1.Named
+	118, // 134: panoptes.api.v1.InfrastructureSuggestion.Sighting.device:type_name -> panoptes.api.v1.Named
+	118, // 135: panoptes.api.v1.InfrastructureSuggestion.Sighting.eye:type_name -> panoptes.api.v1.Named
+	118, // 136: panoptes.api.v1.SnmpLogin.Device.address_space:type_name -> panoptes.api.v1.Named
+	118, // 137: panoptes.api.v1.SnmpLogin.Device.poller:type_name -> panoptes.api.v1.Named
+	115, // 138: panoptes.api.v1.SnmpLogin.Device.waiting:type_name -> panoptes.api.v1.SnmpLogin.Waiting
+	119, // 139: panoptes.api.v1.SnmpLogin.Waiting.since:type_name -> google.protobuf.Timestamp
+	119, // 140: panoptes.api.v1.SnmpLogin.Waiting.tried_at:type_name -> google.protobuf.Timestamp
+	114, // 141: panoptes.api.v1.ListSnmpLoginsResponse.Same.devices:type_name -> panoptes.api.v1.SnmpLogin.Device
+	109, // 142: panoptes.api.v1.ListSnmpLoginsResponse.Same.access:type_name -> panoptes.api.v1.InfrastructureDevice.Access
+	118, // 143: panoptes.api.v1.ListSnmpLoginsResponse.Same.login:type_name -> panoptes.api.v1.Named
+	34,  // 144: panoptes.api.v1.InfrastructureService.ListInfrastructureDevices:input_type -> panoptes.api.v1.ListInfrastructureDevicesRequest
+	46,  // 145: panoptes.api.v1.InfrastructureService.CreateInfrastructureDevice:input_type -> panoptes.api.v1.CreateInfrastructureDeviceRequest
+	48,  // 146: panoptes.api.v1.InfrastructureService.UpdateInfrastructureDevice:input_type -> panoptes.api.v1.UpdateInfrastructureDeviceRequest
+	50,  // 147: panoptes.api.v1.InfrastructureService.DeleteInfrastructureDevice:input_type -> panoptes.api.v1.DeleteInfrastructureDeviceRequest
+	36,  // 148: panoptes.api.v1.InfrastructureService.TakeInfrastructureDeviceOutOfService:input_type -> panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceRequest
+	38,  // 149: panoptes.api.v1.InfrastructureService.BringInfrastructureDeviceBack:input_type -> panoptes.api.v1.BringInfrastructureDeviceBackRequest
+	40,  // 150: panoptes.api.v1.InfrastructureService.ApproveInfrastructureMac:input_type -> panoptes.api.v1.ApproveInfrastructureMacRequest
+	42,  // 151: panoptes.api.v1.InfrastructureService.MarkInfrastructureDeviceReplaced:input_type -> panoptes.api.v1.MarkInfrastructureDeviceReplacedRequest
+	44,  // 152: panoptes.api.v1.InfrastructureService.RemoveInfrastructureMac:input_type -> panoptes.api.v1.RemoveInfrastructureMacRequest
+	52,  // 153: panoptes.api.v1.InfrastructureService.TestInfrastructureDevice:input_type -> panoptes.api.v1.TestInfrastructureDeviceRequest
+	54,  // 154: panoptes.api.v1.InfrastructureService.PollInfrastructureDevice:input_type -> panoptes.api.v1.PollInfrastructureDeviceRequest
+	57,  // 155: panoptes.api.v1.InfrastructureService.ListInfrastructureSuggestions:input_type -> panoptes.api.v1.ListInfrastructureSuggestionsRequest
+	59,  // 156: panoptes.api.v1.InfrastructureService.DismissInfrastructureSuggestion:input_type -> panoptes.api.v1.DismissInfrastructureSuggestionRequest
+	61,  // 157: panoptes.api.v1.InfrastructureService.RestoreInfrastructureSuggestion:input_type -> panoptes.api.v1.RestoreInfrastructureSuggestionRequest
+	64,  // 158: panoptes.api.v1.InfrastructureService.ListSnmpLogins:input_type -> panoptes.api.v1.ListSnmpLoginsRequest
+	66,  // 159: panoptes.api.v1.InfrastructureService.CreateSnmpLogin:input_type -> panoptes.api.v1.CreateSnmpLoginRequest
+	68,  // 160: panoptes.api.v1.InfrastructureService.UpdateSnmpLogin:input_type -> panoptes.api.v1.UpdateSnmpLoginRequest
+	70,  // 161: panoptes.api.v1.InfrastructureService.DeleteSnmpLogin:input_type -> panoptes.api.v1.DeleteSnmpLoginRequest
+	72,  // 162: panoptes.api.v1.InfrastructureService.PutSnmpLoginsTogether:input_type -> panoptes.api.v1.PutSnmpLoginsTogetherRequest
+	14,  // 163: panoptes.api.v1.InfrastructureService.ListManagementNetworks:input_type -> panoptes.api.v1.ListManagementNetworksRequest
+	16,  // 164: panoptes.api.v1.InfrastructureService.CreateManagementNetwork:input_type -> panoptes.api.v1.CreateManagementNetworkRequest
+	18,  // 165: panoptes.api.v1.InfrastructureService.UpdateManagementNetwork:input_type -> panoptes.api.v1.UpdateManagementNetworkRequest
+	11,  // 166: panoptes.api.v1.InfrastructureService.StartAskingManagementNetwork:input_type -> panoptes.api.v1.StartAskingManagementNetworkRequest
+	20,  // 167: panoptes.api.v1.InfrastructureService.DeleteManagementNetwork:input_type -> panoptes.api.v1.DeleteManagementNetworkRequest
+	7,   // 168: panoptes.api.v1.InfrastructureService.AddManagementNetworks:input_type -> panoptes.api.v1.AddManagementNetworksRequest
+	9,   // 169: panoptes.api.v1.InfrastructureService.LeaveManagementNetworkAlone:input_type -> panoptes.api.v1.LeaveManagementNetworkAloneRequest
+	27,  // 170: panoptes.api.v1.InfrastructureService.ListGear:input_type -> panoptes.api.v1.ListGearRequest
+	25,  // 171: panoptes.api.v1.InfrastructureService.ListAllGear:input_type -> panoptes.api.v1.ListAllGearRequest
+	29,  // 172: panoptes.api.v1.InfrastructureService.ReadGear:input_type -> panoptes.api.v1.ReadGearRequest
+	23,  // 173: panoptes.api.v1.InfrastructureService.ReadGearOverV2C:input_type -> panoptes.api.v1.ReadGearOverV2CRequest
+	75,  // 174: panoptes.api.v1.InfrastructureService.ListSingleSnmpLogins:input_type -> panoptes.api.v1.ListSingleSnmpLoginsRequest
+	77,  // 175: panoptes.api.v1.InfrastructureService.CreateSingleSnmpLogin:input_type -> panoptes.api.v1.CreateSingleSnmpLoginRequest
+	79,  // 176: panoptes.api.v1.InfrastructureService.UpdateSingleSnmpLogin:input_type -> panoptes.api.v1.UpdateSingleSnmpLoginRequest
+	81,  // 177: panoptes.api.v1.InfrastructureService.DeleteSingleSnmpLogin:input_type -> panoptes.api.v1.DeleteSingleSnmpLoginRequest
+	84,  // 178: panoptes.api.v1.InfrastructureService.GetSingleSnmp:input_type -> panoptes.api.v1.GetSingleSnmpRequest
+	88,  // 179: panoptes.api.v1.InfrastructureService.TestSingleSnmp:input_type -> panoptes.api.v1.TestSingleSnmpRequest
+	90,  // 180: panoptes.api.v1.InfrastructureService.SaveSingleSnmp:input_type -> panoptes.api.v1.SaveSingleSnmpRequest
+	92,  // 181: panoptes.api.v1.InfrastructureService.StopSingleSnmp:input_type -> panoptes.api.v1.StopSingleSnmpRequest
+	35,  // 182: panoptes.api.v1.InfrastructureService.ListInfrastructureDevices:output_type -> panoptes.api.v1.ListInfrastructureDevicesResponse
+	47,  // 183: panoptes.api.v1.InfrastructureService.CreateInfrastructureDevice:output_type -> panoptes.api.v1.CreateInfrastructureDeviceResponse
+	49,  // 184: panoptes.api.v1.InfrastructureService.UpdateInfrastructureDevice:output_type -> panoptes.api.v1.UpdateInfrastructureDeviceResponse
+	51,  // 185: panoptes.api.v1.InfrastructureService.DeleteInfrastructureDevice:output_type -> panoptes.api.v1.DeleteInfrastructureDeviceResponse
+	37,  // 186: panoptes.api.v1.InfrastructureService.TakeInfrastructureDeviceOutOfService:output_type -> panoptes.api.v1.TakeInfrastructureDeviceOutOfServiceResponse
+	39,  // 187: panoptes.api.v1.InfrastructureService.BringInfrastructureDeviceBack:output_type -> panoptes.api.v1.BringInfrastructureDeviceBackResponse
+	41,  // 188: panoptes.api.v1.InfrastructureService.ApproveInfrastructureMac:output_type -> panoptes.api.v1.ApproveInfrastructureMacResponse
+	43,  // 189: panoptes.api.v1.InfrastructureService.MarkInfrastructureDeviceReplaced:output_type -> panoptes.api.v1.MarkInfrastructureDeviceReplacedResponse
+	45,  // 190: panoptes.api.v1.InfrastructureService.RemoveInfrastructureMac:output_type -> panoptes.api.v1.RemoveInfrastructureMacResponse
+	53,  // 191: panoptes.api.v1.InfrastructureService.TestInfrastructureDevice:output_type -> panoptes.api.v1.TestInfrastructureDeviceResponse
+	55,  // 192: panoptes.api.v1.InfrastructureService.PollInfrastructureDevice:output_type -> panoptes.api.v1.PollInfrastructureDeviceResponse
+	58,  // 193: panoptes.api.v1.InfrastructureService.ListInfrastructureSuggestions:output_type -> panoptes.api.v1.ListInfrastructureSuggestionsResponse
+	60,  // 194: panoptes.api.v1.InfrastructureService.DismissInfrastructureSuggestion:output_type -> panoptes.api.v1.DismissInfrastructureSuggestionResponse
+	62,  // 195: panoptes.api.v1.InfrastructureService.RestoreInfrastructureSuggestion:output_type -> panoptes.api.v1.RestoreInfrastructureSuggestionResponse
+	65,  // 196: panoptes.api.v1.InfrastructureService.ListSnmpLogins:output_type -> panoptes.api.v1.ListSnmpLoginsResponse
+	67,  // 197: panoptes.api.v1.InfrastructureService.CreateSnmpLogin:output_type -> panoptes.api.v1.CreateSnmpLoginResponse
+	69,  // 198: panoptes.api.v1.InfrastructureService.UpdateSnmpLogin:output_type -> panoptes.api.v1.UpdateSnmpLoginResponse
+	71,  // 199: panoptes.api.v1.InfrastructureService.DeleteSnmpLogin:output_type -> panoptes.api.v1.DeleteSnmpLoginResponse
+	73,  // 200: panoptes.api.v1.InfrastructureService.PutSnmpLoginsTogether:output_type -> panoptes.api.v1.PutSnmpLoginsTogetherResponse
+	15,  // 201: panoptes.api.v1.InfrastructureService.ListManagementNetworks:output_type -> panoptes.api.v1.ListManagementNetworksResponse
+	17,  // 202: panoptes.api.v1.InfrastructureService.CreateManagementNetwork:output_type -> panoptes.api.v1.CreateManagementNetworkResponse
+	19,  // 203: panoptes.api.v1.InfrastructureService.UpdateManagementNetwork:output_type -> panoptes.api.v1.UpdateManagementNetworkResponse
+	12,  // 204: panoptes.api.v1.InfrastructureService.StartAskingManagementNetwork:output_type -> panoptes.api.v1.StartAskingManagementNetworkResponse
+	21,  // 205: panoptes.api.v1.InfrastructureService.DeleteManagementNetwork:output_type -> panoptes.api.v1.DeleteManagementNetworkResponse
+	8,   // 206: panoptes.api.v1.InfrastructureService.AddManagementNetworks:output_type -> panoptes.api.v1.AddManagementNetworksResponse
+	10,  // 207: panoptes.api.v1.InfrastructureService.LeaveManagementNetworkAlone:output_type -> panoptes.api.v1.LeaveManagementNetworkAloneResponse
+	28,  // 208: panoptes.api.v1.InfrastructureService.ListGear:output_type -> panoptes.api.v1.ListGearResponse
+	26,  // 209: panoptes.api.v1.InfrastructureService.ListAllGear:output_type -> panoptes.api.v1.ListAllGearResponse
+	30,  // 210: panoptes.api.v1.InfrastructureService.ReadGear:output_type -> panoptes.api.v1.ReadGearResponse
+	24,  // 211: panoptes.api.v1.InfrastructureService.ReadGearOverV2C:output_type -> panoptes.api.v1.ReadGearOverV2CResponse
+	76,  // 212: panoptes.api.v1.InfrastructureService.ListSingleSnmpLogins:output_type -> panoptes.api.v1.ListSingleSnmpLoginsResponse
+	78,  // 213: panoptes.api.v1.InfrastructureService.CreateSingleSnmpLogin:output_type -> panoptes.api.v1.CreateSingleSnmpLoginResponse
+	80,  // 214: panoptes.api.v1.InfrastructureService.UpdateSingleSnmpLogin:output_type -> panoptes.api.v1.UpdateSingleSnmpLoginResponse
+	82,  // 215: panoptes.api.v1.InfrastructureService.DeleteSingleSnmpLogin:output_type -> panoptes.api.v1.DeleteSingleSnmpLoginResponse
+	85,  // 216: panoptes.api.v1.InfrastructureService.GetSingleSnmp:output_type -> panoptes.api.v1.GetSingleSnmpResponse
+	89,  // 217: panoptes.api.v1.InfrastructureService.TestSingleSnmp:output_type -> panoptes.api.v1.TestSingleSnmpResponse
+	91,  // 218: panoptes.api.v1.InfrastructureService.SaveSingleSnmp:output_type -> panoptes.api.v1.SaveSingleSnmpResponse
+	93,  // 219: panoptes.api.v1.InfrastructureService.StopSingleSnmp:output_type -> panoptes.api.v1.StopSingleSnmpResponse
+	182, // [182:220] is the sub-list for method output_type
+	144, // [144:182] is the sub-list for method input_type
+	144, // [144:144] is the sub-list for extension type_name
+	144, // [144:144] is the sub-list for extension extendee
+	0,   // [0:144] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_infrastructure_proto_init() }

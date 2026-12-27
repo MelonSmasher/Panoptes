@@ -43,7 +43,7 @@ test("gear that was set up by hand brings more, until somebody leaves its networ
   const network = await again();
   // They've only just been added, so nobody has read them yet, and nobody has to do anything about that.
   await within(network).findByRole("heading", { name: "7 are being looked at", level: 4 }, slow);
-  expect(document.querySelector(".nets__total")!.textContent).toBe("7 are being looked at");
+  await waitFor(() => expect(document.querySelector(".nets__total")!.textContent).toBe("7 are being looked at"), slow);
   expect(network.textContent).toContain("ap-9");
 
   // Leaving it alone takes no password. Looking there again does, and goes on right after it.

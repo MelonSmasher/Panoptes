@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { useSession } from "../../../auth/SessionGate";
 import { SelectField } from "../../../parts/fields";
@@ -13,6 +13,7 @@ import { useTitle } from "../../../shell/useTitle";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { sitesQuery, useMapApi } from "../../map/data/source";
+import { OffButton, VlanOffAnswer, type Asking } from "../../map/VlanOff";
 import { Bar } from "../Bar";
 import { usePortsApi, vlansQuery } from "../data/source";
 import type { Vlan } from "../data/types";
@@ -30,11 +31,14 @@ const isEmpty = (v: Vlan) => v.devices === 0;
 /** The VLANs of all switches: what they're called, on how many ports they are, and which of them nobody is in. Those in use come first. */
 export default function VlansPage() {
   const admin = useSession().session.role === "admin";
-  const [{ site, find, who: whoever }, choose] = useChoices("site", "find", "who");
+  const [{ site, find, who: whoever, off }, choose] = useChoices("site", "find", "who", "off");
   const { data: sites } = useQuery(sitesQuery(useMapApi()));
   const { data, error, refetch, isPlaceholderData } = useQuery(vlansQuery(usePortsApi(), site));
   const [all, setAll] = useState(false);
   useTitle("VLANs");
+  const returning = useRef<number | "pull">(undefined);
+  const asked = /^\d{1,4}$/.test(off) ? Number(off) : undefined;
+  const pull: Asking = { asked: asked !== undefined, returning, ask: (vlan) => choose({ off: String(vlan) }) };
   const found = data?.filter((v) => fits(v, find));
   // Switches know hundreds that nobody is in, so it starts with the others. Whoever looks for one finds it among all of them.
   const first = !find && found?.some((v) => !isEmpty(v)) ? "somebody" : "";
@@ -47,6 +51,23 @@ export default function VlansPage() {
   const devices = who !== "nobody";
   const networks = listed.some((v) => v.networks.length > 0);
   const largest = Math.max(1, ...listed.map((v) => v.devices));
+  if (asked !== undefined) {
+    return (
+      <div className="portspage vlanoff__page">
+        <SearchBar />
+        <PortTabs />
+        <h1 className="visually-hidden">VLANs</h1>
+        <VlanOffAnswer
+          key={asked}
+          pick={{ siteId: site, node: "", vlan: asked }}
+          close={() => {
+            returning.current = asked;
+            choose({ off: "" });
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <div className="portspage">
       <SearchBar />
@@ -120,8 +141,8 @@ export default function VlansPage() {
           <table className={isPlaceholderData ? "vlans vlans--stale" : "vlans"} aria-label="VLANs" aria-busy={isPlaceholderData}>
             <thead>
               <tr>
-                {["VLAN", "Name", ...(networks ? ["Network"] : []), ...(devices ? ["Devices now"] : []), "Ports", "Switches"].map((c) => (
-                  <th key={c} scope="col" className={c === "Network" ? "vlans__network" : undefined}>
+                {["VLAN", "Name", ...(networks ? ["Network"] : []), ...(devices ? ["Devices now"] : []), "Ports", "Switches", "Impact"].map((c) => (
+                  <th key={c} scope="col" className={c === "Network" ? "vlans__network" : c === "Switches" ? "vlans__switches" : undefined}>
                     {c}
                   </th>
                 ))}
@@ -129,7 +150,7 @@ export default function VlansPage() {
             </thead>
             <tbody>
               {listed.slice(0, all ? undefined : most).map((v) => (
-                <Line key={v.id} vlan={v} site={site} networks={networks} largest={devices ? largest : undefined} />
+                <Line key={v.id} vlan={v} site={site} networks={networks} largest={devices ? largest : undefined} pull={pull} />
               ))}
             </tbody>
           </table>
@@ -173,7 +194,7 @@ function namesOf({ names, networks }: Vlan): { name: string; others: string[]; n
   return without[0] === names[0] ? [rest, ...lines] : [...lines, rest];
 }
 
-function Line({ vlan, site, networks, largest }: { vlan: Vlan; site: string; /** Whether any of them has a network. */ networks: boolean; /** How many devices are in the fullest one. Not set if that isn't shown. */ largest?: number }) {
+function Line({ vlan, site, networks, largest, pull }: { vlan: Vlan; site: string; /** Whether any of them has a network. */ networks: boolean; /** How many devices are in the fullest one. Not set if that isn't shown. */ largest?: number; pull: Asking }) {
   const { id, moreNames, moreNetworks, untaggedPorts, taggedPorts, switches, devices, query } = vlan;
   const lines = namesOf(vlan);
   const ports = untaggedPorts + taggedPorts;
@@ -241,6 +262,11 @@ function Line({ vlan, site, networks, largest }: { vlan: Vlan; site: string; /**
         )}
       </td>
       <td className="vlans__switches">{switches > 0 ? counted(switches, "switch", "switches") : <span className="quiet">None tells of it</span>}</td>
+      <td className="vlans__off">
+        <OffButton vlan={id} pull={pull} label={`What if VLAN ${id} is off?`}>
+          What if it's off?
+        </OffButton>
+      </td>
     </tr>
   );
 }

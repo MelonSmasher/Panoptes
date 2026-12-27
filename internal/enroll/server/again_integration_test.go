@@ -364,6 +364,10 @@ func TestIntegrationPeopleHearOfUnreadSwitches(t *testing.T) {
 	keeps("router", "", 0)
 	told("once that's over", "")
 	keeps("router", "contested_address", 16)
+	exec(`INSERT INTO eye_network_reports (org_id, eye_id, network_id, interface, state, since, members_there)
+		VALUES ('acme', $1, 'a', 'eth0', 'another', now(), 0)`, eye.GetEyeId())
+	told("while the eye is elsewhere", "")
+	exec(`DELETE FROM eye_network_reports WHERE eye_id = $1`, eye.GetEyeId())
 	told("after 16 minutes", "Router isn't read by East")
 	told("a minute later", "Router isn't read by East")
 	keeps("router", "", 0)
@@ -935,6 +939,16 @@ func TestIntegrationSinglePinnedV3ForgedAnswersAndUnreadEvents(t *testing.T) {
 	}
 	exec(`INSERT INTO eye_heartbeats (org_id, eye_id, received_at, eye_clock, guard_state, heartbeat) VALUES ('acme', $1, now() - interval '90 minutes', now(), 'ok', $2)
 		ON CONFLICT (org_id, eye_id) DO UPDATE SET received_at = excluded.received_at, heartbeat = excluded.heartbeat`, eyeID, last)
+	exec(`INSERT INTO eye_network_reports (org_id, eye_id, network_id, interface, state, since, members_there)
+		VALUES ('acme', $1, 'a', 'eth0', 'another', now(), 0)`, eyeID)
+	if err := server.TellSingleUnread(t.Context(), i.DB.App); err != nil {
+		t.Fatal(err)
+	}
+	var toldAway bool
+	if err := i.DB.App.QueryRow(t.Context(), `SELECT EXISTS (SELECT FROM events WHERE type = 'device.single_unread')`).Scan(&toldAway); err != nil || toldAway {
+		t.Fatalf("an unread device while its eye was elsewhere: %v, %v", toldAway, err)
+	}
+	exec(`DELETE FROM eye_network_reports WHERE eye_id = $1`, eyeID)
 	if err := server.TellSingleUnread(t.Context(), i.DB.App); err != nil {
 		t.Fatal(err)
 	}

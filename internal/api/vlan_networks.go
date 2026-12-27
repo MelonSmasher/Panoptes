@@ -72,6 +72,8 @@ type vlanAddress struct {
 	address netip.Prefix
 	name    string // what the switch calls the VLAN
 	down    bool
+	// device is the switch, and space the address space that it's in.
+	device, space string
 }
 
 // addressesInVLANs reads which addresses the switches of an organization have in each VLAN: those at a site, or at all of them
@@ -83,16 +85,17 @@ func addressesInVLANs(ctx context.Context, q db.Querier, orgID, siteID, deviceID
 		Length int
 		Iface  string
 		Down   bool
+		Space  string
 	}
 	rows, _ := q.Query(ctx, `
-		SELECT a.infrastructure_device_id, a.ip, a.prefix_length, i.name, i.admin_status = 'down' OR i.oper_status NOT IN ('', 'up', 'unknown', 'dormant')
+		SELECT a.infrastructure_device_id, a.ip, a.prefix_length, i.name, i.admin_status = 'down' OR i.oper_status NOT IN ('', 'up', 'unknown', 'dormant'), a.address_space_id
 		FROM infrastructure_devices d JOIN (`+listedOrNamed+`) a USING (org_id, infrastructure_device_id)
 		JOIN infrastructure_interfaces i ON i.org_id = a.org_id AND i.infrastructure_device_id = a.infrastructure_device_id AND i.if_index = a.if_index
 		WHERE d.org_id = $1 AND CASE WHEN $3 = '' THEN `+inventory.InService("d")+` AND d.site_id = coalesce(nullif($2, ''), d.site_id) ELSE d.infrastructure_device_id = $3 END
 			AND a.prefix_length > 0 AND NOT a.ip <<= 'fe80::/10' AND NOT a.ip <<= '169.254.0.0/16'
 		ORDER BY a.ip, a.infrastructure_device_id`, orgID, siteID, deviceID)
 	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (x row, err error) {
-		return x, r.Scan(&x.Device, &x.IP, &x.Length, &x.Iface, &x.Down)
+		return x, r.Scan(&x.Device, &x.IP, &x.Length, &x.Iface, &x.Down, &x.Space)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reading the addresses in VLANs: %w", err)
@@ -112,7 +115,7 @@ func addressesInVLANs(ctx context.Context, q db.Querier, orgID, siteID, deviceID
 	found := map[uint32][]vlanAddress{}
 	for _, x := range all {
 		if v := vlanByName(x.Iface, names[x.Device]); v != 0 {
-			found[uint32(v)] = append(found[uint32(v)], vlanAddress{netip.PrefixFrom(x.IP, x.Length), names[x.Device][v], x.Down}) //nolint:gosec // 1 to 4094
+			found[uint32(v)] = append(found[uint32(v)], vlanAddress{netip.PrefixFrom(x.IP, x.Length), names[x.Device][v], x.Down, x.Device, x.Space}) //nolint:gosec // 1 to 4094
 		}
 	}
 	return found, nil

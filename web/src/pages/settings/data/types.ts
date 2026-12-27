@@ -969,6 +969,10 @@ export interface Switch {
   outSince?: Date;
   revision?: string;
   retiredAfterDays?: number;
+  /** The entry of the other hardware that has its address now, if it went out of service because of that. */
+  replacedBy?: Named;
+  /** Other hardware may be at its address, and this is when that's decided. Once it's over, the next reading does. */
+  decides?: Date;
 }
 
 /** Two switches side by side, in the order that they were asked for. */

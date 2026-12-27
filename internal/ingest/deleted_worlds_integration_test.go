@@ -456,9 +456,11 @@ func (h *history) deletes(t *testing.T) {
 }
 
 // tables returns the tables that a backup has, and their columns that can be written.
-func (h *history) tables(t *testing.T) map[string]string {
+func (h *history) tables(t *testing.T) map[string]string { return tablesOf(t, h.super) }
+
+func tablesOf(t testing.TB, super *pgxpool.Pool) map[string]string {
 	t.Helper()
-	rows, _ := h.super.Query(t.Context(), `SELECT k.relname::text, string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) FROM pg_class k JOIN pg_attribute a ON a.attrelid = k.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
+	rows, _ := super.Query(t.Context(), `SELECT k.relname::text, string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) FROM pg_class k JOIN pg_attribute a ON a.attrelid = k.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
 		WHERE k.relnamespace = 'public'::regnamespace AND k.relkind IN ('r', 'p') AND NOT k.relispartition AND k.relname <> 'goose_db_version' GROUP BY k.relname`)
 	out := map[string]string{}
 	var table, columns string

@@ -9,3 +9,9 @@ package inventory
 func InService(d string) string {
 	return "(" + d + ".out_of_service_at IS NULL AND " + d + ".displaced_at IS NULL)"
 }
+
+// GivenWay is an SQL condition for the row d of infrastructure_devices: it went out of service by itself, because other hardware is at the address where
+// somebody has set it. No person has taken it out, so it goes on if it's back there. See succeed in internal/api/gear_successors.go.
+func GivenWay(d string) string {
+	return "(" + d + ".out_of_service_at IS NOT NULL AND " + d + ".other_at IS NOT NULL AND NOT " + d + ".by_network AND " + d + ".same_as IS NULL)"
+}

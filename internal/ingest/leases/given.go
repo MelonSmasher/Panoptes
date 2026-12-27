@@ -142,6 +142,33 @@ func ReadGiven(ctx context.Context, q db.Querier, org, space string, within neti
 	return list, nil
 }
 
+// GivenIn returns which addresses of a network DHCP gives to devices as a gateway, and which ones as a DNS server, in whichever network those
+// devices are. Unlike ReadGiven, it takes everything that servers say and that eyes have heard: an eye can know of one that only some devices
+// are given.
+func GivenIn(ctx context.Context, q db.Querier, org, space string, network netip.Prefix, now time.Time) (gateways, dns []netip.Addr, err error) {
+	rows, _ := q.Query(ctx, `
+		SELECT x.what, x.ip FROM dhcp_scopes c JOIN lease_servers s USING (org_id, server_id)
+			CROSS JOIN LATERAL (SELECT 'gateway' AS what, unnest(c.gateways) AS ip UNION ALL SELECT 'dns', unnest(c.dns)) x
+			WHERE c.org_id = $1 AND s.address_space_id = $2 AND c.active AND s.removed_at IS NULL AND c.given_at > $4 AND x.ip <<= $3::cidr
+		UNION SELECT g.what, g.ip FROM dhcp_given g JOIN dhcp_servers d USING (org_id, eye_id, interface, server)
+			WHERE g.org_id = $1 AND d.allowed AND g.given_on > ($5::timestamptz AT TIME ZONE 'UTC')::date AND g.ip <<= $3::cidr
+				AND EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = $1 AND r.eye_id = g.eye_id AND r.interface = g.interface AND r.kind = 'attached' AND r.cidr = g.network AND r.address_space_id = $2)
+		ORDER BY 1, 2`, org, space, network, now.Add(-saidFor), now.Add(-HeardFor))
+	var what string
+	var ip netip.Addr
+	if _, err := pgx.ForEachRow(rows, []any{&what, &ip}, func() error {
+		if what == "gateway" {
+			gateways = append(gateways, ip)
+		} else {
+			dns = append(dns, ip)
+		}
+		return nil
+	}); err != nil {
+		return nil, nil, fmt.Errorf("leases: reading which addresses devices are given: %w", err)
+	}
+	return gateways, dns, nil
+}
+
 // Holders returns the device that has each address now, if just one does.
 func Holders(ctx context.Context, q db.Querier, org, space string, ips []netip.Addr) (map[netip.Addr]string, error) {
 	rows, _ := q.Query(ctx, `SELECT ip, min(device_id) FROM (

@@ -37,6 +37,10 @@ func TestIntegrationDailyCheck(t *testing.T) {
 	f.exec(`UPDATE infrastructure_devices SET address='192.0.2.10' WHERE name='Spare'`)
 	check(false)
 	f.exec(`UPDATE infrastructure_devices SET address='192.0.2.11' WHERE name='Spare'`)
+	f.exec(`INSERT INTO eye_network_reports (org_id, eye_id, network_id, interface, state, since, members_there)
+		VALUES ('acme', 'east', 'office', 'eth0', 'another', now(), 0)`)
+	check(false)
+	f.exec(`UPDATE eye_network_reports SET state = 'own' WHERE org_id = 'acme' AND eye_id = 'east'`)
 	d := check(true)
 	if d.GetInfrastructureDeviceId() == id || string(d.GetEngineId()) != "engine" || !d.GetTied() || d.GetCredentials().GetUser() == nil {
 		t.Fatal("unprotected daily look")

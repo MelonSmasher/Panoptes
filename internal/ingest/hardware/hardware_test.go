@@ -180,3 +180,9 @@ func TestTogether(t *testing.T) {
 		}
 	}
 }
+
+func TestReplacementWaitCoversStackRestart(t *testing.T) {
+	if Wait <= StackStarts {
+		t.Fatalf("hardware replacement decided after %v while a stack can still restart for %v", Wait, StackStarts)
+	}
+}

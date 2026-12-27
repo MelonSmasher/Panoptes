@@ -34,6 +34,11 @@ export function shortTime(at: Date, now = new Date()): string {
   return at.toDateString() === now.toDateString() ? clock.format(at) : dayWords(at, now);
 }
 
+/** The time of day, for what's at most hours away. */
+export function clockTime(at: Date): string {
+  return clock.format(at);
+}
+
 /** How long ago something was, or other words for that, with the exact time on hover. */
 export function Ago({ date, words = ago(date) }: { date: Date; words?: string }) {
   const exact = absolute.format(date);

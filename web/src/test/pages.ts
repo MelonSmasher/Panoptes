@@ -41,6 +41,7 @@ export const pages: [at: string, heading: string | RegExp][] = [
   ["/ports?differ=any", /^1 cable whose ends don't match$/],
   ["/ports?text=nobody", "No port is like that"],
   ["/ports/vlans", /VLANs$/],
+  ["/ports/vlans?off=10", "VLANs"],
   ["/ports/vlans?who=nobody&find=nobody-is-called-that", "No VLAN is like that"],
   ["/trends", "What changed"],
   ["/trends?of=saved_remote&by=site&compare=1", "Tracked searches"],

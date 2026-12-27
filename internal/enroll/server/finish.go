@@ -125,7 +125,7 @@ func (f *Finisher) watch(ctx context.Context) error {
 	}
 	for {
 		// What was marked before anyone listened is here too.
-		if err := errors.Join(f.tellSuspended(ctx), f.tellUnguarded(ctx), f.tellUnguardedWorkers(ctx), f.Finish(ctx), f.changesAgain(ctx), f.lookAgain(ctx), f.makersAgain(ctx), f.askAtOnce(ctx), f.tellUnread(ctx), f.tellSingleUnread(ctx)); err != nil {
+		if err := errors.Join(f.tellSuspended(ctx), f.tellUnguarded(ctx), f.tellUnguardedWorkers(ctx), f.Finish(ctx), f.changesAgain(ctx), f.lookAgain(ctx), f.makersAgain(ctx), f.networksAgain(ctx), f.askAtOnce(ctx), f.tellNetworkChange(ctx), f.tellUnread(ctx), f.tellSingleUnread(ctx)); err != nil {
 			return err
 		}
 		wait, cancel := context.WithTimeout(ctx, every)

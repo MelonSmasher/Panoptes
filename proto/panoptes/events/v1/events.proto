@@ -134,6 +134,8 @@ message Event {
     // From the api.
     EyeUnapproved eye_unapproved = 132;
     EyeCopied eye_copied = 146;
+    EyeNetworkChange eye_elsewhere = 215;
+    EyeNetworkChange eye_back = 216;
     // From ingest.
     EyeOverrun eye_overrun = 133;
     EyeLastWatch eye_last_watch = 136;
@@ -1249,4 +1251,10 @@ message DeviceWhoseChanged {
   // The account of the owner of a personal device, or of the main user of any other. Empty: nobody is.
   string account = 3;
   string old_account = 4;
+}
+
+message EyeNetworkChange {
+  string eye_id = 1;
+  string name = 2;
+  string site_id = 3;
 }

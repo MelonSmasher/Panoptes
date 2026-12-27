@@ -56,10 +56,21 @@ type Server struct {
 	// Confirmed says that more than the address speaks for it: the device has the server's name, or an eye has heard it give out addresses.
 	Confirmed bool
 
-	space string // or "", and then it can be in any
-	from  netip.Addr
-	heard time.Time
+	// From is the address that its last list came from, in the address space Space, or in any if that's "". It isn't valid if none has come since
+	// that's kept. Heard is when that list came.
+	Space string
+	From  netip.Addr
+	Heard time.Time
 }
+
+// SendsFrom is whether the server's lists come from an address, and nobody else's do as far as anybody knows: neither a proxy's nor what a device
+// passes on for others. Nor may somebody else have got the address since.
+func (s *Server) SendsFrom(ip netip.Addr) bool {
+	return s.From.IsValid() && s.From == ip && !slices.Contains([]Why{Proxy, PassesOn, Shared, Several, Later}, s.Why)
+}
+
+// InSpace is whether the server's own addresses are in an address space, as far as anybody has said.
+func (s *Server) InSpace(space string) bool { return s.Space == "" || s.Space == space }
 
 // silentFor is how much longer than another one a server hasn't sent anything if it's no longer one that sends from the address. People set a
 // server up anew under another name, and leave the old one there.
@@ -81,8 +92,8 @@ func Find(ctx context.Context, q db.Querier, org string, isProxy func(netip.Addr
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (s Server, err error) {
 		var from *netip.Addr
 		var heard *time.Time
-		if err = row.Scan(&s.Kind, &s.ID, &s.Name, &s.space, &from, &heard); from != nil && heard != nil {
-			s.from, s.heard = *from, *heard
+		if err = row.Scan(&s.Kind, &s.ID, &s.Name, &s.Space, &from, &heard); from != nil && heard != nil {
+			s.From, s.Heard = *from, *heard
 		}
 		return s, err
 	})
@@ -95,7 +106,7 @@ func Find(ctx context.Context, q db.Querier, org string, isProxy func(netip.Addr
 	}
 	var ids []string
 	for i := range list {
-		if list[i].locate(have[list[i].from], isProxy); list[i].Device != "" {
+		if list[i].locate(have[list[i].From], isProxy); list[i].Device != "" {
 			ids = append(ids, list[i].Device)
 		}
 	}
@@ -116,7 +127,7 @@ func Find(ctx context.Context, q db.Querier, org string, isProxy func(netip.Addr
 		case passing[s.Device]:
 			s.Device, s.Why = "", PassesOn
 		case slices.ContainsFunc(list, func(o Server) bool {
-			return o.Kind == s.Kind && o.ID != s.ID && o.from == s.from && (o.space == s.space || s.Kind == SignIn) && s.heard.Sub(o.heard) < silentFor
+			return o.Kind == s.Kind && o.ID != s.ID && o.From == s.From && (o.Space == s.Space || s.Kind == SignIn) && s.Heard.Sub(o.Heard) < silentFor
 		}):
 			s.Device, s.Why = "", Shared
 		default:
@@ -128,17 +139,17 @@ func Find(ctx context.Context, q db.Querier, org string, isProxy func(netip.Addr
 
 // locate finds the one device that has the server's address now, and had it when the last list came.
 func (s *Server) locate(have []holder, isProxy func(netip.Addr) bool) {
-	have = slices.DeleteFunc(slices.Clone(have), func(h holder) bool { return s.space != "" && h.space != s.space })
+	have = slices.DeleteFunc(slices.Clone(have), func(h holder) bool { return s.Space != "" && h.space != s.Space })
 	switch {
-	case !s.from.IsValid():
+	case !s.From.IsValid():
 		s.Why = NotYet
-	case isProxy(s.from):
+	case isProxy(s.From):
 		s.Why = Proxy
 	case len(have) == 0:
 		s.Why = Nobody
 	case slices.ContainsFunc(have, func(h holder) bool { return h.contested || h.device != have[0].device }):
 		s.Why = Several
-	case !slices.ContainsFunc(have, func(h holder) bool { return !h.since.After(s.heard) }):
+	case !slices.ContainsFunc(have, func(h holder) bool { return !h.since.After(s.Heard) }):
 		s.Why = Later
 	default:
 		s.Device = have[0].device
@@ -149,8 +160,8 @@ func (s *Server) locate(have []holder, isProxy func(netip.Addr) bool) {
 func holders(ctx context.Context, q db.Querier, org string, list []Server) (map[netip.Addr][]holder, error) {
 	var ips []netip.Addr
 	for _, s := range list {
-		if s.from.IsValid() {
-			ips = append(ips, s.from)
+		if s.From.IsValid() {
+			ips = append(ips, s.From)
 		}
 	}
 	have := map[netip.Addr][]holder{}

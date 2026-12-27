@@ -63,6 +63,7 @@ func (r Reason) Because(a About) string {
 		ExcludedOther:   "another of its addresses is excluded, and that means the whole device",
 		Deleted:         "it looks like one that somebody has deleted",
 		OldLogin:        "its login has changed since the backup that was restored",
+		AnotherNetwork:  "its eye is in another network than before",
 	}[r]
 }
 
@@ -175,6 +176,8 @@ func (r Reason) help(a About) string {
 		return "have it read after all " + gear
 	case OldLogin:
 		return "enter its login again " + device
+	case AnotherNetwork:
+		return "put that eye back into its network"
 	}
 	return ""
 }

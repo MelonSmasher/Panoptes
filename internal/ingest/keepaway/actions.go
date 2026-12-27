@@ -28,8 +28,8 @@ var Actions = map[string]string{
 	"eye.changed": "", "eye.revoked": "", "worker.revoked": "",
 
 	"device.scans_changed": notYet, "device.all_ports_allowed": notYet, "device.vnc_pictures_on": notYet, "device.vnc_pictures_off": notYet, "device.camera_pictures_on": notYet, "device.camera_pictures_off": notYet,
-	"camera_pictures.on": notYet, "camera_pictures.off": notYet, "device.port_own": notYet, "device.port_not_own": notYet, "installation.whole_blocks_changed": notYet, "site.common_ports_changed": notYet,
-	"visitor_network.marked": notYet, "visitor_network.changed": notYet, "visitor_network.unmarked": notYet, "worker.changed": notYet, "worker.site_by_itself": notYet,
+	"camera_pictures.on": "", "camera_pictures.off": "", "device.port_own": knows, "device.port_not_own": knows, "installation.whole_blocks_changed": "", "site.common_ports_changed": knows,
+	"visitor_network.marked": "", "visitor_network.changed": "", "visitor_network.unmarked": "", "worker.changed": "", "worker.site_by_itself": "",
 
 	"device.deleted": elsewhere,
 

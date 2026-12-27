@@ -88,7 +88,6 @@
   padding: 0;
 }
 
-
 .pulled__rows .opened .table :is(th, td) {
   padding-block: 0.1875rem;
   border: 0;

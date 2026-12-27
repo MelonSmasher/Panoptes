@@ -11,6 +11,8 @@ internal/ingest TestIntegrationHowLongSignInsTake measures the step with 20,000 
 internal/api TestIntegrationResultsLoad takes minutes
 internal/api TestIntegrationMapLoad takes minutes
 internal/api TestIntegrationWifiLoad measures the names of Wi-Fi with 50,000 devices, and takes minutes: ws soak runs it, as its comment says
+internal/api TestIntegrationWhoNeedsManyDevices measures who needs 2,000 devices that lose a VLAN, at a place with 22,000: PANOPTES_MEASURE=1 runs it. TestIntegrationWhoNeedsThemStaysBatched is its small version, and always runs
+internal/api TestIntegrationVLANOffLoad measures a VLAN with 2,304 devices on 360 switches, and takes minutes: ws soak runs it, as its comment says. TestIntegrationVLANOffStaysBatched is its small version, and always runs
 internal/api TestIntegrationManyNewPeople measures 20,000 people who sign in to the network for the first time on one day, from the posts to the pages: PANOPTES_MEASURE=1 runs it
 internal/api TestIntegrationPullLoad measures a site with 9,600 devices, and takes minutes: ws soak runs it, as its comment says. TestIntegrationPullStaysBatched is its small version, and always runs
 internal/ingest TestIntegrationLoad takes hours

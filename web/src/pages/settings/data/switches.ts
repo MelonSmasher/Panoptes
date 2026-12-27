@@ -306,6 +306,8 @@ function device(from?: InfrastructureDevice): t.Switch {
     found: from.found,
     displaced: from.displacedAt && timestampDate(from.displacedAt),
     retiredAfterDays: from.retiredAfterDays || undefined,
+    replacedBy: from.replacedBy && named(from.replacedBy),
+    decides: from.decidesAt && timestampDate(from.decidesAt),
     needsPerson: from.needsPerson,
     outSince: from.outOfServiceAt && timestampDate(from.outOfServiceAt),
     revision: from.revision || undefined,

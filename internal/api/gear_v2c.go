@@ -45,7 +45,7 @@ func v2cIn(ctx context.Context, q db.Querier, orgID string, m *apiv1.ManagementN
 	rows, _ = q.Query(ctx, `SELECT e.eye_id, e.name, EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = e.eye_id AND k.revoked_at IS NULL AND k.approved),
 			EXISTS (SELECT 1 FROM eye_addresses a WHERE a.org_id = $1 AND a.eye_id = e.eye_id),
 			ARRAY(SELECT r.cidr FROM ranges r WHERE r.org_id = $1 AND r.eye_id = e.eye_id AND r.address_space_id = $3 AND r.kind = 'attached')
-		FROM management_network_eyes n JOIN eyes e USING (org_id, eye_id) WHERE n.org_id = $1 AND n.management_network_id = $2 ORDER BY e.eye_id COLLATE "C"`,
+		FROM management_network_eyes n JOIN eyes e USING (org_id, eye_id) WHERE n.org_id = $1 AND n.management_network_id = $2 AND NOT `+mayuse.Elsewhere("$1", "e.eye_id")+` ORDER BY e.eye_id COLLATE "C"`,
 		orgID, m.GetManagementNetworkId(), m.GetSettings().GetAddressSpaceId())
 	if eyes, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (e v2cReader, err error) {
 		err = row.Scan(&e.id, &e.name, &e.letIn, &e.ready, &e.attached)

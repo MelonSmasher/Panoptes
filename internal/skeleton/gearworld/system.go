@@ -156,6 +156,12 @@ type System interface {
 	Alerts() []Alert
 }
 
+// Restorer is a system that can be put back to what it knew at a backup. Without that, the stories about it say nothing.
+type Restorer interface {
+	BackUp()
+	Restore(now time.Time)
+}
+
 // Waker is a System that says which alerts are more than news.
 type Waker interface{ Wakes(kind string) bool }
 

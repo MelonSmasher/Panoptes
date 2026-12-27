@@ -145,11 +145,13 @@ const (
 	ExcludedOther Reason = "other_address_excluded"
 	Deleted       Reason = "somebody_deleted_it"
 	OldLogin      Reason = "login_from_before_the_backup"
+	// AnotherNetwork is only for what an eye hasn't read yet. See Elsewhere.
+	AnotherNetwork Reason = "eye_in_another_network"
 )
 
 // Reasons are all of them. Each has its words in words.go.
 var Reasons = []Reason{
-	NotLetIn, Restored, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, LeftAlone, NotMarked, V2CWaits, ExcludedOther, Deleted, OldLogin,
+	NotLetIn, Restored, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, LeftAlone, NotMarked, V2CWaits, ExcludedOther, Deleted, OldLogin, AnotherNetwork,
 }
 
 // May says whether the login may be used, and if not, why.

@@ -18,7 +18,7 @@ import { visible } from "../../../text/untrusted";
 import { useSearchApi } from "../data/context";
 import type { Mark, RangeOccupancy } from "../data/occupancy";
 import { occupancyQuery } from "../data/queries";
-import { hostOf, type AddressBlock, type RangeAddresses, type Stretch } from "../data/rangeAddresses";
+import { hostOf, type AddressBlock, type RangeAddresses, type Span, type Stretch } from "../data/rangeAddresses";
 import { Name } from "../device/Name";
 import { QueryBar } from "../query/QueryBar";
 import { ago } from "../parts/Ago";
@@ -71,10 +71,15 @@ export default function RangePage() {
   );
 }
 
+/** What DHCP servers say of the networks in a range. */
+function useNetworks(id: string) {
+  const api = useLeases();
+  return useQuery({ queryKey: ["dhcp-leases", "networks", id], queryFn: ({ signal }) => api.networks({ rangeId: id, days: 90 }, signal), refetchInterval: 60_000 });
+}
+
 /** How much DHCP has left to give out there, if a server says so, and what it gives to devices. */
 function Fill({ id }: { id: string }) {
-  const api = useLeases();
-  const { data } = useQuery({ queryKey: ["dhcp-leases", "networks", id], queryFn: ({ signal }) => api.networks({ rangeId: id, days: 90 }, signal), refetchInterval: 60_000 });
+  const { data } = useNetworks(id);
   if (!data) return null;
   const { networks, given } = data;
   // Of these, nobody says how full they are. Mostly, only an eye knows of them.
@@ -129,23 +134,41 @@ function Blocks({ data: { blocks, block }, choose }: { data: RangeAddresses; cho
 /** Who has said something, and when. It's behind what they said. */
 const saidSo = ({ by, at }: { by: { name: string }; at: Date }) => `${visible(by.name)} said so ${ago(at)}`;
 
+/** What of some addresses is in a block, if any is. */
+function inBlock({ first, last }: Span, block: string): Span[] {
+  const [net, bits] = block.split("/") as [string, string];
+  const from = number(net);
+  const to = from + 2 ** (32 - Number(bits)) - 1;
+  if (number(last) < from || number(first) > to) return [];
+  return [{ first: number(first) < from ? net : first, last: number(last) > to ? text(to) : last }];
+}
+const number = (ip: string) => ip.split(".").reduce((all, part) => all * 256 + Number(part), 0);
+const text = (n: number) => [24, 16, 8, 0].map((bits) => Math.floor(n / 2 ** bits) % 256).join(".");
+
+/** A server can leave out many addresses, and then there are many parts. */
+const few = (parts: string[]) => (parts.length > 6 ? [...parts.slice(0, 5), `${parts.length - 5} more parts`] : parts);
+
 /** What somebody has said about DHCP, reachability, and what's still missing for "looks free". */
-function Context({ data: { dhcpPart, dhcpHeard, allReachable, lacks = [], daysLeft = 0 } }: { data: RangeAddresses }) {
+function Context({ id, data: { block, dhcpPart, dhcpListed, dhcpHeard, allReachable, lacks = [], daysLeft = 0 } }: { id: string; data: RangeAddresses }) {
+  const above = useNetworks(id);
   // The first line says that already.
   const others = lacks.filter((l) => l !== "dhcp_unknown" || dhcpPart);
+  const servers = dhcpListed?.servers ?? [];
+  const given = servers.length > 0 ? { spans: dhcpListed!.spans, title: `${visible(listed(servers))} ${servers.length === 1 ? "says" : "say"} so` } : !dhcpListed && dhcpPart && { spans: dhcpPart.spans, title: saidSo(dhcpPart) };
+  const spans = given ? given.spans.map(spanText) : [];
+  // The bars on top have them already, for the whole range.
+  const bars = (above.data?.networks ?? []).flatMap((n) => inBlock(n, block)).map(spanText);
+  const twice = above.isPending || (spans.length > 0 && spans.length === bars.length && spans.every((s) => bars.includes(s)));
+  if ((given ? twice : dhcpListed) && !allReachable && lacks.length === 0) return null;
   return (
     <div className="range__context quiet">
-      <p>
-        {!dhcpPart ? (
-          <>
-            Nobody has said which addresses DHCP gives out{dhcpHeard ? `. It was heard giving out some from ${spanText(dhcpHeard)}` : ""}.
-          </>
-        ) : (
-          <span title={saidSo(dhcpPart)}>
-            {dhcpPart.spans.length > 0 ? `DHCP gives out ${listed(dhcpPart.spans.map(spanText))}` : "There's no DHCP here"}.
-          </span>
-        )}
-      </p>
+      {given
+        ? !twice && (
+            <p>
+              <span title={given.title}>{spans.length > 0 ? `DHCP gives out ${listed(few(spans))}` : "There's no DHCP here"}.</span>
+            </p>
+          )
+        : !dhcpListed && <p>Nobody has said which addresses DHCP gives out{dhcpHeard ? `. It was heard giving out some from ${spanText(dhcpHeard)}` : ""}.</p>}
       {allReachable && (
         <p>
           <span title={saidSo(allReachable)}>All devices here can reach each other.</span>
@@ -153,7 +176,7 @@ function Context({ data: { dhcpPart, dhcpHeard, allReachable, lacks = [], daysLe
       )}
       {lacks.length > 0 && (
         <p>
-          {["Nothing here looks free yet", ...others.map((l) => lackWords(l, daysLeft))].map((l) => `${l}.`).join(" ")}
+          {["Nothing here looks free yet", ...others.map((l) => lackWords(l, daysLeft, dhcpListed))].map((l) => `${l}.`).join(" ")}
         </p>
       )}
     </div>
@@ -222,7 +245,7 @@ function Block({ id, data, occupancy, file }: { id: string; data: RangeAddresses
           Download as CSV
         </a>
       </div>
-      <Context data={data} />
+      <Context id={id} data={data} />
       {occupancy && <Caveats occupancy={occupancy} />}
       <Plates stretches={stretches} shownAs={(s) => shownAs(s, notWatched)} marks={marks} only={only} at={at} onChoose={show} />
       {editor && <div className="range__say">{buttons}</div>}
@@ -282,7 +305,7 @@ function useSay(id: string, stretch: Stretch, done: (message: string) => void, e
       },
     });
   }
-  const available = !reservation && state !== "in_use" && !stretch.noHost;
+  const available = !reservation && state !== "in_use" && !stretch.noHost && stretch.doubt !== "gateway" && stretch.doubt !== "dns_server";
   if (available || editing) actions.push({ name: "Reserve", panel: (close) => <Reserve rangeId={id} start={{ first, last: first }} close={close} done={done} /> });
   return { actions, lost: editing && !available };
 }

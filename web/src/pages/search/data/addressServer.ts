@@ -16,11 +16,12 @@ export function addressServer(transport: Transport): AddressApi {
       };
     },
     async rangeAddresses(rangeId, block = "", signal) {
-      const { cidr, site, addressSpace, windowDays, blocks, block: listed, stretches, dhcpPart, dhcpHeard, lacks: rawLacks, daysLeft, allReachable, reliedOnReach, routed, dhcpRevision } = await addresses.listRangeAddresses({ rangeId, block }, { signal });
+      const { cidr, site, addressSpace, windowDays, blocks, block: listed, stretches, dhcpPart, dhcpHeard, lacks: rawLacks, daysLeft, allReachable, reliedOnReach, routed, dhcpRevision, dhcpListed } = await addresses.listRangeAddresses({ rangeId, block }, { signal });
       return {
         cidr, site: named(site), space: named(addressSpace), windowDays, block: listed,
         blocks: blocks.map(({ cidr, inUse, had, reserved, dhcp, unsure, silent }) => ({ cidr, in_use: inUse, had, reserved, dhcp, unsure, silent })),
         dhcpPart: dhcpPart && { spans: dhcpPart.spans.map(span), by: named(dhcpPart.by), at: dhcpPart.at ? timestampDate(dhcpPart.at) : new Date(0) },
+        dhcpListed: dhcpListed && { spans: dhcpListed.spans.map(span), servers: dhcpListed.servers.map((s) => s.name), others: dhcpListed.others },
         dhcpRevision: dhcpRevision || undefined,
         dhcpHeard: dhcpHeard && span(dhcpHeard),
         lacks: rawLacks.map((l) => lackMap[l]).filter((l): l is Lack => l !== undefined),
@@ -61,13 +62,13 @@ const span = ({ first, last }: { first: string; last: string }) => ({ first, las
 const reservation = ({ reservationId: id, first, last, purpose, by, at }: ApiReservation): Reservation => ({ id, first, last, purpose, by: named(by), at: at ? timestampDate(at) : new Date(0) });
 const holders: Partial<Record<By, Stretch["holder"]>> = { [By.DEVICE]: "device", [By.EYE]: "eye", [By.ROUTER]: "router", [By.VIRTUAL_GATEWAY]: "virtual_gateway", [By.SOMEBODY]: "somebody" };
 const doubts: Partial<Record<Doubt, Stretch["doubt"]>> = {
-  [Doubt.LISTED]: "listed", [Doubt.ENTERED]: "entered", [Doubt.LEASED]: "leased", [Doubt.ASKED_FOR]: "asked_for", [Doubt.SPOKEN_FOR]: "spoken_for", [Doubt.LEFT_OUT]: "left_out", [Doubt.NOT_LOOKED_AT]: "not_looked_at",
+  [Doubt.LISTED]: "listed", [Doubt.ENTERED]: "entered", [Doubt.LEASED]: "leased", [Doubt.ASKED_FOR]: "asked_for", [Doubt.SPOKEN_FOR]: "spoken_for", [Doubt.LEFT_OUT]: "left_out", [Doubt.NOT_LOOKED_AT]: "not_looked_at", [Doubt.GATEWAY]: "gateway", [Doubt.DNS_SERVER]: "dns_server",
 };
 const lackMap: Partial<Record<ApiLack, Lack>> = {
   [ApiLack.NO_NETWORK]: "no_network", [ApiLack.DHCP_UNKNOWN]: "dhcp_unknown", [ApiLack.DHCP_OUTDATED]: "dhcp_outdated",
   [ApiLack.ROUTER_UNREAD]: "router_unread", [ApiLack.ROUTER_STARTLESS]: "router_startless", [ApiLack.ROUTER_OTHER]: "router_other",
   [ApiLack.ROUTER_UNTESTED]: "router_untested", [ApiLack.KEPT_APART]: "kept_apart", [ApiLack.NOBODY_SAYS_REACH]: "nobody_says_reach",
-  [ApiLack.NOT_LOOKED_AT]: "not_looked_at", [ApiLack.TOO_FEW_DAYS]: "too_few_days",
+  [ApiLack.NOT_LOOKED_AT]: "not_looked_at", [ApiLack.TOO_FEW_DAYS]: "too_few_days", [ApiLack.DHCP_OTHER]: "dhcp_other",
 };
 
 const stretch = ({ first, last, state, holder, doubt, who, mac, lastSeenAt, on, since, daysLooked, longestGap, reservation: kept, looksFree, freeSince, noHost, rememberedSince }: AddressStretch): Stretch => ({

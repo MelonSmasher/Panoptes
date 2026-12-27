@@ -217,6 +217,9 @@ func TestIntegrationWhichDeviceAServerIs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if name == "it has the server's name" && (len(list) != 1 || list[0].Space != "lan" || list[0].From != netip.MustParseAddr(dc) || !list[0].Heard.Equal(w.ago(hour))) {
+				t.Fatalf("wrong source or timestamp for the DHCP list: %v", list)
+			}
 			var got []string
 			for _, s := range list {
 				says := s.Device

@@ -116,7 +116,7 @@ func (s *Server) changeRange(ctx context.Context, id string, fn func(tx pgx.Tx, 
 	orgID := caller(ctx).orgID
 	// Whoever moves the range to another address space takes the settings first, too. So it's still in the one that's locked here.
 	return s.change(ctx, orgID, func(tx pgx.Tx) error {
-		r := &listedRange{id: id, signs: map[netip.Addr]*signsOf{}, now: s.now(), window: s.cfg.WindowDays}
+		r := s.newRange(id)
 		if _, err := tx.Exec(ctx, `SELECT FROM address_spaces a JOIN ranges r USING (org_id, address_space_id) WHERE r.org_id = $1 AND r.range_id = $2 FOR UPDATE OF a`, orgID, id); err != nil {
 			return fmt.Errorf("changing what's said about a range: %w", err)
 		}
@@ -179,6 +179,10 @@ func (s addressService) ReserveAddresses(ctx context.Context, req *connect.Reque
 				return refuse(connect.CodeFailedPrecondition, "%s is the first or the last address of its network, so no host can have it", ip)
 			case now.GetState() == apiv1.AddressStretch_STATE_IN_USE:
 				return refuse(connect.CodeFailedPrecondition, "%s is in use", ip)
+			case now.GetDoubt() == apiv1.AddressStretch_DOUBT_GATEWAY:
+				return refuse(connect.CodeFailedPrecondition, "%s is a gateway, by DHCP", ip)
+			case now.GetDoubt() == apiv1.AddressStretch_DOUBT_DNS_SERVER:
+				return refuse(connect.CodeFailedPrecondition, "%s is a DNS server, by DHCP", ip)
 			}
 		}
 		var count int

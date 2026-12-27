@@ -26,6 +26,13 @@ const virtualKept = 7 * 24 * time.Hour
 func (s topologyService) WhatIfPulled(ctx context.Context, req *connect.Request[apiv1.WhatIfPulledRequest]) (*connect.Response[apiv1.WhatIfPulledResponse], error) {
 	var in *pullInput
 	msg, orgID := req.Msg, caller(ctx).orgID
+	if msg.GetVlan() != 0 {
+		resp, err := s.whatIfVLANOff(ctx, orgID, msg)
+		if err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(resp), nil
+	}
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		if msg.GetDeviceId() != "" {
 			msg = &apiv1.WhatIfPulledRequest{Port: msg.GetPort(), OtherNodeId: msg.GetOtherNodeId(), OtherPort: msg.GetOtherPort()}
@@ -460,7 +467,11 @@ func loadPulledEyes(ctx context.Context, q db.Querier, orgID string, sites []str
 			in.eyeDevices[*device] = true
 		}
 		if i, ok := at[id]; ok && node != nil && in.has("d-"+*node) {
-			in.eyes[i].at = append(in.eyes[i].at, pulledMAC{at: place{"d-" + *node, *port}, vlan: *vlan})
+			x := pulledMAC{at: place{"d-" + *node, *port}, vlan: *vlan}
+			if device != nil {
+				x.device = *device
+			}
+			in.eyes[i].at = append(in.eyes[i].at, x)
 		}
 		return nil
 	}); err != nil {
@@ -479,10 +490,16 @@ func (in *pullInput) has(node string) bool {
 func (s topologyService) nameThem(ctx context.Context, orgID string, resp *apiv1.WhatIfPulledResponse) error {
 	named := map[string][]*apiv1.Named{}
 	var ids []string
+	add := func(n *apiv1.Named) { named[n.GetId()], ids = append(named[n.GetId()], n), append(ids, n.GetId()) }
+	for _, server := range resp.GetVlanOff().GetServers() {
+		add(server.GetDevice().GetDevice())
+	}
+	for _, p := range resp.GetVlanOff().GetQuietPorts().GetList() {
+		add(p.GetDevice().GetDevice())
+	}
 	for _, g := range resp.GetGroups() {
 		for _, d := range g.GetList() {
-			id := d.GetDevice().GetId()
-			named[id], ids = append(named[id], d.GetDevice()), append(ids, id)
+			add(d.GetDevice())
 		}
 	}
 	if len(ids) == 0 {

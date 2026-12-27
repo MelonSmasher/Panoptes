@@ -1,7 +1,7 @@
 # Names and addresses from the leases of DHCP servers
 
-A DHCP server can send Panoptes its leases. They name devices behind routers, and show how full each network is. Leases of devices that Panoptes doesn't
-know aren't kept.
+A DHCP server can send Panoptes its leases. They name devices behind routers, and show how full each network is. Of leases of devices that Panoptes
+doesn't know, it only keeps which addresses are reserved.
 
 ## Windows Server
 
@@ -42,7 +42,8 @@ Content-Encoding: gzip
 {"form": 1, "snapshot": "6f1c…", "part": 1, "parts": 1, "sent_at": "2026-12-25T08:00:00Z",
  "unread": ["198.51.100.0/24"],
  "scopes": [{"network": "192.0.2.0/24", "from": "192.0.2.10", "to": "192.0.2.250", "active": true, "failover": true, "in_use": 219, "free": 22, "reserved": 6,
-              "given": {"dns": ["192.0.2.53", "192.0.2.54"], "gateways": ["192.0.2.1"], "some_differ": false}}],
+              "given": {"dns": ["192.0.2.53", "192.0.2.54"], "gateways": ["192.0.2.1"], "some_differ": false},
+              "excluded": [{"from": "192.0.2.100", "to": "192.0.2.119"}]}],
  "leases": [
   {"mac": "00:00:5e:00:53:0a", "ip": "192.0.2.5", "name": "pc1.example.org", "state": "active", "until": "2026-12-25T16:00:00Z"},
   {"mac": "00:00:5e:00:53:0b", "ip": "192.0.2.6", "name": "printer", "state": "reserved_active"}]}
@@ -58,6 +59,7 @@ Content-Encoding: gzip
 | `failover` | Another server gives out the same network, and both count all of it |
 | `in_use`, `free`, `reserved` | How many addresses are taken, free and set aside |
 | `given` | The DNS servers and gateways that devices in the network are given, and whether some get others. Once a day is enough. Without it, the last ones count for 7 days |
+| `excluded` | What the server leaves out between `from` and `to`. Without it, all of them count as given out |
 | `state` | `active`, `reserved_active`, or `reserved_inactive` for a reserved address that isn't in use |
 | `until` | When the lease ends. Without it, it doesn't end |
 

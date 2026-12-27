@@ -1,6 +1,7 @@
 import type { SwitchPort, SwitchPorts } from "../../search/data/network";
 import { branches, sampleDevices } from "../../search/data/sample/devices";
 import { plugIn } from "../../search/data/sample/switches";
+import { sampleOff } from "./offSample";
 import type { MapApi, MapLink, MapNode, MapVlan, Pick, Pulled, PulledGroup, SiteMap } from "./types";
 
 const minute = 60_000;
@@ -108,6 +109,7 @@ export function createSampleMap({ now = Date.now(), empty = false, full = false 
 
   /** Leaves something out, and sees who's still connected with the router. As on the server, that takes the cables of every site. */
   function pull(pick: Pick): Pulled {
+    if (pick.vlan !== undefined) return off(pick, pick.vlan);
     const nodes = new Map(Object.values(maps).flatMap((m) => m.nodes).map((n) => [n.id, n]));
     for (const m of Object.values(maps)) for (const n of m.nodes) if (n.polled && !n.otherSite) nodes.set(n.id, n);
     const picked = "deviceId" in pick ? [...nodes.values()].find((n) => n.device?.id === pick.deviceId)?.id : pick.node;
@@ -178,6 +180,14 @@ export function createSampleMap({ now = Date.now(), empty = false, full = false 
       eyes: eyes.filter((e) => !reached.has(e.on)).map(({ name, networks, switches }) => ({ name, unknown: false, networks, switches })),
       lag: lag && { cables: lag.members.length, up: lag.members.length, left }, stack: full && whole && picked === "sw_office" ? 2 : 0, down: false, stpBlocked,
     };
+  }
+
+  /** Only a VLAN is gone, on a port or everywhere. */
+  function off(pick: Pick, vlan: number): Pulled {
+    const its = [{ node: office, map: maps["site_office"] }, { node: dock, map: maps["site_warehouse"] }];
+    const switches = its.flatMap(({ node, map }) => (map ? [{ node, site: map.site, ports: read(node.device!.id) }] : []));
+    const on = "deviceId" in pick ? switches.find((s) => s.node.device?.id === pick.deviceId)?.node.id : pick.node;
+    return sampleOff({ vlan, port: pick.port && on ? { on, name: pick.port } : undefined, switches, devices });
   }
 
   return {

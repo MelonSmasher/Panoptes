@@ -201,6 +201,9 @@ message WhatIfPulledRequest {
   // For a cable: what's on the other end of it.
   string other_node_id = 5;
   string other_port = 6;
+  // Only this VLAN is gone, and everything else stays. With a port or a cable, it's gone there. Without, all of it is, as far as it's connected
+  // from the node or the device, or without one of those, the connected part of it with the most devices, at the site if there's one.
+  uint32 vlan = 7;
 }
 
 // WhatIfPulledResponse says what's known, and what isn't. Nothing in it is certain: cables that nobody
@@ -273,6 +276,159 @@ message WhatIfPulledResponse {
   // Nobody knows a gateway there, and what's pulled takes the network apart. The answer takes the part that has most for the rest, and the gateway
   // could be in another one.
   bool gateway_side_unknown = 29;
+  // Set if a VLAN was asked about. Everything else is about that VLAN then, and devices are those that keep no other network.
+  optional VlanOff vlan_off = 30;
+
+  // VlanOff is what else there is to say if only a VLAN is gone. Devices are in one of four numbers: devices of the answer, or lose,
+  // lose_rest_unknown or may_lose here.
+  message VlanOff {
+    uint32 vlan = 1;
+    // What most switches of that part call it.
+    string name = 2;
+    // Its networks, such as 10.20.0.0/22.
+    repeated string networks = 3;
+    // They keep another network.
+    uint32 lose = 4;
+    // What else they have isn't known.
+    uint32 lose_rest_unknown = 5;
+    // Whether they lose it isn't known.
+    uint32 may_lose = 6;
+    // Set if none of the four has anybody.
+    Nobody nobody = 7;
+    // Devices that stand by themselves, up to 8: critical ones first, then those that others need, then those with a service. They aren't in groups.
+    repeated Server servers = 8;
+    // Somebody who loses it has a service, is a computer or is of a kind that isn't known. So others may use them, and nobody can say who.
+    bool others_unknown = 9;
+    // The names that people gave to DHCP and sign-in servers of which it isn't known which device they are.
+    repeated string servers_without_place = 10;
+    // Two or more: they share it, and lose this link. A virtual gateway is one of them, by its name.
+    repeated Router routers = 11;
+    // Those that are read at an address in it.
+    Machines managed = 12;
+    // The names of Wi-Fi that lead into it.
+    repeated Wifi wifi = 13;
+    // The networks in it that a DHCP server gives out addresses in.
+    repeated Scope scopes = 14;
+    QuietPorts quiet_ports = 15;
+    // For all of it: the sites of this part, and the other parts with the same number, the one with the most devices first.
+    repeated Named sites = 16;
+    repeated Part other_parts = 17;
+    // Switches that it may go on to. Those say nothing about it, or nobody reads them.
+    repeated string may_go_on_to = 18;
+    // For one port: it's the port's untagged VLAN.
+    bool untagged = 19;
+    // No gateway of it is known, and it would be in two parts. Then devices is 0, and groups say in which one they'd be.
+    bool two_parts = 20;
+  }
+
+  enum Nobody {
+    NOBODY_UNSPECIFIED = 0;
+    // It's certain that nobody loses it.
+    NOBODY_PROVEN = 1;
+    // Nobody is seen in it now.
+    NOBODY_SEEN = 2;
+    // Nobody can say who's in it.
+    NOBODY_KNOWS = 3;
+  }
+
+  message Server {
+    Device device = 1;
+    // The switch that it's on, by its name and in the inventory. The port is the device's.
+    string on = 2;
+    string on_device_id = 3;
+    // Who needs it from other networks. Empty: it's critical, or it only has services.
+    repeated Need needs = 4;
+  }
+
+  // Need is one reason why others need a server, and how that's known.
+  message Need {
+    From from = 1;
+    // It isn't certain that the device is that server, or that others reach it at an address that's gone.
+    bool probably = 2;
+    // How many other networks. For FROM_SIGN_INS, how many devices have signed in through it in the last 7 days.
+    uint32 number = 3;
+    // The networks, up to 20, those with the largest number first. For FROM_SCOPES, that's how many addresses it has given out there.
+    repeated Network networks = 4;
+    // For FROM_SCOPES and FROM_DNS: who else those networks have.
+    Shared shared = 5;
+
+    message Network {
+      string cidr = 1;
+      uint32 number = 2;
+    }
+
+    enum From {
+      FROM_UNSPECIFIED = 0;
+      // The networks that a DHCP server itself says it gives out addresses in.
+      FROM_SCOPES = 1;
+      // An eye has heard it give out addresses.
+      FROM_HEARD = 2;
+      // The sign-ins to the network that it has sent.
+      FROM_SIGN_INS = 3;
+      // DHCP hands it out as a DNS server.
+      FROM_DNS = 4;
+    }
+
+    enum Shared {
+      SHARED_UNSPECIFIED = 0;
+      // Nobody else is known there.
+      SHARED_ONLY_ONE = 1;
+      // Others are known there, and at least one of them stays.
+      SHARED_ONE_OF_TWO = 2;
+      // Others are known there, and all of them are gone too.
+      SHARED_BOTH_LOST = 3;
+      // It has a partner there, and where that is isn't known.
+      SHARED_PARTNER_UNKNOWN = 4;
+    }
+  }
+
+  message Router {
+    Machine machine = 1;
+    // The next hop of its default route is in this VLAN, and was seen on the day that the router was last read.
+    bool default_route = 2;
+  }
+
+  message Machines {
+    uint32 switches = 1;
+    uint32 access_points = 2;
+    // Critical ones first, up to 200. Those that only may lose it come last, and have way_unknown.
+    repeated Machine list = 3;
+    // How many more may lose it. They aren't in the numbers above.
+    uint32 may_switches = 4;
+    uint32 may_access_points = 5;
+  }
+
+  message Wifi {
+    string name = 1;
+    // For all of the VLAN, the access points that have it. For one port, those that lose their way into the VLAN.
+    Machines on = 2;
+  }
+
+  message Scope {
+    string network = 1;
+    uint32 given_out = 2;
+  }
+
+  // QuietPorts are ports that are up and have the VLAN, with a machine on them that nobody has seen in it.
+  message QuietPorts {
+    uint32 ports = 1;
+    // Machines with several VLANs first, up to 50.
+    repeated QuietPort list = 2;
+
+    message QuietPort {
+      Named switch = 1;
+      string port = 2;
+      Device device = 3;
+    }
+  }
+
+  // Part is another connected part of a VLAN with the same number.
+  message Part {
+    // One of its switches in the inventory, to ask there.
+    Named switch = 1;
+    repeated Named sites = 2;
+    uint32 devices = 3;
+  }
 
   message Device {
     Named device = 1;
@@ -283,6 +439,37 @@ message WhatIfPulledResponse {
     // What kind of device it is, as in the inventory. Empty if that isn't known.
     string type = 5;
     repeated uint32 vlans = 6;
+    // These are only set if a VLAN was asked about.
+    Fate fate = 7;
+    // The VLANs that it keeps.
+    repeated uint32 keeps = 8;
+    // Its port has the VLAN tagged.
+    bool tagged = 9;
+    // Its address in the VLAN.
+    string address = 10;
+    // What it offers to others there.
+    repeated Service services = 11;
+
+    enum Fate {
+      FATE_UNSPECIFIED = 0;
+      FATE_CUT_OFF = 1;
+      // It keeps another network.
+      FATE_LOSES = 2;
+      // What else it has isn't known.
+      FATE_LOSES_REST_UNKNOWN = 3;
+      FATE_MAY_LOSE = 4;
+    }
+
+    enum Service {
+      SERVICE_UNSPECIFIED = 0;
+      SERVICE_DHCP = 1;
+      SERVICE_DNS = 2;
+      SERVICE_DIRECTORY = 3;
+      SERVICE_SIGN_IN = 4;
+      SERVICE_FILES = 5;
+      SERVICE_DATABASE = 6;
+      SERVICE_WEB = 7;
+    }
   }
 
   message Kind {
@@ -315,6 +502,10 @@ message WhatIfPulledResponse {
     // The node that through is, and the switch in the inventory that the ports are on.
     string through_node_id = 13;
     string ports_device_id = 14;
+    // If a VLAN was asked about: of the devices, how many keep another network, or may.
+    uint32 lose = 15;
+    // With two_parts, 1 or 2: the smaller part first.
+    uint32 part = 16;
   }
 
   message Gateway {
@@ -340,6 +531,8 @@ message WhatIfPulledResponse {
     // The networks for which it's only taken for the gateway: nobody names one there, and it says that it routes
     // and has addresses in several networks.
     repeated string guessed_for = 12;
+    // Itself in the inventory. Empty if it isn't there.
+    string device_id = 13;
   }
 
   message Machine {
@@ -370,6 +563,8 @@ message WhatIfPulledResponse {
     string on_device_id = 15;
     // The VLANs on that port, up to 20.
     repeated uint32 vlans = 16;
+    // If a VLAN was asked about: the address that it's read at. For a router, its address in the VLAN.
+    string address = 17;
   }
 
   message Way {
@@ -441,6 +636,10 @@ message WhatIfPulledResponse {
     repeated string switches = 4;
     // As for a machine. Then unknown is set, too.
     string through = 5;
+    // If a VLAN was asked about: its own address isn't in it, so it only wouldn't hear the VLAN any more.
+    bool only_hears = 6;
+    // No other eye hears that VLAN.
+    bool only_one = 7;
   }
 
   message Lag {

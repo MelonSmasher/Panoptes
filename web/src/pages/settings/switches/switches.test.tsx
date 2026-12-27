@@ -856,6 +856,20 @@ test("a switch behind a router was replaced, and is read on once somebody says s
   expect(switchReplaced).toHaveBeenCalledWith("switch_office");
 });
 
+test("other hardware may be at the address of a switch, and its entry says when that's decided", async () => {
+  const sample = createSampleSettings();
+  const list = await sample.switches();
+  const decides = new Date();
+  decides.setDate(decides.getDate() + 1);
+  decides.setHours(0, 20, 0, 0);
+  const now = list.map((s) => (s.id === "switch_office" ? { ...s, decides } : s.id === "switch_west" ? { ...s, decides: new Date(Date.now() - 60_000) } : s));
+  renderSettings("/settings/switches", { api: { ...sample, switches: async () => now } });
+  const says = "Other hardware may be at its address. Panoptes decides at ";
+  expect(within(await row("sw-office")).getByText((_, e) => e?.tagName === "P" && /^Other hardware may be at its address\. Panoptes decides at 12:20\sAM\.$/.test(e.textContent ?? ""))).toBeTruthy();
+  expect((await row("sw-west")).textContent).toContain(`${says}the next reading.`);
+  expect((await row("sw-warehouse")).textContent).not.toContain(says);
+});
+
 describe("on the way from a community string to SNMPv3", () => {
   const mac = "00:00:5e:00:53:01";
   const show = async () => {

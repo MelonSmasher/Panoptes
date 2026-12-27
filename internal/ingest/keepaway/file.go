@@ -14,8 +14,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -29,6 +31,8 @@ type File struct {
 	Dir string
 	// patience is how long Restore waits for the disk. Default 10 seconds.
 	patience time.Duration
+	// nobody says that nobody can have said anything since the database was restored, because nothing has started yet.
+	nobody bool
 	// ending is what comes after the organization in its name. Default ".limits".
 	ending string
 }
@@ -50,10 +54,15 @@ type section struct {
 	// unless that gets no earlier time.
 	Clock time.Time `json:"clock"`
 	// Restored is the newest restore of the database that this has been brought back into.
-	Restored time.Time        `json:"restored,omitzero"`
-	Is       map[string]entry `json:"is"`
+	Restored time.Time `json:"restored,omitzero"`
+	// Restores are all that it knows of, by when it was brought back after them. An older version may have done others in between. A file from a version that
+	// only noted the newest one has none, not even an empty list.
+	Restores map[string]time.Time `json:"restores"`
+	Is       map[string]entry     `json:"is"`
 	// Gone is when somebody has taken something away. Only what's in here is taken away by a restore.
 	Gone map[string]time.Time `json:"gone,omitempty"`
+	// Nowhere has the places of those, unless something is there again. If a backup has another one there, somebody has taken that away as well.
+	Nowhere map[string]time.Time `json:"nowhere,omitempty"`
 }
 
 type entry struct {
@@ -63,6 +72,11 @@ type entry struct {
 	// As is what a restore could make of it, if that's something else: the backup may not know the eye, say. Another backup can. Until somebody
 	// changes it, Is counts.
 	As json.RawMessage `json:"as,omitempty"`
+	// Words is how often people have said something about it in the log of changes that the backup had. One more is a new word, whatever the clock says.
+	Words int `json:"words,omitempty"`
+	// Behind says that the clock had gone back when this was noted. A backup can seem to be from after it, and be from before. So whatever is stricter counts
+	// then.
+	Behind bool `json:"behind,omitempty"`
 	// Lost says that the database doesn't have it, though nobody has taken it away. That's so after a restore, if the backup doesn't have what it's
 	// about. Another backup can.
 	Lost bool `json:"lost,omitempty"`
@@ -240,7 +254,7 @@ func (f File) sync(ctx context.Context, pool *pgxpool.Pool, org string, replayed
 		if err != nil {
 			return err
 		}
-		last, err := lastRestore(ctx, tx, org)
+		all, err := restoresOf(ctx, tx, org)
 		if err != nil {
 			return err
 		}
@@ -251,20 +265,41 @@ func (f File) sync(ctx context.Context, pool *pgxpool.Pool, org string, replayed
 		if !ok && other != nil {
 			was.kinds = other
 		}
+		// If the clock was ahead once, the log of changes has times from then.
+		var logged time.Time
+		if err := tx.QueryRow(ctx, `SELECT coalesce(max(at), 'epoch') FROM audit_log WHERE org_id = $1`, org).Scan(&logged); err != nil {
+			return fmt.Errorf("keepaway: %w", err)
+		}
 		is, changed := contents{kinds: map[string]*section{}, others: was.others}, !ok
 		for _, k := range kinds {
 			s := was.kinds[k.name]
-			behind := last.unknownTo(s)
-			if behind && s != nil && !replayed {
+			last := all.unknownTo(s)
+			last.nobody = f.nobody
+			if last.unknown && s != nil && !replayed {
 				return errNotReplayed
 			}
-			next, err := k.look(ctx, tx, org, s, last, behind)
+			next, err := k.look(ctx, tx, org, s, last, logged)
 			if err != nil {
 				return err
 			}
-			next.Checked, next.Restored, next.Clock = checked.UTC(), last.at.UTC(), checked.UTC()
+			if !ok || s == nil { // whatever the log of changes has from before the file, or from before this kind was in there
+				if err := k.takenBefore(ctx, tx, org, next); err != nil {
+					return err
+				}
+			}
+			next.Checked, next.Restored, next.Clock, next.Restores = checked.UTC(), last.at.UTC(), checked.UTC(), map[string]time.Time{}
 			if s != nil {
 				next.Clock = later(next.Clock, s.Clock)
+				maps.Copy(next.Restores, s.Restores)
+			}
+			for n, name := range all.names() {
+				if _, known := next.Restores[name]; known {
+					continue
+				}
+				next.Restores[name] = checked.UTC()
+				if !ok && n < len(all)-1 { // that was on another host, which has looked at its own file then
+					next.Restores[name] = all[n].At.UTC()
+				}
 			}
 			same, err := next.same(s)
 			if err != nil {
@@ -321,39 +356,109 @@ func later(a, b time.Time) time.Time {
 	return b
 }
 
-// restore is the newest one of an installation. All of it is zero if there was none.
+// restore is what has become of an installation since a part of the file was written. All of it is zero if it was never restored.
 type restore struct {
-	// at is when it was, and backup when the backup was made.
+	// at is when the newest one was, and backup when the backup was made. If the file doesn't know several, an older version has done them, and nobody has
+	// looked at the file in between. Then it's the oldest of their backups: whatever was made of that since doesn't know what people had said before.
 	at, backup time.Time
-	// since is the later of the two: what the log of changes has from after that, people have done in this database.
-	since time.Time
+	// since is when people could say something in this database again, and nobody says that they haven't yet: nothing has started.
+	since  time.Time
+	nobody bool
 	// sure says that the clock was right, as far as anybody can tell.
 	sure bool
+	// unknown says that the file doesn't know it, and several that there's more than one that it doesn't know.
+	unknown, several bool
 }
 
-// longAgo is when a backup was made if nobody knows. Then whatever the file has is newer.
+// longAgo is when a backup was made if nobody knows. Then whatever the file has is newer, unless the backup's own log of changes has it later.
 var longAgo = time.Unix(0, 0).UTC()
 
-func lastRestore(ctx context.Context, tx pgx.Tx, org string) (r restore, err error) {
-	rows, _ := tx.Query(ctx, `SELECT restored_at, backup_from FROM restores WHERE org_id = $1 ORDER BY restored_at DESC LIMIT 1`, org)
-	if _, err := pgx.ForEachRow(rows, []any{&r.at, &r.backup}, func() error { return nil }); err != nil {
-		return r, fmt.Errorf("keepaway: reading when the database was restored: %w", err)
+// restores are all that the database knows of, the newest one last.
+type restores []struct {
+	At, Backup time.Time
+	// ID is empty if an older version has done it. Two can have the same time, if the clock was ahead once.
+	ID string
+}
+
+func restoresOf(ctx context.Context, tx pgx.Tx, org string) (restores, error) {
+	rows, _ := tx.Query(ctx, `SELECT restored_at, backup_from, coalesce(replay_id::text, '') FROM restores WHERE org_id = $1 ORDER BY restored_at, replay_id NULLS FIRST`, org)
+	all := restores{}
+	var at, backup time.Time
+	var id string
+	if _, err := pgx.ForEachRow(rows, []any{&at, &backup, &id}, func() error {
+		all = append(all, struct {
+			At, Backup time.Time
+			ID         string
+		}{at, backup, id})
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("keepaway: reading when the database was restored: %w", err)
 	}
-	r.since, r.sure = later(r.at, r.backup), !r.backup.After(r.at)
+	return all, nil
+}
+
+// names are what the file calls them.
+func (all restores) names() []string {
+	names := []string{}
+	for _, r := range all {
+		names = append(names, strings.TrimSpace(r.At.UTC().Format(time.RFC3339Nano)+" "+r.ID))
+	}
+	return names
+}
+
+// unknownTo returns what has become of the database since a part of the file was written, or if there's no such part yet.
+func (all restores) unknownTo(s *section) (r restore) {
+	if len(all) == 0 {
+		return r
+	}
+	last := len(all) - 1
+	var news restores
+	switch {
+	case s == nil:
+		news = all[last:]
+	case s.Restores != nil:
+		names := all.names()
+		if _, known := s.Restores[names[last]]; known {
+			break
+		}
+		for n, name := range names {
+			// A backup from between an older version's restore and the next start of this one doesn't have what was brought back then.
+			if at, known := s.Restores[name]; !known || at.After(all[last].Backup) {
+				news = append(news, all[n])
+			}
+		}
+	case !s.Restored.Equal(all[last].At):
+		for _, one := range all {
+			if one.At.After(s.Restored) {
+				news = append(news, one)
+			}
+		}
+		if news == nil {
+			news = all[last:]
+		}
+	}
+	r = restore{at: all[last].At, sure: true, unknown: len(news) > 0, several: len(news) > 1}
+	if !r.unknown {
+		news = all[last:]
+	}
+	for n, one := range news {
+		r.sure = r.sure && !one.Backup.After(one.At) // nobody restores a backup from the future, so the clock was wrong at one of the two
+		if since := later(one.At, one.Backup); n == 0 || since.Before(r.since) {
+			r.since = since
+		}
+		if n == 0 || one.Backup.Before(r.backup) {
+			r.backup = one.Backup
+		}
+	}
 	if !r.sure {
-		r.backup = longAgo // nobody restores a backup from the future, so the clock was wrong at one of the two
+		r.backup = longAgo
 	}
-	return r, nil
+	return r
 }
 
-// unknownTo says whether the database was restored, and a part of the file doesn't know. It goes by which restore it was, and not by which came first:
-// the clock can have been wrong.
-func (r restore) unknownTo(s *section) bool {
-	return !r.at.IsZero() && (s == nil || !s.Restored.Equal(r.at))
-}
-
-// look returns what to write down for one kind. was is what the file has, or nil. behind says that the database was restored since that was written.
-func (k kind) look(ctx context.Context, tx pgx.Tx, org string, was *section, last restore, behind bool) (*section, error) {
+// look returns what to write down for one kind. was is what the file has, or nil, and last what has become of the database since that was written. logged
+// is the latest time in the log of changes.
+func (k kind) look(ctx context.Context, tx pgx.Tx, org string, was *section, last restore, logged time.Time) (*section, error) {
 	if was == nil {
 		was = &section{}
 	}
@@ -371,11 +476,21 @@ func (k kind) look(ctx context.Context, tx pgx.Tx, org string, was *section, las
 	if h.taken, err = k.logged(ctx, tx, org, k.takes, time.Time{}, missing, false); err != nil {
 		return nil, err
 	}
-	if behind {
+	if last.unknown {
 		h.backup = last.backup
 	}
-	if behind || was.partly() {
-		if h.said, err = k.saidSince(ctx, tx, org, last.since, now); err != nil {
+	if last.unknown || logged.After(was.Checked) {
+		if h.knows, err = k.knows(ctx, tx, org, now); err != nil {
+			return nil, err
+		}
+	}
+	if last.unknown || was.partly() {
+		if h.words, err = k.words(ctx, tx, org, now); err != nil {
+			return nil, err
+		}
+	}
+	if last.unknown {
+		if h.said, err = k.saidSince(ctx, tx, org, was, last, now); err != nil {
 			return nil, err
 		}
 	}
@@ -383,7 +498,8 @@ func (k kind) look(ctx context.Context, tx pgx.Tx, org string, was *section, las
 		return nil, fmt.Errorf("keepaway: %w", err)
 	}
 	// The clock can have gone back. What's new is newer than all that's there, all the same.
-	h.at = later(h.at, was.newest()).UTC()
+	newest := later(logged, was.newest())
+	h.at, h.behind = later(h.at, newest).UTC(), newest.After(h.at)
 	return k.merge(was, now, h), nil
 }
 
@@ -391,10 +507,16 @@ func (k kind) look(ctx context.Context, tx pgx.Tx, org string, was *section, las
 type how struct {
 	// at is now: everything that was read is from before this. If a backup was made in between, the file counts, and it's the same.
 	at time.Time
+	// behind says that the clock shows less than it has before.
+	behind bool
 	// backup is when the backup was made that the database was restored from since the file was written, or zero.
 	backup time.Time
 	// said is what people have changed since the last restore, and taken what they have last taken away, whenever that was: the file may not know it.
 	said, taken map[string]time.Time
+	// knows is when people have last said something about it by the backup's log of changes. That's later than in the file if the disk was away.
+	knows map[string]time.Time
+	// words is how often they've said something about it, by the log of changes that's there now.
+	words map[string]int
 }
 
 // takenAway says whether people have taken it away since the file has it. Without a restore, there's no doubt about that if the log of changes has it at
@@ -406,30 +528,42 @@ func (e entry) takenAway(taken map[string]time.Time, key string, restored bool) 
 
 // merge returns what to write down for one kind: was is what the file has, and now what the database has.
 func (k kind) merge(was *section, now map[string]json.RawMessage, h how) *section {
-	is := &section{Is: map[string]entry{}, Gone: map[string]time.Time{}}
+	is := &section{Is: map[string]entry{}, Gone: map[string]time.Time{}, Nowhere: map[string]time.Time{}}
+	maps.Copy(is.Nowhere, was.Nowhere)
 	restored := !h.backup.IsZero()
 	for key, value := range now {
 		e, known := was.Is[key]
 		_, said := h.said[key]
+		if !restored && e.As != nil {
+			said = h.words[key] > e.Words || !k.saidAt(value).Equal(k.saidAt(e.As))
+		}
+		again := k.madeAgainAt(was, value, now)
+		gone, taken := was.Gone[key]
 		switch {
+		case taken && k.fallen != nil && restored && !said && gone.After(h.backup):
+			e = entry{At: gone, Is: k.fallen(value), As: value, Words: h.words[key]}
+		case restored && !said && again.After(h.backup) && (!known || again.After(e.At)):
+			// Somebody has made it again since the backup, so it's as that one says, see inPlaceOf. That's the newest word on it, and the other one goes.
+			e = entry{At: later(again, k.saidAt(value)).UTC(), Is: value}
 		case known && sameAs(e.Is, value):
-			e.Is, e.As, e.Lost = value, nil, false
+			// If the disk was away, somebody can have changed it, and changed it back.
+			e = entry{At: later(e.At, h.knows[key]).UTC(), Is: value, Behind: e.Behind}
 		case known && !restored && e.As != nil && !said:
 			// Nobody has said anything about it since the restore. If it's different all the same, we've done that ourselves, unless somebody has entered
 			// a login again. Then a backup from before that is an older one.
 			if k.again != nil {
 				if is, again := k.again(e.Is, e.As, value); again {
-					e.Is, e.At = is, h.at
+					e.Is, e.At, e.Behind = is, h.at, h.behind
 				}
 			}
 			e.As = value
-		case known && restored && !said && e.At.After(h.backup):
+		case known && restored && !said && (e.At.After(h.backup) || e.Behind) && !h.knows[key].After(e.At):
 			// The backup couldn't take all of it. That's no newer word on it.
-			e.As, e.Lost = value, false
+			e.As, e.Words, e.Lost = value, h.words[key], false
 		case restored && !said:
-			e = entry{At: later(h.backup, k.saidAt(value)).UTC(), Is: value} // a restore can have put it there
+			e = entry{At: later(later(h.backup, k.saidAt(value)), h.knows[key]).UTC(), Is: value} // a restore can have put it there
 		default:
-			e = entry{At: h.at, Is: value}
+			e = entry{At: h.at, Is: value, Behind: h.behind}
 		}
 		is.Is[key] = e
 	}
@@ -444,15 +578,26 @@ func (k kind) merge(was *section, now map[string]json.RawMessage, h how) *sectio
 		}
 		switch at, taken := e.takenAway(h.taken, key, restored); {
 		case taken && restored:
-			is.Gone[key] = at.UTC()
+			is.gone(k, key, e, at.UTC())
 		case taken, len(k.takes) == 0 && !k.stays && !restored && !e.Lost:
-			is.Gone[key] = h.at
+			is.gone(k, key, e, h.at)
 		case !k.another(e.Is, now):
 			e.As, e.Lost = nil, true
 			is.Is[key] = e
 		}
 	}
+	for _, value := range now {
+		delete(is.Nowhere, k.placeOf(value))
+	}
 	return is
+}
+
+// gone notes that somebody has taken it away.
+func (s *section) gone(k kind, key string, e entry, at time.Time) {
+	s.Gone[key] = at
+	if place := k.placeOf(e.Is); place != "" && len(k.takes) > 0 { // otherwise, it can also have gone with something else
+		s.Nowhere[place] = at
+	}
 }
 
 // sameAs says whether two values are the same, in whatever order they're written.
@@ -465,24 +610,40 @@ func (k kind) another(is json.RawMessage, now map[string]json.RawMessage) bool {
 	if len(k.place) == 0 {
 		return false
 	}
-	of := func(raw json.RawMessage) string {
-		var all map[string]json.RawMessage
-		if json.Unmarshal(raw, &all) != nil {
-			return ""
-		}
-		var place []byte
-		for _, field := range k.place {
-			place = append(append(place, all[field]...), ' ')
-		}
-		return string(place)
-	}
-	its := of(is)
+	its := k.placeOf(is)
 	for _, other := range now {
-		if of(other) == its {
+		if k.placeOf(other) == its {
 			return true
 		}
 	}
 	return false
+}
+
+// madeAgainAt is when somebody has last said something about what the file has in the same place, if the database doesn't have that one.
+func (k kind) madeAgainAt(was *section, value json.RawMessage, now map[string]json.RawMessage) (at time.Time) {
+	place := k.placeOf(value)
+	for key, e := range was.Is {
+		if _, there := now[key]; !there && place != "" && k.placeOf(e.Is) == place {
+			at = later(at, e.At)
+		}
+	}
+	return at
+}
+
+// placeOf is where it is, or nothing if it doesn't say so.
+func (k kind) placeOf(is json.RawMessage) string {
+	var all map[string]json.RawMessage
+	if json.Unmarshal(is, &all) != nil {
+		return ""
+	}
+	var place []byte
+	for _, field := range k.place {
+		if all[field] == nil {
+			return ""
+		}
+		place = append(append(place, all[field]...), ' ')
+	}
+	return string(place)
 }
 
 // settle has the database write times and lengths of time the same way for everybody, and not wait forever.

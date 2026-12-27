@@ -16,6 +16,9 @@ const besides: Record<number, Partial<Stretch>> = {
 };
 
 const sam = { id: "user_sam", name: "sam" };
+/** What DHCP gives to devices there. See the sample of its servers. */
+const givenBy: Record<string, Record<number, "gateway" | "dns_server">> = { range_office: { 11: "dns_server" }, range_warehouse: { 1: "gateway" } };
+
 const within = (host: number, { first, last }: Span) => host >= hostOf(first) && host <= hostOf(last);
 
 /** What people have said. It's by the range's ID, and lasts until the page is loaded again. */
@@ -54,6 +57,8 @@ export function sampleRange(ranges: RangeOccupancy[], devices: SampleDevice[], i
   const { cidr, site, space } = range;
   const net = cidr.replace(/\d+\/\d+$/, "");
   const date = (ago: number) => new Date(now - ago * day).toISOString().slice(0, 10);
+  // There, only the server says it.
+  const byList = id === "range_warehouse" ? { spans: [{ first: `${net}10`, last: `${net}209` }], servers: ["DHCP East"], others: [] } : undefined;
   const stretches: Stretch[] = [];
   for (let host = 0; host < 256; host++) {
     const ip = `${net}${host}`;
@@ -63,19 +68,21 @@ export function sampleRange(ranges: RangeOccupancy[], devices: SampleDevice[], i
     const more = besides[host];
     const kept = said.of(id).find((k) => within(host, k));
     const reservation = kept && { id: kept.id, first: kept.first, last: kept.last, purpose: kept.purpose, by: kept.by, at: kept.at };
-    const byDhcp = said.dhcp.get(id)?.spans.some((s) => within(host, s));
+    const byDhcp = (said.dhcp.get(id) ?? byList)?.spans.some((s) => within(host, s));
     const excluded = host >= 248 && host <= 251;
+    const givenAs = givenBy[id]?.[host];
     let one: Stretch;
     if (last && (last.open || now - last.seen.getTime() < windowDays * day || !said.gone.has(`${id} ${ip}`))) {
       const state: AddressState = last.open || now - last.seen.getTime() < windowDays * day ? "in_use" : "had";
       one = { ...base, state, holder: state === "in_use" ? "device" : undefined, who: { id: last.d.id, name: last.d.name ?? "" }, mac: last.d.macs[0]?.mac, lastSeen: last.seen, remembered: last.open ? last.d.remembered : undefined };
-    } else if (reservation) one = { ...base, state: "reserved" };
+    } else if (givenAs) one = { ...base, state: "unsure", doubt: givenAs };
+    else if (reservation) one = { ...base, state: "reserved" };
     else if (byDhcp && more?.state !== "in_use") one = { ...base, state: "dhcp" };
     else if (more) one = { ...base, state: "unsure", ...more, on: date(Number(more.on)) };
     else if (excluded) one = { ...base, state: "unsure", doubt: "left_out" };
     else {
       const noHost = host === 0 || host === 255;
-      const looksFree = !noHost && host < 128 && said.dhcp.has(id);
+      const looksFree = !noHost && host < 128 && (said.dhcp.has(id) || byList !== undefined);
       one = { ...base, state: "silent", since: date(host < 128 ? 41 : 12), daysLooked: host < 128 ? 35 : 13, longestGap: host < 128 ? 4 : 0, noHost: noHost || undefined, looksFree: looksFree || undefined, freeSince: looksFree ? date(41) : undefined };
     }
     if (reservation) one.reservation = reservation;
@@ -84,6 +91,6 @@ export function sampleRange(ranges: RangeOccupancy[], devices: SampleDevice[], i
     else stretches.push(one);
   }
   const count = (state: AddressState) => stretches.filter((s) => s.state === state).reduce((all, s) => all + Number(s.last.split(".")[3]) - Number(s.first.split(".")[3]) + 1, 0);
-  const lacks: RangeAddresses["lacks"] = said.dhcp.has(id) ? [] : ["dhcp_unknown"];
-  return { cidr, site, space, windowDays, block: cidr, dhcpPart: said.dhcp.get(id), dhcpHeard: id === "range_lab" ? undefined : { first: `${net}100`, last: `${net}180` }, lacks, daysLeft: 0, allReachable: said.reach.get(id), reliedOnReach: false, routed: false, blocks: [{ cidr, in_use: count("in_use"), had: count("had"), reserved: count("reserved"), dhcp: count("dhcp"), unsure: count("unsure"), silent: count("silent") }], stretches };
+  const lacks: RangeAddresses["lacks"] = said.dhcp.has(id) || byList ? [] : ["dhcp_unknown"];
+  return { cidr, site, space, windowDays, block: cidr, dhcpPart: said.dhcp.get(id), dhcpListed: said.dhcp.has(id) ? undefined : byList, dhcpHeard: id === "range_lab" ? undefined : { first: `${net}100`, last: `${net}180` }, lacks, daysLeft: 0, allReachable: said.reach.get(id), reliedOnReach: false, routed: false, blocks: [{ cidr, in_use: count("in_use"), had: count("had"), reserved: count("reserved"), dhcp: count("dhcp"), unsure: count("unsure"), silent: count("silent") }], stretches };
 }

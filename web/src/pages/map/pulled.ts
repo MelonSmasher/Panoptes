@@ -8,17 +8,17 @@ import { devicesOf } from "../search/parts/names";
 import type { Pulled, PulledDevice, PulledGroup, PulledMachine, PulledWay } from "./data/types";
 
 /** Names in a sentence. The rest is counted. */
-function names(all: string[], more = "more", most = 3): string {
+export function names(all: string[], more = "more", most = 3): string {
   const shown = all.length > most ? [...all.slice(0, most - 1), `${(all.length - most + 1).toLocaleString("en")} ${more}`] : all;
   return list(shown.map(visible));
 }
 
-const nameOf = (m: { name: string; kind: PulledMachine["kind"] }) => m.name || (m.kind === "access_point" ? "an access point" : "a switch");
-const it = (n: number, one: string, many: string) => (n === 1 ? one : many);
-const isPoint = (m: PulledMachine) => m.kind === "access_point";
+export const nameOf = (m: { name: string; kind: PulledMachine["kind"] }) => m.name || (m.kind === "access_point" ? "an access point" : "a switch");
+export const it = (n: number, one: string, many: string) => (n === 1 ? one : many);
+export const isPoint = (m: PulledMachine) => m.kind === "access_point";
 
 /** Nobody knows who's on it. For access points, that's said in words of its own. */
-const doesntSay = (m: PulledMachine) => !isPoint(m) && !m.read && !m.stale;
+export const doesntSay = (m: PulledMachine) => !isPoint(m) && !m.read && !m.stale;
 
 /** Those that this goes by, and that can't say who's on them: nobody reads them, or they've stopped answering. */
 const silent = (p: Pulled) => [...p.behind.filter((m) => m.picked), ...p.goesBy].filter((m) => doesntSay(m) || m.stale);
@@ -37,14 +37,16 @@ const onlyWay = (p: Pulled) => p.stpBlocked === true && (machines(p, true).lengt
 function who(p: Pulled, may: boolean): string | undefined {
   const all = machines(p, may);
   const switches = all.filter((m) => !isPoint(m));
-  const points = all.length - switches.length;
+  const points = all.filter(isPoint);
   const devices = may ? doubtful(p) : p.devices;
   const eyes = p.eyes.filter((e) => (may ? e.unknown && e.notRead : !e.unknown));
-  const named = switches.length <= 2 ? switches.map((m) => visible(nameOf(m))) : [];
+  // Up to two switches have their names here, and an access point if it's the only one.
+  const alone = switches.length <= 2 && points.length === 1 && points[0]!.name !== "";
+  const named = switches.length <= 2 ? [...switches, ...(alone ? points : [])].map((m) => visible(nameOf(m))) : [];
   const parts = [
     ...named,
     ...(devices > 0 ? [`${!may && (p.atLeast || p.sideUnknown) ? "at least " : ""}${counted(devices, "device")}`] : []),
-    ...(points > 0 ? [counted(points, "access point")] : []),
+    ...(points.length > 0 && !alone ? [counted(points.length, "access point")] : []),
     ...(switches.length > 2 ? [counted(switches.length, "switch", "switches")] : []),
   ];
   if (parts.length === 0) parts.push(...(eyes.length > 2 ? [counted(eyes.length, "eye")] : eyes.map((e) => visible(e.name))));
@@ -55,7 +57,7 @@ function who(p: Pulled, may: boolean): string | undefined {
 }
 
 /** "9 devices and 3 access points", and with more of them, a comma between the others. */
-const enumerate = (parts: string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
+export const enumerate = (parts: string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
 
 /** What comes of it, in one line. */
 export function headline(p: Pulled): string {
@@ -198,6 +200,7 @@ export function rowsOf(p: Pulled): Row[] {
       for (const g of groups) left.delete(g);
       const may = groups[0]?.may ?? Boolean(m.wayUnknown);
       const devices = groups.reduce((n, g) => n + g.devices, 0);
+      const at = m.port && !m.picked ? { port: m.port, on: m.on, device: m.onDevice } : socketOf(groups, m.picked ? "" : m.device);
       const notes = [
         ...(isPoint(m) ? ["Access point"] : []),
         devices > 0 ? whatTheyAre(devices, sum(groups.flatMap((g) => g.kinds))) : isPoint(m) ? "nobody seen on it" : doesntSay(m) ? "" : "Nobody on it",
@@ -206,14 +209,15 @@ export function rowsOf(p: Pulled): Row[] {
       ].filter(Boolean);
       rows.push({
         key: `${m.node} ${may}`, name: m.picked ? `Plugged into ${nameOf(m)}` : nameOf(m), device: m.device, portsOf: groups[0]?.portsOf ?? "", portsOn: groups[0]?.name ?? "", critical: m.critical || criticalIn(groups), may,
-        at: m.port ? { port: m.port, on: m.on, device: m.onDevice } : undefined, what: capital(notes.map((n, i) => (i === 0 ? n : uncapitalOne(n))).join(", ")),
-        vlans: groups.length > 0 ? all(groups.flatMap((g) => g.vlans)) : m.vlans, list: groups.flatMap((g) => g.list), more: groups.reduce((n, g) => n + g.more, 0), query: groups.length === 1 ? groups[0]!.query : "",
+        at, what: capital(notes.map((n, i) => (i === 0 ? n : uncapitalOne(n))).join(", ")),
+        vlans: groups.length > 0 ? all(groups.flatMap((g) => g.vlans)) : m.vlans, list: besides(at, groups), more: groups.reduce((n, g) => n + g.more, 0), query: groups.length === 1 ? groups[0]!.query : "",
       });
     }
   }
   for (const g of left) {
+    const at = socketOf([g], g.through ? g.device : "");
     rows.push({
-      key: `${g.node} ${g.through} ${g.may}`, name: g.through || `Plugged into ${g.name}`, device: g.device, portsOf: g.portsOf, portsOn: g.name, critical: criticalIn([g]), may: g.may, what: whatTheyAre(g.devices, g.kinds), vlans: g.vlans, list: g.list, more: g.more, query: g.query,
+      key: `${g.node} ${g.through} ${g.may}`, name: g.through || `Plugged into ${g.name}`, device: g.device, portsOf: g.portsOf, portsOn: g.name, critical: criticalIn([g]), may: g.may, at, what: whatTheyAre(g.devices, g.kinds), vlans: g.vlans, list: besides(at, [g]), more: g.more, query: g.query,
     });
   }
   for (const e of p.eyes.filter((e) => !e.unknown || e.notRead)) {
@@ -224,8 +228,18 @@ export function rowsOf(p: Pulled): Row[] {
   return rows.toSorted((a, b) => Number(a.may) - Number(b.may) || Number(Boolean(b.critical)) - Number(Boolean(a.critical)) || devices(b) - devices(a));
 }
 
+/** The port that all of them come in by, unless it's one of the machine's own (device). */
+function socketOf(groups: PulledGroup[], device: string): Row["at"] {
+  const [port, ...others] = new Set(groups.flatMap((g) => g.ports));
+  const [first] = groups;
+  return port && others.length === 0 && first && first.portsOf !== device ? { port, on: first.name, device: first.portsOf } : undefined;
+}
+
+/** The devices of a row. A port that the row has already isn't said again with each of them. */
+const besides = (at: Row["at"], groups: PulledGroup[]) => groups.flatMap((g) => g.list.map((d) => (at && d.port === at.port && g.portsOf === at.device ? { ...d, port: "" } : d)));
+
 const criticalIn = (groups: PulledGroup[]) => groups.reduce((n, g) => n + g.list.filter((d) => d.critical).length, 0);
-const uncapitalOne = (note: string) => (/^\d/.test(note) ? note : note.charAt(0).toLowerCase() + note.slice(1));
+export const uncapitalOne = (note: string) => (/^\d/.test(note) ? note : note.charAt(0).toLowerCase() + note.slice(1));
 const all = (vlans: number[]) => [...new Set(vlans)].toSorted((a, b) => a - b);
 
 function sum(kinds: { type: string; devices: number }[]) {

@@ -18,9 +18,6 @@ export const looks: Record<Look, string> = { up: "Up", down: "Down", off: "Switc
 
 export const state = (port: SwitchPort): string => looks[look(port)];
 
-/** The VLANs of frames without a tag. */
-export const untaggedOn = ({ untagged, pvid }: Pick<SwitchPort, "untagged" | "pvid">): number[] => (untagged.length > 0 ? untagged : pvid === undefined ? [] : [pvid]);
-
 /** The switch on a port that nobody reads, by its name if there's only one. */
 export function unreadOn(port: SwitchPort): string {
   const [end, ...others] = otherEnds(port).filter((e) => !e.read);

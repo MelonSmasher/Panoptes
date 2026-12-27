@@ -204,7 +204,7 @@ func (t *tender) tend(ctx context.Context) error {
 		// first says that nothing may be tried unless this has worked.
 		first bool
 	}{
-		{goingOn, t.goOn, false}, {"making networks for gear that was set up by hand", t.makeNetworks, true}, {"looking for gear without an eye", t.noneWithoutAnEye, false}, {"taking gear from its eyes that isn't there any more", t.leaveDisplaced, false}, {"ending tries", t.end, true}, {"finding out what has answered", t.decide, false},
+		{goingOn, t.goOn, false}, {"making networks for gear that was set up by hand", t.makeNetworks, true}, {"looking for gear without an eye", t.noneWithoutAnEye, false}, {"giving other hardware entries of its own", t.giveOwnEntries, false}, {"taking gear from its eyes that isn't there any more", t.leaveDisplaced, false}, {"ending tries", t.end, true}, {"finding out what has answered", t.decide, false},
 		{"finding out who has the history of a stack", t.keepParts, false}, {"pausing logins", t.pause, true}, {"starting tries", t.start, false}, {"reading gear over SNMPv2c by itself", t.sendV2C, false}, {"naming gear by what it calls itself", t.nameByItself, false}, {"forgetting old tries", t.forget, false}, {"asking people", t.tellPeople, false}, {"telling people what's back", t.tellBack, false},
 	} {
 		if after && slices.Contains([]string{goingOn, "making networks for gear that was set up by hand", "starting tries", "reading gear over SNMPv2c by itself"}, step.what) {
@@ -295,7 +295,7 @@ const refusedFor = time.Hour
 func (t *tender) noneWithoutAnEye(ctx context.Context) error {
 	rows, _ := t.tx.Query(ctx, `UPDATE infrastructure_devices d SET poller_eye_id = e.eye_id
 		FROM infrastructure_devices o, LATERAL (SELECT y.eye_id FROM management_networks m JOIN management_network_eyes y USING (org_id, management_network_id)
-			WHERE m.org_id = $1 AND m.address_space_id = o.address_space_id AND m.cidr >>= o.address
+			WHERE m.org_id = $1 AND m.address_space_id = o.address_space_id AND m.cidr >>= o.address AND NOT `+mayuse.Elsewhere("$1", "y.eye_id")+`
 				AND EXISTS (SELECT 1 FROM eye_keys k WHERE k.org_id = $1 AND k.eye_id = y.eye_id AND k.revoked_at IS NULL AND k.approved)
 				-- Nobody has said for a network that was made by itself which eyes get which login. So it's one that has this one there already.
 				AND (NOT m.by_itself OR y.eye_id = coalesce(o.poller_eye_id, o.last_poller_eye_id)
@@ -349,7 +349,7 @@ func (t *tender) noneWithoutAnEye(ctx context.Context) error {
 func (t *tender) leaveDisplaced(ctx context.Context) error {
 	rows, _ := t.tx.Query(ctx, `SELECT n.infrastructure_device_id, n.name, host(n.address), n.address_space_id, n.poller_eye_id, n.other_at IS NOT NULL,
 			EXISTS (SELECT 1 FROM infrastructure_hardware h WHERE h.org_id = n.org_id AND h.infrastructure_device_id = n.infrastructure_device_id AND h.part_since IS NOT NULL)
-		FROM infrastructure_devices n WHERE n.org_id = $1 AND n.displaced_at IS NOT NULL AND n.poller_eye_id IS NOT NULL ORDER BY 1`, t.org)
+		FROM infrastructure_devices n WHERE n.org_id = $1 AND n.by_network AND n.displaced_at IS NOT NULL AND n.poller_eye_id IS NOT NULL ORDER BY 1`, t.org)
 	type gone struct {
 		ID, Name, Address, Space, Eye string
 		Other, Split                  bool

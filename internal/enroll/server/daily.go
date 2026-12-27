@@ -32,6 +32,9 @@ func (c Configs) addDaily(ctx context.Context, tx pgx.Tx, config *enrollv1.EyeCo
 	if err != nil || len(pending) == 0 {
 		return err
 	}
+	if elsewhere, err := mayuse.IsElsewhere(ctx, tx, org, eye); err != nil || elsewhere {
+		return err // whoever has the address there is somebody else
+	}
 	allowed, err := mayuse.Daily(ctx, tx, org, eye)
 	if err != nil {
 		return err

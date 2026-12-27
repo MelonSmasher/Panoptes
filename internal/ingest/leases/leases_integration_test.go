@@ -501,7 +501,7 @@ func TestIntegrationAPartGoesAfterTheCount(t *testing.T) {
 	}
 	p.Part = 2
 	err := pgx.BeginFunc(t.Context(), w.app, func(tx pgx.Tx) error {
-		last, err := part(t.Context(), losePart{tx, w}, "acme", "one", "lan", p, &whole{all: 1}, at(16))
+		last, err := part(t.Context(), losePart{tx, w}, "acme", "one", "lan", p, &whole{all: 1}, at(16), new(time.Time))
 		if last {
 			t.Error("the last part would replace the whole list")
 		}

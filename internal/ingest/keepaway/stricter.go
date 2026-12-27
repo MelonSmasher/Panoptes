@@ -188,6 +188,17 @@ func more() rule {
 	}}
 }
 
+// allOrMore is more, and a word in the place of a list stands for all of them, see withOldLogins.
+func allOrMore() rule {
+	r := more()
+	return rule{pick: func(has, is any) any {
+		if _, word := is.(string); word {
+			return is
+		}
+		return r.pick(has, is)
+	}}
+}
+
 // most is for a choice, from what's least strict to what's most.
 func most(order ...any) rule {
 	return rule{pick: func(has, is any) any {
@@ -229,11 +240,11 @@ var (
 	networkRules = map[string]rule{
 		"space": stays(where), "cidr": stays(where), "site": stays(where), "by_itself": stays("who has made it"), "once": stays("what people were told"),
 		"eyes": stays("one that was replaced is an old one, see reading by itself"), "logins": stays("the same"),
-		"alone": sinceWhen(), "asks": off(false), "goes_on": off(false), "sends_v2c": off(false), "old_logins": more(), "old_eyes": more(),
+		"alone": sinceWhen(), "asks": off(false), "goes_on": off(false), "sends_v2c": off(false), "old_logins": allOrMore(), "old_eyes": more(),
 	}
 
 	gearRules = map[string]rule{
-		"ip": stays(where), "mac": stays(where), "engine_id": stays(where), "wanted": stays(together), "chosen_at": stays(together), "chosen_by": stays(together),
+		"space": stays(where), "about": stays(where), "ip": stays(where), "mac": stays(where), "engine_id": stays(where), "wanted": stays(together), "chosen_at": stays(together), "chosen_by": stays(together),
 		"as_new": always(false),
 		// These are excluded, and somebody wants it read all the same.
 		"despite": {why: together, fresh: func(any, bool) any { return []any{} }},
@@ -245,6 +256,20 @@ var (
 		"login": stays(together), "entered": stays(together), "outdated": stays("it's worked out anew"),
 		"careful_neighbors": most("anyway", "", "never"), "topology_every": interval(), "fdb_every": interval(), "neighbors_every": interval(), "port_health": off(false),
 	}
+
+	visitorRules = map[string]rule{
+		"space": stays(where), "cidr": stays(where), "vlans": more(), "scan": always(false), "names": always(false),
+		"marked": stays("it says whose history is kept, and nobody goes anywhere because of it"),
+	}
+	everyPortRules = map[string]rule{"on": always(false)}
+	cameraRules    = map[string]rule{"allowed": always(false), "by": stays(together), "at": stays(together)}
+	loginRules     = map[string]rule{"name": stays(words), "entered": {pick: func(has, is any) any {
+		if newerThan(is, has) {
+			return is
+		}
+		return has
+	}}}
+	workerRules = map[string]rule{"name": stays(words), "spaces": fewer(true), "sites": stays(together), "choice": stays(together)}
 
 	readingRules = map[string]rule{
 		"eyes": stays(together), "logins": stays(together), "space": stays(where), "cidr": stays(where),
@@ -288,24 +313,82 @@ func (k kind) stricter(has, is map[string]any) map[string]any {
 
 // onlyStricter returns what of the file counts. had is what's in the database. Nothing is taken away, because somebody could go there again.
 func (k kind) onlyStricter(was *section, had map[string]json.RawMessage) (*section, error) {
-	is := &section{Checked: was.Checked, Restored: was.Restored, Is: map[string]entry{}}
-	for key, e := range was.Is {
-		var has map[string]any
-		if raw, there := had[key]; there {
-			has = fields(raw)
-		}
-		counts := k.stricter(has, fields(e.Is))
+	is := &section{Checked: was.Checked, Restored: was.Restored, Restores: was.Restores, Is: map[string]entry{}}
+	note := func(key string, e entry, counts map[string]any) error {
 		if counts == nil {
-			continue
+			return nil
 		}
 		raw, err := json.Marshal(counts)
 		if err != nil {
-			return nil, fmt.Errorf("keepaway: %w", err)
+			return fmt.Errorf("keepaway: %w", err)
 		}
-		is.Is[key] = entry{At: e.At, Is: raw}
+		is.Is[key] = entry{At: later(e.At, is.Is[key].At), Is: raw, Behind: e.Behind}
+		return nil
+	}
+	var again []string
+	for _, key := range slices.Sorted(maps.Keys(was.Is)) {
+		var has map[string]any
+		if raw, there := had[key]; there {
+			has = fields(raw)
+		} else if len(k.inItsPlace(key, was, had)) > 0 {
+			again = append(again, key)
+			continue
+		}
+		if err := note(key, was.Is[key], k.stricter(has, fields(was.Is[key].Is))); err != nil {
+			return nil, err
+		}
+	}
+	for key, at := range was.Gone { // nothing is taken away, but nothing new goes by one of those either
+		if raw, there := had[key]; there && k.fallen != nil {
+			if err := note(key, entry{At: at}, fields(k.fallen(raw))); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for _, key := range again {
+		for _, other := range k.inItsPlace(key, was, had) {
+			has := had[other]
+			if e, there := is.Is[other]; there {
+				has = e.Is
+			}
+			if err := note(other, was.Is[key], k.inPlaceOf(fields(has), fields(was.Is[key].Is))); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return is, nil
 }
+
+// inItsPlace returns what the database has in the place of something that only the file has, unless the file has a newer word on that as well.
+func (k kind) inItsPlace(key string, was *section, now map[string]json.RawMessage) (others []string) {
+	e := was.Is[key]
+	place := k.placeOf(e.Is)
+	for _, other := range slices.Sorted(maps.Keys(now)) {
+		known, there := was.Is[other]
+		if place != "" && other != key && k.placeOf(now[other]) == place && (!there || known.At.Before(e.At)) {
+			others = append(others, other)
+		}
+	}
+	return others
+}
+
+// inPlaceOf returns what's to become of something in the database if somebody has taken it away and made it again since the backup: then the file has it
+// under another key. Only what's stricter counts for the one from the backup. Whatever else is new about it, somebody has to say once more. has is that
+// one, and is the new one. It returns nil if nothing changes.
+func (k kind) inPlaceOf(has, is map[string]any) map[string]any {
+	counts := k.stricter(has, is)
+	if k.madeAgain != nil {
+		if counts == nil {
+			counts = maps.Clone(has)
+		}
+		k.madeAgain(counts)
+	}
+	return counts
+}
+
+// withOldLogins is for a management network. Nobody knows whether the one that was made again has the same login. So all that the one from the backup has
+// are old ones, and nothing new gets them until somebody says which one it is. A word in the place of a list stands for all of them.
+func withOldLogins(counts map[string]any) { counts["old_logins"] = "all" }
 
 // These look at several fields together. counts is what the rules have made of them, and they return what's to become of it, or nil.
 
@@ -326,10 +409,23 @@ func wholeExclusion(has, is, counts map[string]any) map[string]any {
 	return counts
 }
 
-// wholeNetwork is for one that's left alone: nobody asks there either.
-func wholeNetwork(_, _, counts map[string]any) map[string]any {
+// wholeNetwork is for one that's left alone: nobody asks there either. And if it has other logins by now, those from before are old ones, whenever they
+// were entered.
+func wholeNetwork(has, is, counts map[string]any) map[string]any {
 	if counts["alone"] != nil {
 		counts["asks"] = false
+	}
+	was, _ := has["logins"].([]any)
+	now, _ := is["logins"].([]any)
+	old, _ := counts["old_logins"].(map[string]any)
+	if len(now) > 0 && old != nil {
+		old = maps.Clone(old)
+		for _, login := range was {
+			if name, ok := login.(string); ok && !slices.Contains(now, login) {
+				old[name] = "infinity"
+			}
+		}
+		counts["old_logins"] = old
 	}
 	return counts
 }
@@ -364,6 +460,45 @@ func wholeSwitch(has, is, counts map[string]any) map[string]any {
 	}
 	if login, says := is["login"]; says && (login != has["login"] || newerThan(is["entered"], has["entered"])) {
 		counts["login"], counts["entered"] = login, is["entered"]
+	}
+	return counts
+}
+
+// wholeEveryPort is for this organization, and for no other one.
+func wholeEveryPort(has, _, counts map[string]any) map[string]any {
+	if has == nil {
+		return nil
+	}
+	return counts
+}
+
+// wholeCameras is for somebody's no.
+func wholeCameras(has, is, counts map[string]any) map[string]any {
+	if is["allowed"] != false {
+		return nil
+	}
+	counts["by"], counts["at"] = is["by"], is["at"]
+	return counts
+}
+
+// wholeWorker is for one that's for fewer sites. Without any, it's for everything.
+func wholeWorker(has, is, counts map[string]any) map[string]any {
+	was, _ := has["sites"].([]any)
+	now, _ := is["sites"].([]any)
+	if has == nil || len(now) == 0 {
+		return counts
+	}
+	if len(was) > 0 {
+		if now, _ = fewer(true).pick(was, now).([]any); len(now) == 0 { // it's at none of those
+			if is["choice"] == "people" {
+				counts["spaces"] = []any{} // and nobody wants it where it is
+			}
+			return counts
+		}
+	}
+	counts["sites"] = now
+	if is["choice"] == "people" { // or its firewall guard would have it go to others
+		counts["choice"] = "people"
 	}
 	return counts
 }

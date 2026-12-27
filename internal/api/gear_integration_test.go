@@ -261,6 +261,7 @@ func TestIntegrationEditorNameIsNoReasonToSendALogin(t *testing.T) {
 	// 3. Real switch evidenced by its own DHCP hostname "U7-Example" (network evidence, NOT user-given) that an editor also renamed -> MUST qualify.
 	f.device("acme", "real-ap", "active")
 	f.bind("acme", "real-ap", "lan", "10.0.0.42", noon.Add(-time.Hour), "", time.Time{})
+	f.exec(`UPDATE bindings SET mac = '00:00:5e:00:53:42' WHERE org_id = 'acme' AND device_id = 'real-ap' AND closed_at IS NULL`)
 	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '00:00:5e:00:53:42', 'real-ap')`)
 	f.exec(`INSERT INTO device_announcements (org_id, mac, address_space_id, kind, name, said, heard_at)
 		VALUES ('acme', '00:00:5e:00:53:42', 'lan', 'dhcp', '', '{"hostname": "U7-Example"}', now())`)
@@ -316,6 +317,7 @@ func TestIntegrationEditorNameIsNoReasonToSendALogin(t *testing.T) {
 	// A real switch/AP whose user-given name makes the classifier call it a printer must STILL be found by ListGear.
 	f.device("acme", "renamed-to-printer", "active")
 	f.bind("acme", "renamed-to-printer", "lan", "10.0.0.44", noon.Add(-time.Hour), "", time.Time{})
+	f.exec(`UPDATE bindings SET mac = '00:00:5e:00:53:44' WHERE org_id = 'acme' AND device_id = 'renamed-to-printer' AND closed_at IS NULL`)
 	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '00:00:5e:00:53:44', 'renamed-to-printer')`)
 	f.exec(`INSERT INTO device_announcements (org_id, mac, address_space_id, kind, name, said, heard_at)
 		VALUES ('acme', '00:00:5e:00:53:44', 'lan', 'dhcp', '', '{"hostname": "U7-Example"}', now())`)
@@ -332,5 +334,11 @@ func TestIntegrationEditorNameIsNoReasonToSendALogin(t *testing.T) {
 	f.exec(`UPDATE device_types SET network_type = NULL WHERE org_id = 'acme' AND device_id = 'renamed-to-printer'`)
 	if g := got()["10.0.0.44"]; g.GetState() != apiv1.GearState_GEAR_STATE_WAITS || !sure(g) {
 		t.Errorf("pre-upgrade real gear renamed to printer (10.0.0.44) was hidden from ListGear: %v", g)
+	}
+
+	// The same DHCP announcement cannot identify a new occupant of that address.
+	f.exec(`UPDATE bindings SET mac = '00:00:5e:00:53:45' WHERE org_id = 'acme' AND device_id = 'renamed-to-printer' AND closed_at IS NULL`)
+	if g := got()["10.0.0.44"]; sure(g) {
+		t.Errorf("new occupant inherited the previous AP's network evidence: %v", g)
 	}
 }
