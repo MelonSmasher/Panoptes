@@ -164,6 +164,30 @@ func TestIntegrationEveryTimeHasAnAnswer(t *testing.T) {
 	}
 }
 
+// A temporary refusal keeps the previous decision until the device is identified.
+func TestIntegrationSavedPictureChoiceAfterAWrongClock(t *testing.T) {
+	t.Parallel()
+	c := newClocked(t)
+	c.device("waiting")
+	right := c.now
+	c.step(400 * day)
+	c.exec(`INSERT INTO picture_choices (org_id, device_id, kind, allowed, said_by, said_at, revision, waiting_revision, waiting_prior_by, waiting_prior_at)
+		SELECT 'acme', 'waiting', 'camera', false, 'other', $1, id, id, 'owner', $2 FROM (SELECT gen_random_uuid() AS id) r`, c.now, c.now.Add(-time.Hour))
+
+	c.rightAgain(right)
+	c.passes(steadyFor + 4*time.Minute)
+	var prior, refusal time.Time
+	err := c.pool.QueryRow(t.Context(), `SELECT waiting_prior_at, said_at FROM picture_choices
+		WHERE org_id = 'acme' AND device_id = 'waiting' AND kind = 'camera' AND NOT allowed
+			AND waiting_revision = revision AND waiting_prior_by = 'owner'`).Scan(&prior, &refusal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prior.Before(right) || !prior.Before(refusal) || refusal.After(c.now) {
+		t.Errorf("saved decision %v, temporary refusal %v, expected both between %v and %v in order", prior, refusal, right, c.now)
+	}
+}
+
 // The clock was ahead by more than a year, and is right again.
 func TestIntegrationScansAfterAWrongClock(t *testing.T) {
 	t.Parallel()

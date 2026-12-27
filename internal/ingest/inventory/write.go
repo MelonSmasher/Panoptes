@@ -23,8 +23,8 @@ import (
 func (t *Tx) Write(ctx context.Context, ch *identity.Changes) error {
 	// Devices first, because the other rows refer to them.
 	for _, step := range []func(context.Context, *identity.Changes) error{
-		t.writeDevices, t.writeMACs, t.writeNames, t.writeAliases,
-		t.writeAddresses, t.writeBindings, t.writeArchived, t.writePartings, t.writeParted, t.writeAnswers, t.writeSightings, t.writeDays, t.writeRouters,
+		t.writeDevices, t.writeMACs, t.nobodysChoices, t.writeNames, t.writeAliases,
+		t.writeAddresses, t.writeBindings, t.choicesThatWait, t.writeArchived, t.writePartings, t.writeParted, t.writeAnswers, t.writeSightings, t.writeDays, t.writeRouters,
 	} {
 		if err := step(ctx, ch); err != nil {
 			return err
@@ -248,6 +248,7 @@ func deviceIDs(ch *identity.Changes) []string {
 }
 
 func (t *Tx) writeMACs(ctx context.Context, ch *identity.Changes) error {
+	t.newMACs, t.turnedOn = nil, nil
 	if len(ch.Devices) == 0 {
 		return nil
 	}
@@ -298,6 +299,7 @@ func (t *Tx) writeMACs(ctx context.Context, ch *identity.Changes) error {
 	if others > 0 {
 		return fmt.Errorf("%w: %d MACs belong to other devices", ErrConflict, others)
 	}
+	t.newMACs = addedDevs
 	// If a newly owned MAC was earlier bound to a polled device without being in device_macs,
 	// record the parting even if the host is now seen at a different IP and outOf never runs.
 	if len(addedMACs) > 0 {

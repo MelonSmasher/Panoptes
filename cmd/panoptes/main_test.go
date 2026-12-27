@@ -156,3 +156,19 @@ func TestRestorePendingBlocksMigrate(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreStaging(t *testing.T) {
+	t.Parallel()
+	const id = "00000000-0000-4000-9000-000000000322"
+	// The script asks the image before stopping anything. No database or secrets are available yet.
+	if code, out, said := panoptes(t, nil, "migrate", "--restore-staging"); code != 0 || out != "limits-v2\n" {
+		t.Errorf("restore staging query returned %d, %q: %s", code, out, said)
+	}
+	for _, pending := range []string{"", id, "limits-v1-" + id, "limits-v2-" + id + "0"} {
+		// Even with a matching UUID, the previous script stages a bare .limits.backup.
+		env := map[string]string{"PANOPTES_DB_OWNER_URL": "invalid", "PANOPTES_RESTORE_PENDING": pending, "PANOPTES_REPLAY_ID": id, "PANOPTES_RESTORE_FROM": "20261224T120000Z"}
+		if code, _, said := panoptes(t, env, "migrate"); code == 0 || !strings.Contains(said, "restore pending") {
+			t.Errorf("pending %q should have stopped before connecting: %d %s", pending, code, said)
+		}
+	}
+}

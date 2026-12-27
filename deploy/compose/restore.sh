@@ -106,6 +106,11 @@ part settings | tar -C "$stage" --preserve-permissions -xf - 2>/dev/null || die 
 for name in bus roles database; do
 	part "$name" >/dev/null || die "can't open the backup's part $name"
 done
+# Older archives predate this part. Check it before removing anything on this host.
+mkdir -m 0700 -- "$stage/selected"
+if grep -qx limits <<<"$have"; then
+	part limits | tar -C "$stage/selected" -xif - 2>/dev/null || die "can't open the backup's part limits"
+fi
 about() { sed -n "s/^$1=//p" "$stage/about"; }
 [[ $(about format) == 1 ]] || die "this backup is from a newer version, which has its own restore.sh"
 say "it's from $(about made)"
@@ -171,6 +176,65 @@ if ! $replace && [[ -n $(volumes) ]]; then
 	die "this host has data of an installation, without its settings. --replace deletes it and restores this in its place."
 fi
 journal=$(docker volume ls --quiet --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.volume=deletions")
+made=$(about made)
+replay=$(cat /proc/sys/kernel/random/uuid)
+[[ $made =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "Missing backup time. Check the backup before restoring."
+
+# limits_in DIRECTORY: the files that a part "limits" has. Anything else in there is nobody's.
+limits_in() { find "$1" -mindepth 1 -maxdepth 1 -type f -regextype posix-extended -regex '.*/[A-Za-z0-9_-]+\.limits' -print0; }
+# newer_limits: the newest backup next to this one that has what people had excluded, turned off or left alone. If it's newer than this one, and has
+# the same key, it's of this installation, or of a copy. The names of backups sort by time. Each is unpacked into a directory of its own: one that's
+# cut off can leave something behind. tar has its -i for the same reason as in backup.sh.
+newer_limits() {
+	local one into LC_ALL=C
+	while IFS= read -r one; do
+		[[ $one > panoptes-$made.backup ]] || return 1
+		grep -qx limits <<<"$(tar -tf "$(dirname -- "$file")/$one" 2>/dev/null)" || continue
+		into=$stage/limits-$one
+		mkdir -m 0700 -- "$into"
+		tar -xOf "$(dirname -- "$file")/$one" limits 2>/dev/null | program "$key" unseal 2>/dev/null | tar -C "$into" -xif - 2>/dev/null || continue
+		[[ -n $(limits_in "$into" | tr '\0' ' ') ]] || continue
+		echo "$one" && return
+	done < <(find "$(dirname -- "$file")" -maxdepth 1 -type f -regextype posix-extended -regex '.*/panoptes-[0-9]{8}T[0-9]{6}Z\.backup' -printf '%f\n' | LC_ALL=C sort -r)
+	return 1
+}
+# Never overwrite the host's own file. For each organization, use the selected
+# archive only if the newer archive has no file. Tie both sources to this replay
+# so an interrupted restore can't supply another backup's decisions.
+mkdir -m 0700 -- "$stage/put"
+stage_limits() {
+	local one
+	limits_in "$1" >"$stage/limit-files"
+	while IFS= read -rd '' one; do
+		[[ ! -e $stage/put/${one##*/}.backup-$replay ]] || continue
+		install -m 0600 -- "$one" "$stage/put/${one##*/}.$2"
+	done <"$stage/limit-files"
+}
+if newer=$(newer_limits); then
+	stage_limits "$stage/limits-$newer" "backup-$replay"
+fi
+stage_limits "$stage/selected" "selected-$replay"
+staged=$(find "$stage/put" -type f -print -quit)
+
+# A compatible schema says nothing about the names the migrator reads. Ask its
+# image, which can differ from the one opening the backup during a rollback.
+migrator=$(env_file="$stage/.env" compose config --images migrate | grep -E '/panoptes(:|@)' | head -n 1)
+rc=0
+format=$(program_image="$migrator" program "" migrate --restore-staging </dev/null 2>/dev/null) || rc=$?
+if ((rc == 0)) && [[ $format == limits-v2 ]]; then
+	# Older migrators expect just the UUID and will reject this if the image changes after the check.
+	pending=$format-$replay
+elif ((rc == 2)) && [[ ${PANOPTES_ROLLBACK:-} == 1 && -n $journal && -z $staged ]]; then
+	# Earlier releases reject the flag. They could mistake an interrupted
+	# restore's unpaired file for this one, or use partially published files
+	# because they do not know how to recover an interrupted batch.
+	env_file="$stage/.env" in_deletions "$journal" 'left=$(find . -maxdepth 1 \( -name "*.limits.backup" -o -name ".limits-undo" \) -print -quit) && [[ -z $left ]]' ||
+		die "Cannot rule out leftover restrictions from an earlier restore. Use matching versions of restore.sh and the migrator."
+	pending=$replay
+else
+	die "The versions of restore.sh and the migrator must agree on how to restore restrictions. Use matching images before retrying. Nothing has been replaced."
+fi
+unset PANOPTES_RESTORE_PENDING
 if [[ -z $journal ]]; then
 	if [[ -n $(volumes) ]]; then
 		die "The deletions volume is missing. Recover it before replacing this installation. To restore without deletion history, use a new host."
@@ -178,10 +242,7 @@ if [[ -z $journal ]]; then
 	docker volume create --label "com.docker.compose.project=$project" --label com.docker.compose.volume=deletions "${project}_deletions" >/dev/null
 	say "New installation without deletion history. Devices in this backup can return."
 fi
-made=$(about made)
-replay=$(cat /proc/sys/kernel/random/uuid)
-[[ $made =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "Missing backup time. Check the backup before restoring."
-env_file="$stage/.env" set_env PANOPTES_RESTORE_PENDING "$replay"
+env_file="$stage/.env" set_env PANOPTES_RESTORE_PENDING "$pending"
 # Until then, the old installation can have written down what people have said since the backup. If it's gone already, nobody knows.
 stopped=$(docker ps --all --quiet --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=panoptes" |
 	xargs -r docker inspect --format '{{.State.Running}} {{.State.FinishedAt}}' |
@@ -286,31 +347,7 @@ in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\
 # What's read already goes on. If the volume "deletions" has all that people have said since, the replay below brings that back.
 in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('public.gear_tries') IS NOT NULL THEN UPDATE gear_tries SET state = 'dropped', ended_at = statement_timestamp(), put_away = false, why = 'the database was restored from a backup' WHERE state = 'trying'; UPDATE management_networks SET reads_since = NULL, widened_at = statement_timestamp() WHERE reads_since IS NOT NULL; END IF; END \$\$"
 
-# limits_in DIRECTORY: the files that a part "limits" has. Anything else in there is nobody's.
-limits_in() { find "$1" -mindepth 1 -maxdepth 1 -type f -regextype posix-extended -regex '.*/[A-Za-z0-9_-]+\.limits' -print0; }
-# newer_limits: the newest backup next to this one that has what people had excluded, turned off or left alone. If it's newer than this one, and has
-# the same key, it's of this installation, or of a copy. The names of backups sort by time. Each is unpacked into a directory of its own: one that's
-# cut off can leave something behind. tar has its -i for the same reason as in backup.sh.
-newer_limits() {
-	local one into LC_ALL=C
-	while IFS= read -r one; do
-		[[ $one > panoptes-$made.backup ]] || return 1
-		grep -qx limits <<<"$(tar -tf "$(dirname -- "$file")/$one" 2>/dev/null)" || continue
-		into=$stage/limits-$one
-		mkdir -m 0700 -- "$into"
-		tar -xOf "$(dirname -- "$file")/$one" limits 2>/dev/null | program "$key" unseal 2>/dev/null | tar -C "$into" -xif - 2>/dev/null || continue
-		[[ -n $(limits_in "$into" | tr '\0' ' ') ]] || continue
-		echo "$one" && return
-	done < <(find "$(dirname -- "$file")" -maxdepth 1 -type f -regextype posix-extended -regex '.*/panoptes-[0-9]{8}T[0-9]{6}Z\.backup' -printf '%f\n' | LC_ALL=C sort -r)
-	return 1
-}
-# The replay only takes it if this host has none of its own, and never to lift anything.
-if newer=$(newer_limits); then
-	mkdir -m 0700 -- "$stage/put"
-	while IFS= read -rd '' one; do
-		mv -- "$one" "$stage/put/${one##*/}.backup"
-		chmod 0600 -- "$stage/put/${one##*/}.backup"
-	done < <(limits_in "$stage/limits-$newer")
+if [[ -n $staged ]]; then
 	compose up --no-start --no-deps --quiet-pull migrate
 	# With the directory itself: nobody else may look into the volume, also if it's new.
 	tar -C "$stage/put" --owner 65532 --group 65532 --numeric-owner -cf - . | compose cp --archive - migrate:/var/lib/panoptes/deletions
@@ -319,7 +356,7 @@ fi
 # Only Postgres is running. No listeners, workers or search rebuild until
 # migrations, the restore marker and deletion replay have all succeeded.
 say "updating the database and replaying deletions"
-compose run --rm --no-deps -T -e "PANOPTES_RESTORE_FROM=$made" -e "PANOPTES_REPLAY_ID=$replay" -e "PANOPTES_RESTORE_STOPPED=$stopped" migrate 2>&1 | tee "$stage/replay" >&2 ||
+compose run --rm --no-deps -T -e "PANOPTES_RESTORE_PENDING=$pending" -e "PANOPTES_RESTORE_FROM=$made" -e "PANOPTES_REPLAY_ID=$replay" -e "PANOPTES_RESTORE_STOPPED=$stopped" migrate 2>&1 | tee "$stage/replay" >&2 ||
 	die "Restore stopped before startup. Check the database and deletion journal, then repeat restore.sh with --replace. Do not start services by hand."
 
 # Only an explicit rollback may use the older schema. Its timer replays

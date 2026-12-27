@@ -155,6 +155,9 @@ const jobs = `t.job_id IN (SELECT j.job_id FROM enrichment_jobs j WHERE j.org_id
 // withoutMACs takes the MAC addresses out of an alert. They can be in a link as well.
 const withoutMACs = `content = regexp_replace(t.content::text, (SELECT string_agg(replace(m.mac::text, ':', '(?::|%3A)'), '|') FROM alone m), '00:00:00:00:00:00', 'g')::json`
 
+// The owner's choice goes with it. For a borrower, only its ID goes, even if it was the last borrower.
+var waitingOwner = or(device("device_id"), "t.macs && ARRAY(SELECT mac FROM alone)")
+
 // Reasons that several tables have.
 const (
 	ofAnAddress = "about an IP address, whoever has it. It says neither which device nor which MAC address"
@@ -255,6 +258,9 @@ var Stores = append([]Store{
 	goes("doubted_closings", "ports that may have closed", device("device_id"), "device_id", "ip"),
 	goes("enrichment_settings", "how it's scanned", device("device_id"), "device_id"),
 	goes("picture_choices", "whether pictures of its screen or camera are allowed", device("device_id"), "device_id"),
+	goes("waiting_choices", "what was decided about it before a restore, until it's found again", waitingOwner, "device_id", "macs", "places", "vnc", "camera"),
+	changes("waiting_choices", "that another device's restrictions applied to it", `(t.lent || t.applied) && ARRAY(SELECT device_id FROM parts) AND NOT `+waitingOwner,
+		`lent = ARRAY(SELECT d FROM unnest(t.lent) WITH ORDINALITY u (d, n) WHERE d NOT IN (SELECT device_id FROM parts) ORDER BY n), applied = ARRAY(SELECT d FROM unnest(t.applied) WITH ORDINALITY u (d, n) WHERE d NOT IN (SELECT device_id FROM parts) ORDER BY n)`, "lent", "applied"),
 	goes("camera_looks", "what came of asking its camera for a picture", device("device_id"), "device_id"),
 	goes("screen_looks", "what came of looking at its screen", device("device_id"), "device_id", "ip"),
 	goes("own_ports", "the ports that people said are its own", device("device_id"), "device_id"),

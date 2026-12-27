@@ -372,6 +372,43 @@ func TestIntegrationAPartOfAListGoesWithASharedAddress(t *testing.T) {
 	}
 }
 
+func TestIntegrationWaitingChoicesForgetDeletedBorrowers(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.device("acme", "going", "retired", false, 800*day, nil)
+	f.device("acme", "part", "merged", false, 820*day, "going")
+	f.exec(`UPDATE devices SET kind = 'provisional' WHERE org_id = 'acme'`)
+	// The missing devices have MACs. The device borrowing their restrictions has none.
+	f.exec(`INSERT INTO waiting_choices (org_id, device_id, off, profile, macs, places, lent) VALUES
+		('acme', 'one', true, 'default', '{da:a1:19:00:53:01}', '[]', '{last,going,part,going,first}'),
+		('acme', 'two', true, 'default', '{da:a1:19:00:53:02}', '[]', '{going}'),
+		('acme', 'going', true, 'default', '{da:a1:19:00:53:03}', '[]', '{going}'),
+		('other', 'one', true, 'default', '{da:a1:19:00:53:01}', '[]', '{going}')`)
+	f.exec(`INSERT INTO waiting_choices (org_id, device_id, off, profile, macs, places, applied)
+		VALUES ('acme','known',true,'default','{da:a1:19:00:53:04}','[]','{part,remaining,going}')`)
+	f.settle()
+	var counted int64
+	for _, s := range f.look(now).Stores {
+		if s.Table == "waiting_choices" {
+			counted += s.Rows
+		}
+	}
+	if counted != 4 {
+		t.Errorf("the preview counts %d waiting choices, want 4", counted)
+	}
+	if why := f.delete(Order{Org: "acme", Device: "going", How: ByAge}); why != "" {
+		t.Fatal(why)
+	}
+	var left []string
+	if err := f.app.QueryRow(t.Context(), `SELECT ARRAY(SELECT org_id || '/' || device_id || lent::text || applied::text
+		FROM waiting_choices WHERE off ORDER BY org_id, device_id)`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(left, []string{"acme/known{}{remaining}", "acme/one{last,first}{}", "acme/two{}{}", "other/one{going}{}"}) {
+		t.Errorf("restrictions left after deletion: %v", left)
+	}
+}
+
 // keep says that a row in there keeps its device, so nothing of one that would go is ever in it.
 func keep(table string) bool {
 	return table == "single_alerts" || table == "single_approvals" || table == "single_values" || table == "device_tags" || table == "device_type_choices" || table == "device_fact_choices" || table == "device_whose_choices" || table == "enrichment_settings" || table == "own_ports" || table == "picture_choices"
@@ -490,6 +527,7 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"infrastructure_claims":    {"mac": mac},
 		"gear_tries":               {"try_id": "try-" + which, "mac": mac, "address_space_id": "lan", "ip": ip, "state": "refused", "system_name": id, "serial_numbers": "{" + id + "}", "port_macs": "{" + mac + "}", "own_addresses": "{" + ip + "}", "why": "it looks like " + id},
 		"connections":              {"mac": mac},
+		"waiting_choices":          {"device_id": "before-" + which, "macs": "{" + mac + "}"},
 		"signin_days":              {"mac": mac}, "signin_waiting": {"mac": mac}, "signin_wifi": {"mac": mac}, "signin_newcomers": {"mac": mac}, "wifi_seen": {"mac": mac},
 		"signin_refusals": {"mac": mac, "kind": "unknown", "account": "", "identity_key": "", "reason": "wrong password", "code": 0}, "signin_let_in": {"mac": mac, "account": "x"}, "signin_tries": {"kind": "device", "about": mac},
 		"signin_guesses": {"kind": "device", "about": mac},
@@ -506,6 +544,9 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		if s.Of != "" && s.Table != "devices" && !keep(s.Table) {
 			if !ok {
 				given = own
+			}
+			if s.Table == "waiting_choices" && s.Fate == Changes {
+				given = map[string]any{"device_id": "waiting-" + which, "macs": "{da:a1:19:01:53:" + which + "}", "lent": "{" + id + "}"}
 			}
 			if s.Table == "events" && s.Fate == Changes {
 				given = map[string]any{"event_id": "guess-" + which, "type": "signin.guessing", "event": "\\x0a06" + strings.ReplaceAll(mac, ":", "")}

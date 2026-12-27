@@ -113,7 +113,7 @@ var wrongTimes = []struct {
 	{"screen_looks", done("looked_at")},
 	{"camera_looks", done("looked_at")},
 	{"own_ports", done("said_at")},
-	{"picture_choices", done("said_at")},
+	{"picture_choices", done("said_at waiting_prior_at")},
 	{"picture_settings", done("said_at")},
 	{"first_scan_allowances", done("at told_at")},
 	{"round_finds", done("found_at ended_at")},

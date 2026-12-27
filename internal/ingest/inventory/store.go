@@ -129,6 +129,8 @@ type Tx struct {
 	mergedAt time.Time
 	// changedSince is from when on that can have changed anything, see ChangedSince.
 	changedSince time.Time
+	// newMACs are the devices with MAC addresses that no device had before this change, and turnedOn is what chosen.Known has returned for it.
+	newMACs, turnedOn []string
 }
 
 // Event sends an event, and writes it to the events log.

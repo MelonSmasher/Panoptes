@@ -8,7 +8,7 @@ services:
     image: &image postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     entrypoint: [bash, /panoptes/nightly.sh]
     # Has the container made anew when one of the scripts has changed.
-    labels: {panoptes.files: 327b2c5b1fe1fb7698dafa67a8ac28aac85b325a7a08a1586726c4fb92976655}
+    labels: {panoptes.files: dabf2ce30b670ee4cf99d8f6113081ee2d8bb5a228a008ef6565b2ae79bbb23e}
     profiles: [backup]
     restart: unless-stopped
     depends_on:

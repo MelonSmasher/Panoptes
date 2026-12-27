@@ -252,9 +252,68 @@ func TestIntegrationMigrateBringsExclusionsBack(t *testing.T) {
 		return n
 	}
 	const id = "00000000-0000-4000-9000-000000000322"
-	env := map[string]string{"PANOPTES_DB_OWNER_URL": back.OwnerURL, "PANOPTES_DELETIONS_DIR": dir, "PANOPTES_RESTORE_PENDING": id, "PANOPTES_REPLAY_ID": id, "PANOPTES_RESTORE_FROM": made.Format("20060102T150405Z")}
+	env := map[string]string{"PANOPTES_DB_OWNER_URL": back.OwnerURL, "PANOPTES_DELETIONS_DIR": dir, "PANOPTES_RESTORE_PENDING": keepaway.RestoreStaging + "-" + id, "PANOPTES_REPLAY_ID": id, "PANOPTES_RESTORE_FROM": made.Format("20060102T150405Z")}
 	if code, _, said := panoptes(t, env, "migrate"); code != 0 || excluded(back) != 1 {
 		t.Errorf("after a restore, migrate exits with %d, and the exclusion is there %d times:\n%s", code, excluded(back), said)
+	}
+
+	// Only a normal start after restore.sh clears its pending token
+	// acknowledges the published limits.
+	start := func(d *dbtest.DB, dir string) int {
+		t.Helper()
+		code, _, _ := panoptes(t, map[string]string{"PANOPTES_DB_OWNER_URL": d.OwnerURL, "PANOPTES_DELETIONS_DIR": dir}, "migrate")
+		return code
+	}
+	if code := start(back, dir); code != 0 {
+		t.Fatalf("starting after a confirmed restore: %d", code)
+	}
+
+	// A compatible migrator also reads the exact file staged from a newer backup.
+	staged, fresh := t.TempDir(), installed()
+	if err := (keepaway.File{Dir: staged}).Sync(t.Context(), live.App, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(staged, "acme.limits")
+	if err := os.Rename(name, name+".backup-"+id); err != nil {
+		t.Fatal(err)
+	}
+	env["PANOPTES_DB_OWNER_URL"], env["PANOPTES_DELETIONS_DIR"] = fresh.OwnerURL, staged
+	if code, _, said := panoptes(t, env, "migrate"); code != 0 || excluded(fresh) != 1 {
+		t.Errorf("after staging newer limits, migrate exits with %d and the exclusion is there %d times:\n%s", code, excluded(fresh), said)
+	}
+
+	// Suppose the script is interrupted at the final completion query on
+	// a new host. A retry with a newer neighbor must still read that file.
+	interrupted, retry, retryDir := installed(), installed(), t.TempDir()
+	stage := func(d *dbtest.DB, kind, replay string) {
+		t.Helper()
+		tmp := t.TempDir()
+		if err := (keepaway.File{Dir: tmp}).Sync(t.Context(), d.App, "acme"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(tmp, "acme.limits"), filepath.Join(retryDir, "acme.limits."+kind+"-"+replay)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stage(interrupted, "selected", id)
+	env["PANOPTES_DB_OWNER_URL"], env["PANOPTES_DELETIONS_DIR"] = interrupted.OwnerURL, retryDir
+	if code, _, said := panoptes(t, env, "migrate"); code != 0 || excluded(interrupted) != 0 {
+		t.Fatalf("first migration: %d %s", code, said)
+	}
+	const next = "00000000-0000-4000-9000-000000000323"
+	stage(live, "backup", next)
+	env["PANOPTES_DB_OWNER_URL"], env["PANOPTES_RESTORE_PENDING"], env["PANOPTES_REPLAY_ID"] = retry.OwnerURL, keepaway.RestoreStaging+"-"+next, next
+	if code, _, said := panoptes(t, env, "migrate"); code != 0 || excluded(retry) != 1 {
+		t.Fatalf("retry lost the newer exclusion: %d %s", code, said)
+	}
+	if code := start(interrupted, retryDir); code == 0 {
+		t.Error("a different database acknowledged the replay")
+	}
+	if code := start(retry, retryDir); code != 0 {
+		t.Fatalf("acknowledging the correct replay: %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(retryDir, ".limits-undo")); !os.IsNotExist(err) {
+		t.Errorf("the completed replay still has an undo record: %v", err)
 	}
 
 	if _, err := older.Owner(t).Exec(t.Context(), `INSERT INTO restores (org_id, restored_at, backup_from) VALUES ('acme', clock_timestamp(), $1)`, made); err != nil {
@@ -265,7 +324,7 @@ func TestIntegrationMigrateBringsExclusionsBack(t *testing.T) {
 		t.Errorf("after an older version has restored it, migrate exits with %d, and the exclusion is there %d times:\n%s", code, excluded(older), said)
 	}
 	// If the file is broken, it's put aside. If it can't be read, it's left where it is. Everything starts all the same.
-	name := filepath.Join(dir, "acme.limits")
+	name = filepath.Join(dir, "acme.limits")
 	if err := os.WriteFile(name, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +367,7 @@ func TestIntegrationRestoreBarrier(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := "00000000-0000-4000-9000-000000000321"
-	blocked := map[string]string{"PANOPTES_DB_OWNER_URL": d.OwnerURL, "PANOPTES_RESTORE_PENDING": id, "PANOPTES_DELETIONS_DIR": dir}
+	blocked := map[string]string{"PANOPTES_DB_OWNER_URL": d.OwnerURL, "PANOPTES_RESTORE_PENDING": keepaway.RestoreStaging + "-" + id, "PANOPTES_DELETIONS_DIR": dir}
 	replay := maps.Clone(blocked)
 	replay["PANOPTES_REPLAY_ID"] = id
 	replay["PANOPTES_RESTORE_FROM"] = time.Now().UTC().Add(-time.Hour).Format("20060102T150405Z")

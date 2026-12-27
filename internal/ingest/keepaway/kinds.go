@@ -32,6 +32,8 @@ type kind struct {
 	// remove is for what somebody has taken away since the backup, and change for what's different. Without the first, that isn't this file's
 	// business.
 	remove, change []string
+	// reset replaces remove when other rows depend on the decision being removed.
+	reset func(ctx context.Context, tx pgx.Tx, org, key string) (bool, error)
 	// fallen is for what remove can't take away: it returns what somebody has left of it, and everything that goes by it changes.
 	fallen func(value json.RawMessage) json.RawMessage
 	// add is for what the backup doesn't have. It has a $4 as well: whether change has just taken it away, to make room for another one. If something
@@ -42,7 +44,7 @@ type kind struct {
 	addOnlyGuards bool
 	// does is for what the api has functions for, because there's more to it than one row. It takes the place of change and add, and returns whether
 	// that has changed anything.
-	does func(ctx context.Context, tx pgx.Tx, org string, is map[string]any) (bool, error)
+	does func(ctx context.Context, tx pgx.Tx, org, key string, is json.RawMessage) (bool, error)
 	// loses says whether lost is for one of them at all. was is all that's in the file.
 	loses func(key string, is map[string]any, was contents) bool
 	// resume is for what a restore has paused, and only if the file knows all that's newer than the backup.
@@ -53,9 +55,12 @@ type kind struct {
 	madeAgain func(counts map[string]any)
 
 	// says and takes are the actions in the log of changes by which people change one of them, and take it away. If a kind has none that take
-	// something away, whatever isn't there any more was taken away. stays says that nobody ever takes one away.
-	says, takes []string
-	stays       bool
+	// something away, whatever isn't there any more was taken away. stays says that nobody ever takes one away, and vanishes that whatever isn't there any
+	// more was taken away unless the database was restored: the log of changes has it under something else then. replaced says that something else in the
+	// database has taken its place, so nobody has taken it away.
+	says, takes     []string
+	stays, vanishes bool
+	replaced        func(is json.RawMessage, now map[string]json.RawMessage) bool
 	// saidIn is the field with the time at which somebody has said it. The log of changes doesn't tell everywhere which one it was about.
 	saidIn string
 
@@ -397,7 +402,7 @@ var kinds = []kind{
 			FROM jsonb_to_record($3::jsonb) x (reads timestamptz, widened timestamptz, v2c timestamptz, space text, cidr cidr, eyes jsonb, logins jsonb)
 			WHERE m.org_id = $1 AND m.management_network_id = $2 AND m.outdated = '' AND (x.space, x.cidr, x.eyes, x.logins) = (m.address_space_id, m.cidr, ` + ofEyes + `, ` + ofLogins + `)`},
 	},
-	visitorNetworks, everyPort, cameraPictures, workerPlaces, enteredLogins,
+	visitorNetworks, everyPort, singleDevices, cameraPictures, workerPlaces, enteredLogins,
 }
 
 // decided says that somebody has had a say in a management network, or in something that's in there. One that only Panoptes has made can be made again.

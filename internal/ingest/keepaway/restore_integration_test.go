@@ -71,6 +71,9 @@ var atTheBackup = []string{
 	`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', 'cam', 1, 'mac', 'active', now(), false, now(), now(), now())`,
 	`INSERT INTO active_services (org_id, address_space_id, ip, transport, port, generation, device_id, protocol, service, screenshot_id, worker_id, first_seen, since, last_seen) VALUES ('acme', 'lan', '10.5.9.9', 'tcp', 554, 1, 'cam', 'rtsp', '', 'shot', 'w', now(), now(), now())`,
 	`INSERT INTO enrichment_settings (org_id, device_id, profile) VALUES ('acme', 'cam', 'full')`,
+	`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) SELECT 'acme', id, 1, 'mac', 'active', now(), false, now(), now(), now() FROM unnest('{d-less,d-again,d-twin}'::text[]) id`,
+	`INSERT INTO device_macs (org_id, mac, address_space_id, device_id) VALUES ('acme', '00:00:5e:00:53:a1', '', 'd-less'), ('acme', '00:00:5e:00:53:a2', '', 'd-again'), ('acme', '00:00:5e:00:53:a4', '', 'd-twin')`,
+	`INSERT INTO enrichment_settings (org_id, device_id, off) VALUES ('acme', 'd-again', true)`,
 }
 
 // byRestore is what restore.sh does, because it can't know what the file knows.
@@ -236,8 +239,23 @@ var since = []struct {
 	{"a worker is only for what the backup doesn't know, so it goes nowhere, and has a site all the same, or it would be for everything", []string{
 		`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'new-site', 'New', 'new')`, `UPDATE worker_sites SET site_id = 'new-site' WHERE worker_id = 'w-moved'`, `UPDATE worker_address_spaces SET address_space_id = 'new' WHERE worker_id = 'w-moved'`,
 	}, workerAt + `'w-moved'`, "people  hq", false},
+	{"a device isn't scanned any more, and there are no pictures of its screen", []string{`INSERT INTO enrichment_settings (org_id, device_id, off, every) VALUES ('acme', 'd-less', true, '7 days')`,
+		`INSERT INTO picture_choices (org_id, device_id, kind, allowed, said_by, said_at) VALUES ('acme', 'd-less', 'vnc', false, 'u', now())`},
+		`SELECT concat((SELECT off FROM enrichment_settings WHERE device_id = 'd-less'), ' ', (SELECT allowed FROM picture_choices WHERE device_id = 'd-less'))`, "t f", false},
+	{"another device is scanned again", []string{`DELETE FROM enrichment_settings WHERE device_id = 'd-again'`}, `SELECT count(*)::text FROM enrichment_settings WHERE device_id = 'd-again'`, "0", false},
+	{"a device was only found after the backup, and it isn't scanned, so that waits for it", []string{newDevice("d-new", "mac"), `INSERT INTO device_macs (org_id, mac, address_space_id, device_id) VALUES ('acme', '00:00:5e:00:53:a3', '', 'd-new')`,
+		`INSERT INTO enrichment_settings (org_id, device_id, off) VALUES ('acme', 'd-new', true)`}, `SELECT coalesce(string_agg(concat(off, ' ', macs), ','), '') FROM waiting_choices WHERE device_id = 'd-new'`, "t {00:00:5e:00:53:a3}", false},
+	{"so does what was decided about a device that nobody knows more of than its address", []string{newDevice("d-address", "provisional"), `INSERT INTO enrichment_settings (org_id, device_id, off) VALUES ('acme', 'd-address', true)`,
+		`INSERT INTO bindings (org_id, binding_id, address_space_id, ip, device_id, generation, opened_at, last_observed, source_interval) VALUES ('acme', 'b-address', 'lan', '10.6.1.9', 'd-address', 1, now(), now(), '5 minutes')`},
+		`SELECT coalesce(string_agg(concat(off, ' ', macs, ' ', places -> 0 ->> 'ip'), ','), '') FROM waiting_choices WHERE device_id = 'd-address'`, "t {} 10.6.1.9", false},
+	{"a device has the MAC address of one that the backup knows by another ID, and it isn't scanned", []string{newDevice("d-other", "mac"), `UPDATE device_macs SET device_id = 'd-other' WHERE device_id = 'd-twin'`,
+		`INSERT INTO enrichment_settings (org_id, device_id, off, every) VALUES ('acme', 'd-other', true, '7 days')`}, `SELECT coalesce(string_agg(concat(off, ' ', every), ','), '') FROM enrichment_settings WHERE device_id = 'd-twin'`, "t ", false},
 	{"another worker is only at a site that the backup doesn't know, in the same address space", []string{`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'annex', 'Annex', 'lan')`,
 		`INSERT INTO worker_sites (org_id, worker_id, site_id) VALUES ('acme', 'w-near', 'annex')`, `DELETE FROM worker_sites WHERE worker_id = 'w-near' AND site_id = 'hq'`}, workerAt + `'w-near'`, "people  hq", false},
+}
+
+func newDevice(id, kind string) string {
+	return `INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, first_seen, last_seen, indexed_last_seen) VALUES ('acme', '` + id + `', 1, '` + kind + `', 'active', now(), false, now(), now(), now())`
 }
 
 // workerAt is what a worker is for.
@@ -346,6 +364,51 @@ const (
 	scanned  = `SELECT concat(eye_id, ' ', port_scan) FROM ranges WHERE range_id = 'r-scan'`
 	reads    = `SELECT (reads_since IS NOT NULL)::text FROM management_networks WHERE management_network_id = 'm-less'`
 )
+
+// An interrupted restore can leave a different database's selected limits beside the local file.
+func TestIntegrationSelectedBackupBelongsToOneReplay(t *testing.T) {
+	t.Parallel()
+	const replay = "11111111-1111-1111-1111-111111111111"
+	for _, scenario := range []string{"paired", "other replay", "local wins", "paired wins over stale newer"} {
+		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+			f := File{Dir: t.TempDir()}
+			live, back := installed(t), installed(t)
+			backup := live.now()
+			if scenario == "local wins" {
+				live.sync(f)
+			}
+			live.do(`INSERT INTO enrichment_settings (org_id, device_id, off) VALUES ('acme', 'd-less', true)`,
+				`UPDATE picture_settings SET allowed = true, said_at = clock_timestamp() WHERE kind = 'camera'`)
+			back.do(`UPDATE picture_settings SET allowed = false, said_at = clock_timestamp() WHERE kind = 'camera'`)
+			stage := f.selected(replay)
+			if scenario == "other replay" {
+				stage = f.selected("22222222-2222-2222-2222-222222222222")
+			}
+			live.sync(stage)
+			if scenario == "paired wins over stale newer" {
+				back.sync(f.next())
+			}
+			back.put(backup)
+			back.do(`UPDATE restores SET replay_id = '` + replay + `'`)
+			said := back.bring(f, back.now())
+			want := "0"
+			if strings.HasPrefix(scenario, "paired") {
+				want = "1"
+			}
+			back.check("device restriction", `SELECT count(*)::text FROM enrichment_settings WHERE device_id = 'd-less' AND off`, want)
+			if scenario == "local wins" {
+				back.check("only the current installation's own file can resume a paused network", reads, "true")
+			} else {
+				back.check("the camera opt-out in the database stands", `SELECT allowed::text FROM picture_settings WHERE kind = 'camera'`, "false")
+				back.check("no automatic resume from staged limits", reads, "false")
+			}
+			if strings.Contains(said, "limits from the selected backup") != (want == "1") {
+				t.Errorf("unexpected restore report: %s", said)
+			}
+		})
+	}
+}
 
 func TestIntegrationARestoreBringsBackWhatKeepsAway(t *testing.T) {
 	t.Parallel()
@@ -465,7 +528,7 @@ func TestIntegrationANewerBackupOnlyMakesThingsStricter(t *testing.T) {
 		"an exclusion is lifted", "two exclusions have swapped", "a public network isn't theirs any more", "a range is gone", "a range is smaller, too",
 		"reading goes on there by itself, as before", "a management network is gone", "another one isn't left alone any more", "and something else isn't any more", "a switch is back in service",
 		"a switch is back in service, with another login of its own, so nobody gets the old one", "a switch is back in service, and its shared login is another one", "another eye reads a switch",
-		"a network isn't for visitors any more",
+		"another device is scanned again", "a network isn't for visitors any more",
 	} {
 		other[what] = before[what]
 	}
@@ -521,6 +584,8 @@ func TestIntegrationANewerBackupThatMakesNoSense(t *testing.T) {
 		"a key that's shut out":     {`{` + excludes + `,` + one("eyes that were shut out", "U"+strings.Repeat("A", 55), `{"name":"East","again":"maybe"}`) + `}`, "1"},
 		"a VLAN that isn't one":     {`{` + excludes + `,` + one("networks for visitors", "v-less", `{"vlans":[9000],"scan":false}`) + `}`, "1"},
 		"a yes at no time":          {`{` + excludes + `,` + one("pictures of cameras", "cameras", `{"allowed":true,"by":"v","at":"never"}`) + `}`, "1"},
+		"a device with a word":      {`{` + excludes + `,` + one("single devices", "d-less", `{"off":true,"macs":"all"}`) + `}`, "1"},
+		"a device at no address":    {`{` + excludes + `,` + one("single devices", "nobody", `{"off":true,"macs":["here"],"places":[{"space":"lan","ip":"there"}]}`) + `}`, "1"},
 		"a worker at a number":      {`{` + excludes + `,` + one("where workers are for", "w-all", `{"spaces":"all","sites":[5],"choice":"nobody"}`) + `}`, "1"},
 		"an ID that isn't one":      {`{` + one("exclusions", "x new", `{"space":null,"cidr":"192.0.2.96/29","reason":""}`) + `}`, "0"},
 	} {
@@ -600,6 +665,7 @@ var notInTheFile = map[string]map[string]string{
 		"management_networks": "org_id management_network_id created_at", "management_network_eyes": "org_id management_network_id", "gear_choices": "org_id management_network_id about",
 		"infrastructure_devices": "org_id infrastructure_device_id site_id device_id created_at", "infrastructure_snmp": "org_id infrastructure_device_id", "eye_keys": "org_id eye_id nkey curve_key enrolled_at", "worker_keys": "org_id worker_id nkey enrolled_at",
 		"visitor_networks": "org_id visitor_network_id", "worker_sites": "org_id worker_id added_at", "worker_address_spaces": "org_id worker_id", "picture_settings": "org_id kind revision", "organizations": "org_id created_at",
+		"enrichment_settings": "org_id device_id", "picture_choices": "org_id device_id kind revision", "waiting_choices": "org_id device_id",
 		"workers": "org_id worker_id created_at",
 	},
 	"it only says something about that":                     {"owned_networks": "note", "infrastructure_devices": "name_by_hand"},
@@ -614,6 +680,7 @@ var notInTheFile = map[string]map[string]string{
 	"how a login is sent, and there are none in the file": {
 		"infrastructure_snmp": "port profile credentials version username auth_protocol priv_protocol login_copy login_change_id login_changed_at old_credentials old_version old_priv_protocol",
 	},
+	"another device only has that for the time being":         {"waiting_choices": "lent applied", "enrichment_settings": "waiting_off", "picture_choices": "waiting_revision waiting_prior_by waiting_prior_at"},
 	"it's about what's shown, or deleted by its age":          {"organizations": "name searches_added_at days_known_since gear_silent_weeks"},
 	"it goes with a yes to every port, and only a no is back": {"organizations": "every_port_answered every_port_names every_port_results every_port_since"},
 	"ingest goes through its visitors again":                  {"visitor_networks": "reviewed_at removed_at"},
@@ -631,6 +698,7 @@ var inTheFile = map[string]string{
 	"management_network_eyes": "eye_id", "infrastructure_devices": "name address address_space_id poller_eye_id out_of_service_at by_network was_by_hand network_withdrawn",
 	"infrastructure_snmp": "topology_every fdb_every neighbors_every login_id approved_macs careful_neighbors port_health login_since login_outdated", "eye_keys": "revoked_at enrolled_again", "worker_keys": "revoked_at enrolled_again",
 	"visitor_networks": "address_space_id cidr vlans scan ask_names marked_at", "worker_sites": "site_id", "worker_address_spaces": "address_space_id", "picture_settings": "allowed said_by said_at", "organizations": "whole_blocks", "workers": "name site_choice",
+	"enrichment_settings": "off every profile", "picture_choices": "allowed said_by said_at", "waiting_choices": "off every profile vnc camera macs places",
 }
 
 // Somebody adds a column to one of these tables, and it can keep eyes or workers away. Then a restore has to bring it back.
@@ -893,7 +961,7 @@ func TestIntegrationAFileThatIsOlderThanTheBackup(t *testing.T) {
 	for n, s := range since {
 		want := before[n]
 		switch {
-		case strings.Contains(s.what, "is lifted"), strings.Contains(s.what, "something else isn't any more"), strings.Contains(s.what, "isn't for visitors any more"):
+		case strings.Contains(s.what, "is lifted"), strings.Contains(s.what, "something else isn't any more"), strings.Contains(s.what, "isn't for visitors any more"), strings.Contains(s.what, "device is scanned again"):
 			want = "1"
 		case strings.Contains(s.what, "with the one inside of it"): // where visitors are scanned, but not if they aren't around it
 			want += ", 10.5.2.0/25 {52} f"

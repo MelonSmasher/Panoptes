@@ -42,52 +42,83 @@ const patience = 10 * time.Second
 // Nothing makes eyes or workers go where neither the backup nor the file has them go. stopped is when the installation that this one replaces has
 // stopped, or zero if nobody knows. Whoever restores the database sees in the log what came back, and what couldn't.
 func (f File) Restore(ctx context.Context, pool *pgxpool.Pool, org string, stopped time.Time, log *slog.Logger) error {
-	f.nobody = true
-	there, done, err := f.bringBack(ctx, pool, org, stopped, log)
-	if err == nil && there && !done {
-		return errNothingDone // nobody may believe that it has worked
+	finish, err := f.PrepareRestore(ctx, pool, org, stopped, log)
+	if err != nil || finish == nil {
+		return err
 	}
-	return err
+	return finish()
+}
+
+// PrepareRestore applies the limits to the database in maintenance mode. Call the
+// returned function, if any, only after all organizations have replayed deletions.
+// A failed replay must not give a staged archive priority over the next restore.
+func (f File) PrepareRestore(ctx context.Context, pool *pgxpool.Pool, org string, stopped time.Time, log *slog.Logger) (func() error, error) {
+	f.nobody = true
+	finish, there, err := f.bringBack(ctx, pool, org, stopped, log)
+	if err == nil && there && finish == nil {
+		return nil, errNothingDone
+	}
+	return finish, err
 }
 
 // CatchUp is for each start, before anything else: a version that doesn't know the file, or a part of it, can have restored the database. Then this
 // does the same later. Mostly, there's nothing to do.
 func (f File) CatchUp(ctx context.Context, pool *pgxpool.Pool, org string, log *slog.Logger) error {
-	_, _, err := f.bringBack(ctx, pool, org, time.Time{}, log)
-	return err
+	finish, _, err := f.bringBack(ctx, pool, org, time.Time{}, log)
+	if err != nil || finish == nil {
+		return err
+	}
+	return finish()
 }
 
-// bringBack returns whether there's a file, and whether the database was restored since that was written.
-func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, stopped time.Time, log *slog.Logger) (there, behind bool, err error) {
+// bringBack returns how to finish writing the journal, if needed, and whether a file was present.
+func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, stopped time.Time, log *slog.Logger) (func() error, bool, error) {
 	if f.Dir == "" {
-		return false, false, nil
+		return nil, false, nil
 	}
 	name, was, ok, aside, err := f.readOrPutAside(org, cmp.Or(f.patience, patience))
 	if err != nil {
-		return true, false, err
+		return nil, true, err
 	}
 	if aside {
 		log.ErrorContext(ctx, "the file with what keeps eyes and workers away was damaged, so what people have said since the backup isn't there; it's put aside", "org", org, "file", name+damaged)
 	}
-	other := false
+	other, selected := false, false
+	var paired File
+	newer := f.next()
 	if !ok {
 		var broken bool
-		if name, was, other, broken, err = f.next().readOrPutAside(org, cmp.Or(f.patience, patience)); err != nil {
-			return true, false, err
-		} else if broken {
-			log.ErrorContext(ctx, "the file with what keeps eyes and workers away was damaged in the newer backup; it's put aside", "org", org, "file", name+damaged)
+		// Only old restores without an ID use the legacy unpaired file.
+		var replay string
+		var pending bool
+		if err := pool.QueryRow(ctx, `SELECT coalesce(replay_id::text, ''), replayed_at IS NULL FROM restores
+			WHERE org_id = $1 ORDER BY restored_at DESC LIMIT 1`, org).Scan(&replay, &pending); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, true, fmt.Errorf("keepaway: looking for the pending restore: %w", err)
 		}
-		if !other || len(was.kinds) == 0 { // or a later version has written that, and nothing in it means anything to this one
-			return false, false, nil // the first one who writes it down sees that the database was restored
-		}
-	}
-	defer func() {
-		if err == nil && (ok || behind) { // from now on, there's one of this host's own
-			if err := f.next().remove(org); err != nil {
-				log.WarnContext(ctx, "what keeps eyes and workers away in a newer backup is still there; nobody needs it any more", "org", org, "error", err)
+		if replay != "" {
+			if !pending || !f.nobody {
+				return nil, false, nil
+			}
+			newer.ending += "-" + replay
+			paired = f.selected(replay)
+			if name, was, selected, broken, err = paired.readOrPutAside(org, cmp.Or(f.patience, patience)); err != nil {
+				return nil, true, err
+			} else if broken {
+				log.ErrorContext(ctx, "damaged limits from the selected backup were put aside", "org", org, "file", name+damaged)
 			}
 		}
-	}()
+		if !selected {
+			if name, was, other, broken, err = newer.readOrPutAside(org, cmp.Or(f.patience, patience)); err != nil {
+				return nil, true, err
+			} else if broken {
+				log.ErrorContext(ctx, "the file with what keeps eyes and workers away was damaged in the newer backup; it's put aside", "org", org, "file", name+damaged)
+			}
+		}
+		if (!other && !selected) || len(was.kinds) == 0 { // or a later version has written that, and nothing in it means anything to this one
+			return nil, false, nil // the first one who writes it down sees that the database was restored
+		}
+	}
+	var behind bool
 	r, counts := &report{}, map[string]*section{}
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		r, behind = &report{}, false
@@ -125,13 +156,25 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 		}
 		lost := map[string][]string{}
 		for _, k := range todo {
-			if other {
+			// backup.sh captures limits before the database. Neither staged file may undo a later decision in the database.
+			if other || selected {
 				had, err := k.all(ctx, tx, org)
 				if err != nil {
 					return err
 				}
 				if counts[k.name], err = k.onlyStricter(was.kinds[k.name], had); err != nil {
 					return err
+				}
+				if selected {
+					// Keep the history of missing devices, but don't copy a stale approval into the new journal for a later restore.
+					for key, value := range had {
+						if old, ok := was.kinds[k.name].Is[key]; ok && !sameAs(old.Is, value) {
+							delete(was.kinds[k.name].Is, key)
+							if stricter, ok := counts[k.name].Is[key]; ok {
+								was.kinds[k.name].Is[key] = stricter
+							}
+						}
+					}
 				}
 			}
 			if lost[k.name], err = k.bringBack(ctx, tx, org, counts[k.name], last(k), r); err != nil {
@@ -152,7 +195,7 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 			}
 		}
 		for _, k := range todo {
-			if other {
+			if other || selected {
 				break // that isn't stricter
 			}
 			if err := k.goOn(ctx, tx, org, was.kinds[k.name], last(k), stopped); err != nil {
@@ -175,15 +218,30 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 		}
 		return newConfigs(ctx, tx, org)
 	}); err != nil || !behind {
-		return true, behind, err
+		return nil, true, err
 	}
 	r.log(ctx, log.With("org", org))
-	if !other {
-		return true, true, f.sync(ctx, pool, org, true, nil)
+	var source *contents
+	if selected {
+		log.InfoContext(ctx, "using limits from the selected backup", "org", org)
+		source = &was
+	} else if other {
+		log.InfoContext(ctx, "this host has no file of its own, so what's stricter in a newer backup counts", "org", org)
+		source = &contents{kinds: counts}
 	}
-	log.InfoContext(ctx, "this host has no file of its own, so what's stricter in a newer backup counts", "org", org)
-	// From now on, this host has one of its own. It has the times from the other one: if this is restored once more, that's still newer than the backup.
-	return true, true, f.sync(ctx, pool, org, true, counts)
+	return func() error {
+		if err := f.sync(ctx, pool, org, true, source); err != nil {
+			return err
+		}
+		cleanup := newer.remove(org)
+		if selected {
+			cleanup = errors.Join(cleanup, paired.remove(org))
+		}
+		if cleanup != nil {
+			log.WarnContext(ctx, "could not remove the staged limits after restore", "org", org, "error", cleanup)
+		}
+		return nil
+	}, true, nil
 }
 
 // bringBack does that for one kind. It returns what's newer in the file than the backup, and still isn't there.
@@ -210,7 +268,7 @@ func (k kind) bringBack(ctx context.Context, tx pgx.Tx, org string, was *section
 	newer := func(key string, at time.Time) bool { return at.After(last.backup) && quiet(key, at) }
 	for _, key := range slices.Sorted(maps.Keys(was.Gone)) {
 		if newer(key, was.Gone[key]) {
-			if changed, err := k.run(ctx, tx, k.remove, org, key, nil, false); err != nil {
+			if changed, err := k.takeAway(ctx, tx, org, key); err != nil {
 				return nil, err
 			} else if changed && k.fallen != nil {
 				r.not.add(k, key, k.fallen(had[key]), had[key])
@@ -222,7 +280,7 @@ func (k kind) bringBack(ctx context.Context, tx pgx.Tx, org string, was *section
 	for _, key := range slices.Sorted(maps.Keys(had)) {
 		at, nowhere := was.Nowhere[k.placeOf(had[key])]
 		if _, known := was.Is[key]; nowhere && !known && newer(key, at) {
-			if changed, err := k.run(ctx, tx, k.remove, org, key, nil, false); err != nil {
+			if changed, err := k.takeAway(ctx, tx, org, key); err != nil {
 				return nil, err
 			} else if changed {
 				r.gone.add(k, key, had[key], nil)
@@ -264,7 +322,18 @@ func (k kind) bringBack(ctx context.Context, tx pgx.Tx, org string, was *section
 		}
 		delete(taken, key)
 		_, before := had[key]
-		if added[key], err = k.put(ctx, tx, k.add, org, key, was.Is[key].Is, before); err != nil {
+		is := was.Is[key].Is
+		if k.vanishes && !was.Is[key].At.After(last.backup) {
+			// It's an older word, and the log of changes doesn't tell whether somebody has taken it back since. So only a no counts.
+			no := k.stricter(nil, fields(is))
+			if no == nil {
+				continue
+			}
+			if is, err = json.Marshal(no); err != nil {
+				return nil, fmt.Errorf("keepaway: %w", err)
+			}
+		}
+		if added[key], err = k.put(ctx, tx, k.add, org, key, is, before); err != nil {
 			return nil, err
 		}
 		if added[key] && !k.addOnlyGuards || !was.Is[key].At.After(last.backup) && !was.Is[key].Behind {
@@ -310,6 +379,13 @@ func (k kind) bringBack(ctx context.Context, tx pgx.Tx, org string, was *section
 		}
 	}
 	return lost, nil
+}
+
+func (k kind) takeAway(ctx context.Context, tx pgx.Tx, org, key string) (bool, error) {
+	if k.reset != nil {
+		return k.reset(ctx, tx, org, key)
+	}
+	return k.run(ctx, tx, k.remove, org, key, nil, false)
 }
 
 // goOn has go on what restore.sh has paused, if the file knows all that people have said until the installation stopped. What an earlier restore couldn't

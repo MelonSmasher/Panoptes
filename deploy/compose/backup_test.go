@@ -395,6 +395,15 @@ func TestRestoreLooksAtANewerBackup(t *testing.T) {
 	}
 	older, key := at(from, "panoptes-20200101T000000Z.backup", "older than all"), keyOf(t, from)
 	file := at(from, "the one to restore", "at the backup") // whatever somebody calls it
+	staged := func(h host, org, kind string) string {
+		t.Helper()
+		_, rest, ok := strings.Cut(read(t, h.fake, "log"), "PANOPTES_REPLAY_ID=")
+		id, _, _ := strings.Cut(rest, " ")
+		if !ok || len(id) != 36 {
+			t.Fatal("missing restore ID")
+		}
+		return org + ".limits." + kind + "-" + id
+	}
 	put := func(when, want string) host {
 		t.Helper()
 		to := newHost(t)
@@ -403,7 +412,7 @@ func TestRestoreLooksAtANewerBackup(t *testing.T) {
 			t.Fatalf("%s: %v\n%s", when, err, said)
 		}
 		got := ""
-		if raw, err := os.ReadFile(filepath.Join(to.fake, "put", "acme.limits.backup")); err == nil { //nolint:gosec // it's this test's own
+		if raw, err := os.ReadFile(filepath.Join(to.fake, "put", staged(to, "acme", "backup"))); err == nil { //nolint:gosec // it's this test's own
 			got = string(raw)
 		}
 		if got != want || strings.Contains(said, "excluded or turned off in") != (want != "") {
@@ -411,7 +420,10 @@ func TestRestoreLooksAtANewerBackup(t *testing.T) {
 		}
 		return to
 	}
-	put("with only an older one", "")
+	selected := put("with only an older one", "")
+	if got := read(t, selected.fake, "put", staged(selected, "acme", "selected")); got != "at the backup" {
+		t.Errorf("the selected backup's restrictions are %q", got)
+	}
 	at(from, "panoptes-20400101T000000Z.backup", "newer")
 	at(from, "panoptes-20410101T000000Z.backup", "the newest")
 	if err := os.WriteFile(filepath.Join(other.dir, "secrets", "backup_key"), []byte("AGE-SECRET-KEY-PQ-1OTHER\n"), 0o600); err != nil {
@@ -442,6 +454,9 @@ func TestRestoreLooksAtANewerBackup(t *testing.T) {
 	seal := func(content string) string {
 		return secret + "\n" + base64.StdEncoding.EncodeToString([]byte(content)) + "\n.\n"
 	}
+	// The two organizations need not both have been present in the newer backup.
+	// Neither source may overwrite an authoritative file on the host.
+	with(file, seal(tarOf(t, map[string]string{"acme.limits": "at the backup", "other.limits": "only in this one"})))
 	// Whatever was unpacked before the cut mustn't be mixed with what's in the next one.
 	partly := seal(tarOf(t, map[string]string{"another.limits": "from a part that's cut off", "last.limits": strings.Repeat("x", 4096)}))
 	with(at(from, "panoptes-20450101T000000Z.backup", "x"), partly[:len(partly)*2/3/4*4])
@@ -450,10 +465,14 @@ func TestRestoreLooksAtANewerBackup(t *testing.T) {
 	with(at(from, "panoptes-20470101T000000Z.backup", "x"), seal(tarOf(t, map[string]string{"further/acme.limits": "in a directory", "acme.limits.damaged": "damaged", "acme": "dev-1"})))
 	at(from, "panoptes-old-20480101T000000Z.backup", "renamed")
 	to := put("with some newer ones", "the newest")
-	if got := entries(t, filepath.Join(to.fake, "put")); !slices.Equal(got, []string{"acme.limits.backup"}) {
+	fallback := staged(to, "other", "selected")
+	if got := entries(t, filepath.Join(to.fake, "put")); !slices.Equal(got, []string{staged(to, "acme", "backup"), fallback}) {
 		t.Errorf("the volume gets %q", got)
 	}
-	for name, mode := range map[string]os.FileMode{"": 0o700, "acme.limits.backup": 0o600} {
+	if got := read(t, to.fake, "put", fallback); got != "only in this one" {
+		t.Errorf("the other organization's restrictions are %q", got)
+	}
+	for name, mode := range map[string]os.FileMode{"": 0o700, staged(to, "acme", "backup"): 0o600, fallback: 0o600} {
 		if info, err := os.Stat(filepath.Join(to.fake, "put", name)); err != nil || info.Mode().Perm() != mode {
 			t.Errorf("%q in the volume: %v, %v, want the mode %o", name, info, err, mode)
 		}
@@ -469,6 +488,12 @@ func TestRestoreLooksAtANewerBackup(t *testing.T) {
 		long, content := asLongAs64KiB(t, "a long list, the one with "+strconv.Itoa(more), more)
 		with(at(from, "panoptes-2049010"+strconv.Itoa(n+1)+"T000000Z.backup", "x"), seal(long))
 		put("with a long list, and "+strconv.Itoa(more)+" bytes after it", content)
+	}
+	with(file, seal("not an archive"))
+	here := installed(t)
+	if _, said, err := here.run(t, "restore.sh", file, "--key-file", key, "--replace"); err == nil ||
+		!strings.Contains(said, "part limits") || strings.Contains(said, "removing what's here") {
+		t.Errorf("a damaged part must stop a restore before replacement: %v\n%s", err, said)
 	}
 }
 
@@ -987,4 +1012,61 @@ func TestRestoreBeforeTheFirstStart(t *testing.T) {
 	if _, said, err := to.run(t, "restore.sh", from.backup(t), "--key-file", keyOf(t, from), "--replace"); err != nil || !strings.Contains(said, "without deletion history") {
 		t.Fatalf("restore after setup alone: %v %s", err, said)
 	}
+}
+
+// The schema can be compatible even when the migrator would ignore all the staged limits.
+func TestRestoreChecksStagingBeforeReplacement(t *testing.T) {
+	t.Parallel()
+	from := installed(t)
+	dir := t.TempDir()
+	backup := func(name string) string {
+		t.Helper()
+		file := filepath.Join(dir, name)
+		if err := os.Rename(from.backup(t), file); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	old, key := backup("old"), keyOf(t, from)
+	if out, err := exec.CommandContext(t.Context(), "tar", "--delete", "-f", old, "limits").CombinedOutput(); err != nil { //nolint:gosec // test archive
+		t.Fatalf("%v: %s", err, out)
+	}
+	try := func(h host, file, format string, rollback, want bool) {
+		t.Helper()
+		h.write(t, "staging", format)
+		if rollback {
+			h.env = append(h.env, "PANOPTES_ROLLBACK=1", "PANOPTES_BACKUP_IMAGE=unsealer")
+		}
+		before := tree(t, h.dir)
+		_, said, err := h.run(t, "restore.sh", file, "--key-file", key, "--replace")
+		log := read(t, h.fake, "log")
+		if (err == nil) != want || !strings.Contains(log, " registry.example.com/panoptes:dev migrate --restore-staging") {
+			t.Fatalf("format %q, rollback %t: %v\n%s", format, rollback, err, said)
+		}
+		if h.has(t, "no-replay-column") && !strings.Contains(log, "INSERT INTO restores") {
+			t.Errorf("legacy rollback didn't record the restore: %s", log)
+		}
+		if !want && (!strings.Contains(said, "restore.sh and the migrator") || strings.Contains(log, "\nstop ") ||
+			strings.Contains(log, "volume rm") || strings.Contains(log, "PANOPTES_RESTORE_FROM=") || len(changed(before, tree(t, h.dir))) != 0) {
+			t.Fatalf("incompatible restore reached replacement:\n%s\n%s", log, said)
+		}
+	}
+	try(installed(t), old, "limits-v2", false, true) // an earlier backup, with a local journal
+	try(installed(t), old, "", false, false)
+	legacy := installed(t)
+	legacy.write(t, "no-replay-column", "")
+	try(legacy, old, "", true, true)       // explicit rollback with only the local journal
+	try(installed(t), old, "", true, true) // earlier reader with a replay ID
+	try(installed(t), old, "limits-v3", true, false)
+	for _, leftover := range []string{"acme.limits.backup", ".limits-undo"} {
+		stale := installed(t)
+		stale.inDeletions(t, map[string]string{leftover: "another restore"})
+		try(stale, old, "", true, false)
+	}
+	from.inDeletions(t, map[string]string{"acme.limits": "newer"})
+	selected := backup("selected")
+	try(installed(t), selected, "", true, false)
+	backup("panoptes-20410101T000000Z.backup")
+	try(installed(t), old, "", true, false) // only the newer archive has limits
+	try(installed(t), old, "", false, false)
 }

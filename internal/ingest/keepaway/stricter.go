@@ -19,13 +19,30 @@ import (
 // fromBackup is what a file ends in that restore.sh has taken out of a newer backup than the one that it restores, see File.next.
 const fromBackup = ".limits.backup"
 
+// fromSelected is the file shipped with the database itself, staged separately so that a surviving file on this host always wins.
+const fromSelected = ".limits.selected-"
+
+func (f File) selected(replay string) File {
+	return File{Dir: f.Dir, patience: f.patience, ending: fromSelected + replay}
+}
+
 // next is that file. It only counts if this host has none of its own, such as a new one. The backup can also be from a copy that somebody has tried
 // something with. So whatever is in there can only make things stricter: each field of a kind has a rule for that.
 func (f File) next() File { return File{Dir: f.Dir, patience: f.patience, ending: fromBackup} }
 
 // ForgetBackups deletes what's left of those files once a restore is through. They can be of organizations that it doesn't have.
 func (f File) ForgetBackups() error {
-	names, err := filepath.Glob(filepath.Join(f.Dir, "*"+fromBackup))
+	const id = "????????-????-????-????-????????????"
+	for _, ending := range []string{fromBackup, fromBackup + "-" + id, fromSelected + id} {
+		if err := f.forgetStaged(ending); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f File) forgetStaged(ending string) error {
+	names, err := filepath.Glob(filepath.Join(f.Dir, "*"+ending))
 	if err != nil {
 		return fmt.Errorf("keepaway: %w", err)
 	}
@@ -219,6 +236,25 @@ func sinceWhen() rule {
 	}}
 }
 
+// noPictures is for what somebody has said about pictures of a device. Only a no counts.
+func noPictures() rule {
+	no := func(is any) bool { w, _ := is.(map[string]any); return w["allowed"] == false }
+	return rule{
+		pick: func(has, is any) any {
+			if no(is) && !no(has) {
+				return is
+			}
+			return has
+		},
+		fresh: func(is any, _ bool) any {
+			if no(is) {
+				return is
+			}
+			return nil
+		},
+	}
+}
+
 // Each field that the file has, by its kind. TestEveryFieldHasARule fails if there's another one.
 var (
 	exclusionRules = map[string]rule{"space": stays(together), "cidr": stays(together), "reason": stays(words)}
@@ -262,8 +298,20 @@ var (
 		"marked": stays("it says whose history is kept, and nobody goes anywhere because of it"),
 	}
 	everyPortRules = map[string]rule{"on": always(false)}
-	cameraRules    = map[string]rule{"allowed": always(false), "by": stays(together), "at": stays(together)}
-	loginRules     = map[string]rule{"name": stays(words), "entered": {pick: func(has, is any) any {
+	deviceRules    = map[string]rule{
+		"off": {pick: off(true).pick, fresh: func(is any, _ bool) any { return is == true }}, "full": always(false),
+		"hours": {pick: func(has, is any) any {
+			if x, ok := has.(float64); ok {
+				if y, ok := is.(float64); ok {
+					return max(x, y)
+				}
+			}
+			return has // how often is usual isn't in the database
+		}, fresh: func(any, bool) any { return nil }},
+		"vnc": noPictures(), "camera": noPictures(), "macs": more(), "places": stays(where),
+	}
+	cameraRules = map[string]rule{"allowed": always(false), "by": stays(together), "at": stays(together)}
+	loginRules  = map[string]rule{"name": stays(words), "entered": {pick: func(has, is any) any {
 		if newerThan(is, has) {
 			return is
 		}
@@ -334,7 +382,23 @@ func (k kind) onlyStricter(was *section, had map[string]json.RawMessage) (*secti
 			again = append(again, key)
 			continue
 		}
-		if err := note(key, was.Is[key], k.stricter(has, fields(was.Is[key].Is))); err != nil {
+		source := fields(was.Is[key].Is)
+		counts := k.stricter(has, source)
+		// Matching prohibitions still need the newer timestamp. A backup made between the two may have allowed this.
+		// Carry only a prohibition, never an approval that could be replayed later against a different backup.
+		if counts == nil && has != nil {
+			switch k.name {
+			case everyPort.name:
+				if source["on"] == false {
+					counts = source
+				}
+			case singleDevices.name, cameraPictures.name:
+				// The same refusal can have a different address or a different
+				// author. Keep only the file's refusal, with its original date.
+				counts = k.stricter(nil, source)
+			}
+		}
+		if err := note(key, was.Is[key], counts); err != nil {
 			return nil, err
 		}
 	}
@@ -469,6 +533,18 @@ func wholeEveryPort(has, _, counts map[string]any) map[string]any {
 	if has == nil {
 		return nil
 	}
+	return counts
+}
+
+// wholeDevice is for a device that somebody has turned something off for. MAC addresses that the database doesn't know only matter then.
+func wholeDevice(has, _, counts map[string]any) map[string]any {
+	if counts["off"] == true || counts["vnc"] != nil && noPictures().fresh(counts["vnc"], true) != nil || counts["camera"] != nil && noPictures().fresh(counts["camera"], true) != nil {
+		return counts
+	}
+	if has == nil {
+		return nil
+	}
+	counts["macs"] = has["macs"]
 	return counts
 }
 

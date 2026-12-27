@@ -217,6 +217,13 @@ program() {
 		--security-opt no-new-privileges --env PANOPTES_BACKUP_KEY "$program_image" "$@"
 }
 
+# in_deletions VOLUME SCRIPT runs a fixed command with read-only access to the journal.
+in_deletions() {
+	docker run --rm --log-driver none --network none --memory 64m --read-only --cap-drop ALL --security-opt no-new-privileges --user 65532:65532 \
+		--volume "$1:/deletions:ro" --entrypoint bash "$(compose config --images postgres | grep postgres | head -n 1)" \
+		-c "set -o pipefail; cd /deletions && $2"
+}
+
 # limits: what people have excluded, turned off or left alone, as a tar of files. Only the user of the central services may read it. What's next to it,
 # which devices they've deleted, isn't for a backup: whoever restores that on a new host can have such a device again.
 limits() {
@@ -224,9 +231,7 @@ limits() {
 	volume=$(docker volume ls --quiet --filter "label=com.docker.compose.project=$(compose config | sed -n 's/^name: //p')" --filter "label=com.docker.compose.volume=deletions")
 	# Nobody makes that volume here: restore.sh goes by whether it's there.
 	[[ -n $volume ]] || { tar -cf - -T /dev/null && return; }
-	docker run --rm --log-driver none --network none --memory 64m --read-only --cap-drop ALL --security-opt no-new-privileges --user 65532:65532 \
-		--volume "$volume:/deletions:ro" --entrypoint bash "$(compose config --images postgres | grep postgres | head -n 1)" \
-		-c "set -o pipefail; cd /deletions && find . -maxdepth 1 -type f -name '*.limits' -print0 | tar --null --numeric-owner -T - -cf -"
+	in_deletions "$volume" "find . -maxdepth 1 -type f -name '*.limits' -print0 | tar --null --numeric-owner -T - -cf -"
 }
 
 # in_database COMMAND...: runs one of Postgres's own tools next to the database, as its owner.

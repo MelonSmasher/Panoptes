@@ -2,8 +2,8 @@ package keepaway
 
 // The reasons why the file doesn't have something that people can change.
 const (
-	// notYet is for what keeps eyes or workers away, too. It's back after a restore as the backup has it.
-	notYet = "not yet"
+	// learned is about what scans have found out by themselves. Without this, a device goes on being left alone.
+	learned = "it lifts what Panoptes has decided by itself, and not what somebody has"
 	// elsewhere is for what has a file of its own, see the package deletion.
 	elsewhere = "deletions have a journal of their own"
 	// restored is for what restore.sh sees to.
@@ -27,7 +27,7 @@ var Actions = map[string]string{
 	"switch.read_by_itself": "", "switch.moved_by_itself": "", "switch.displaced": "",
 	"eye.changed": "", "eye.revoked": "", "worker.revoked": "",
 
-	"device.scans_changed": notYet, "device.all_ports_allowed": notYet, "device.vnc_pictures_on": notYet, "device.vnc_pictures_off": notYet, "device.camera_pictures_on": notYet, "device.camera_pictures_off": notYet,
+	"device.scans_changed": "", "device.all_ports_allowed": learned, "device.vnc_pictures_on": "", "device.vnc_pictures_off": "", "device.camera_pictures_on": "", "device.camera_pictures_off": "",
 	"camera_pictures.on": "", "camera_pictures.off": "", "device.port_own": knows, "device.port_not_own": knows, "installation.whole_blocks_changed": "", "site.common_ports_changed": knows,
 	"visitor_network.marked": "", "visitor_network.changed": "", "visitor_network.unmarked": "", "worker.changed": "", "worker.site_by_itself": "",
 

@@ -39,6 +39,10 @@ because somebody has stolen it. After a restore, all of that was as in the backu
   doesn't always know that the first one was taken away. Gear that's left alone in a network stays so, and nothing new gets the logins that the network has
   in the backup until somebody says which one it is.
 - **Of trying every port, only a no comes back.** A yes is one to what the page has said about it, so somebody has to say it again.
+- **A device can be missing from the backup.** A request to leave the device alone or to forbid pictures of its camera or screen waits for its
+  MAC addresses. While we only know its former IP address in the same address space, apply the restrictions provisionally. An address match can never
+  grant permission. When the device turns up elsewhere, remove only restrictions that were temporary and have no other claimant. Explicit choices made
+  before or during that time survive. If there was no MAC address to begin with, use the old address in that address space only to apply restrictions.
 - **If nobody may take pictures of cameras any more, no device says that it has one.** There are no pictures in a backup, but the database in it still
   refers to them.
 - **A worker that somebody has moved to a site that the backup doesn't know scans nothing** until somebody says where. It keeps its sites from before, because
@@ -63,21 +67,31 @@ There are no passwords in the file, and only the application can read it. It has
 names of eyes, workers, switches and logins, the reasons that people gave for exclusions, who has chosen gear and decided about pictures of cameras, and when logins
 were entered.
 
+**How a restore chooses the restrictions for each organization**
+
+A surviving local file takes precedence. Otherwise the script stages the file from the newer archive if available, or the selected archive’s
+own file. Both staged filenames include the restore ID. A retry with a different archive ignores files left by an earlier attempt. The script
+and the migrator must agree on the staging format. The database may contain more recent decisions because the backup saved the file first.
+Neither staged copy can broaden permissions or resume paused operations. Backups without a file cannot supply the history of missing devices.
+
+The migrator replays deletions for every organization before publishing any local limits. During publication it saves the previous files and
+records which organizations had no file in a private undo record on the deletions volume. If a write or completion marker fails, the migrator
+restores those originals. Only after the script verifies the replay and clears the pending token does normal startup check the replay ID and
+discard that undo record. An interrupted attempt is rolled back before the next restore reads local limits. Keep the deletions volume
+intact and repeat the restore with `--replace` if the script reports an incomplete replay.
+
 **What it doesn't have:**
 
 - On a new host, the volume isn't there, so that's as in the backup. Every backup has the file as well. If there's a newer one next to the one that's
   restored, and the same key opens it, its file counts, and only for what's stricter: it can be from a copy that somebody has tried something with.
   `stricter.go` says of each field which value is the stricter one, and a test wants every column of these tables to be there, or a reason why not.
   It doesn't have which devices were deleted, because a new host is the way to get one back.
-- Single devices that aren't scanned, and those that no pictures are taken of, are as in the backup, for now.
 - People, keys and channels for messages that were removed since are back. `docs/operations.md` says so.
 - If somebody puts the volume of the database back by themselves, without `restore.sh`, only the log of changes tells. What gear to leave alone counts as
   taken back then.
 
 **What's known, and stays so:**
 
-- On a new host without a newer backup, nobody knows what was taken away before the last restore on the old one: only the file there has that. So an even older
-  backup that's restored after that brings it back.
 - The first version with this file, of 26 December 2026, didn't note the places of what was taken away. If somebody had made something again there after the
   wrong backup, and then taken it away, the right backup brings the first one back.
 - Only one thing may go wrong at a time. If the clock goes back between two backups, and one of them is restored on a new host after that, or on one where the

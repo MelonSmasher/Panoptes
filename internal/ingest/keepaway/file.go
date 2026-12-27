@@ -238,7 +238,7 @@ func (f File) Sync(ctx context.Context, pool *pgxpool.Pool, org string) error {
 
 // sync is Sync, and replayed says that whatever a restore has lost was just brought back. other is what that has come from, if it was no file of this
 // host's own, and there's none yet.
-func (f File) sync(ctx context.Context, pool *pgxpool.Pool, org string, replayed bool, other map[string]*section) error {
+func (f File) sync(ctx context.Context, pool *pgxpool.Pool, org string, replayed bool, other *contents) error {
 	if f.Dir == "" {
 		return nil
 	}
@@ -263,7 +263,7 @@ func (f File) sync(ctx context.Context, pool *pgxpool.Pool, org string, replayed
 			return fmt.Errorf("keepaway: %w", err)
 		}
 		if !ok && other != nil {
-			was.kinds = other
+			was = *other
 		}
 		// If the clock was ahead once, the log of changes has times from then.
 		var logged time.Time
@@ -500,7 +500,46 @@ func (k kind) look(ctx context.Context, tx pgx.Tx, org string, was *section, las
 	// The clock can have gone back. What's new is newer than all that's there, all the same.
 	newest := later(logged, was.newest())
 	h.at, h.behind = later(h.at, newest).UTC(), newest.After(h.at)
-	return k.merge(was, now, h), nil
+	next := k.merge(was, now, h)
+	if last.unknown && k.name == singleDevices.name {
+		if err := next.keepDeviceRefusals(); err != nil {
+			return nil, err
+		}
+	}
+	return next, nil
+}
+
+// A schedule can wait in Is while the restored database has an independent
+// refusal in As. The next restore only replays Is. Keep both restrictions,
+// without importing permission from the backup or dating either one anew.
+func (s *section) keepDeviceRefusals() error {
+	for id, e := range s.Is {
+		if e.As == nil {
+			continue
+		}
+		saved, restored := fields(e.Is), fields(e.As)
+		stricter := singleDevices.stricter(saved, restored)
+		// A waiting refusal can be all that remembers where to apply it,
+		// even when the two decisions otherwise agree.
+		places, _ := saved["places"].([]any)
+		previous, _ := restored["places"].([]any)
+		if len(places) == 0 && len(previous) > 0 && singleDevices.stricter(nil, restored) != nil {
+			if stricter == nil {
+				stricter = saved
+			}
+			stricter["places"] = previous
+		}
+		if stricter == nil {
+			continue
+		}
+		raw, err := json.Marshal(stricter)
+		if err != nil {
+			return fmt.Errorf("keepaway: keeping a device refusal after restore: %w", err)
+		}
+		e.Is = raw
+		s.Is[id] = e
+	}
+	return nil
 }
 
 // how is how the database has got to be as it is.
@@ -577,9 +616,27 @@ func (k kind) merge(was *section, now map[string]json.RawMessage, h how) *sectio
 			continue
 		}
 		switch at, taken := e.takenAway(h.taken, key, restored); {
+		case k.replaced != nil && k.replaced(e.Is, now):
+			// The backup knew the same device under another ID. Its row can
+			// look unchanged even though the file repeated the refusal later.
+			// Keep that date on each recipient before dropping the old ID.
+			if !restored || taken || k.stricter(nil, fields(e.Is)) == nil {
+				continue
+			}
+			for id, value := range now {
+				to := is.Is[id]
+				if e.At.Before(to.At) || e.At.Equal(to.At) && !e.Behind {
+					continue
+				}
+				if !k.replaced(e.Is, map[string]json.RawMessage{id: value}) || k.stricter(nil, fields(value)) == nil {
+					continue
+				}
+				to.At, to.Behind = e.At, e.Behind
+				is.Is[id] = to
+			}
 		case taken && restored:
 			is.gone(k, key, e, at.UTC())
-		case taken, len(k.takes) == 0 && !k.stays && !restored && !e.Lost:
+		case taken && !k.vanishes, (len(k.takes) == 0 || k.vanishes) && !k.stays && !restored && !e.Lost:
 			is.gone(k, key, e, h.at)
 		case !k.another(e.Is, now):
 			e.As, e.Lost = nil, true

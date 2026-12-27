@@ -198,6 +198,10 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 		return fmt.Errorf("cannot open deletion directory %q", dir)
 	}
+	limits := keepaway.File{Dir: dir}
+	if err := limits.RecoverRestore(); err != nil {
+		return fmt.Errorf("recovering limits after an interrupted restore: %w", err)
+	}
 	// It's the newest one, also if the clock was ahead at another one.
 	rows, err := pool.Query(ctx, `INSERT INTO restores(org_id,restored_at,backup_from,replay_id)
 		SELECT o.org_id,greatest(statement_timestamp(),(SELECT max(r.restored_at) + interval '1 millisecond' FROM restores r WHERE r.org_id = o.org_id)),$1,$2::text::uuid
@@ -221,6 +225,8 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time
 		return errors.New("missing restore marker")
 	}
 	i := &Ingest{pool: pool, log: log, cfg: Config{Deletions: dir, Now: time.Now}}
+	var publish []func() error
+	var changed []string
 	for _, m := range markers {
 		missing, err := (deletion.Journal{Dir: dir}).Missing(m.org)
 		if err != nil {
@@ -234,8 +240,13 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time
 			log.Warn("No local deletion journal was found. If this host was used before, check the deletions volume. This backup can bring devices back.", "org", m.org, "recorded_deletions", recorded)
 		}
 		// What somebody has said since the backup about where nobody is to go. Gear that was deleted since comes after that: it stays away.
-		if err := (keepaway.File{Dir: dir}).Restore(ctx, pool, m.org, stopped, log); err != nil {
+		finish, err := limits.PrepareRestore(ctx, pool, m.org, stopped, log)
+		if err != nil {
 			return err
+		}
+		if finish != nil {
+			publish = append(publish, finish)
+			changed = append(changed, m.org)
 		}
 		if err := (deletion.Journal{Dir: dir}).RestoreGear(ctx, pool, m.org); err != nil {
 			return err
@@ -246,15 +257,29 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time
 		if err := (deletion.Journal{Dir: dir}).SyncGear(ctx, pool, m.org); err != nil {
 			return err
 		}
-		tag, err := pool.Exec(ctx, `UPDATE restores SET replayed_at=clock_timestamp() WHERE org_id=$1 AND restored_at=$2 AND replayed_at IS NULL`, m.org, m.at)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() != 1 {
-			return errors.New("restore marker disappeared")
-		}
 	}
-	if err := (keepaway.File{Dir: dir}).ForgetBackups(); err != nil {
+	if err := limits.PublishRestore(changed, replay, func() error {
+		for _, finish := range publish {
+			if err := finish(); err != nil {
+				return err
+			}
+		}
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			for _, m := range markers {
+				tag, err := tx.Exec(ctx, `UPDATE restores SET replayed_at=clock_timestamp() WHERE org_id=$1 AND restored_at=$2 AND replayed_at IS NULL`, m.org, m.at)
+				if err != nil {
+					return err
+				}
+				if tag.RowsAffected() != 1 {
+					return errors.New("restore marker disappeared")
+				}
+			}
+			return nil
+		})
+	}); err != nil {
+		return err
+	}
+	if err := limits.ForgetBackups(); err != nil {
 		log.Warn("what keeps eyes and workers away in a newer backup is still there; nobody needs it any more", "error", err)
 	}
 	if len(i.restoreKept) > 0 {

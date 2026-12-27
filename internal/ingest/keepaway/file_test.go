@@ -223,6 +223,10 @@ func TestOnlyTheStricterValueCounts(t *testing.T) {
 		{"networks for visitors", `{"vlans":[50]}`, `{"vlans":[50,51]}`},
 		{"every port", `{"on":true}`, `{"on":false}`},
 		{"pictures of cameras", `{"allowed":true,"by":"u","at":"1"}`, `{"allowed":false,"by":"u","at":"1"}`},
+		{"single devices", `{"off":false,"macs":["m"]}`, `{"off":true,"macs":["m"]}`},
+		{"single devices", `{"off":true,"macs":["m"]}`, `{"off":true,"macs":["m","n"]}`},
+		{"single devices", `{"off":false,"vnc":{"allowed":true}}`, `{"off":false,"vnc":{"allowed":false}}`},
+		{"single devices", `{"off":false,"camera":null}`, `{"off":false,"camera":{"allowed":false}}`},
 		{"where workers are for", `{"spaces":["dmz","lan"],"sites":["hq"],"choice":"people"}`, `{"spaces":["lan"],"sites":["hq"],"choice":"people"}`},
 		{"where workers are for", `{"spaces":["lan"],"sites":["hq"],"choice":"people"}`, `{"spaces":[],"sites":["hq"],"choice":"people"}`},
 		{"where workers are for", `{"spaces":["lan"],"sites":["hq","lab"],"choice":"people"}`, `{"spaces":["lan"],"sites":["lab"],"choice":"people"}`},
@@ -251,6 +255,7 @@ func TestOnlyTheStricterValueCounts(t *testing.T) {
 		{"reading by itself", `{"eyes":["e"],"logins":{},"reads":null}`, `{"reads":"2026-12-26T12:00:00+00:00"}`},
 		// Each has found its site by itself.
 		{"where workers are for", `{"spaces":["lan"],"sites":["hq"],"choice":"itself"}`, `{"spaces":["lan"],"sites":["lab"],"choice":"itself"}`}, {"where workers are for", `{"spaces":["lan"],"sites":["hq"],"choice":"people"}`, `{"spaces":["dmz","lan"],"sites":[],"choice":"open"}`},
+		{"single devices", `{"off":false,"hours":null,"full":false,"macs":["m"]}`, `{"off":false,"hours":1,"full":true,"vnc":{"allowed":true},"macs":["m","n"]}`}, {"single devices", `{"off":true,"hours":24,"macs":["m"]}`, `{"off":"no","hours":12,"macs":[]}`},
 		{"networks for visitors", `{"cidr":"192.0.2.0/24","scan":false,"vlans":[50]}`, `{"cidr":"198.51.100.0/24","scan":"no","vlans":"all"}`}, {"every port", `{"on":true}`, `{"on":"no"}`},
 	} {
 		if got := kindOf(t, tt.kind).stricter(fields(json.RawMessage(tt.has)), fields(json.RawMessage(tt.is))); got != nil {
@@ -309,6 +314,32 @@ func TestWhatIsNewForEverybodyOnlySaysNo(t *testing.T) {
 	}
 }
 
+// Something that isn't there any more was taken back, unless another device has what belongs to it by now.
+func TestADeviceThatIsAnotherOne(t *testing.T) {
+	t.Parallel()
+	day := func(n int) time.Time { return time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC) }
+	k := kindOf(t, "single devices")
+	is := func(macs, places string) json.RawMessage {
+		return json.RawMessage(`{"off":true,"macs":[` + macs + `],"places":[` + places + `]}`)
+	}
+	was := &section{Is: map[string]entry{
+		"merged": {At: day(1), Is: is(`"a","b"`, ``)}, "turned on": {At: day(1), Is: is(`"c"`, ``)}, "found again": {At: day(1), Is: is(``, `{"space":"lan","ip":"192.0.2.1"}`)}, "not by its address": {At: day(1), Is: is(`"d"`, `{"space":"lan","ip":"192.0.2.1"}`)},
+	}}
+	now := map[string]json.RawMessage{"other": is(`"b"`, ``), "at the address": is(``, `{"space":"lan","ip":"192.0.2.1"}`)}
+	got := k.merge(was, now, how{at: day(9)})
+	if left := slices.Sorted(maps.Keys(got.Is)); !slices.Equal(left, []string{"at the address", "other"}) {
+		t.Errorf("the file has %q", left)
+	}
+	if gone := slices.Sorted(maps.Keys(got.Gone)); !slices.Equal(gone, []string{"not by its address", "turned on"}) {
+		t.Errorf("taken back are %q", gone)
+	}
+	// After a restore, that it's missing says nothing.
+	got = k.merge(was, nil, how{at: day(9), backup: day(1)})
+	if len(got.Gone) != 0 || len(got.Is) != 4 {
+		t.Errorf("after a restore, the file has %v, and taken back are %v", got.Is, got.Gone)
+	}
+}
+
 // A switch can be out of service, and out of its network as well.
 func TestASwitchThatIsAwayAndWithdrawn(t *testing.T) {
 	t.Parallel()
@@ -324,7 +355,7 @@ func TestASwitchThatIsAwayAndWithdrawn(t *testing.T) {
 func TestForgetBackups(t *testing.T) {
 	t.Parallel()
 	f := File{Dir: t.TempDir()}
-	for _, name := range []string{"acme", "acme.gear", "acme.limits", "acme.limits.backup", "other.limits.backup"} {
+	for _, name := range []string{"acme", "acme.gear", "acme.limits", "acme.limits.backup", "other.limits.backup", "other.limits.backup-22222222-2222-2222-2222-222222222222", "acme.limits.selected-11111111-1111-1111-1111-111111111111", "other.limits.selected-22222222-2222-2222-2222-222222222222"} {
 		if err := os.WriteFile(filepath.Join(f.Dir, name), []byte("{}"), 0o600); err != nil {
 			t.Fatal(err)
 		}

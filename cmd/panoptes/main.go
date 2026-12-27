@@ -24,9 +24,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/melonsmasher/panoptes/internal/ingest"
-
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/ingest"
+	"github.com/melonsmasher/panoptes/internal/ingest/keepaway"
 	"github.com/melonsmasher/panoptes/internal/query/stored"
 	"github.com/melonsmasher/panoptes/internal/roles"
 )
@@ -111,10 +111,14 @@ func dispatch(ctx context.Context, args []string, settings *roles.Settings, log 
 	flags.SetOutput(stderr)
 	flags.Usage = func() { usage(stderr) }
 	var only string
+	var staging bool
 	var added func(context.Context, console) error
 	takes := false
 	if command == "serve" {
 		flags.StringVar(&only, "roles", "", "the roles to run, separated by commas")
+	}
+	if command == "migrate" {
+		flags.BoolVar(&staging, "restore-staging", false, "print the supported format for staged restore files and exit")
 	}
 	for _, c := range commands {
 		if c.name == command {
@@ -157,6 +161,10 @@ func dispatch(ctx context.Context, args []string, settings *roles.Settings, log 
 		}
 		return roles.Serve(ctx, selected, settings, log)
 	case "migrate":
+		if staging {
+			_, err := fmt.Fprintln(stdout, keepaway.RestoreStaging)
+			return err
+		}
 		return migrate(ctx, settings, log)
 	case "healthcheck":
 		return healthcheck(ctx, settings)
@@ -177,6 +185,7 @@ Commands:
                  --roles a,b   run only these; also PANOPTES_ROLES
   migrate      Bring the database schema up to date, as the table owner, and set up the
                application's login. Run it before a new version serves.
+                 --restore-staging   print the format for staged restore files and exit
   healthcheck  Ask the local process whether it's ready, and exit with 0 if it is.
   help         Show this.
 `)
@@ -251,14 +260,16 @@ func migrate(ctx context.Context, settings *roles.Settings, log *slog.Logger) er
 	for i := range logins {
 		logins[i].url = settings.String(logins[i].setting, "")
 	}
+	pending := settings.String("RESTORE_PENDING", "")
 	if err := settings.Err(); err != nil {
 		return err
 	}
-	if pending := settings.String("RESTORE_PENDING", ""); pending != "" && (restore == "" || replay != pending) {
-		return errors.New("restore pending: repeat restore.sh with --replace before starting services")
-	}
-	if err := settings.Err(); err != nil {
-		return err
+	// The previous script also supplied a replay ID, but staged files without that ID.
+	// Check both directions before changing the database, including a missing pending token.
+	if pending != "" || restore != "" || replay != "" {
+		if restore == "" || replay == "" || pending != keepaway.RestoreStaging+"-"+replay {
+			return errors.New("restore pending: use matching versions of restore.sh and the migrator, then repeat restore.sh with --replace before starting services")
+		}
 	}
 	if err := db.Migrate(ctx, owner, log); err != nil {
 		return err
@@ -298,6 +309,9 @@ func migrate(ctx context.Context, settings *roles.Settings, log *slog.Logger) er
 	}
 	defer pool.Close()
 	if restore == "" {
+		if err := (keepaway.File{Dir: dir}).AcknowledgeRestore(ctx, pool); err != nil {
+			return fmt.Errorf("acknowledging restored limits: %w", err)
+		}
 		if err := ingest.KeepAway(ctx, pool, dir, log); err != nil {
 			log.Error("couldn't bring back what has kept eyes and workers away before a restore", "error", err)
 		}

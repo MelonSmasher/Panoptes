@@ -53,7 +53,8 @@ var everyPort = kind{
 	called: func(string, map[string]any) string { return "every TCP port of all devices" },
 	why:    func(_, _ map[string]any) string { return "somebody has to turn that on again" },
 	read:   `SELECT org_id, jsonb_build_object('on', whole_blocks) FROM organizations WHERE org_id = $1`,
-	does: func(ctx context.Context, tx pgx.Tx, org string, is map[string]any) (bool, error) {
+	does: func(ctx context.Context, tx pgx.Tx, org, _ string, raw json.RawMessage) (bool, error) {
+		is := fields(raw)
 		if is["on"] != false {
 			return false, nil
 		}
@@ -70,7 +71,8 @@ var cameraPictures = kind{
 	name: "pictures of cameras", rules: cameraRules, whole: wholeCameras, stays: true, says: []string{"camera_pictures.on", "camera_pictures.off"}, matters: []string{"allowed"},
 	called: func(string, map[string]any) string { return "pictures of all cameras" },
 	read:   `SELECT 'cameras', jsonb_build_object('allowed', allowed, 'by', said_by, 'at', said_at) FROM picture_settings WHERE org_id = $1 AND kind = 'camera'`,
-	does: func(ctx context.Context, tx pgx.Tx, org string, is map[string]any) (bool, error) {
+	does: func(ctx context.Context, tx pgx.Tx, org, _ string, raw json.RawMessage) (bool, error) {
+		is := fields(raw)
 		allowed := is["allowed"] == true
 		by, _ := is["by"].(string)
 		at, err := time.Parse(time.RFC3339Nano, fmt.Sprint(is["at"]))
@@ -189,7 +191,7 @@ func (k kind) put(ctx context.Context, tx pgx.Tx, statements []string, org, key 
 		return k.run(ctx, tx, statements, org, key, is, before)
 	}
 	return k.tolerate(ctx, tx, key, is, func(tx pgx.Tx) (bool, error) {
-		changed, err := k.does(ctx, tx, org, fields(is))
+		changed, err := k.does(ctx, tx, org, key, is)
 		if err != nil {
 			return false, fmt.Errorf("keepaway: bringing back %s after a restore (%s): %w", k.name, key, err)
 		}

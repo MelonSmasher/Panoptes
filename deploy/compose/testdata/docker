@@ -60,7 +60,7 @@ case "$*" in
 "inspect --format {{index "*) [[ ! -e $FAKE/revision ]] || cat "$FAKE/revision" ;;
 "inspect --format {{.Image}} c1") echo sha256:1 ;;
 "inspect --format {{.Image}} "*) printf '%s\n' "sha256:1 registry.example.com/panoptes:dev" "sha256:2 postgres:18" ;;
-*" config --images panoptes") echo registry.example.com/panoptes:dev ;;
+*" config --images panoptes" | *" config --images migrate") echo registry.example.com/panoptes:dev ;;
 *" config --images postgres") echo postgres:18 ;;
 *" config --images") printf '%s\n' registry.example.com/panoptes:dev registry.example.com/panoptes-worker:dev postgres:18 ;;
 *" config") echo "name: fake" ;;
@@ -71,6 +71,12 @@ case "$*" in
 	[[ ! -e $FAKE/missing.${name%:*} ]]
 	;;
 "image inspect "*) ;;
+"run "*" migrate --restore-staging")
+	if [[ ! -e $FAKE/staging ]]; then echo limits-v2
+	elif [[ -s $FAKE/staging ]]; then cat "$FAKE/staging"
+	else exit 2 # an older image rejects the flag
+	fi
+	;;
 "run "*" backup-key") echo AGE-SECRET-KEY-PQ-1FAKE ;;
 # "Encrypted" is the key and then base64, so that a wrong key and a cut are noticed.
 "run "*" seal")
@@ -102,14 +108,24 @@ case "$*" in
 *" pg_dumpall "*) printf '%s\n' "CREATE ROLE panoptes_owner;" "ALTER ROLE panoptes_owner WITH SUPERUSER;" "CREATE ROLE panoptes_app;" ;;
 *" pg_dump "*) echo "the devices" ;;
 *" PANOPTES_RESTORE_FROM="*" migrate")
+	args=$*
+	replay=${args#*PANOPTES_REPLAY_ID=}
+	replay=${replay%% *}
+	pending=limits-v2-$replay
+	if [[ -e $FAKE/staging && ! -s $FAKE/staging ]]; then pending=$replay; fi
+	[[ $* == *" PANOPTES_RESTORE_PENDING=$pending "* ]]
+	grep -qxF "PANOPTES_RESTORE_PENDING='$pending'" "$3"
 	touch "$FAKE/volume.deletions"
-	[[ ! -e $FAKE/put ]] || echo "level=INFO msg=\"this host has no file of its own, so what's stricter in a newer backup counts\"" >&2
+	if compgen -G "$FAKE/put/*.limits.backup-*" >/dev/null; then
+		echo "level=INFO msg=\"this host has no file of its own, so what's stricter in a newer backup counts\"" >&2
+	fi
 	[[ ! -e $FAKE/damaged ]] || echo 'level=ERROR msg="the file with what keeps eyes and workers away was damaged"' >&2
 	;;
 *" pg_restore "*) cat >"$FAKE/volume.postgres" ;;
 *" psql "*"goose_db_version"*) if [[ -e $FAKE/schema ]]; then cat "$FAKE/schema"; else echo 20261222000000; fi ;;
 *" psql "*"INTO backups"*) ;;
 *" psql "*"count(*) FROM public.single_approvals"*) echo 2 ;;
+*" psql "*"column_name='replay_id'"*) if [[ -e $FAKE/no-replay-column ]]; then echo f; else echo t; fi ;;
 *" psql "*sign_on_trips* | *" psql "*signin_gaps* | *" psql "*replay_id* | *" psql "*ANALYZE* | *" psql "*"UPDATE deletion_settings"* | *" psql "*"UPDATE gear_tries"* | *" psql "*"INTO restores"*) ;;
 *" psql "*) cat >"$FAKE/roles" ;;
 "ps --all "*) [[ ! -e $FAKE/volume.postgres ]] || cut -d ' ' -f 1 <<<"$containers" | grep -vxFf "$FAKE/removed" || true ;;

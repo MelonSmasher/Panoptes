@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/ingest/chosen"
 )
 
 // Property: people say things, take them back, and make things again. Backups are made, and any of them is restored, also twice, also on a new host, and
@@ -73,8 +74,30 @@ func TestIntegrationInAnyOrder(t *testing.T) {
 	}
 }
 
+// Two backups put the worker at disjoint sites, even though they agree
+// on its address spaces. Restoring an earlier backup cannot lift the stop.
+func TestIntegrationWorkerWithoutASharedSite(t *testing.T) {
+	t.Parallel()
+	w := newStage(t)
+	if why := w.play([]step{
+		{"backup", 0, 0}, {"worker", 1, 0}, {"backup", 0, 0}, {"worker", 2, 0},
+		{"backup", 0, 0}, {"new host", 1, 0}, {"restore", 0, 0},
+	}); why != "" {
+		t.Fatal(why)
+	}
+	if w.ask(`SELECT count(*)::text FROM worker_address_spaces`) != "0" {
+		t.Fatal("worker resumed without a shared site")
+	}
+}
+
 // inThisOrder are stories that have once gone wrong. The first backup is number 0.
 var inThisOrder = map[string][]step{
+	"a prohibition matches the first backup but was added after the intermediate one": {
+		{"backup", 0, 0}, {"every port", 0, 0}, {"backup", 0, 0}, {"every port", 1, 0}, {"backup", 0, 0}, {"new host", 0, 0}, {"restore", 1, 0}},
+	"a new host restores the latest backup made after an older restore": {
+		{"backup", 0, 0}, {"network", 1, 1}, {"backup", 0, 0}, {"network", 1, 0}, {"backup", 0, 0}, {"restore", 0, 0}, {"backup", 0, 0}, {"new host", 3, 0}, {"restore", 1, 0}},
+	"a device is left alone in both backups but not the one in between": {
+		{"device", 0, 0}, {"device off", 0, 0}, {"backup", 0, 0}, {"device on", 0, 0}, {"backup", 0, 0}, {"device off", 0, 0}, {"backup", 0, 0}, {"new host", 0, 0}, {"restore", 1, 0}},
 	"a new switch taken out of service also stops the switch at that address in the backup": {
 		{"network", 0, 0}, {"switch in", 0, 0}, {"backup", 0, 0}, {"switch gone", 0, 0}, {"switch in", 0, 0}, {"switch out", 0, 0}, {"restore", 0, 0}},
 	"a login is entered again and deleted after the wrong backup": {
@@ -157,6 +180,7 @@ var themes = []map[string]int{
 	{"network": 4, "network gone": 2, "enter login": 2, "new login": 1, "delete login": 1},
 	{"worker": 4}, {"every port": 3, "cameras": 3},
 	{"switch in": 3, "switch out": 3, "switch gone": 1, "network": 2},
+	{"device": 5, "device off": 4, "device on": 2},
 }
 
 // history is what happens in all of them.
@@ -197,7 +221,8 @@ func anyOrder(seed uint64) (steps []step) {
 
 // copied are the tables that a backup has here, each after those that it refers to.
 var copied = []string{"organizations", "sites", "exclusions", "ranges", "visitor_networks", "snmp_logins", "management_networks", "management_network_logins", "management_network_eyes",
-	"paused_network_logins", "paused_network_eyes", "gear_choices", "infrastructure_devices", "infrastructure_snmp", "worker_address_spaces", "worker_sites", "picture_settings", "audit_log", "restores"}
+	"paused_network_logins", "paused_network_eyes", "gear_choices", "infrastructure_devices", "infrastructure_snmp", "worker_address_spaces", "worker_sites", "picture_settings",
+	"devices", "device_macs", "enrichment_settings", "picture_choices", "waiting_choices", "audit_log", "restores"}
 
 // word is what somebody has said about something.
 type word struct {
@@ -230,8 +255,9 @@ type stage struct {
 	behind  bool // an older version has restored it
 	away    bool // the disk with the file isn't there
 	// restored says that something was restored, and later is how much time has gone by in between.
-	restored bool
-	later    time.Duration
+	restored      bool
+	disjointSites bool // a new host already intersected two mutually exclusive site choices
+	later         time.Duration
 }
 
 // broken stops a story.
@@ -356,6 +382,7 @@ func (w *stage) play(steps []step) (why string) {
 	}()
 	w.f, w.ids, w.words, w.backups, w.behind, w.away, w.restored, w.later = File{Dir: w.t.TempDir()}, 0, nil, nil, false, false, false, 0
 	w.knows, w.noted = map[int]bool{}, map[int]bool{}
+	w.disjointSites = false
 	w.do(`UPDATE wrong.clock SET ahead = '0'`)
 	w.put(w.empty)
 	for _, one := range []word{{"every port", false}, {"cameras", true}, {"worker sites", []string{}}, {"worker spaces", []string{"dmz", "lan"}}, {"login l0", "0"}, {"login l1", "1"}} {
@@ -528,6 +555,8 @@ func (w *stage) step(s step) (why string) {
 		w.says("camera_pictures.on", "cameras", word{"cameras", s.a%2 == 0})
 	case "switch in", "switch out", "switch gone":
 		w.device(s)
+	case "device", "device off", "device on":
+		return w.single(s)
 	case "backup":
 		b := saved{rows: w.copy(), made: w.now(), knows: maps.Clone(w.knows)}
 		if raw, err := os.ReadFile(filepath.Join(w.f.Dir, "acme.limits")); err == nil {
@@ -576,7 +605,7 @@ func (w *stage) olderFile() {
 		}
 	}
 	check(json.Unmarshal(raw, &all))
-	for _, k := range []string{visitorNetworks.name, everyPort.name, cameraPictures.name, workerPlaces.name, enteredLogins.name} {
+	for _, k := range []string{visitorNetworks.name, everyPort.name, cameraPictures.name, workerPlaces.name, enteredLogins.name, singleDevices.name} {
 		delete(all, k)
 	}
 	for name, s := range all {
@@ -714,6 +743,52 @@ func (w *stage) device(s step) {
 	}
 }
 
+func macAt(n int) string { return fmt.Sprintf("00:00:5e:00:53:a%d", n%2) }
+
+// single is ingest finding a device, and what people decide about it.
+func (w *stage) single(s step) (why string) {
+	mac := macAt(s.a)
+	id := w.some(`SELECT device_id FROM device_macs WHERE mac = $1::text::macaddr`, mac)
+	switch s.what {
+	case "device":
+		if id != "" {
+			return ""
+		}
+		id = w.id("d")
+		w.do(newDevice(id, "mac"))
+		w.do(`INSERT INTO device_macs (org_id, mac, address_space_id, device_id) VALUES ('acme', $2::text::macaddr, '', $1)`, id, mac)
+		if err := pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) error {
+			return chosen.Found(w.t.Context(), tx, "acme", []string{id}, nil, func(id string, c chosen.Choice) error { return withoutPictures(w.t.Context(), tx, "acme", id, c) })
+		}); err != nil {
+			panic(broken(err.Error()))
+		}
+		// It's decided from the moment that it's found, if anybody knows. Before the file counts, nobody does.
+		if last := w.last("device " + mac); last >= 0 && !w.behind {
+			return w.wrong("device "+mac, w.words[last].is, nil, false)
+		}
+	case "device off":
+		if id != "" && w.do(`INSERT INTO enrichment_settings (org_id, device_id, off) VALUES ('acme', $1, true) ON CONFLICT DO NOTHING`, id) > 0 {
+			w.says("device.scans_changed", id, word{"device " + mac, "off"})
+		}
+	case "device on":
+		if id != "" && w.do(`DELETE FROM enrichment_settings WHERE device_id = $1`, id) > 0 {
+			w.says("device.scans_changed", id, word{"device " + mac, "on"})
+		}
+	}
+	return ""
+}
+
+// last returns the last word about something that the database knows, or its file, or -1.
+func (w *stage) last(about string) int {
+	last := -1
+	for n, one := range w.words {
+		if one.about == about && (w.knows[n] || w.noted[n]) {
+			last = n
+		}
+	}
+	return last
+}
+
 // usable are the logins that new gear gets in a management network.
 func (w *stage) usable(at string) []string {
 	return strings.Fields(w.ask(`SELECT coalesce(string_agg(l.login_id, ' ' ORDER BY l.login_id), '') FROM management_network_logins l JOIN management_networks m USING (org_id, management_network_id)
@@ -739,9 +814,15 @@ func (w *stage) restore(how string, b saved) string {
 	if how == "new host" {
 		w.f, w.noted, w.away = File{Dir: w.t.TempDir()}, map[int]bool{}, false
 		newest := slices.MaxFunc(w.backups, func(a, b saved) int { return a.made.Compare(b.made) })
+		replay := w.ask(`SELECT replay_id::text FROM restores ORDER BY restored_at DESC LIMIT 1`)
 		if newest.made.After(b.made) && newest.file != nil {
 			other = newest.noted
-			if err := os.WriteFile(filepath.Join(w.f.Dir, "acme.limits.backup"), newest.file, 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(w.f.Dir, "acme.limits.backup-"+replay), newest.file, 0o600); err != nil {
+				panic(broken(err.Error()))
+			}
+		} else if b.file != nil {
+			w.noted = maps.Clone(b.noted)
+			if err := os.WriteFile(filepath.Join(w.f.Dir, "acme.limits.selected-"+replay), b.file, 0o600); err != nil {
 				panic(broken(err.Error()))
 			}
 		}
@@ -756,6 +837,19 @@ func (w *stage) restore(how string, b saved) string {
 func (w *stage) bring(known, other map[int]bool, do func(ctx context.Context, log *slog.Logger) error) string {
 	var said strings.Builder
 	open := w.open()
+	// A site restriction can disable every space even when nobody
+	// narrowed the list of spaces. The next restore inherits that refusal.
+	if other != nil && !open["worker sites all"] {
+		for n := len(w.words) - 1; n >= 0; n-- {
+			if other[n] && w.words[n].about == "worker sites" {
+				sites := w.words[n].is.([]string)
+				if len(sites) > 0 && !slices.ContainsFunc(sites, func(site string) bool { return open["worker sites "+site] }) {
+					w.disjointSites = true
+				}
+				break
+			}
+		}
+	}
 	if err := do(w.t.Context(), slog.New(slog.NewTextHandler(&said, nil))); err != nil {
 		panic(broken(fmt.Sprintf("it can't be restored: %v", err)))
 	}
@@ -817,6 +911,7 @@ func (w *stage) open() map[string]bool {
 			AND EXISTS (SELECT 1 FROM management_network_eyes e WHERE e.management_network_id = m.management_network_id)
 		UNION SELECT 'asks ' || cidr FROM management_networks WHERE asks UNION SELECT 'gear ' || about FROM gear_choices WHERE wanted = 'read'
 		UNION SELECT 'switch ' || host(address) FROM infrastructure_devices WHERE out_of_service_at IS NULL AND poller_eye_id IS NOT NULL
+		UNION SELECT 'device ' || mac FROM device_macs m WHERE NOT EXISTS (SELECT 1 FROM enrichment_settings e WHERE e.device_id = m.device_id AND e.off)
 		UNION SELECT 'every port' FROM organizations WHERE whole_blocks UNION SELECT 'cameras' FROM picture_settings WHERE allowed
 		UNION SELECT 'worker spaces ' || address_space_id FROM worker_address_spaces
 		UNION SELECT 'worker sites ' || site_id FROM worker_sites UNION SELECT 'worker sites all' WHERE NOT EXISTS (SELECT 1 FROM worker_sites)`)
@@ -836,6 +931,9 @@ func (w *stage) open() map[string]bool {
 
 // everForbidden says whether somebody has ever said something in this story that can keep somebody away from this. open is all that the backup allows.
 func (w *stage) everForbidden(about string, open map[string]bool) bool {
+	if w.disjointSites && strings.HasPrefix(about, "worker spaces ") {
+		return true
+	}
 	what, at, _ := strings.Cut(about, " ")
 	network := at
 	if what == "gear" {
@@ -925,6 +1023,11 @@ func (w *stage) wrong(about string, is any, last map[string]int, other bool) str
 	case what == "switch" && is == "out":
 		if there(`SELECT 1 FROM infrastructure_devices WHERE address = $1::text::inet AND out_of_service_at IS NULL AND poller_eye_id IS NOT NULL`, at) {
 			return "the switch at " + at + " is out of service, and it's read"
+		}
+	case what == "device" && is == "off":
+		if there(`SELECT 1 FROM device_macs m WHERE m.mac = $1::text::macaddr AND NOT EXISTS (SELECT 1 FROM enrichment_settings e WHERE e.device_id = m.device_id AND e.off)`, at) ||
+			!there(`SELECT 1 FROM device_macs WHERE mac = $1::text::macaddr UNION ALL SELECT 1 FROM waiting_choices WHERE $1::text::macaddr = ANY (macs) AND off`, at) {
+			return "the device " + at + " isn't to be scanned, and it is, or will be once it's found"
 		}
 	case about == "every port" && is == false:
 		if there(`SELECT 1 FROM organizations WHERE whole_blocks`) {
