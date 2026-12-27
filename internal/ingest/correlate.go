@@ -580,6 +580,9 @@ func (i *Ingest) correlate(ctx context.Context, tx *inventory.Tx, e *evidence, r
 	if err := e.writeNamedDNS(ctx, tx); err != nil {
 		return err
 	}
+	if err := e.noteGiven(ctx, tx); err != nil {
+		return err
+	}
 	return e.writeNeighbors(ctx, tx)
 }
 

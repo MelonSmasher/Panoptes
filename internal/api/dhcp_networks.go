@@ -2,11 +2,15 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/netip"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/ingest/leases"
@@ -57,5 +61,53 @@ func (s dhcpLeaseService) ListDhcpNetworks(ctx context.Context, req *connect.Req
 	if err != nil {
 		return nil, fmt.Errorf("listing how full networks are: %w", err)
 	}
+	if resp.Given, err = s.givenIn(ctx, org, req.Msg.GetRangeId()); err != nil {
+		return nil, err
+	}
 	return connect.NewResponse(resp), nil
+}
+
+// givenIn returns what DHCP gives to the devices of a range.
+func (s dhcpLeaseService) givenIn(ctx context.Context, org, rangeID string) ([]*apiv1.DhcpGiven, error) {
+	if rangeID == "" {
+		return nil, nil
+	}
+	var space string
+	var within netip.Prefix
+	err := s.pool.QueryRow(ctx, `SELECT address_space_id, cidr FROM ranges WHERE org_id = $1 AND range_id = $2`, org, rangeID).Scan(&space, &within)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("looking for a range: %w", err)
+	}
+	list, err := leases.ReadGiven(ctx, s.pool, org, space, within, s.now())
+	if err != nil {
+		return nil, err
+	}
+	var ips []netip.Addr
+	for _, g := range list {
+		ips = slices.Concat(ips, g.DNS, g.Gateways)
+	}
+	who, err := leases.Holders(ctx, s.pool, org, space, ips)
+	if err != nil {
+		return nil, err
+	}
+	addresses := func(ips []netip.Addr) []*apiv1.DhcpGiven_Address {
+		out := make([]*apiv1.DhcpGiven_Address, len(ips))
+		for i, ip := range ips {
+			out[i] = &apiv1.DhcpGiven_Address{Ip: ip.String(), DeviceId: who[ip]}
+		}
+		return out
+	}
+	out := make([]*apiv1.DhcpGiven, len(list))
+	for i, g := range list {
+		out[i] = &apiv1.DhcpGiven{Network: g.Network.String(), Dns: addresses(g.DNS), Gateways: addresses(g.Gateways), SomeDiffer: g.SomeDiffer, SaidAt: timestamppb.New(g.At)}
+		for _, server := range g.Servers {
+			out[i].Servers = append(out[i].Servers, &apiv1.Named{Id: server.ID, Name: server.Name})
+		}
+		for _, ip := range g.From {
+			out[i].HeardFrom = append(out[i].HeardFrom, ip.String())
+		}
+	}
+	return out, nil
 }

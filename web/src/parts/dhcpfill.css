@@ -34,6 +34,9 @@
 .fill__said {
   grid-column: 2 / 4;
   grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-10);
 }
 
 .fill__full {

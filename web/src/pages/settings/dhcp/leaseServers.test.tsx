@@ -104,7 +104,7 @@ test("says how full each network is, the fullest first, and which one is nearly 
 test("lists ten networks until somebody wants all, and says when a server went silent", async () => {
   const [first] = (await createSampleLeases().networks({ days: 1 })).networks;
   const many = Array.from({ length: 12 }, (_, i) => ({ ...first!, network: `10.0.${i}.0/24`, days: [], read: new Date(Date.now() - 3 * 86_400_000) }));
-  show({ networks: async () => ({ networks: many, total: 14 }) });
+  show({ networks: async () => ({ networks: many, total: 14, given: [] }) });
   const part = within(await screen.findByRole("region", { name: "How full each network is" }));
   expect(part.getAllByRole("listitem")).toHaveLength(10);
   expect(part.getAllByRole("listitem")[0]!.textContent).toContain("heard 3 days ago");
@@ -114,7 +114,7 @@ test("lists ten networks until somebody wants all, and says when a server went s
 });
 
 test("says nothing of networks before a server does", async () => {
-  show({ networks: async () => ({ networks: [], total: 0 }) });
+  show({ networks: async () => ({ networks: [], total: 0, given: [] }) });
   await block();
   expect(screen.queryByRole("region", { name: "How full each network is" })).toBeNull();
 });

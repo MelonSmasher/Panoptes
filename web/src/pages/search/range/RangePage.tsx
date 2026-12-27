@@ -14,14 +14,16 @@ import { ErrorNotice } from "../../../shell/Notice";
 import { TopBar } from "../../../shell/TopBar";
 import { useTitle } from "../../../shell/useTitle";
 import { Untrusted } from "../../../text/Untrusted";
+import { visible } from "../../../text/untrusted";
 import { useSearchApi } from "../data/context";
 import type { Mark, RangeOccupancy } from "../data/occupancy";
 import { occupancyQuery } from "../data/queries";
 import { hostOf, type AddressBlock, type RangeAddresses, type Stretch } from "../data/rangeAddresses";
 import { Name } from "../device/Name";
 import { QueryBar } from "../query/QueryBar";
-import { Ago } from "../parts/Ago";
+import { Ago, ago } from "../parts/Ago";
 import { nobodyLooks } from "../parts/presence";
+import { Given } from "./Given";
 import { AllReachable, DhcpPart, Reserve, spanText, useSaid } from "./Say";
 import { about, countOf, lackWords, shownAs, span, states, Taken, type Shown } from "./sentences";
 import "../device/device.css";
@@ -69,16 +71,28 @@ export default function RangePage() {
   );
 }
 
-/** How much DHCP has left to give out there, if a server says so. */
+/** How much DHCP has left to give out there, if a server says so, and what it gives to devices. */
 function Fill({ id }: { id: string }) {
   const api = useLeases();
   const { data } = useQuery({ queryKey: ["dhcp-leases", "networks", id], queryFn: ({ signal }) => api.networks({ rangeId: id, days: 90 }, signal), refetchInterval: 60_000 });
-  if (!data || data.networks.length === 0) return null;
+  if (!data) return null;
+  const { networks, given } = data;
+  // Of these, nobody says how full they are. Mostly, only an eye knows of them.
+  const others = [...new Set(given.map((g) => g.network))].filter((network) => !networks.some((n) => n.network === network));
+  if (networks.length + others.length === 0) return null;
   return (
     <ul className="fills" aria-label="What DHCP has given out">
-      {data.networks.map((n) => (
+      {networks.map((n) => (
         <li key={n.network}>
-          <DhcpFill of={n} days={90} name={<>DHCP <span className="mono">{spanText(n)}</span></>} />
+          <DhcpFill of={n} days={90} name={<>DHCP <span className="mono">{spanText(n)}</span></>}>
+            <Given of={given.filter((g) => g.network === n.network)} />
+          </DhcpFill>
+        </li>
+      ))}
+      {others.map((network) => (
+        <li key={network} className="fill">
+          <div className="fill__name">DHCP <span className="mono">{network}</span></div>
+          <div className="range__heard"><Given of={given.filter((g) => g.network === network)} /></div>
         </li>
       ))}
     </ul>
@@ -124,9 +138,9 @@ function Context({ data: { dhcpPart, dhcpHeard, allReachable, lacks = [], daysLe
             Nobody has said which addresses DHCP gives out{dhcpHeard ? `. It was heard giving out some from ${spanText(dhcpHeard)}` : ""}.
           </>
         ) : (
-          <>
-            {dhcpPart.spans.length > 0 ? `DHCP gives out ${listed(dhcpPart.spans.map(spanText))}` : "There's no DHCP here"}. <Untrusted text={dhcpPart.by.name} /> said so <Ago date={dhcpPart.at} />.
-          </>
+          <span title={`${visible(dhcpPart.by.name)} said so ${ago(dhcpPart.at)}`}>
+            {dhcpPart.spans.length > 0 ? `DHCP gives out ${listed(dhcpPart.spans.map(spanText))}` : "There's no DHCP here"}.
+          </span>
         )}
       </p>
       {allReachable && (
@@ -208,9 +222,6 @@ function Block({ id, data, occupancy, file }: { id: string; data: RangeAddresses
       <Context data={data} />
       {occupancy && <Caveats occupancy={occupancy} />}
       <Plates stretches={stretches} shownAs={(s) => shownAs(s, notWatched)} marks={marks} only={only} at={at} onChoose={show} />
-      <p className="range__limit">
-        <strong>What's switched off can't be seen,</strong> so ask around before you use an address.
-      </p>
       {editor && <div className="range__say">{buttons}</div>}
       {panel}
       <p className="range__done" role="status">

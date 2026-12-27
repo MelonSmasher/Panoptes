@@ -58,9 +58,25 @@ export type DhcpNetwork = {
   days: { day: string; taken: number; all: number }[];
 };
 
+/** device is who has it now, if that's one that's known. */
+export type GivenAddress = { ip: string; device?: string };
+
+/** What DHCP gives to the devices in a network. It's there more than once if its servers don't say the same. */
+export type DhcpGiven = {
+  network: string;
+  dns: GivenAddress[];
+  gateways: GivenAddress[];
+  /** Some devices there are given others. */
+  someDiffer: boolean;
+  /** Those that say so themselves. If there are none, an eye has heard it. */
+  servers: string[];
+  heardFrom: string[];
+  said: Date;
+};
+
 interface Source {
-  /** The fullest come first. */
-  networks(of: { rangeId?: string; days: number }, signal?: AbortSignal): Promise<{ networks: DhcpNetwork[]; total: number }>;
+  /** The fullest come first. What they're given is only there for a range. */
+  networks(of: { rangeId?: string; days: number }, signal?: AbortSignal): Promise<{ networks: DhcpNetwork[]; total: number; given: DhcpGiven[] }>;
   servers(signal?: AbortSignal): Promise<LeaseServer[]>;
   device(id: string, signal?: AbortSignal): Promise<Lease[]>;
   /** Gives the key, which can't be seen again. */
@@ -69,6 +85,7 @@ interface Source {
   remove(id: string): Promise<void>;
 }
 
+const givenOf = ({ ip, deviceId }: { ip: string; deviceId: string }): GivenAddress => ({ ip, device: deviceId || undefined });
 const named = (n?: Space): Space => ({ id: n?.id ?? "", name: n?.name ?? "" });
 
 export const [useLeases, LeasesSource] = defineSource<Source>((transport) => {
@@ -88,9 +105,12 @@ export const [useLeases, LeasesSource] = defineSource<Source>((transport) => {
       }));
     },
     async networks({ rangeId, days }, signal) {
-      const { networks, total } = await client.listDhcpNetworks({ rangeId, days }, { signal });
+      const { networks, total, given } = await client.listDhcpNetworks({ rangeId, days }, { signal });
       return {
         total,
+        given: given.map(({ network, dns, gateways, someDiffer, servers, heardFrom, saidAt }) => ({
+          network, dns: dns.map(givenOf), gateways: gateways.map(givenOf), someDiffer, servers: servers.map((s) => s.name), heardFrom, said: saidAt ? timestampDate(saidAt) : new Date(0),
+        })),
         networks: networks.map(({ network, addressSpace, first, last, inUse, free, reserved, readAt, servers, fullSince, rangeId, days }) => ({
           network, space: named(addressSpace), first, last, taken: inUse, all: inUse + free, reserved, read: readAt ? timestampDate(readAt) : new Date(0), servers: servers.map((s) => s.name),
           fullSince: fullSince && timestampDate(fullSince), rangeId, days: days.map(({ day, inUse, free }) => ({ day, taken: inUse, all: inUse + free })),
@@ -125,11 +145,15 @@ export function createSampleLeases(): Source {
     network("198.51.100.0/24", "range_warehouse", 96, 200),
     network("203.0.113.0/24", "", 3, 241, { reserved: 0 }),
   ];
+  const given: Record<string, DhcpGiven[]> = {
+    range_office: [{ network: "192.0.2.0/24", dns: [{ ip: "192.0.2.10", device: "dev_02" }, { ip: "192.0.2.11" }], gateways: [{ ip: "192.0.2.1", device: "dev_01" }], someDiffer: false, servers: ["DHCP East", "DHCP West"], heardFrom: [], said: from(-300) }],
+    range_warehouse: [{ network: "198.51.100.0/24", dns: [{ ip: "192.0.2.10", device: "dev_02" }], gateways: [{ ip: "198.51.100.1" }], someDiffer: true, servers: ["DHCP East"], heardFrom: [], said: from(-300) }],
+  };
   return {
     async servers() { return servers; },
     async networks({ rangeId, days }) {
       const some = servers.length === 0 ? [] : networks.filter((n) => !rangeId || n.rangeId === rangeId).map((n) => ({ ...n, days: n.days.slice(-days) }));
-      return { networks: some, total: some.length };
+      return { networks: some, total: some.length, given: (servers.length > 0 && rangeId && given[rangeId]) || [] };
     },
     async device(id) {
       if (!servers.some((s) => s.id === "lease_1")) return [];

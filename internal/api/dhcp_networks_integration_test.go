@@ -3,8 +3,10 @@
 package api
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -52,5 +54,52 @@ func TestIntegrationHowFullDhcpNetworksAre(t *testing.T) {
 	}
 	if none := ask(&apiv1.ListDhcpNetworksRequest{RangeId: "nowhere"}); len(none) != 0 {
 		t.Error(none)
+	}
+
+	// What devices are given there is only said of a range.
+	addresses := func(list []*apiv1.DhcpGiven_Address) (out []string) {
+		for _, a := range list {
+			out = append(out, a.GetIp()+"="+a.GetDeviceId())
+		}
+		return out
+	}
+	given := func(id string) string {
+		t.Helper()
+		var out []string
+		for _, g := range call(t, f.as("acme-viewer").dhcpLeases().ListDhcpNetworks, &apiv1.ListDhcpNetworksRequest{RangeId: id}).GetGiven() {
+			var names []string
+			for _, s := range g.GetServers() {
+				names = append(names, s.GetId()+"="+s.GetName())
+			}
+			out = append(out, fmt.Sprint(g.GetNetwork(), addresses(g.GetDns()), addresses(g.GetGateways()), g.GetSomeDiffer(), names, g.GetHeardFrom(), f.clock.now().Sub(g.GetSaidAt().AsTime()) < 48*time.Hour))
+		}
+		return strings.Join(out, "; ")
+	}
+	if got := given("office"); got != "" {
+		t.Error(got)
+	}
+	// One address has a device, one two of them, and one a router that says so itself. In another address space, it's somebody else.
+	for _, id := range []string{"dns", "twin", "core"} {
+		f.device("acme", id, "active")
+	}
+	f.bind("acme", "dns", "lan", "10.0.0.53", noon, "", noon)
+	f.bind("acme", "twin", "lab", "10.0.0.53", noon, "", noon)
+	f.bind("acme", "twin", "lan", "10.0.0.54", noon, "", noon)
+	f.exec(`UPDATE bindings SET contested = true WHERE ip = '10.0.0.54'`)
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, device_id) VALUES ('acme', 'gw', 'Core', '10.0.9.1', 'hq', 'lan', 'core')`)
+	f.exec(`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES ('acme', 'gw', 'lan', '10.0.0.1', 1, 24)`)
+	f.exec(`UPDATE dhcp_scopes SET dns = '{10.0.0.53,10.0.0.54}', gateways = '{10.0.0.1}', some_differ = true, given_at = $1 WHERE network = '10.0.0.0/24'`, f.clock.now())
+	if got := given("office"); got != "10.0.0.0/24[10.0.0.53=dns 10.0.0.54=] [10.0.0.1=core] true [one=DHCP 1 two=DHCP 2] [] true" {
+		t.Error(got)
+	}
+	if got := given("") + given("nowhere"); got != "" {
+		t.Error(got)
+	}
+	f.exec(`UPDATE dhcp_scopes SET dns = NULL, gateways = NULL, some_differ = NULL, given_at = NULL`)
+	f.exec(`INSERT INTO dhcp_segments (org_id, eye_id, interface, learning, learned_at) VALUES ('acme', 'east', 'eth0', false, $1)`, f.clock.now())
+	f.exec(`INSERT INTO dhcp_servers (org_id, eye_id, interface, server, allowed, first_seen, last_seen) VALUES ('acme', 'east', 'eth0', '10.0.0.1', true, $1, $1)`, f.clock.now())
+	f.exec(`INSERT INTO dhcp_given (org_id, eye_id, interface, server, network, what, ip, given_on) VALUES ('acme', 'east', 'eth0', '10.0.0.1', '10.0.0.0/24', 'dns', '10.0.0.53', ($1::timestamptz AT TIME ZONE 'UTC')::date)`, f.clock.now())
+	if got := given("office"); got != "10.0.0.0/24[10.0.0.53=dns] [] false [] [10.0.0.1] true" {
+		t.Error(got)
 	}
 }

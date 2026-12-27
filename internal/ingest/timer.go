@@ -433,6 +433,7 @@ func (i *Ingest) tidy(ctx context.Context, org string, now time.Time) error {
 			AND NOT EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = s.org_id AND r.address_space_id = s.address_space_id AND r.cidr >>= s.ip)`, now.Add(-inventory.LookedKept)},
 		{"who asked for addresses", `DELETE FROM address_askers WHERE org_id = $1 AND asked_on < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
 		{"gateways that DHCP names", `DELETE FROM dhcp_gateways WHERE org_id = $1 AND named_on < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
+		{"what DHCP gave", `DELETE FROM dhcp_given WHERE org_id = $1 AND given_on < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-leases.HeardFor)},
 		{"answers to eyes", `DELETE FROM eye_answers WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
 		{"what routers knew", `DELETE FROM router_answers WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
 		{"whom routers reached", `DELETE FROM router_reached r WHERE org_id = $1 AND last_at < $2 AND NOT EXISTS (SELECT 1 FROM router_listings l

@@ -15,7 +15,8 @@ service DhcpLeaseService {
   rpc DeleteLeaseServer(DeleteLeaseServerRequest) returns (DeleteLeaseServerResponse);
   // ListDeviceLeases says what DHCP servers have leased to a device, or set aside for it. That's no sign that it's there.
   rpc ListDeviceLeases(ListDeviceLeasesRequest) returns (ListDeviceLeasesResponse);
-  // ListDhcpNetworks says how full the networks are that these servers give out addresses in. The fullest come first.
+  // ListDhcpNetworks says how full the networks are that these servers give out addresses in, and what devices are given there. The
+  // fullest come first.
   rpc ListDhcpNetworks(ListDhcpNetworksRequest) returns (ListDhcpNetworksResponse);
 }
 
@@ -90,6 +91,29 @@ message ListDhcpNetworksResponse {
   repeated DhcpNetwork networks = 1;
   // How many there are altogether. No more than 1000 are listed.
   uint32 total = 2;
+  // What DHCP gives to devices in the range, by network. Only for a range. Also of networks that only an eye knows of.
+  repeated DhcpGiven given = 3;
+}
+
+// DhcpGiven is what the devices in a network are given. A network is there more than once if its servers don't say the same.
+message DhcpGiven {
+  // Such as 192.0.2.0/24.
+  string network = 1;
+  // In the server's order. Empty: none.
+  repeated Address dns = 2;
+  repeated Address gateways = 3;
+  // Some devices there are given others.
+  bool some_differ = 4;
+  // The servers that say so in their own lists. If there are none, an eye has heard it from the DHCP servers with these addresses.
+  repeated Named servers = 5;
+  repeated string heard_from = 6;
+  google.protobuf.Timestamp said_at = 7;
+
+  message Address {
+    string ip = 1;
+    // The device that has it now. Empty if there's none, or if several use it.
+    string device_id = 2;
+  }
 }
 
 // DhcpNetwork is a network that DHCP gives out addresses in. Several servers can do that together, and it's still one network.

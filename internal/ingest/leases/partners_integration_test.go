@@ -23,11 +23,11 @@ func takeOnce(ctx context.Context, tx pgx.Tx, server string, p Post, now time.Ti
 	if err != nil {
 		return err
 	}
-	scopes, nets, err := readScopes(p.Scopes)
+	scopes, nets, gives, err := readScopes(p.Scopes)
 	if err != nil {
 		return err
 	}
-	return take(ctx, tx, nps.Hash(map[string]string{"one": key, "two": key + "2"}[server]), p, whole{list, unread, refused, len(p.Leases), scopes, nets}, now.UTC().Truncate(time.Microsecond))
+	return take(ctx, tx, nps.Hash(map[string]string{"one": key, "two": key + "2"}[server]), p, whole{list, unread, refused, len(p.Leases), scopes, nets, gives}, now.UTC().Truncate(time.Microsecond))
 }
 
 // The installed tasks of two failover partners run in the same second, and both have the same leases and networks.

@@ -3,10 +3,12 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { expect, test, vi } from "vitest";
+import { createSampleLeases, type DhcpGiven } from "../../../api/dhcpLeases";
 import type { RangeOccupancy } from "../data/occupancy";
 import type { RangeAddresses, Stretch } from "../data/rangeAddresses";
 import { fakeAuth } from "../../../test/render";
 import { renderSearch } from "../testing";
+import { Given } from "./Given";
 import { readSpan } from "./Say";
 import { about, lackWords, lookedWords, span } from "./sentences";
 
@@ -40,11 +42,10 @@ test("says of every address who has it, had it, or since when nobody has answere
   expect(document.body.textContent).not.toContain("\u202e");
 });
 
-test("says looks free with since when and what it can't see, never bare free or available", async () => {
+test("says looks free with since when, never bare free or available", async () => {
   renderSearch("/range/range_office");
   await screen.findByRole("heading", { level: 1 });
   const text = document.querySelector("main")!.textContent!;
-  expect(text).toContain("What's switched off can't be seen");
   expect(text).toMatch(/Looks free since /);
   expect(text).not.toMatch(/(?<!looks )\bfree\b|available|unused/i);
 });
@@ -71,7 +72,8 @@ test("says whose word it relies on, what's missing, and lets editors confirm rea
   });
   await screen.findByRole("heading", { level: 1 });
   const text = document.querySelector("main")!.textContent!;
-  expect(text).toContain("There's no DHCP here. kim said so 5 days ago.");
+  expect(text).toContain("There's no DHCP here.");
+  expect(screen.getByText("There's no DHCP here.").title).toBe("kim said so 5 days ago");
   expect(text).toContain("sam said 5 days ago that all devices here can reach each other.");
   expect(text).toContain("Nothing here looks free yet. 7 more days still have to count. What was said about DHCP needs to be confirmed again.");
   expect(row(/^192\.0\.2\.0/).textContent).toContain("No host can have it");
@@ -467,10 +469,39 @@ test("a new first block and a reservation do not discard open range forms", asyn
   expect(screen.getByLabelText<HTMLInputElement>("What it's for").value).toBe("Printer");
 });
 
+test("says which DNS servers and gateway devices are given", () => {
+  const said = new Date("2026-12-24T00:00:00Z");
+  const [a, b, gateway] = [{ ip: "192.0.2.10", device: "dc/1" }, { ip: "192.0.2.11" }, { ip: "192.0.2.1" }];
+  const one: DhcpGiven = { network: "192.0.2.0/24", dns: [a, b], gateways: [gateway], someDiffer: false, servers: ["DHCP East"], heardFrom: [], said };
+  const text = (of: DhcpGiven[]) => {
+    cleanup();
+    const { container } = render(<MemoryRouter><Given of={of} /></MemoryRouter>);
+    return [...container.querySelectorAll("dl")].map((dl) => [...dl.children].map((e) => e.textContent).join("|"));
+  };
+  expect(text([])).toEqual([]);
+  expect(text([one])).toEqual(["DNS|192.0.2.10, 192.0.2.11|Gateway|192.0.2.1"]);
+  // Only an address that a device has leads anywhere.
+  expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/device/dc%2F1"]);
+  expect(text([{ ...one, dns: [], someDiffer: true }])).toEqual(["DNS|None|Gateway|192.0.2.1|Some devices get others"]);
+  expect(text([one, { ...one, dns: [b], servers: ["DHCP West", "DHCP North"] }])).toEqual([
+    "DNS|192.0.2.10, 192.0.2.11|Gateway|192.0.2.1|DHCP East",
+    "DNS|192.0.2.11|Gateway|192.0.2.1|DHCP West and DHCP North",
+  ]);
+  // What an eye hasn't heard isn't none.
+  expect(text([{ ...one, gateways: [], servers: [], heardFrom: ["192.0.2.1"] }])).toEqual(["DNS|192.0.2.10, 192.0.2.11|Heard on December 24"]);
+});
+
+test("what devices are given is there too if nobody says how full the network is", async () => {
+  const sample = createSampleLeases();
+  const given: DhcpGiven[] = [{ network: "192.0.2.0/29", dns: [{ ip: "192.0.2.4" }], gateways: [], someDiffer: false, servers: [], heardFrom: ["192.0.2.1"], said: new Date("2026-12-24T00:00:00Z") }];
+  renderSearch("/range/range_lab", {}, undefined, {}, {}, {}, { ...sample, networks: async () => ({ networks: [], total: 0, given }) });
+  expect((await screen.findByRole("list", { name: "What DHCP has given out" })).textContent).toBe("DHCP 192.0.2.0/29DNS192.0.2.4Heard on December 24");
+});
+
 test("says how much DHCP has given out there, and nothing where no server says so", async () => {
   renderSearch("/range/range_warehouse");
   const fill = await screen.findByRole("list", { name: "What DHCP has given out" });
-  expect(fill.textContent).toMatch(/^DHCP 198\.51\.100\.10 to 198\.51\.100\.209 ?48%96 of 200 addresses taken, 6 reservedDHCP East90 days, up to \d+% on /);
+  expect(fill.textContent).toMatch(/^DHCP 198\.51\.100\.10 to 198\.51\.100\.209 ?48%96 of 200 addresses taken, 6 reservedDHCP EastDNS192\.0\.2\.10Gateway198\.51\.100\.1Some devices get others90 days, up to \d+% on /);
   cleanup();
   renderSearch("/range/range_lab");
   await screen.findByRole("heading", { level: 1 });

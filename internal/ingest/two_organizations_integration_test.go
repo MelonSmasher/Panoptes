@@ -394,6 +394,7 @@ func TestIntegrationTidyingUpLeavesOthersAlone(t *testing.T) {
 		`INSERT INTO responders (org_id, address_space_id, kind, mac, eye_id, target, since, last_seen) VALUES ('neighbor', 'nlan', 'reflector', '00:00:5e:00:53:77', 'neast', 'vlan30', $1, $1)`,
 		`INSERT INTO address_askers (org_id, address_space_id, ip, mac, asked_on) VALUES ('neighbor', 'nlan', '192.0.2.50', '00:00:5e:00:53:77', $1::timestamptz::date)`,
 		`INSERT INTO dhcp_gateways (org_id, eye_id, interface, ip, named_on) VALUES ('neighbor', 'neast', 'vlan30', '192.0.2.1', $1::timestamptz::date) ON CONFLICT DO NOTHING`,
+		`INSERT INTO dhcp_given (org_id, eye_id, interface, server, network, what, ip, given_on) SELECT org_id, eye_id, interface, server, '192.0.2.0/24', 'dns', '192.0.2.53', $1::timestamptz::date FROM dhcp_servers WHERE org_id = 'neighbor'`,
 		`INSERT INTO snapshot_chunks (org_id, eye_id, snapshot_id, chunk_index, chunk_count, config_version, received_at, chunk) VALUES ('neighbor', 'neast', 'half', 0, 2, 1, $1, '')`,
 	} {
 		if _, err := w.pool.Exec(t.Context(), sql, now); err != nil {
@@ -403,7 +404,7 @@ func TestIntegrationTidyingUpLeavesOthersAlone(t *testing.T) {
 	before, counts := w.all(t, neighbor)
 	for _, table := range []string{
 		"arp_coverage", "arp_sweeps", "address_askers", "address_disputes", "address_links", "address_signs", "bindings", "collection_coverage", "collection_gaps", "collection_run_counts", "collection_runs", "device_days", "eye_answers",
-		"device_older_days", "devices", "dhcp_askers", "dhcp_gateways", "dhcp_servers", "eye_charges", "eye_neighbors", "eye_pauses", "eye_usage", "eye_watches", "forwarding_polls", "forwarding_runs",
+		"device_older_days", "devices", "dhcp_askers", "dhcp_gateways", "dhcp_given", "dhcp_servers", "eye_charges", "eye_neighbors", "eye_pauses", "eye_usage", "eye_watches", "forwarding_polls", "forwarding_runs",
 		"infrastructure_neighbors", "infrastructure_watches", "locations", "overheard", "passive_records", "passive_services", "port_changes", "port_states", "range_days", "responders",
 		"router_answers", "router_days", "router_listings", "router_polls", "snapshot_chunks", "virtual_gateways", "watch_posts",
 	} {

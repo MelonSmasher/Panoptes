@@ -9,8 +9,8 @@ import "./dhcpfill.css";
 const hour = 3_600_000;
 const percent = ({ taken, all }: { taken: number; all: number }) => (all === 0 ? 0 : Math.floor((100 * taken) / all));
 
-/** How much of what DHCP can give out in a network is taken, now and on each day before. */
-export function DhcpFill({ of, days, name }: { of: DhcpNetwork; days: number; name: ReactNode }) {
+/** How much of what DHCP can give out in a network is taken, now and on each day before. The children stand beside that. */
+export function DhcpFill({ of, days, name, children }: { of: DhcpNetwork; days: number; name: ReactNode; children?: ReactNode }) {
   const { taken, all, reserved, servers, fullSince, read } = of;
   return (
     <div className={fullSince ? "fill fill--full" : "fill"}>
@@ -20,12 +20,15 @@ export function DhcpFill({ of, days, name }: { of: DhcpNetwork; days: number; na
       </div>
       <strong className="fill__percent num">{percent(of)}%</strong>
       <div className="fill__said">
-        {fullSince && <p className="fill__full">Nearly full for {forHowLong(fullSince)}</p>}
-        <p>{taken.toLocaleString("en")} of {all.toLocaleString("en")} addresses taken{reserved > 0 && `, ${reserved.toLocaleString("en")} reserved`}</p>
-        <p className="quiet">
-          <Untrusted text={list(servers)} />
-          {Date.now() - read.getTime() > hour && <>, heard <Ago date={read} /></>}
-        </p>
+        <div>
+          {fullSince && <p className="fill__full">Nearly full for {forHowLong(fullSince)}</p>}
+          <p>{taken.toLocaleString("en")} of {all.toLocaleString("en")} addresses taken{reserved > 0 && `, ${reserved.toLocaleString("en")} reserved`}</p>
+          <p className="quiet">
+            <Untrusted text={list(servers)} />
+            {Date.now() - read.getTime() > hour && <>, heard <Ago date={read} /></>}
+          </p>
+        </div>
+        {children}
       </div>
       <Days of={of} days={days} />
     </div>

@@ -2,6 +2,7 @@ package leases
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"time"
@@ -28,6 +29,8 @@ type Scope struct {
 	InUse    *int `json:"in_use"`
 	Free     *int
 	Reserved *int
+	// Given is what its devices are given. It's read on its own: see readGiven.
+	Given json.RawMessage
 }
 
 const (
@@ -52,11 +55,11 @@ type scope struct {
 	Reserved int          `json:"reserved"`
 }
 
-// readScopes checks the networks of a post. all are those that the server has, also if it couldn't say how full one is. What's wrong
-// with one is about that one alone.
-func readScopes(said []Scope) (list []scope, all []netip.Prefix, err error) {
+// readScopes checks the networks of a post. all are those that the server has, also if it couldn't say how full one is. gives has those
+// of which it says what their devices are given. What's wrong with one is about that one alone.
+func readScopes(said []Scope) (list []scope, all []netip.Prefix, gives []given, err error) {
 	if len(said) > scopesMost {
-		return nil, nil, errPost
+		return nil, nil, nil, errPost
 	}
 	seen := map[netip.Prefix]bool{}
 	all = []netip.Prefix{} // nil is NULL, and nothing would be gone then
@@ -67,6 +70,9 @@ func readScopes(said []Scope) (list []scope, all []netip.Prefix, err error) {
 		}
 		seen[n] = true
 		all = append(all, n)
+		if g := readGiven(n, s.Given); g != nil {
+			gives = append(gives, *g)
+		}
 		first, firstErr := netip.ParseAddr(s.From)
 		last, lastErr := netip.ParseAddr(s.To)
 		if firstErr != nil || lastErr != nil || !n.Contains(first) || !n.Contains(last) || last.Less(first) || !count(s.InUse) || !count(s.Free) || !count(s.Reserved) {
@@ -74,7 +80,7 @@ func readScopes(said []Scope) (list []scope, all []netip.Prefix, err error) {
 		}
 		list = append(list, scope{n, first, last, s.Active, s.Failover, *s.InUse, *s.Free, *s.Reserved})
 	}
-	return list, all, nil
+	return list, all, gives, nil
 }
 
 // count says whether that can be a number of IPv4 addresses that a server gives out.

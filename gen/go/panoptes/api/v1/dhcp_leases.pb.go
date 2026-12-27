@@ -659,7 +659,9 @@ type ListDhcpNetworksResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Networks []*DhcpNetwork         `protobuf:"bytes,1,rep,name=networks,proto3" json:"networks,omitempty"`
 	// How many there are altogether. No more than 1000 are listed.
-	Total         uint32 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	Total uint32 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	// What DHCP gives to devices in the range, by network. Only for a range. Also of networks that only an eye knows of.
+	Given         []*DhcpGiven `protobuf:"bytes,3,rep,name=given,proto3" json:"given,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -708,6 +710,110 @@ func (x *ListDhcpNetworksResponse) GetTotal() uint32 {
 	return 0
 }
 
+func (x *ListDhcpNetworksResponse) GetGiven() []*DhcpGiven {
+	if x != nil {
+		return x.Given
+	}
+	return nil
+}
+
+// DhcpGiven is what the devices in a network are given. A network is there more than once if its servers don't say the same.
+type DhcpGiven struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Such as 192.0.2.0/24.
+	Network string `protobuf:"bytes,1,opt,name=network,proto3" json:"network,omitempty"`
+	// In the server's order. Empty: none.
+	Dns      []*DhcpGiven_Address `protobuf:"bytes,2,rep,name=dns,proto3" json:"dns,omitempty"`
+	Gateways []*DhcpGiven_Address `protobuf:"bytes,3,rep,name=gateways,proto3" json:"gateways,omitempty"`
+	// Some devices there are given others.
+	SomeDiffer bool `protobuf:"varint,4,opt,name=some_differ,json=someDiffer,proto3" json:"some_differ,omitempty"`
+	// The servers that say so in their own lists. If there are none, an eye has heard it from the DHCP servers with these addresses.
+	Servers       []*Named               `protobuf:"bytes,5,rep,name=servers,proto3" json:"servers,omitempty"`
+	HeardFrom     []string               `protobuf:"bytes,6,rep,name=heard_from,json=heardFrom,proto3" json:"heard_from,omitempty"`
+	SaidAt        *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=said_at,json=saidAt,proto3" json:"said_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DhcpGiven) Reset() {
+	*x = DhcpGiven{}
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DhcpGiven) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DhcpGiven) ProtoMessage() {}
+
+func (x *DhcpGiven) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DhcpGiven.ProtoReflect.Descriptor instead.
+func (*DhcpGiven) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *DhcpGiven) GetNetwork() string {
+	if x != nil {
+		return x.Network
+	}
+	return ""
+}
+
+func (x *DhcpGiven) GetDns() []*DhcpGiven_Address {
+	if x != nil {
+		return x.Dns
+	}
+	return nil
+}
+
+func (x *DhcpGiven) GetGateways() []*DhcpGiven_Address {
+	if x != nil {
+		return x.Gateways
+	}
+	return nil
+}
+
+func (x *DhcpGiven) GetSomeDiffer() bool {
+	if x != nil {
+		return x.SomeDiffer
+	}
+	return false
+}
+
+func (x *DhcpGiven) GetServers() []*Named {
+	if x != nil {
+		return x.Servers
+	}
+	return nil
+}
+
+func (x *DhcpGiven) GetHeardFrom() []string {
+	if x != nil {
+		return x.HeardFrom
+	}
+	return nil
+}
+
+func (x *DhcpGiven) GetSaidAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SaidAt
+	}
+	return nil
+}
+
 // DhcpNetwork is a network that DHCP gives out addresses in. Several servers can do that together, and it's still one network.
 type DhcpNetwork struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
@@ -736,7 +842,7 @@ type DhcpNetwork struct {
 
 func (x *DhcpNetwork) Reset() {
 	*x = DhcpNetwork{}
-	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[12]
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -748,7 +854,7 @@ func (x *DhcpNetwork) String() string {
 func (*DhcpNetwork) ProtoMessage() {}
 
 func (x *DhcpNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[12]
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -761,7 +867,7 @@ func (x *DhcpNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DhcpNetwork.ProtoReflect.Descriptor instead.
 func (*DhcpNetwork) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP(), []int{12}
+	return file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DhcpNetwork) GetAddressSpace() *Named {
@@ -848,6 +954,59 @@ func (x *DhcpNetwork) GetDays() []*DhcpNetwork_Day {
 	return nil
 }
 
+type DhcpGiven_Address struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Ip    string                 `protobuf:"bytes,1,opt,name=ip,proto3" json:"ip,omitempty"`
+	// The device that has it now. Empty if there's none, or if several use it.
+	DeviceId      string `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DhcpGiven_Address) Reset() {
+	*x = DhcpGiven_Address{}
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DhcpGiven_Address) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DhcpGiven_Address) ProtoMessage() {}
+
+func (x *DhcpGiven_Address) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DhcpGiven_Address.ProtoReflect.Descriptor instead.
+func (*DhcpGiven_Address) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP(), []int{12, 0}
+}
+
+func (x *DhcpGiven_Address) GetIp() string {
+	if x != nil {
+		return x.Ip
+	}
+	return ""
+}
+
+func (x *DhcpGiven_Address) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
 // Day is the most that was in use on a day, in UTC.
 type DhcpNetwork_Day struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -861,7 +1020,7 @@ type DhcpNetwork_Day struct {
 
 func (x *DhcpNetwork_Day) Reset() {
 	*x = DhcpNetwork_Day{}
-	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[14]
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -873,7 +1032,7 @@ func (x *DhcpNetwork_Day) String() string {
 func (*DhcpNetwork_Day) ProtoMessage() {}
 
 func (x *DhcpNetwork_Day) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[14]
+	mi := &file_panoptes_api_v1_dhcp_leases_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -886,7 +1045,7 @@ func (x *DhcpNetwork_Day) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DhcpNetwork_Day.ProtoReflect.Descriptor instead.
 func (*DhcpNetwork_Day) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP(), []int{12, 0}
+	return file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP(), []int{13, 0}
 }
 
 func (x *DhcpNetwork_Day) GetDay() string {
@@ -957,10 +1116,24 @@ const file_panoptes_api_v1_dhcp_leases_proto_rawDesc = "" +
 	"\x06in_use\x18\a \x01(\bR\x05inUse\"H\n" +
 	"\x17ListDhcpNetworksRequest\x12\x19\n" +
 	"\brange_id\x18\x01 \x01(\tR\arangeId\x12\x12\n" +
-	"\x04days\x18\x02 \x01(\rR\x04days\"j\n" +
+	"\x04days\x18\x02 \x01(\rR\x04days\"\x9c\x01\n" +
 	"\x18ListDhcpNetworksResponse\x128\n" +
 	"\bnetworks\x18\x01 \x03(\v2\x1c.panoptes.api.v1.DhcpNetworkR\bnetworks\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\rR\x05total\"\x8c\x04\n" +
+	"\x05total\x18\x02 \x01(\rR\x05total\x120\n" +
+	"\x05given\x18\x03 \x03(\v2\x1a.panoptes.api.v1.DhcpGivenR\x05given\"\xfa\x02\n" +
+	"\tDhcpGiven\x12\x18\n" +
+	"\anetwork\x18\x01 \x01(\tR\anetwork\x124\n" +
+	"\x03dns\x18\x02 \x03(\v2\".panoptes.api.v1.DhcpGiven.AddressR\x03dns\x12>\n" +
+	"\bgateways\x18\x03 \x03(\v2\".panoptes.api.v1.DhcpGiven.AddressR\bgateways\x12\x1f\n" +
+	"\vsome_differ\x18\x04 \x01(\bR\n" +
+	"someDiffer\x120\n" +
+	"\aservers\x18\x05 \x03(\v2\x16.panoptes.api.v1.NamedR\aservers\x12\x1d\n" +
+	"\n" +
+	"heard_from\x18\x06 \x03(\tR\theardFrom\x123\n" +
+	"\asaid_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x06saidAt\x1a6\n" +
+	"\aAddress\x12\x0e\n" +
+	"\x02ip\x18\x01 \x01(\tR\x02ip\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\x8c\x04\n" +
 	"\vDhcpNetwork\x12;\n" +
 	"\raddress_space\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\faddressSpace\x12\x18\n" +
 	"\anetwork\x18\x02 \x01(\tR\anetwork\x12\x14\n" +
@@ -1000,7 +1173,7 @@ func file_panoptes_api_v1_dhcp_leases_proto_rawDescGZIP() []byte {
 	return file_panoptes_api_v1_dhcp_leases_proto_rawDescData
 }
 
-var file_panoptes_api_v1_dhcp_leases_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_panoptes_api_v1_dhcp_leases_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_panoptes_api_v1_dhcp_leases_proto_goTypes = []any{
 	(*ListLeaseServersRequest)(nil),   // 0: panoptes.api.v1.ListLeaseServersRequest
 	(*ListLeaseServersResponse)(nil),  // 1: panoptes.api.v1.ListLeaseServersResponse
@@ -1014,43 +1187,50 @@ var file_panoptes_api_v1_dhcp_leases_proto_goTypes = []any{
 	(*DeviceLease)(nil),               // 9: panoptes.api.v1.DeviceLease
 	(*ListDhcpNetworksRequest)(nil),   // 10: panoptes.api.v1.ListDhcpNetworksRequest
 	(*ListDhcpNetworksResponse)(nil),  // 11: panoptes.api.v1.ListDhcpNetworksResponse
-	(*DhcpNetwork)(nil),               // 12: panoptes.api.v1.DhcpNetwork
-	nil,                               // 13: panoptes.api.v1.LeaseServer.RefusedEntry
-	(*DhcpNetwork_Day)(nil),           // 14: panoptes.api.v1.DhcpNetwork.Day
-	(*Named)(nil),                     // 15: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil),     // 16: google.protobuf.Timestamp
+	(*DhcpGiven)(nil),                 // 12: panoptes.api.v1.DhcpGiven
+	(*DhcpNetwork)(nil),               // 13: panoptes.api.v1.DhcpNetwork
+	nil,                               // 14: panoptes.api.v1.LeaseServer.RefusedEntry
+	(*DhcpGiven_Address)(nil),         // 15: panoptes.api.v1.DhcpGiven.Address
+	(*DhcpNetwork_Day)(nil),           // 16: panoptes.api.v1.DhcpNetwork.Day
+	(*Named)(nil),                     // 17: panoptes.api.v1.Named
+	(*timestamppb.Timestamp)(nil),     // 18: google.protobuf.Timestamp
 }
 var file_panoptes_api_v1_dhcp_leases_proto_depIdxs = []int32{
 	2,  // 0: panoptes.api.v1.ListLeaseServersResponse.servers:type_name -> panoptes.api.v1.LeaseServer
-	15, // 1: panoptes.api.v1.LeaseServer.address_space:type_name -> panoptes.api.v1.Named
-	16, // 2: panoptes.api.v1.LeaseServer.heard_at:type_name -> google.protobuf.Timestamp
-	13, // 3: panoptes.api.v1.LeaseServer.refused:type_name -> panoptes.api.v1.LeaseServer.RefusedEntry
-	15, // 4: panoptes.api.v1.LeaseServer.device:type_name -> panoptes.api.v1.Named
+	17, // 1: panoptes.api.v1.LeaseServer.address_space:type_name -> panoptes.api.v1.Named
+	18, // 2: panoptes.api.v1.LeaseServer.heard_at:type_name -> google.protobuf.Timestamp
+	14, // 3: panoptes.api.v1.LeaseServer.refused:type_name -> panoptes.api.v1.LeaseServer.RefusedEntry
+	17, // 4: panoptes.api.v1.LeaseServer.device:type_name -> panoptes.api.v1.Named
 	9,  // 5: panoptes.api.v1.ListDeviceLeasesResponse.leases:type_name -> panoptes.api.v1.DeviceLease
-	15, // 6: panoptes.api.v1.DeviceLease.address_space:type_name -> panoptes.api.v1.Named
-	15, // 7: panoptes.api.v1.DeviceLease.server:type_name -> panoptes.api.v1.Named
-	16, // 8: panoptes.api.v1.DeviceLease.until:type_name -> google.protobuf.Timestamp
-	12, // 9: panoptes.api.v1.ListDhcpNetworksResponse.networks:type_name -> panoptes.api.v1.DhcpNetwork
-	15, // 10: panoptes.api.v1.DhcpNetwork.address_space:type_name -> panoptes.api.v1.Named
-	16, // 11: panoptes.api.v1.DhcpNetwork.read_at:type_name -> google.protobuf.Timestamp
-	15, // 12: panoptes.api.v1.DhcpNetwork.servers:type_name -> panoptes.api.v1.Named
-	16, // 13: panoptes.api.v1.DhcpNetwork.full_since:type_name -> google.protobuf.Timestamp
-	14, // 14: panoptes.api.v1.DhcpNetwork.days:type_name -> panoptes.api.v1.DhcpNetwork.Day
-	0,  // 15: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:input_type -> panoptes.api.v1.ListLeaseServersRequest
-	3,  // 16: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:input_type -> panoptes.api.v1.CreateLeaseServerRequest
-	5,  // 17: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:input_type -> panoptes.api.v1.DeleteLeaseServerRequest
-	7,  // 18: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:input_type -> panoptes.api.v1.ListDeviceLeasesRequest
-	10, // 19: panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks:input_type -> panoptes.api.v1.ListDhcpNetworksRequest
-	1,  // 20: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:output_type -> panoptes.api.v1.ListLeaseServersResponse
-	4,  // 21: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:output_type -> panoptes.api.v1.CreateLeaseServerResponse
-	6,  // 22: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:output_type -> panoptes.api.v1.DeleteLeaseServerResponse
-	8,  // 23: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:output_type -> panoptes.api.v1.ListDeviceLeasesResponse
-	11, // 24: panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks:output_type -> panoptes.api.v1.ListDhcpNetworksResponse
-	20, // [20:25] is the sub-list for method output_type
-	15, // [15:20] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	17, // 6: panoptes.api.v1.DeviceLease.address_space:type_name -> panoptes.api.v1.Named
+	17, // 7: panoptes.api.v1.DeviceLease.server:type_name -> panoptes.api.v1.Named
+	18, // 8: panoptes.api.v1.DeviceLease.until:type_name -> google.protobuf.Timestamp
+	13, // 9: panoptes.api.v1.ListDhcpNetworksResponse.networks:type_name -> panoptes.api.v1.DhcpNetwork
+	12, // 10: panoptes.api.v1.ListDhcpNetworksResponse.given:type_name -> panoptes.api.v1.DhcpGiven
+	15, // 11: panoptes.api.v1.DhcpGiven.dns:type_name -> panoptes.api.v1.DhcpGiven.Address
+	15, // 12: panoptes.api.v1.DhcpGiven.gateways:type_name -> panoptes.api.v1.DhcpGiven.Address
+	17, // 13: panoptes.api.v1.DhcpGiven.servers:type_name -> panoptes.api.v1.Named
+	18, // 14: panoptes.api.v1.DhcpGiven.said_at:type_name -> google.protobuf.Timestamp
+	17, // 15: panoptes.api.v1.DhcpNetwork.address_space:type_name -> panoptes.api.v1.Named
+	18, // 16: panoptes.api.v1.DhcpNetwork.read_at:type_name -> google.protobuf.Timestamp
+	17, // 17: panoptes.api.v1.DhcpNetwork.servers:type_name -> panoptes.api.v1.Named
+	18, // 18: panoptes.api.v1.DhcpNetwork.full_since:type_name -> google.protobuf.Timestamp
+	16, // 19: panoptes.api.v1.DhcpNetwork.days:type_name -> panoptes.api.v1.DhcpNetwork.Day
+	0,  // 20: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:input_type -> panoptes.api.v1.ListLeaseServersRequest
+	3,  // 21: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:input_type -> panoptes.api.v1.CreateLeaseServerRequest
+	5,  // 22: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:input_type -> panoptes.api.v1.DeleteLeaseServerRequest
+	7,  // 23: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:input_type -> panoptes.api.v1.ListDeviceLeasesRequest
+	10, // 24: panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks:input_type -> panoptes.api.v1.ListDhcpNetworksRequest
+	1,  // 25: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:output_type -> panoptes.api.v1.ListLeaseServersResponse
+	4,  // 26: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:output_type -> panoptes.api.v1.CreateLeaseServerResponse
+	6,  // 27: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:output_type -> panoptes.api.v1.DeleteLeaseServerResponse
+	8,  // 28: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:output_type -> panoptes.api.v1.ListDeviceLeasesResponse
+	11, // 29: panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks:output_type -> panoptes.api.v1.ListDhcpNetworksResponse
+	25, // [25:30] is the sub-list for method output_type
+	20, // [20:25] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_dhcp_leases_proto_init() }
@@ -1065,7 +1245,7 @@ func file_panoptes_api_v1_dhcp_leases_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_dhcp_leases_proto_rawDesc), len(file_panoptes_api_v1_dhcp_leases_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

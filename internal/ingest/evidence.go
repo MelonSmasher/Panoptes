@@ -41,6 +41,8 @@ type evidence struct {
 	told    []stated
 	states  []statesRead // which entries routers say something of
 	routers map[named]string
+	// given is what DHCP servers give to their clients, and on which day last. See noteGiven.
+	given map[given]string
 	// known says which MACs have a device, for the ones that were looked up.
 	known map[identity.MAC]bool
 	// deletions says whether any device was deleted lately. See dropDeleted.
@@ -101,7 +103,7 @@ type held struct {
 func newEvidence(org string, now time.Time, n *network, cfg *Config, proxies map[place]bool) *evidence {
 	return &evidence{
 		net: n, cfg: cfg, proxies: proxies, own: map[held]bool{}, batch: identity.Batch{Org: identity.OrgID(org), Now: now},
-		homes: map[identity.AddrKey]home{}, signs: map[identity.AddrKey]signs{}, noticed: map[block]*hosts{}, entries: map[identity.AddrKey]identity.MAC{}, asked: map[question]string{}, routers: map[named]string{}, known: map[identity.MAC]bool{}, ahead: map[string]time.Duration{}, changes: map[pool]int{}, ignored: map[string]int{},
+		homes: map[identity.AddrKey]home{}, signs: map[identity.AddrKey]signs{}, noticed: map[block]*hosts{}, entries: map[identity.AddrKey]identity.MAC{}, asked: map[question]string{}, routers: map[named]string{}, given: map[given]string{}, known: map[identity.MAC]bool{}, ahead: map[string]time.Duration{}, changes: map[pool]int{}, ignored: map[string]int{},
 	}
 }
 
@@ -425,6 +427,7 @@ func (e *evidence) addDHCP(h heard, d *envelopev1.DhcpEvent) {
 	e.signDHCP(h, d)
 	if t := d.GetType(); t == envelopev1.DhcpMessageType_DHCP_MESSAGE_TYPE_OFFER || t == envelopev1.DhcpMessageType_DHCP_MESSAGE_TYPE_ACK { // a server's own
 		e.addNamedDNS(h, d.GetDnsServerIps())
+		e.addGiven(h, d)
 	}
 	if ip := ipOf(d.GetServerIp()); ip.IsValid() && !ip.IsUnspecified() {
 		e.servers = append(e.servers, dhcpServer{heard: h, ip: ip})

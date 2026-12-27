@@ -59,7 +59,8 @@ type DhcpLeaseServiceClient interface {
 	DeleteLeaseServer(context.Context, *connect.Request[v1.DeleteLeaseServerRequest]) (*connect.Response[v1.DeleteLeaseServerResponse], error)
 	// ListDeviceLeases says what DHCP servers have leased to a device, or set aside for it. That's no sign that it's there.
 	ListDeviceLeases(context.Context, *connect.Request[v1.ListDeviceLeasesRequest]) (*connect.Response[v1.ListDeviceLeasesResponse], error)
-	// ListDhcpNetworks says how full the networks are that these servers give out addresses in. The fullest come first.
+	// ListDhcpNetworks says how full the networks are that these servers give out addresses in, and what devices are given there. The
+	// fullest come first.
 	ListDhcpNetworks(context.Context, *connect.Request[v1.ListDhcpNetworksRequest]) (*connect.Response[v1.ListDhcpNetworksResponse], error)
 }
 
@@ -150,7 +151,8 @@ type DhcpLeaseServiceHandler interface {
 	DeleteLeaseServer(context.Context, *connect.Request[v1.DeleteLeaseServerRequest]) (*connect.Response[v1.DeleteLeaseServerResponse], error)
 	// ListDeviceLeases says what DHCP servers have leased to a device, or set aside for it. That's no sign that it's there.
 	ListDeviceLeases(context.Context, *connect.Request[v1.ListDeviceLeasesRequest]) (*connect.Response[v1.ListDeviceLeasesResponse], error)
-	// ListDhcpNetworks says how full the networks are that these servers give out addresses in. The fullest come first.
+	// ListDhcpNetworks says how full the networks are that these servers give out addresses in, and what devices are given there. The
+	// fullest come first.
 	ListDhcpNetworks(context.Context, *connect.Request[v1.ListDhcpNetworksRequest]) (*connect.Response[v1.ListDhcpNetworksResponse], error)
 }
 

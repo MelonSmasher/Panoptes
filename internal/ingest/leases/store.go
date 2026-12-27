@@ -60,13 +60,13 @@ func Import(ctx context.Context, pool *pgxpool.Pool, hash string, p Post, now ti
 	if err != nil {
 		return err
 	}
-	scopes, nets, err := readScopes(p.Scopes)
+	scopes, nets, gives, err := readScopes(p.Scopes)
 	if err != nil {
 		return err
 	}
 	for n := 1; ; n++ {
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			return take(ctx, tx, hash, p, whole{list, unread, maps.Clone(refused), len(p.Leases), scopes, nets}, now)
+			return take(ctx, tx, hash, p, whole{list, unread, maps.Clone(refused), len(p.Leases), scopes, nets, gives}, now)
 		})
 		var pe *pgconn.PgError
 		if n == tries || !errors.As(err, &pe) || pe.Code != "40P01" {
@@ -81,9 +81,10 @@ type whole struct {
 	unread  []netip.Prefix
 	refused map[string]int
 	all     int
-	// How full the networks are that this part says something about, and all networks of the server.
+	// How full the networks are that this part says something about, all networks of the server, and what it says that their devices are given.
 	scopes []scope
 	nets   []netip.Prefix
+	gives  []given
 }
 
 func take(ctx context.Context, tx pgx.Tx, hash string, p Post, w whole, now time.Time) error {
@@ -139,7 +140,10 @@ func (w whole) takeScopes(ctx context.Context, tx pgx.Tx, org, server, space str
 	if p.Scopes == nil {
 		return nil
 	}
-	return takeScopes(ctx, tx, org, server, space, w.scopes, w.nets, now)
+	if err := takeScopes(ctx, tx, org, server, space, w.scopes, w.nets, now); err != nil {
+		return err
+	}
+	return keepGiven(ctx, tx, org, server, w.gives, now)
 }
 
 // part keeps a part until all are there. The last one isn't kept: it adds the others to w, and says so. They're only counted

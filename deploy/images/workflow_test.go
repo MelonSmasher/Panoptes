@@ -1,12 +1,15 @@
 package images_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 var (
@@ -162,11 +165,80 @@ func TestWindowsDHCP(t *testing.T) {
 			t.Errorf("it has to run when %s changes", path)
 		}
 	}
-	if strings.Contains(flow, "continue-on-error") || !strings.Contains(flow, "Install-WindowsFeature -Name DHCP") || !strings.Contains(flow, "PANOPTES_DHCP_INSTALL_TEST: '1'") ||
-		!strings.Contains(flow, "if ($env:PANOPTES_DHCP_INSTALL_TEST -ne 'done') { throw") {
-		t.Error("it must fail unless the installation test ran to its end")
+	if problems := quietFailures(flow); len(problems) != 0 {
+		t.Error("it must fail unless the installation test ran to its end:", strings.Join(problems, ", "))
+	}
+	for what, change := range map[string][2]string{
+		"the job may fail":               {"\n    runs-on: windows-2022\n", "\n    runs-on: windows-2022\n    continue-on-error: true\n"},
+		"the job is left out":            {"\n    runs-on: windows-2022\n", "\n    runs-on: windows-2022\n    if: false\n"},
+		"the installation may fail":      {"\n      - name: " + dhcpInstallation + "\n", "\n      - name: " + dhcpInstallation + "\n        continue-on-error: true\n"},
+		"it may fail by an expression":   {"\n      - name: " + dhcpInstallation + "\n", "\n      - name: " + dhcpInstallation + "\n        continue-on-error: ${{ true }}\n"},
+		"the installation is left out":   {"\n      - name: " + dhcpInstallation + "\n", "\n      - name: " + dhcpInstallation + "\n        if: false\n"},
+		"the installation is gone":       {"\n      - name: " + dhcpInstallation + "\n", "\n      - name: Something else\n"},
+		"the role may be missing":        {"\n      - name: Install the DHCP role\n", "\n      - name: Install the DHCP role\n        continue-on-error: true\n"},
+		"nobody looks whether it's done": {"if ($env:PANOPTES_DHCP_INSTALL_TEST -ne 'done') { throw", "if ($false) { throw"},
+		"the test isn't switched on":     {"PANOPTES_DHCP_INSTALL_TEST: '1'", "PANOPTES_DHCP_INSTALL_TEST: '0'"},
+		"two steps may fail":             {"\n      - name: " + dhcpQuestions + "\n", "\n      - name: " + dhcpQuestions + "\n        continue-on-error: true\n        run: exit 1\n      - name: " + dhcpQuestions + "\n"},
+	} {
+		if broken := strings.Replace(flow, change[0], change[1], 1); broken == flow {
+			t.Errorf("%s: there's nothing to change", what)
+		} else if len(quietFailures(broken)) == 0 {
+			t.Errorf("%s, and nobody notices", what)
+		}
 	}
 	if strings.Contains(read("github.yml"), "PANOPTES_DHCP_INSTALL_TEST") {
 		t.Error("the images must not wait for a DHCP server")
 	}
+}
+
+// The steps beside a real DHCP server. The second one only asks it something, for the summary of the job. So it's the only one that may fail.
+const (
+	dhcpInstallation = "The installer beside a real DHCP server"
+	dhcpQuestions    = "What a real DHCP server says about its options"
+)
+
+// quietFailures says how the installation test beside a DHCP server could fail, or not run at all, without turning the workflow red.
+func quietFailures(flow string) (problems []string) {
+	type step struct {
+		Name, If, Run string
+		Continue      any `yaml:"continue-on-error"`
+		Env           map[string]string
+	}
+	var file struct {
+		Jobs map[string]struct {
+			If       string
+			Continue any `yaml:"continue-on-error"`
+			Steps    []step
+		}
+	}
+	if err := yaml.Unmarshal([]byte(flow), &file); err != nil {
+		return []string{err.Error()}
+	}
+	job, ok := file.Jobs["windows-dhcp"]
+	if !ok || len(file.Jobs) != 1 {
+		return []string{"there has to be one job, windows-dhcp"}
+	}
+	if job.If != "" || job.Continue != nil {
+		problems = append(problems, "the job may be left out or fail")
+	}
+	role, installed, asked := false, false, 0
+	for _, s := range job.Steps {
+		if s.Name == dhcpQuestions {
+			asked++
+			continue
+		}
+		if s.If != "" || s.Continue != nil {
+			problems = append(problems, fmt.Sprintf("the step %q may be left out or fail", s.Name))
+		}
+		role = role || strings.Contains(s.Run, "Install-WindowsFeature -Name DHCP")
+		installed = installed || role && s.Name == dhcpInstallation && s.Env["PANOPTES_DHCP_INSTALL_TEST"] == "1" && strings.Contains(s.Run, "& ./tools/dhcp/Test-ScheduledDhcpLeases.ps1") &&
+			strings.Contains(s.Run, "if ($env:PANOPTES_DHCP_INSTALL_TEST -ne 'done') { throw")
+	}
+	if !installed {
+		problems = append(problems, "the installation test doesn't run after the role, or nobody looks whether it ran to its end")
+	}
+	if asked > 1 {
+		problems = append(problems, "only one step may fail")
+	}
+	return problems
 }

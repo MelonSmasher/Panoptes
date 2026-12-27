@@ -33,13 +33,12 @@ Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 document.execCommand ??= () => false;
 
 /** Renders the app at an address. Calls not given in overrides go to the sample data. */
-export function renderSearch(at: string, overrides: Partial<SearchApi> = {}, auth?: Auth, trendsOverrides: Partial<TrendsApi> = {}, monitorOverrides: Partial<MonitorApi> = {}, settingsOverrides: Partial<SettingsApi> = {}): Rendered {
+export function renderSearch(at: string, overrides: Partial<SearchApi> = {}, auth?: Auth, trendsOverrides: Partial<TrendsApi> = {}, monitorOverrides: Partial<MonitorApi> = {}, settingsOverrides: Partial<SettingsApi> = {}, leases = createSampleLeases()): Rendered {
   const api: SearchApi = { ...createSampleApi(), ...overrides };
   // Without devices, the home page is about the settings.
   const settings: SettingsApi = { ...createSampleSettings({ empty: true }), ...settingsOverrides };
   const trends: TrendsApi = { ...createSampleTrends(), ...trendsOverrides };
   const monitor: MonitorApi = { ...createSampleMonitor({ search: api }), ...monitorOverrides };
-  const leases = createSampleLeases();
   const provide = (Page: React.ComponentType) => () => (
     <SearchApiProvider value={api}>
       <SettingsApiProvider value={settings}>
