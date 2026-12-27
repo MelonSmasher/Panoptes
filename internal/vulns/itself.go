@@ -21,6 +21,32 @@ func MadeBy(ctx context.Context, q db.Querier, org, device string) (maker string
 	return maker, nil
 }
 
+// typeOf returns what kind of device it is. It's empty if nobody knows.
+func typeOf(ctx context.Context, q db.Querier, org, device string) (typ string, err error) {
+	err = q.QueryRow(ctx, `SELECT type FROM device_types_now WHERE org_id = $1 AND device_id = $2`, org, device).Scan(&typ)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("vulns: reading what kind of device it is: %w", err)
+	}
+	return typ, nil
+}
+
+// FirmwareOf says whether the software on a device comes with its firmware. That's only for what somebody should do about it, so a
+// maker that's only probable counts as well, as package classify has it.
+func FirmwareOf(ctx context.Context, q db.Querier, org, device string) (classify.Comes, error) {
+	typ, err := typeOf(ctx, q, org, device)
+	if err != nil {
+		return classify.NoFirmware, err
+	}
+	var maker, system string
+	var probably bool
+	if err := q.QueryRow(ctx, `
+		SELECT coalesce(max(value) FILTER (WHERE fact = 'maker'), ''), coalesce(bool_or(probably) FILTER (WHERE fact = 'maker'), false), coalesce(max(value) FILTER (WHERE fact = 'os' AND NOT probably), '')
+		FROM device_facts_now WHERE org_id = $1 AND device_id = $2 AND fact IN ('maker', 'os')`, org, device).Scan(&maker, &probably, &system); err != nil {
+		return classify.NoFirmware, fmt.Errorf("vulns: reading whether it has a firmware: %w", err)
+	}
+	return classify.FirmwareOf(typ, maker, probably, system), nil
+}
+
 // ItselfOf returns what a device runs itself, if it has said so in one voice and its versions can be compared, and where that's
 // known from, in the words of device_facts. If somebody says that it's another system, that counts, and nobody knows the version
 // of that one.
@@ -50,8 +76,8 @@ func ItselfOf(ctx context.Context, q db.Querier, org, device string) (it match.I
 	}); err != nil {
 		return match.Itself{}, "", false, fmt.Errorf("reading what the device is: %w", err)
 	}
-	if err := q.QueryRow(ctx, `SELECT type FROM device_types_now WHERE org_id = $1 AND device_id = $2`, org, device).Scan(&m.Type); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return match.Itself{}, "", false, fmt.Errorf("vulns: reading what kind of device it is: %w", err)
+	if m.Type, err = typeOf(ctx, q, org, device); err != nil {
+		return match.Itself{}, "", false, err
 	}
 	if it, ok = match.Runs(m); !ok {
 		return match.Itself{}, "", false, nil

@@ -107,7 +107,7 @@ technologies:
     kinds: [Caching]
     signs:
       - header: {X-Varnish: '^\d'}
-    source: varnish-cache.org/docs, X-Varnish
+    source: varnishcache/varnish-cache, bin/varnishd/cache/cache_req_fsm.c
     pages:
       - header: {X-Varnish: '1'}
         has: [Varnish]
@@ -141,7 +141,7 @@ technologies:
       - html: <meta name="generator" content="WordPress 6.4.2" />
         has: [WordPress 6.4.2]
       - html: <script src="https://www.example.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1" id="jquery-core-js"></script><script src="https://www.example.com/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1" id="jquery-migrate-js"></script>
-        has: [WordPress, jQuery 3.7.1]
+        has: [WordPress, jQuery 3.7.1, jQuery Migrate 3.4.1]
 
   - name: Drupal
     kinds: [CMS]
@@ -223,11 +223,11 @@ technologies:
       - html: <script src="https://code.jquery.com/jquery-3.6.0.min.js" crossorigin="anonymous"></script>
         has: [jQuery 3.6.0]
       - html: <script src="//ajax.googleapis.com/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
-        has: [jQuery 1.12.4]
+        has: [jQuery 1.12.4, Google Hosted Libraries]
       - html: <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
-        has: [jQuery 3.7.1]
+        has: [jQuery 3.7.1, jsDelivr]
       - html: <script src="https://cdn.jsdelivr.net/npm/jquery@3/dist/jquery.min.js"></script><script src="/js/jquery.min.js?v=8.2.1"></script>
-        has: [jQuery]
+        has: [jQuery, jsDelivr]
       - html: <script src="/static/js/jquery.validate.min.js"></script>
         has: [jQuery]
       - html: <script src="/wp-includes/js/jquery/jquery.min.js?ver=3.6.4"></script>
@@ -245,7 +245,7 @@ technologies:
       - html: <link rel="stylesheet" href="/assets/bootstrap-5.3.2-dist/css/bootstrap.min.css">
         has: [Bootstrap 5.3.2]
       - html: <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-        has: [Bootstrap 5.3.2]
+        has: [Bootstrap 5.3.2, jsDelivr]
       - html: <link rel="stylesheet" href="/css/bootstrap.min.css?v=1700000000">
         has: [Bootstrap]
       - html: <script src="/app/bootstrap.js"></script>
@@ -259,7 +259,7 @@ technologies:
     source: legacy.reactjs.org/docs/cdn-links.html, and facebook/react 16, ReactDOMServer
     pages:
       - html: <script crossorigin src="https://unpkg.com/react@18.2.0/umd/react.production.min.js"></script>
-        has: [React 18.2.0]
+        has: [React 18.2.0, unpkg]
       - html: <script src="/js/react-dom.production.min.js"></script>
         has: [React]
       - html: <div id="root" data-reactroot="">
@@ -273,7 +273,7 @@ technologies:
     source: vuejs.org/guide, Using Vue from CDN, and vuejs/core, runtime-dom
     pages:
       - html: <script src="https://unpkg.com/vue@3.4.0/dist/vue.global.prod.js"></script>
-        has: [Vue.js 3.4.0]
+        has: [Vue.js 3.4.0, unpkg]
       - html: <div id="app" data-server-rendered="true">
         has: [Vue.js]
 
@@ -293,7 +293,7 @@ technologies:
     source: docs.angularjs.org/misc/downloading
     pages:
       - html: <script src="//ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
-        has: [AngularJS 1.8.2]
+        has: [AngularJS 1.8.2, Google Hosted Libraries]
       - html: <script src="/js/angular.min.js"></script>
         has: [AngularJS]
 
@@ -309,8 +309,1824 @@ technologies:
       - html: <link rel="stylesheet" href="/font-awesome-4.7.0/css/font-awesome.min.css">
         has: [Font Awesome 4.7.0]
       - html: <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
-        has: [Font Awesome 6.4.0]
+        has: [Font Awesome 6.4.0, jsDelivr]
       - html: <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.4/css/all.css">
         has: [Font Awesome 5.15.4]
       - html: <script src="https://kit.fontawesome.com/0a1b2c3d4e.js" crossorigin="anonymous"></script>
         has: [Font Awesome]
+
+  # Libraries for pages.
+  - name: jQuery UI
+    kinds: [JavaScript libraries]
+    file: jquery[.-]ui
+    folder: jquery-?ui
+    signs:
+      - script: '^(?:https?:)?//code\.jquery\.com/ui/(\d+\.\d+\.\d+)/'
+    source: jqueryui.com/download and code.jquery.com
+    pages:
+      - html: <script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
+        has: [jQuery UI 1.13.2, jQuery]
+      - html: <link rel="stylesheet" href="/css/jquery-ui-1.12.1.min.css">
+        has: [jQuery UI 1.12.1]
+
+  - name: jQuery Migrate
+    kinds: [JavaScript libraries]
+    file: jquery-migrate
+    signs:
+      - script: '/wp-includes/js/jquery/jquery-migrate(?:\.min)?\.js\?ver=(\d+\.\d+\.\d+)$'
+    source: jquery/jquery-migrate, README, and WordPress/WordPress, wp-includes/script-loader.php
+    pages:
+      - html: <script src="https://code.jquery.com/jquery-migrate-3.4.1.min.js"></script>
+        has: [jQuery Migrate 3.4.1, jQuery]
+      - html: <script src="/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1"></script>
+        has: [jQuery Migrate 3.4.1, jQuery, WordPress]
+
+  - name: Lodash
+    kinds: [JavaScript libraries]
+    file: lodash
+    folder: lodash(?:\.js)?
+    source: lodash.com, Download
+    pages:
+      - html: <script src="https://unpkg.com/lodash@4.17.21/lodash.min.js"></script>
+        has: [Lodash 4.17.21, unpkg]
+
+  - name: Underscore.js
+    kinds: [JavaScript libraries]
+    file: underscore
+    folder: underscore(?:\.js)?
+    source: underscorejs.org, Downloads
+    pages:
+      - html: <script src="/js/underscore-min.js"></script>
+        has: [Underscore.js]
+      - html: <script src="/lib/underscore@1.13.6/underscore-umd-min.js"></script>
+        has: [Underscore.js 1.13.6]
+
+  - name: Moment.js
+    kinds: [JavaScript libraries]
+    file: moment(?:-with-locales)?
+    folder: moment(?:\.js)?
+    source: momentjs.com, Download
+    pages:
+      - html: <script src="/lib/moment.js/2.29.4/moment-with-locales.min.js"></script>
+        has: [Moment.js 2.29.4]
+
+  - name: Handlebars
+    kinds: [JavaScript libraries]
+    file: handlebars(?:\.runtime)?
+    folder: handlebars(?:\.js)?
+    source: handlebarsjs.com/installation
+    pages:
+      - html: <script src="/js/handlebars.runtime-4.7.8.min.js"></script>
+        has: [Handlebars 4.7.8]
+
+  - name: Axios
+    kinds: [JavaScript libraries]
+    file: axios
+    source: axios-http.com/docs/intro
+    pages:
+      - html: <script src="/npm/axios@1.6.2/dist/axios.min.js"></script>
+        has: [Axios 1.6.2]
+
+  - name: Socket.IO
+    kinds: [JavaScript libraries]
+    file: socket\.io
+    folder: cdn\.socket\.io|socket\.io(?:-client)?
+    source: socket.io/docs/v4/client-installation
+    pages:
+      - html: <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+        has: [Socket.IO 4.7.2]
+      - html: <script src="/socket.io/socket.io.js"></script>
+        has: [Socket.IO]
+
+  - name: SignalR
+    kinds: [JavaScript libraries]
+    file: (?:jquery\.)?signalr
+    folder: signalr
+    signs:
+      - script: '(?i)/signalr/(?:hubs|js)(?:\?|$)'
+    source: learn.microsoft.com/aspnet/signalr, JavaScript client
+    pages:
+      - html: <script src="/Scripts/jquery.signalR-2.4.3.min.js"></script><script src="/signalr/hubs"></script>
+        has: [SignalR 2.4.3, jQuery]
+
+  - name: RequireJS
+    kinds: [JavaScript libraries]
+    file: require
+    folder: require(?:\.?js)?
+    signs:
+      - html: '<script [^>]*\bdata-main="'
+    source: requirejs.org/docs/start.html
+    pages:
+      - html: <script data-main="scripts/main" src="scripts/r.js"></script>
+        has: [RequireJS]
+      - html: <script src="/lib/require.js/2.3.6/require.min.js"></script>
+        has: [RequireJS 2.3.6]
+
+  - name: Modernizr
+    kinds: [JavaScript libraries]
+    file: modernizr(?:[.-]custom)?
+    source: modernizr.com/docs
+    pages:
+      - html: <script src="/js/vendor/modernizr-2.8.3.min.js"></script>
+        has: [Modernizr 2.8.3]
+
+  - name: DataTables
+    kinds: [JavaScript libraries]
+    file: (?:jquery\.)?datatables(?:\.bootstrap\d?|\.jqueryui)?
+    folder: datatables(?:\.net)?
+    signs:
+      - script: '^(?:https?:)?//cdn\.datatables\.net/(\d+\.\d+\.\d+)/'
+    source: cdn.datatables.net
+    pages:
+      - html: <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+        has: [DataTables 1.13.7]
+      - html: <script src="/js/jquery.dataTables.min.js"></script>
+        has: [DataTables, jQuery]
+
+  - name: Select2
+    kinds: [JavaScript libraries]
+    file: select2
+    source: select2.org/getting-started/installation
+    pages:
+      - html: <link href="/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+        has: [Select2 4.1.0-rc.0]
+
+  - name: FullCalendar
+    kinds: [JavaScript libraries]
+    file: fullcalendar
+    source: fullcalendar.io/docs/initialize-globals
+    pages:
+      - html: <script src="/npm/fullcalendar@6.1.8/index.global.min.js"></script>
+        has: [FullCalendar 6.1.8]
+
+  - name: highlight.js
+    kinds: [JavaScript libraries]
+    file: highlight
+    folder: highlight(?:\.?js)?
+    source: highlightjs.org, README
+    pages:
+      - html: <script src="/lib/highlight.js/11.9.0/highlight.min.js"></script>
+        has: [highlight.js 11.9.0]
+
+  - name: YUI
+    kinds: [JavaScript libraries]
+    signs:
+      - script: '(?i)/yui/(?:build/|(\d+\.\d+\.\d+)/)'
+    source: yui/yui3, README
+    pages:
+      - html: <script src="/lib/yui/3.18.1/yui/yui-min.js"></script>
+        has: [YUI 3.18.1]
+
+  # Charts and maps.
+  - name: D3
+    kinds: [JavaScript graphics]
+    file: d3(?:\.v\d)?
+    folder: d3
+    source: d3js.org/getting-started
+    pages:
+      - html: <script src="https://d3js.org/d3.v7.min.js"></script>
+        has: [D3]
+      - html: <script src="/npm/d3@7.8.5/dist/d3.min.js"></script>
+        has: [D3 7.8.5]
+
+  - name: Chart.js
+    kinds: [JavaScript graphics]
+    file: chart
+    folder: chart\.?js
+    versioned: true
+    signs:
+      - script: '/(?:chart\.umd(?:\.min)?|Chart(?:\.bundle)?\.min)\.js(?:\?|$)' # chart.js alone is what others call theirs
+    source: chartjs.org/docs, Installation
+    pages:
+      - html: <script src="/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+        has: [Chart.js 4.4.0]
+      - html: <script src="/vendor/Chart.min.js"></script>
+        has: [Chart.js]
+      - html: <script src="/app/chart.js"></script>
+        has: []
+
+  - name: Highcharts
+    kinds: [JavaScript graphics]
+    file: highcharts|highstock|highmaps
+    folder: code\.highcharts\.com(?:/stock|/maps)?|highcharts
+    source: highcharts.com/docs/getting-started/installation
+    pages:
+      - html: <script src="https://code.highcharts.com/11.1.0/highcharts.js"></script>
+        has: [Highcharts 11.1.0]
+      - html: <script src="/js/highstock.js"></script>
+        has: [Highcharts]
+
+  - name: ECharts
+    kinds: [JavaScript graphics]
+    file: echarts
+    source: echarts.apache.org/handbook, Download
+    pages:
+      - html: <script src="/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+        has: [ECharts 5.4.3]
+
+  - name: Plotly
+    kinds: [JavaScript graphics]
+    file: plotly(?:-(?:basic|cartesian|geo|latest))?
+    folder: plotly\.js(?:-dist(?:-min)?)?
+    source: plotly.com/javascript/getting-started
+    pages:
+      - html: <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8"></script>
+        has: [Plotly 2.27.0]
+
+  - name: Three.js
+    kinds: [JavaScript graphics]
+    file: three
+    folder: three(?:\.js)?
+    source: threejs.org/docs, Installation
+    pages:
+      - html: <link rel="modulepreload" href="/npm/three@0.160.0/build/three.module.js">
+        has: [Three.js 0.160.0]
+
+  - name: MathJax
+    kinds: [JavaScript graphics]
+    file: mathjax
+    source: docs.mathjax.org/en/latest/web/start.html
+    pages:
+      - html: <script src="/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+        has: [MathJax 3.2.2]
+      - html: <script src="/npm/mathjax@4/tex-mml-chtml.js"></script>
+        has: [MathJax]
+
+  - name: Leaflet
+    kinds: [Maps]
+    file: leaflet
+    source: leafletjs.com/examples/quick-start
+    pages:
+      - html: <link rel="stylesheet" href="/leaflet@1.9.4/dist/leaflet.css"/>
+        has: [Leaflet 1.9.4]
+
+  - name: OpenLayers
+    kinds: [Maps]
+    file: ol|openlayers
+    versioned: true
+    signs:
+      - script: '/OpenLayers\.js(?:\?|$)'
+    source: openlayers.org/doc/quickstart.html, and OpenLayers 2
+    pages:
+      - html: <script src="/npm/ol@v8.2.0/dist/ol.js"></script>
+        has: [OpenLayers 8.2.0]
+      - html: <script src="/lib/OpenLayers.js"></script>
+        has: [OpenLayers]
+
+  - name: Google Maps
+    kinds: [Maps]
+    signs:
+      - script: '^(?:https?:)?//maps\.google(?:apis)?\.com/maps/api/js'
+    source: developers.google.com/maps/documentation/javascript/load-maps-js-api
+    pages:
+      - html: <script async src="https://maps.googleapis.com/maps/api/js?key=1&callback=initMap"></script>
+        has: [Google Maps]
+
+  # Frameworks for the browser.
+  - name: Ember.js
+    kinds: [JavaScript frameworks]
+    signs:
+      - html: '<meta name="[\w/-]+/config/environment" content="'
+    source: ember-cli.com, the page that it builds
+    pages:
+      - html: <meta name="shop/config/environment" content="%7B%22modulePrefix%22%3A%22shop%22%7D" />
+        has: [Ember.js]
+
+  - name: Svelte
+    kinds: [JavaScript frameworks]
+    signs:
+      - html: '\bdata-sveltekit-(?:preload-data|preload-code|reload|noscroll)\b'
+      - script: '/_app/immutable/'
+    source: svelte.dev/docs/kit, Link options, and sveltejs/kit, appDir
+    pages:
+      - html: <body data-sveltekit-preload-data="hover">
+        has: [Svelte]
+      - html: <link rel="modulepreload" href="./_app/immutable/entry/start.0a1b2c3d.js">
+        has: [Svelte]
+
+  - name: Knockout
+    kinds: [JavaScript frameworks]
+    file: knockout(?:-latest)?
+    folder: knockout
+    source: knockoutjs.com/documentation/installation.html
+    pages:
+      - html: <script src="/js/knockout-3.5.1.js"></script>
+        has: [Knockout 3.5.1]
+
+  - name: Backbone.js
+    kinds: [JavaScript frameworks]
+    file: backbone
+    folder: backbone(?:\.js)?
+    source: backbonejs.org, Downloads
+    pages:
+      - html: <script src="/lib/backbone.js/1.5.0/backbone-min.js"></script>
+        has: [Backbone.js 1.5.0]
+
+  - name: htmx
+    kinds: [JavaScript frameworks]
+    file: htmx
+    folder: htmx(?:\.org)?
+    source: htmx.org/docs, Installing
+    pages:
+      - html: <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+        has: [htmx 1.9.10, unpkg]
+
+  - name: Alpine.js
+    kinds: [JavaScript frameworks]
+    file: alpine
+    folder: alpinejs
+    source: alpinejs.dev/essentials/installation
+    pages:
+      - html: <script defer src="/npm/alpinejs@3.13.3/dist/cdn.min.js"></script>
+        has: [Alpine.js 3.13.3]
+
+  - name: MooTools
+    kinds: [JavaScript frameworks]
+    file: mootools(?:-(?:core|more))?
+    source: mootools.net/core, and joomla/joomla-cms 3, media/system/js
+    pages:
+      - html: <script src="/js/MooTools-Core-1.6.0-compressed.js"></script><script src="/media/system/js/mootools-core.js"></script>
+        has: [MooTools 1.6.0]
+
+  - name: Prototype
+    kinds: [JavaScript frameworks]
+    file: prototype
+    versioned: true
+    source: prototypejs.org/download
+    pages:
+      - html: <script src="/lib/prototype/1.7.3.0/prototype.js"></script>
+        has: [Prototype 1.7.3.0]
+
+  - name: Dojo
+    kinds: [JavaScript frameworks]
+    file: dojo
+    folder: dojo
+    source: dojotoolkit.org/download
+    pages:
+      - html: <script src="/lib/dojo/1.17.3/dojo/dojo.js"></script>
+        has: [Dojo 1.17.3]
+
+  - name: Ext JS
+    kinds: [JavaScript frameworks]
+    signs:
+      - script: '(?i)/ext-all(?:-[a-z]+)*\.js(?:\?|$)'
+    source: docs.sencha.com/extjs, the build's files
+    pages:
+      - html: <script src="/ext6/ext-all-debug.js"></script>
+        has: [Ext JS]
+
+  - name: Kendo UI
+    kinds: [UI frameworks]
+    signs:
+      - script: '^(?:https?:)?//kendo\.cdn\.telerik\.com/(\d{4}\.\d\.\d{3,4})/'
+      - script: '(?i)/kendo\.(?:all|web|dataviz|common|ui\.core|aspnetmvc)[\w.-]*\.(?:js|css)(?:\?|$)'
+    source: docs.telerik.com/kendo-ui, CDN Services
+    pages:
+      - html: <script src="https://kendo.cdn.telerik.com/2023.3.1114/js/kendo.all.min.js"></script>
+        has: [Kendo UI 2023.3.1114]
+      - html: <link rel="stylesheet" href="/Content/kendo/kendo.common.min.css">
+        has: [Kendo UI]
+
+  - name: DevExtreme
+    kinds: [UI frameworks]
+    signs:
+      - script: '^(?:https?:)?//cdn3\.devexpress\.com/jslib/(\d+\.\d+\.\d+)/'
+      - script: '/dx\.all(?:\.debug)?\.js(?:\?|$)'
+    source: js.devexpress.com, Add DevExtreme to a jQuery Application
+    pages:
+      - html: <script src="https://cdn3.devexpress.com/jslib/23.1.6/js/dx.all.js"></script>
+        has: [DevExtreme 23.1.6]
+      - html: <script src="/js/dx.all.js"></script>
+        has: [DevExtreme]
+
+  - name: Tailwind CSS
+    kinds: [UI frameworks]
+    file: tailwind
+    folder: tailwindcss
+    signs:
+      - script: '^https://cdn\.tailwindcss\.com'
+    source: v3.tailwindcss.com/docs/installation/play-cdn
+    pages:
+      - html: <script src="https://cdn.tailwindcss.com"></script>
+        has: [Tailwind CSS]
+      - html: <link href="/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+        has: [Tailwind CSS 2.2.19]
+
+  - name: Foundation
+    kinds: [UI frameworks]
+    file: foundation
+    folder: foundation(?:-sites)?
+    versioned: true
+    signs:
+      - script: '/foundation\.min\.(?:css|js)(?:\?|$)'
+    source: get.foundation/sites/docs/installation.html
+    pages:
+      - html: <link rel="stylesheet" href="/npm/foundation-sites@6.8.1/dist/css/foundation.min.css">
+        has: [Foundation 6.8.1]
+      - html: <link rel="stylesheet" href="/css/foundation.min.css">
+        has: [Foundation]
+
+  - name: Bulma
+    kinds: [UI frameworks]
+    file: bulma
+    source: bulma.io/documentation/start/installation
+    pages:
+      - html: <link rel="stylesheet" href="/npm/bulma@0.9.4/css/bulma.min.css">
+        has: [Bulma 0.9.4]
+
+  - name: Semantic UI
+    kinds: [UI frameworks]
+    file: semantic
+    folder: (?:semantic|fomantic)-ui(?:-css)?
+    source: semantic-ui.com/introduction/getting-started.html
+    pages:
+      - html: <link rel="stylesheet" type="text/css" href="/semantic/dist/semantic.min.css">
+        has: [Semantic UI]
+
+  - name: UIkit
+    kinds: [UI frameworks]
+    file: uikit
+    source: getuikit.com/docs/installation
+    pages:
+      - html: <script src="/npm/uikit@3.17.11/dist/js/uikit.min.js"></script>
+        has: [UIkit 3.17.11]
+
+  - name: AdminLTE
+    kinds: [UI frameworks]
+    file: adminlte
+    folder: admin-?lte
+    source: adminlte.io/docs, Installation
+    pages:
+      - html: <link rel="stylesheet" href="/npm/admin-lte@3.2.0/dist/css/adminlte.min.css">
+        has: [AdminLTE 3.2.0]
+
+  # Editors and documentation.
+  - name: TinyMCE
+    kinds: [Editors]
+    file: tinymce|tiny_mce
+    folder: tinymce
+    source: tiny.cloud/docs, Quick start
+    pages:
+      - html: <script src="/npm/tinymce@6.8.2/tinymce.min.js"></script>
+        has: [TinyMCE 6.8.2]
+
+  - name: CKEditor
+    kinds: [Editors]
+    file: ckeditor5?
+    signs:
+      - script: '^(?:https?:)?//cdn\.ckeditor\.com/(?:ckeditor5/)?(\d+\.\d+\.\d+)/'
+    source: cdn.ckeditor.com
+    pages:
+      - html: <script src="https://cdn.ckeditor.com/4.22.1/standard/ckeditor.js"></script>
+        has: [CKEditor 4.22.1]
+      - html: <script src="/ckeditor/ckeditor.js"></script>
+        has: [CKEditor]
+
+  - name: CodeMirror
+    kinds: [Editors]
+    file: codemirror
+    source: codemirror.net/5/doc/manual.html
+    pages:
+      - html: <link rel="stylesheet" href="/lib/codemirror/5.65.16/codemirror.min.css">
+        has: [CodeMirror 5.65.16]
+
+  - name: Ace
+    kinds: [Editors]
+    file: ace
+    folder: ace(?:-builds)?
+    versioned: true
+    signs:
+      - script: '(?i)/ace-builds/'
+    source: ace.c9.io, Embedding, and ajaxorg/ace-builds
+    pages:
+      - html: <script src="/lib/ace/1.32.2/ace.js"></script>
+        has: [Ace 1.32.2]
+      - html: <script src="/ace-builds/src-noconflict/ace.js"></script>
+        has: [Ace]
+
+  - name: Swagger UI
+    kinds: [Documentation]
+    file: swagger-ui(?:-standalone-preset)?
+    folder: swagger-ui(?:-dist)?
+    source: swagger-api/swagger-ui, dist/index.html
+    pages:
+      - title: Swagger UI
+        html: <link rel="stylesheet" type="text/css" href="./swagger-ui.css" /><div id="swagger-ui"></div><script src="./swagger-ui-bundle.js" charset="UTF-8"> </script>
+        has: [Swagger UI]
+      - html: <script src="/swagger-ui-dist@5.10.5/swagger-ui-bundle.js"></script>
+        has: [Swagger UI 5.10.5]
+
+  - name: Redoc
+    kinds: [Documentation]
+    file: redoc(?:\.standalone)?
+    signs:
+      - html: '<redoc spec-url='
+    source: redocly.com/docs/redoc, Use the Redoc HTML element
+    pages:
+      - html: <redoc spec-url="/openapi.json"></redoc>
+        has: [Redoc]
+      - html: <script src="/redoc/latest/bundles/redoc.standalone.js"></script>
+        has: [Redoc]
+
+  # Fonts, networks for files, and what looks over the visitors.
+  - name: Google Fonts
+    kinds: [Font scripts]
+    signs:
+      - script: '^(?:https?:)?//fonts\.googleapis\.com/css'
+    source: developers.google.com/fonts/docs/getting_started
+    pages:
+      - html: <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto&display=swap">
+        has: [Google Fonts]
+
+  - name: Material Icons
+    kinds: [Font scripts]
+    signs:
+      - script: '^(?:https?:)?//fonts\.googleapis\.com/(?:icon|css2)\?family=Material[+ ](?:Icons|Symbols)'
+    source: developers.google.com/fonts/docs/material_icons
+    pages:
+      - html: <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+        has: [Material Icons]
+
+  - name: cdnjs
+    kinds: [CDN]
+    signs:
+      - script: '^(?:https?:)?//cdnjs\.cloudflare\.com/ajax/libs/'
+    source: cdnjs.com/about
+    pages:
+      - html: <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+        has: [cdnjs, jQuery 3.7.1]
+
+  - name: jsDelivr
+    kinds: [CDN]
+    signs:
+      - script: '^(?:https?:)?//cdn\.jsdelivr\.net/'
+    source: jsdelivr.com/documentation
+    pages:
+      - html: <script src="https://cdn.jsdelivr.net/gh/example/tool@1.0.0/tool.js"></script>
+        has: [jsDelivr]
+
+  - name: unpkg
+    kinds: [CDN]
+    signs:
+      - script: '^(?:https?:)?//(?:www\.)?unpkg\.com/'
+    source: unpkg.com
+    pages:
+      - html: <script src="https://unpkg.com/tool@1.0.0/tool.js"></script>
+        has: [unpkg]
+
+  - name: Google Hosted Libraries
+    kinds: [CDN]
+    signs:
+      - script: '^(?:https?:)?//ajax\.googleapis\.com/ajax/libs/'
+    source: developers.google.com/speed/libraries
+    pages:
+      - html: <script src="https://ajax.googleapis.com/ajax/libs/dojo/1.13.0/dojo/dojo.js"></script>
+        has: [Google Hosted Libraries, Dojo 1.13.0]
+
+  - name: Google Tag Manager
+    kinds: [Analytics]
+    signs:
+      - html: 'googletagmanager\.com/(?:gtm\.js|ns\.html)\?id='
+    source: developers.google.com/tag-platform/tag-manager/web
+    pages:
+      - html: <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-0000" height="0" width="0"></iframe></noscript>
+        has: [Google Tag Manager]
+
+  - name: Google Analytics
+    kinds: [Analytics]
+    signs:
+      - script: '^(?:https?:)?//www\.googletagmanager\.com/gtag/js\?id=(?:G|UA)-'
+    source: developers.google.com/tag-platform/gtagjs
+    pages:
+      - html: <script async src="https://www.googletagmanager.com/gtag/js?id=G-0000"></script>
+        has: [Google Analytics]
+
+  - name: reCAPTCHA
+    kinds: [Security]
+    signs:
+      - script: '^https://www\.(?:google\.com|recaptcha\.net)/recaptcha/(?:api|enterprise)\.js'
+    source: developers.google.com/recaptcha/docs/display
+    pages:
+      - html: <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+        has: [reCAPTCHA]
+
+  - name: hCaptcha
+    kinds: [Security]
+    signs:
+      - script: '^https://js\.hcaptcha\.com/1/api\.js'
+    source: docs.hcaptcha.com
+    pages:
+      - html: <script src="https://js.hcaptcha.com/1/api.js" async defer></script>
+        has: [hCaptcha]
+
+  - name: Sentry
+    kinds: [Monitoring]
+    signs:
+      - script: '^https://browser\.sentry-cdn\.com/(\d+\.\d+\.\d+)/'
+    source: docs.sentry.io/platforms/javascript/install/loader
+    pages:
+      - html: <script src="https://browser.sentry-cdn.com/7.91.0/bundle.min.js" crossorigin="anonymous"></script>
+        has: [Sentry 7.91.0]
+
+  - name: Matomo
+    kinds: [Analytics]
+    signs:
+      - html: '_paq\.push\(\[.(?:trackPageView|setTrackerUrl|setSiteId).'
+    source: developer.matomo.org/guides/tracking-javascript-guide
+    pages:
+      - html: <script>var _paq = window._paq = window._paq || []; _paq.push(['trackPageView']);</script>
+        has: [Matomo]
+
+  # More languages, frameworks and servers.
+  - name: ASP.NET Core
+    kinds: [Web frameworks]
+    signs:
+      - cookie: '^\.AspNetCore\.'
+    source: dotnet/aspnetcore, SessionDefaults.cs and AntiforgeryOptions.cs
+    pages:
+      - header: {Set-Cookie: .AspNetCore.Antiforgery.0a1b2c3d4e5=1; path=/; samesite=strict; httponly}
+        has: [ASP.NET Core]
+
+  - name: ASP.NET MVC
+    kinds: [Web frameworks]
+    signs:
+      - header: {X-AspNetMvc-Version: '^(\d+\.\d+)$'}
+    source: learn.microsoft.com, MvcHandler.DisableMvcResponseHeader
+    pages:
+      - header: {X-AspNetMvc-Version: '5.2'}
+        has: [ASP.NET MVC 5.2]
+
+  - name: Blazor
+    kinds: [Web frameworks]
+    signs:
+      - script: '(?:^|/)_framework/blazor\.(?:web|server|webassembly)[\w.]*\.js'
+    source: dotnet/aspnetcore, src/ProjectTemplates
+    pages:
+      - html: <script src="_framework/blazor.web.js"></script>
+        has: [Blazor]
+
+  - name: Ruby on Rails
+    kinds: [Web frameworks]
+    signs:
+      - html: '<meta name="csrf-param" content="authenticity_token"'
+    source: rails/rails, action_view/helpers/csrf_helper.rb
+    pages:
+      - html: <meta name="csrf-param" content="authenticity_token" /><meta name="csrf-token" content="1" />
+        has: [Ruby on Rails]
+
+  - name: Symfony
+    kinds: [Web frameworks]
+    signs:
+      - header: {X-Debug-Token-Link: '/_profiler/'}
+    source: symfony/symfony, WebDebugToolbarListener.php
+    pages:
+      - header: {X-Debug-Token-Link: 'https://192.0.2.5/_profiler/0a1b2c'}
+        has: [Symfony]
+
+  - name: CodeIgniter
+    kinds: [Web frameworks]
+    signs:
+      - cookie: '^ci_session$'
+    source: codeigniter4/CodeIgniter4, app/Config/Session.php
+    pages:
+      - header: {Set-Cookie: ci_session=1; path=/; HttpOnly}
+        has: [CodeIgniter]
+
+  - name: CakePHP
+    kinds: [Web frameworks]
+    signs:
+      - cookie: '^CAKEPHP$'
+    source: cakephp/cakephp, CakeSession.php of 2.10 and Session.php of 3
+    pages:
+      - header: {Set-Cookie: CAKEPHP=1; path=/; HttpOnly}
+        has: [CakePHP]
+
+  - name: Spring Boot
+    kinds: [Web frameworks]
+    signs:
+      - html: '<h1>Whitelabel Error Page</h1>'
+    source: spring-projects/spring-boot, ErrorMvcAutoConfiguration.java
+    pages:
+      - html: <html><body><h1>Whitelabel Error Page</h1><p>This application has no explicit mapping for /error, so you are seeing this as a fallback.</p>
+        has: [Spring Boot]
+
+  - name: Jakarta Faces
+    kinds: [Web frameworks]
+    signs:
+      - html: 'name="(?:jakarta|javax)\.faces\.ViewState"'
+    source: Jakarta Faces specification, View State
+    pages:
+      - html: <input type="hidden" name="javax.faces.ViewState" id="j_id1:javax.faces.ViewState:0" value="1" />
+        has: [Jakarta Faces]
+
+  - name: PrimeFaces
+    kinds: [Web frameworks]
+    signs:
+      - script: '/(?:jakarta|javax)\.faces\.resource/.*[?&]ln=primefaces(?:&v=(\d+\.\d+[\d.]*))?'
+    source: primefaces/primefaces, Constants.java and HeadRenderer.java
+    pages:
+      - html: <script src="/app/javax.faces.resource/core.js.xhtml?ln=primefaces&amp;v=12.0.0"></script>
+        has: [PrimeFaces 12.0.0]
+
+  - name: Vaadin
+    kinds: [Web frameworks]
+    signs:
+      - html: 'window\.Vaadin = window\.Vaadin \|\| \{\}'
+    source: vaadin/flow, IndexHtmlRequestHandler.java
+    pages:
+      - html: <script>window.Vaadin = window.Vaadin || {};</script>
+        has: [Vaadin]
+
+  - name: GWT
+    kinds: [Web frameworks]
+    signs:
+      - script: '\.nocache\.js(?:\?|$)'
+    source: gwtproject.org/doc/latest/DevGuideOrganizingProjects.html
+    pages:
+      - html: <script language="javascript" src="calendar/calendar.nocache.js"></script>
+        has: [GWT]
+
+  - name: Nuxt
+    kinds: [Web frameworks]
+    signs:
+      - html: 'window\.__NUXT__\s?='
+      - script: '/_nuxt/'
+    source: nuxt/nuxt, packages/nuxt/src/app/nuxt.ts, and nuxt.com/docs/api/nuxt-config, buildAssetsDir
+    pages:
+      - html: <script>window.__NUXT__={};</script>
+        has: [Nuxt]
+      - html: <link rel="modulepreload" as="script" crossorigin href="/_nuxt/entry.0a1b2c3d.js">
+        has: [Nuxt]
+
+  - name: Gatsby
+    kinds: [Static site generator]
+    signs:
+      - generator: '^Gatsby (\d[0-9.]+)'
+      - html: '<div id="___gatsby">'
+    source: gatsbyjs/gatsby, cache-dir/default-html.js and static-entry.js
+    pages:
+      - html: <meta name="generator" content="Gatsby 5.13.1"/>
+        has: [Gatsby 5.13.1]
+      - html: <div id="___gatsby">
+        has: [Gatsby]
+
+  - name: Astro
+    kinds: [Static site generator]
+    signs:
+      - generator: '^Astro v(\d[0-9.]+)'
+    source: withastro/astro, packages/astro/src/core/constants.ts
+    pages:
+      - html: <meta name="generator" content="Astro v4.0.8">
+        has: [Astro 4.0.8]
+
+  - name: ColdFusion
+    kinds: [Application servers]
+    signs:
+      - cookie: '^CFTOKEN$'
+    source: helpx.adobe.com/coldfusion, Managing the client state
+    pages:
+      - header: {Set-Cookie: CFTOKEN=1; path=/}
+        has: [ColdFusion]
+
+  - name: WebLogic
+    kinds: [Application servers]
+    signs:
+      - cookie: '^_WL_AUTHCOOKIE_JSESSIONID$'
+    source: docs.oracle.com, WebLogic Server, Using the AuthCookie
+    pages:
+      - header: {Set-Cookie: _WL_AUTHCOOKIE_JSESSIONID=1; path=/; secure; HttpOnly}
+        has: [WebLogic]
+
+  - name: WebSphere
+    kinds: [Application servers]
+    signs:
+      - cookie: '^(?:WASReqURL|LtpaToken2)$'
+    source: ibm.com/support, Form-based login in Liberty, and WebSphere Application Server V8.5, Securing applications
+    pages:
+      - header: {Set-Cookie: 'WASReqURL=https:///app/; Path=/; Secure; HttpOnly'}
+        has: [WebSphere]
+
+  - name: WildFly
+    kinds: [Application servers]
+    signs:
+      - header: {Server: '^WildFly/(\d+)'}
+    source: wildfly/wildfly 10, undertow.xml
+    pages:
+      - header: {Server: WildFly/10, X-Powered-By: Undertow/1}
+        has: [WildFly 10]
+
+  - name: Tomcat
+    kinds: [Application servers]
+    signs:
+      - title: '^Apache Tomcat/(\d+\.\d+\.\d+)$'
+      - html: '<h3>Apache Tomcat/(\d[0-9.]+)'
+    source: apache/tomcat, webapps/ROOT/index.jsp and ErrorReportValve.java
+    pages:
+      - title: Apache Tomcat/9.0.83
+        has: [Tomcat 9.0.83]
+      - html: <h1>HTTP Status 404 – Not Found</h1><hr class="line" /><h3>Apache Tomcat/10.1.17</h3>
+        has: [Tomcat 10.1.17]
+
+  - name: Phusion Passenger
+    kinds: [Application servers]
+    signs:
+      - header: {X-Powered-By: '\bPhusion Passenger(?:\(R\))?(?: Enterprise)?(?: (\d[0-9.]+))?'}
+    source: phusion/passenger, ForwardResponse.cpp and Constants.h
+    pages:
+      - header: {X-Powered-By: Phusion Passenger(R) 6.0.19}
+        has: [Phusion Passenger 6.0.19]
+
+  - name: Negotiate
+    kinds: [Authentication]
+    signs:
+      - header: {WWW-Authenticate: '(?i)^negotiate\b'}
+    source: RFC 4559
+    pages:
+      - header: {WWW-Authenticate: Negotiate}
+        has: [Negotiate]
+
+  - name: Cloudflare
+    kinds: [CDN]
+    signs:
+      - header: {Cf-Ray: '^[0-9a-f]{16}'}
+    source: developers.cloudflare.com/fundamentals/reference/cloudflare-ray-id
+    pages:
+      - header: {Cf-Ray: 0a1b2c3d4e5f6071-EWR}
+        has: [Cloudflare]
+
+  # More sites, wikis and documentation.
+  - name: SharePoint
+    kinds: [CMS]
+    signs:
+      - header: {MicrosoftSharePointTeamServices: '^(\d+\.\d+\.\d+\.\d+)'}
+      - header: {SPRequestGuid: '^[0-9a-f]+-[0-9a-f-]+$'}
+    source: learn.microsoft.com, MS-WDVMODUU 4.4 and MS-FILESYNC 4.7.2
+    pages:
+      - header: {MicrosoftSharePointTeamServices: 16.0.0.10396}
+        has: [SharePoint 16.0.0.10396]
+      - header: {SPRequestGuid: 00000000-0000-0000-0000-000000000001}
+        has: [SharePoint]
+
+  - name: TYPO3
+    kinds: [CMS]
+    signs:
+      - generator: '^TYPO3(?: (\d[0-9.]*))?'
+    source: TYPO3/typo3, Classes/Page/PageRenderer.php
+    pages:
+      - html: <meta name="generator" content="TYPO3 CMS">
+        has: [TYPO3]
+
+  - name: Umbraco
+    kinds: [CMS]
+    signs:
+      - html: '<umb-(?:app|auth)\b'
+    source: umbraco/Umbraco-CMS, UmbracoBackOffice/Index.cshtml and UmbracoLogin/Index.cshtml
+    pages:
+      - title: Umbraco
+        html: <umb-app lang="en-US"></umb-app>
+        has: [Umbraco]
+
+  - name: Grav
+    kinds: [CMS]
+    signs:
+      - generator: '^GravCMS$'
+    source: getgrav/grav, src/Grav/Common/Page/Page.php
+    pages:
+      - html: <meta name="generator" content="GravCMS" />
+        has: [Grav]
+
+  - name: Discourse
+    kinds: [Forums]
+    signs:
+      - html: '<meta name="discourse(?:_theme_id|/config/environment)" content="'
+    source: discourse/discourse, app/views/layouts/application.html.erb
+    pages:
+      - html: <meta name="discourse_theme_id" content="1">
+        has: [Discourse]
+
+  - name: Moodle
+    kinds: [Learning]
+    signs:
+      - cookie: '^MoodleSession'
+      - html: '<meta name="keywords" content="moodle, '
+    source: moodle/moodle, lib/classes/session/manager.php and core_renderer.php
+    pages:
+      - header: {Set-Cookie: MoodleSession=1; path=/}
+        has: [Moodle]
+      - html: <meta name="keywords" content="moodle, Log in to the site" />
+        has: [Moodle]
+
+  - name: Canvas
+    kinds: [Learning]
+    signs:
+      - cookie: '^_normandy_session$'
+    source: instructure/canvas-lms, config/initializers/session_store.rb
+    pages:
+      - header: {Set-Cookie: _normandy_session=1; path=/; secure; HttpOnly}
+        has: [Canvas]
+
+  - name: Confluence
+    kinds: [Wikis]
+    signs:
+      - header: {X-Confluence-Request-Time: '^\d+$'}
+    source: support.atlassian.com, Problems with logging in because of missing headers or cookies
+    pages:
+      - header: {X-Confluence-Request-Time: '1469203272054'}
+        has: [Confluence]
+
+  - name: BookStack
+    kinds: [Wikis]
+    signs:
+      - cookie: '^bookstack_session$'
+    source: BookStackApp/BookStack, app/Config/session.php
+    pages:
+      - header: {Set-Cookie: bookstack_session=1; path=/; httponly; samesite=lax}
+        has: [BookStack]
+
+  - name: XWiki
+    kinds: [Wikis]
+    signs:
+      - html: '<html [^>]*\bdata-xwiki-[a-z-]+="'
+    source: xwiki/xwiki-platform, flamingo/htmlheader.vm
+    pages:
+      - html: <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en" data-xwiki-paged-media="screen" data-xwiki-reference="xwiki:Main.WebHome">
+        has: [XWiki]
+
+  - name: Docusaurus
+    kinds: [Documentation]
+    signs:
+      - generator: '^Docusaurus v(\d[0-9.]+)'
+    source: facebook/docusaurus, ssgTemplate.html.ts
+    pages:
+      - html: <meta name="generator" content="Docusaurus v3.0.1">
+        has: [Docusaurus 3.0.1]
+
+  - name: VitePress
+    kinds: [Documentation]
+    signs:
+      - generator: '^VitePress v(\d[0-9.]+)'
+    source: vuejs/vitepress, src/node/build/render.ts
+    pages:
+      - html: <meta name="generator" content="VitePress v1.0.0">
+        has: [VitePress 1.0.0]
+
+  - name: MkDocs
+    kinds: [Documentation]
+    signs:
+      - generator: '^mkdocs-(\d[0-9.]+)'
+      - html: '<a href="https://www\.mkdocs\.org/">MkDocs</a>'
+    source: squidfunk/mkdocs-material, base.html, and mkdocs/mkdocs, base.html
+    pages:
+      - html: <meta name="generator" content="mkdocs-1.5.3, mkdocs-material-9.5.3">
+        has: [MkDocs 1.5.3]
+      - html: <p>Documentation built with <a href="https://www.mkdocs.org/">MkDocs</a>.</p>
+        has: [MkDocs]
+
+  - name: Sphinx
+    kinds: [Documentation]
+    signs:
+      - html: 'Created using <a href="https?://(?:www\.)?sphinx-doc\.org/">Sphinx</a> (\d[0-9.]+)\.'
+    source: sphinx-doc/sphinx, themes/basic/layout.html
+    pages:
+      - html: '<div class="footer" role="contentinfo">Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 7.2.6.</div>'
+        has: [Sphinx 7.2.6]
+
+  # Tickets, projects and inventories.
+  - name: Jira
+    kinds: [Tickets and projects]
+    signs:
+      - html: '<meta name="application-name" content="JIRA"'
+      - html: '<body id="jira"[^>]*\bdata-version="(\d[0-9.]+)"'
+    source: confluence.atlassian.com, Hiding the Jira version number from page markup
+    pages:
+      - html: <meta name="application-name" content="JIRA" data-name="jira" data-version="1">
+        has: [Jira]
+      - html: <body id="jira" class="aui-layout aui-theme-default" data-version="9.12.1">
+        has: [Jira 9.12.1]
+
+  - name: GLPI
+    kinds: [Tickets and projects]
+    signs:
+      - html: '<html [^>]*\bdata-glpi-[a-z-]+='
+      - html: '<meta property="glpi:csrf_token"'
+    source: glpi-project/glpi, templates/layout/parts/head.html.twig, 10 and 11
+    pages:
+      - html: <html lang="en" class="legacy" data-glpi-theme="auror" data-glpi-theme-dark="0">
+        has: [GLPI]
+      - html: <meta property="glpi:csrf_token" content="1" />
+        has: [GLPI]
+
+  - name: osTicket
+    kinds: [Tickets and projects]
+    signs:
+      - cookie: '^OSTSESSID$'
+      - script: '/(?:css|js)/osticket\.(?:css|js)'
+    source: osTicket/osTicket, include/class.ostsession.php and include/client/header.inc.php
+    pages:
+      - header: {Set-Cookie: OSTSESSID=1; path=/}
+        has: [osTicket]
+      - html: <link rel="stylesheet" href="/support/css/osticket.css?0a1b2c3" media="screen">
+        has: [osTicket]
+
+  - name: Znuny
+    kinds: [Tickets and projects]
+    signs:
+      - header: {X-Powered-By: '^Znuny.*? (\d[0-9.]+) \(https://www\.znuny\.org/\)'}
+    source: znuny/Znuny, Templates/Standard/HTTPHeaders.tt
+    pages:
+      - header: {X-Powered-By: 'Znuny 6.5.6 (https://www.znuny.org/)'}
+        has: [Znuny 6.5.6]
+
+  - name: Request Tracker
+    kinds: [Tickets and projects]
+    signs:
+      - cookie: '^RT_SID_'
+      - html: '<p id="bpscredits"'
+    source: bestpractical/rt, lib/RT/Interface/Web.pm and Elements/Footer
+    pages:
+      - header: {Set-Cookie: RT_SID_example.com.443=1; path=/rt; HttpOnly}
+        has: [Request Tracker]
+      - html: <p id="bpscredits" class="text-center"><span>
+        has: [Request Tracker]
+
+  - name: Redmine
+    kinds: [Tickets and projects]
+    signs:
+      - cookie: '^_redmine_session$'
+      - html: '<meta name="description" content="Redmine" ?/?>'
+    source: redmine/redmine, config/application.rb and layouts/base.html.erb
+    pages:
+      - header: {Set-Cookie: _redmine_session=1; path=/; HttpOnly}
+        has: [Redmine]
+      - html: <meta name="description" content="Redmine" />
+        has: [Redmine]
+
+  - name: MantisBT
+    kinds: [Tickets and projects]
+    signs:
+      - html: 'Powered by <a href="https?://www\.mantisbt\.org"[^>]*>MantisBT ?(\d[0-9.]+)?'
+    source: mantisbt/mantisbt, core/layout_api.php
+    pages:
+      - html: <strong>Powered by <a href="https://www.mantisbt.org" title="bug tracking software">MantisBT 2.26.0</a></strong>
+        has: [MantisBT 2.26.0]
+
+  - name: Bugzilla
+    kinds: [Tickets and projects]
+    signs:
+      - cookie: '^Bugzilla_login_request_cookie$'
+      - generator: '^Bugzilla (\d[0-9.]+)'
+    source: bugzilla/bugzilla, Bugzilla/Auth/Login/CGI.pm of 5.0 and global/header.html.tmpl
+    pages:
+      - header: {Set-Cookie: Bugzilla_login_request_cookie=1; path=/; HttpOnly}
+        has: [Bugzilla]
+      - html: <meta name="generator" content="Bugzilla 5.1.2">
+        has: [Bugzilla 5.1.2]
+
+  - name: OpenProject
+    kinds: [Tickets and projects]
+    signs:
+      - cookie: '^_open_project_session$'
+    source: opf/openproject, config/constants/settings/definition.rb
+    pages:
+      - header: {Set-Cookie: _open_project_session=1; path=/; HttpOnly}
+        has: [OpenProject]
+
+  - name: Snipe-IT
+    kinds: [Inventory]
+    signs:
+      - cookie: '^snipeitv\d_session$'
+      - html: 'window\.snipeit = \{'
+    source: grokability/snipe-it, config/session.php and layouts/basic.blade.php
+    pages:
+      - header: {Set-Cookie: snipeitv6_session=1; path=/; httponly}
+        has: [Snipe-IT]
+      - html: '<script>window.snipeit = { settings: {} };</script>'
+        has: [Snipe-IT]
+
+  - name: NetBox
+    kinds: [Inventory]
+    signs:
+      - html: '\bdata-netbox-version="(\d[0-9.]+)'
+    source: netbox-community/netbox, templates/base/base.html
+    pages:
+      - html: <html lang="en" data-netbox-url-name="login" data-netbox-version="4.1.3">
+        has: [NetBox 4.1.3]
+
+  - name: phpIPAM
+    kinds: [Inventory]
+    signs:
+      - cookie: '^phpipam$'
+    source: phpipam/phpipam, config.dist.php
+    pages:
+      - header: {Set-Cookie: phpipam=1; path=/; HttpOnly}
+        has: [phpIPAM]
+
+  # For developers.
+  - name: GitLab
+    kinds: [Development]
+    signs:
+      - cookie: '^_gitlab_session'
+      - html: '<meta (?:content="GitLab" property="og:site_name"|property="og:site_name" content="GitLab")'
+    source: gitlab-org/gitlab, config/initializers/session_store.rb and layouts/_head.html.haml
+    pages:
+      - header: {Set-Cookie: _gitlab_session=1; path=/; secure; HttpOnly}
+        has: [GitLab]
+      - html: <meta content="GitLab" property="og:site_name">
+        has: [GitLab]
+
+  - name: Jenkins
+    kinds: [Development]
+    signs:
+      - header: {X-Jenkins: '^(\d[0-9.]+)'}
+      - html: '<body id="jenkins"'
+    source: jenkins.io/doc/book/using/remote-access-api, and jenkinsci/jenkins, lib/layout/layout.jelly
+    pages:
+      - header: {X-Jenkins: 2.426.2}
+        has: [Jenkins 2.426.2]
+      - html: <body id="jenkins" class="two-column jenkins-2.426.2" data-version="2.426.2">
+        has: [Jenkins]
+
+  - name: TeamCity
+    kinds: [Development]
+    signs:
+      - cookie: '^TCSESSIONID$'
+    source: jetbrains.com/help/teamcity/multinode-setup.html
+    pages:
+      - header: {Set-Cookie: TCSESSIONID=1; Path=/; HttpOnly}
+        has: [TeamCity]
+
+  - name: SonarQube
+    kinds: [Development]
+    signs:
+      - html: '<meta name="application-name" content="SonarQube'
+    source: SonarSource/sonarqube-webapp, index.html
+    pages:
+      - title: SonarQube
+        html: <meta name="application-name" content="SonarQube" />
+        has: [SonarQube]
+
+  - name: Nexus Repository
+    kinds: [Development]
+    signs:
+      - html: '<meta name="description" content="Sonatype Nexus Repository'
+    source: sonatype/nexus-public, internal/index.vm
+    pages:
+      - title: Sonatype Nexus Repository
+        html: <meta name="description" content="Sonatype Nexus Repository"/>
+        has: [Nexus Repository]
+
+  - name: Artifactory
+    kinds: [Development]
+    signs:
+      - header: {X-Jfrog-Version: '^Artifactory/(\d[0-9.]+)'}
+    source: jfrog.com/help, How to add Trace ID as Headers
+    pages:
+      - header: {X-Jfrog-Version: Artifactory/7.104.6 80406900}
+        has: [Artifactory 7.104.6]
+
+  - name: Harbor
+    kinds: [Development]
+    signs:
+      - html: '<harbor-app>'
+    source: goharbor/harbor, src/portal/src/index.html
+    pages:
+      - title: Harbor
+        html: <harbor-app><div class="app-loading-container app-loading app-loading-fixed">
+        has: [Harbor]
+
+  - name: Argo CD
+    kinds: [Development]
+    signs:
+      - title: '^Argo CD$'
+        script: 'assets/favicon/favicon-\d+x\d+\.png'
+    source: argoproj/argo-cd, ui/src/app/index.html
+    pages:
+      - title: Argo CD
+        html: <link rel='icon' type='image/png' href='assets/favicon/favicon-32x32.png' sizes='32x32'/>
+        has: [Argo CD]
+
+  - name: Rancher
+    kinds: [Containers]
+    signs:
+      - title: '^Rancher$'
+        html: 'class="initial-load-spinner'
+    source: rancher/dashboard, shell/public/index.html
+    pages:
+      - title: Rancher
+        html: <div id="app"><div class="initial-load-spinner-container"><i class="initial-load-spinner"></i>
+        has: [Rancher]
+
+  - name: Kubernetes Dashboard
+    kinds: [Containers]
+    signs:
+      - html: '<kd-root>'
+    source: kubernetes/dashboard 2, src/app/frontend/index.html
+    pages:
+      - title: Kubernetes Dashboard
+        html: <body><kd-root></kd-root>
+        has: [Kubernetes Dashboard]
+
+  - name: Portainer
+    kinds: [Containers]
+    app: portainer
+    source: internal/enrich/about/rules.yaml
+
+  - name: Gitea
+    kinds: [Development]
+    app: gitea
+    source: internal/enrich/about/rules.yaml
+
+  - name: Forgejo
+    kinds: [Development]
+    app: forgejo
+    source: internal/enrich/about/rules.yaml
+
+  # What shows data, and what watches over other things.
+  - name: Grafana
+    kinds: [Dashboards]
+    app: grafana
+    source: internal/enrich/about/rules.yaml
+
+  - name: Kibana
+    kinds: [Dashboards]
+    signs:
+      - header: {Kbn-Name: '.'}
+      - html: '<kbn-injected-metadata data="'
+    source: elastic/kibana, lifecycle_handlers.ts and views/template.tsx
+    pages:
+      - header: {Kbn-Name: kibana}
+        has: [Kibana]
+      - html: <kbn-injected-metadata data="{}"></kbn-injected-metadata>
+        has: [Kibana]
+
+  - name: OpenSearch Dashboards
+    kinds: [Dashboards]
+    signs:
+      - html: '<osd-injected-metadata data="(?:\{&quot;version&quot;:&quot;(\d[0-9.]+))?'
+    source: opensearch-project/OpenSearch-Dashboards, views/template.tsx and rendering_service.tsx
+    pages:
+      - html: <osd-injected-metadata data="{&quot;version&quot;:&quot;2.11.1&quot;,&quot;buildNumber&quot;:1}"></osd-injected-metadata>
+        has: [OpenSearch Dashboards 2.11.1]
+
+  - name: Metabase
+    kinds: [Dashboards]
+    signs:
+      - html: '<script type="application/json" id="_metabaseBootstrap">'
+    source: metabase/metabase, resources/frontend_client/index_template.html
+    pages:
+      - html: <script type="application/json" id="_metabaseBootstrap">{}</script>
+        has: [Metabase]
+
+  - name: Graylog
+    kinds: [Monitoring]
+    signs:
+      - title: '^Graylog Web Interface$'
+        html: '<div id="app-root"'
+    source: Graylog2/graylog2-server, the generator of its index page, 4.3 to 6.0
+    pages:
+      - title: Graylog Web Interface
+        html: <div id="app-root" />
+        has: [Graylog]
+
+  - name: Splunk
+    kinds: [Monitoring]
+    signs:
+      - cookie: '^splunkweb_csrf_token_\d+$'
+    source: help.splunk.com, Splunk Stream REST API reference
+    pages:
+      - header: {Set-Cookie: splunkweb_csrf_token_8000=1; Path=/}
+        has: [Splunk]
+
+  - name: Zabbix
+    kinds: [Monitoring]
+    signs:
+      - html: '<meta name="Author" content="Zabbix SIA"'
+    source: zabbix/zabbix, ui/include/classes/html/CHtmlPageHeader.php
+    pages:
+      - html: <meta name="Author" content="Zabbix SIA" />
+        has: [Zabbix]
+
+  - name: Nagios
+    kinds: [Monitoring]
+    signs:
+      - title: '^Nagios: '
+        html: ' src="side\.php"'
+    source: NagiosEnterprises/nagioscore, html/index.php.in
+    pages:
+      - title: 'Nagios: 192.0.2.5'
+        html: <iframe src="side.php" name="side"></iframe>
+        has: [Nagios]
+
+  - name: Icinga Web
+    kinds: [Monitoring]
+    signs:
+      - html: '\bdata-icinga-base-url="|<meta name="application-name" content="Icinga Web 2">'
+    source: Icinga/icingaweb2, layouts/scripts/layout.phtml
+    pages:
+      - html: <meta name="application-name" content="Icinga Web 2">
+        has: [Icinga Web]
+
+  - name: Cacti
+    kinds: [Monitoring]
+    signs:
+      - cookie: '^Cacti(?:Session|$)'
+      - title: '^Login to Cacti$'
+        html: "class='loginTitle'"
+    source: Cacti/cacti 1.2, include/global.php and auth_login.php
+    pages:
+      - header: {Set-Cookie: Cacti=1; path=/cacti/; HttpOnly; SameSite=Strict}
+        has: [Cacti]
+      - title: Login to Cacti
+        html: <div class='loginTitle'>
+        has: [Cacti]
+
+  - name: LibreNMS
+    kinds: [Monitoring]
+    signs:
+      - script: '/js/librenms\.js'
+    source: librenms/librenms, layouts/librenmsv1.blade.php
+    pages:
+      - html: <script src="https://192.0.2.5/js/librenms.js?ver=23112026"></script>
+        has: [LibreNMS]
+
+  - name: PRTG
+    kinds: [Monitoring]
+    signs:
+      - header: {Server: '^PRTG(?:/(\d[0-9.]+))?'}
+    source: kb.paessler.com, topic 81939
+    pages:
+      - header: {Server: PRTG/18.3.44.2059}
+        has: [PRTG 18.3.44.2059]
+
+  - name: Checkmk
+    kinds: [Monitoring]
+    signs:
+      - html: 'href="https://checkmk\.com"[^>]* class="login_window_logo_link"|class="login_window_logo_link"[^>]* href="https://checkmk\.com"'
+    source: Checkmk/checkmk, cmk/gui/login.py
+    pages:
+      - html: <div id="login_window"><a href="https://checkmk.com" class="login_window_logo_link">
+        has: [Checkmk]
+
+  - name: Munin
+    kinds: [Monitoring]
+    signs:
+      - html: '<meta name="author" content="Auto-generated by Munin"'
+    source: munin-monitoring/munin, web/templates/partial/head.tmpl
+    pages:
+      - html: <meta name="author" content="Auto-generated by Munin" />
+        has: [Munin]
+
+  - name: Netdata
+    kinds: [Monitoring]
+    signs:
+      - header: {Server: '^Netdata Embedded HTTP Server(?: v(\d[0-9.]+))?'}
+    source: netdata/netdata 1.44, web/server/web_client.c
+    pages:
+      - header: {Server: Netdata Embedded HTTP Server v1.44.0}
+        has: [Netdata 1.44.0]
+
+  - name: Prometheus
+    kinds: [Monitoring]
+    app: prometheus
+    source: internal/enrich/about/rules.yaml
+
+  - name: Alertmanager
+    kinds: [Monitoring]
+    signs:
+      - title: '^Alertmanager$'
+        script: '^script\.js$'
+    source: prometheus/alertmanager, ui/app/index.html
+    pages:
+      - title: Alertmanager
+        html: <script src="script.js"></script>
+        has: [Alertmanager]
+
+  - name: Uptime Kuma
+    kinds: [Monitoring]
+    app: uptime-kuma
+    source: internal/enrich/about/rules.yaml
+
+  # Databases and administration.
+  - name: phpMyAdmin
+    kinds: [Databases]
+    app: phpmyadmin
+    source: internal/enrich/about/rules.yaml
+
+  - name: pgAdmin
+    kinds: [Databases]
+    signs:
+      - cookie: '^pga4_session$'
+      - script: '/js/generated/pgadmin_commons\.js'
+    source: pgadmin-org/pgadmin4, web/config.py and templates/base.html
+    pages:
+      - header: {Set-Cookie: pga4_session=1; HttpOnly; Path=/; SameSite=Lax}
+        has: [pgAdmin]
+      - html: <script type="application/javascript" src="/static/js/generated/pgadmin_commons.js?ver=81400" ></script>
+        has: [pgAdmin]
+
+  - name: Adminer
+    kinds: [Databases]
+    signs:
+      - html: "<a href='https://www\\.adminer\\.org/'[^>]* id='h1'>"
+    source: vrana/adminer, include/adminer.inc.php
+    pages:
+      - html: <h1><a href='https://www.adminer.org/' target="_blank" rel="noreferrer noopener" id='h1'>Adminer</a>
+        has: [Adminer]
+
+  - name: Webmin
+    kinds: [Administration]
+    signs:
+      - title: '^Login to Webmin$'
+        header: {Server: '^MiniServ'}
+    source: webmin/webmin, lang/en and miniserv.pl
+    pages:
+      - title: Login to Webmin
+        header: {Server: MiniServ}
+        has: [Webmin]
+
+  - name: Cockpit
+    kinds: [Administration]
+    signs:
+      - script: '(?:^|/)cockpit/static/login\.(?:js|css)'
+    source: cockpit-project/cockpit, pkg/static/login.html
+    pages:
+      - title: Loading...
+        html: <script type="text/javascript" src="cockpit/static/login.js"></script>
+        has: [Cockpit]
+
+  - name: Plesk
+    kinds: [Administration]
+    signs:
+      - header: {X-Powered-By: '^Plesk(?:Lin|Win)$'}
+    source: support.plesk.com, How to remove the header X-Powered-By
+    pages:
+      - header: {X-Powered-By: PleskLin}
+        has: [Plesk]
+
+  - name: Proxmox VE
+    kinds: [Virtualization]
+    app: proxmox-ve
+    source: internal/enrich/about/rules.yaml
+
+  - name: VMware ESXi
+    kinds: [Virtualization]
+    signs:
+      - html: 'document\.write\("<title>" \+ ID_EESX_Welcome'
+    source: its own page, by internal/enrich/probe/html.go
+    pages:
+      - html: <script type="text/javascript">document.write("<title>" + ID_EESX_Welcome + "</title>");</script>
+        has: [VMware ESXi]
+
+  - name: NetScaler Gateway
+    kinds: [Remote access]
+    signs:
+      - cookie: '^NSC_(?:AAAC|TMAS)$'
+    source: docs.netscaler.com, Enforce the HttpOnly flag on authentication cookies
+    pages:
+      - header: {Set-Cookie: NSC_TMAS=1;Secure;Path=/;HttpOnly}
+        has: [NetScaler Gateway]
+
+  - name: Apache Guacamole
+    kinds: [Remote access]
+    signs:
+      - html: '<guac-(?:modal|login|viewport|notification)\b'
+    source: apache/guacamole-client, frontend/src/index.html
+    pages:
+      - html: <body ng-class="page.bodyClassName"><guac-modal>
+        has: [Apache Guacamole]
+
+  # Networks and storage.
+  - name: Traefik
+    kinds: [Network]
+    app: traefik
+    source: internal/enrich/about/rules.yaml
+
+  - name: AdGuard Home
+    kinds: [Network]
+    app: adguard-home
+    source: internal/enrich/about/rules.yaml
+
+  - name: Pi-hole
+    kinds: [Network]
+    signs:
+      - html: 'alt="Pi-hole logo"'
+        script: '\badminlte|\bAdminLTE'
+      - html: '<span class="logo-lg"[^>]*>Pi-<b>hole</b></span>'
+    source: pi-hole/web, login.lp
+    pages:
+      - html: <link rel="stylesheet" href="/admin/vendor/adminLTE/AdminLTE.min.css"><img src="/admin/img/logo.svg" alt="Pi-hole logo" class="loginpage-logo">
+        has: [Pi-hole, AdminLTE]
+      - html: '<div class="panel-title text-center"><span class="logo-lg" style="font-size: 25px;">Pi-<b>hole</b></span></div>'
+        has: [Pi-hole]
+
+  - name: OPNsense
+    kinds: [Network]
+    signs:
+      - script: '/themes/opnsense/build/'
+      - title: '^Login \| OPNsense$'
+    source: opnsense/core, layouts/default.volt and authgui.inc
+    pages:
+      - html: <link href="/ui/themes/opnsense/build/images/favicon.png" rel="shortcut icon">
+        has: [OPNsense]
+      - html: <link href="/themes/opnsense/build/css/main.css?v=1" rel="stylesheet">
+        has: [OPNsense]
+      - title: Login | OPNsense
+        has: [OPNsense]
+
+  - name: pfSense
+    kinds: [Network]
+    signs:
+      - script: '/(?:js|css)/pfSense(?:-dark)?\.(?:js|css)'
+    source: pfsense/pfsense, authgui.inc and head.inc
+    pages:
+      - html: <script src="/js/pfSense.js?v=1700000000"></script>
+        has: [pfSense]
+
+  - name: Nginx Proxy Manager
+    kinds: [Network]
+    signs:
+      - html: '<meta name="description" content="Manage Nginx hosts with a simple, powerful interface"'
+    source: NginxProxyManager/nginx-proxy-manager, frontend/index.html
+    pages:
+      - title: Nginx Proxy Manager
+        html: <meta name="description" content="Manage Nginx hosts with a simple, powerful interface" />
+        has: [Nginx Proxy Manager]
+
+  - name: TrueNAS
+    kinds: [Storage]
+    signs:
+      - html: '<ix-root>'
+    source: truenas/webui, src/index.html
+    pages:
+      - html: <body class="ix-dark"><ix-root>
+        has: [TrueNAS]
+
+  - name: Synology DSM
+    kinds: [Storage]
+    signs:
+      - script: 'webapi/entry\.cgi\?api=SYNO\.'
+    source: Synology, DSM Login Web API Guide
+    pages:
+      - html: <script src="webapi/entry.cgi?api=SYNO.Core.Desktop.JSUIString&version=1&method=getjs"></script>
+        has: [Synology DSM]
+
+  - name: Nextcloud
+    kinds: [Files]
+    app: nextcloud
+    source: internal/enrich/about/rules.yaml
+
+  - name: ownCloud
+    kinds: [Files]
+    signs:
+      - title: '^\s*ownCloud\s*$'
+        html: '<head data-requesttoken="'
+    source: owncloud/core, core/templates/layout.guest.php
+    pages:
+      - title: ownCloud
+        html: <head data-requesttoken="1">
+        has: [ownCloud]
+
+  - name: Seafile
+    kinds: [Files]
+    signs:
+      - script: '/css/seafile-ui\.css'
+    source: haiwen/seahub, templates/base.html
+    pages:
+      - html: <link rel="stylesheet" type="text/css" href="/media/css/seafile-ui.css?t=20260713" />
+        has: [Seafile]
+
+  - name: Paperless-ngx
+    kinds: [Files]
+    signs:
+      - html: '<pngx-root>|<meta name="author" content="Paperless-ngx project and contributors">'
+    source: paperless-ngx/paperless-ngx, src-ui/src/index.html and templates/paperless-ngx/base.html
+    pages:
+      - title: Paperless-ngx
+        html: <pngx-root></pngx-root>
+        has: [Paperless-ngx]
+
+  # Mail and talk.
+  - name: Roundcube
+    kinds: [Web mail]
+    signs:
+      - cookie: '^roundcube_sess(?:id|auth)$'
+      - html: 'var rcmail = new rcube_webmail\(\);'
+    source: roundcube/roundcubemail, config/defaults.inc.php and rcmail_output_html.php
+    pages:
+      - header: {Set-Cookie: roundcube_sessid=1; path=/; HttpOnly}
+        has: [Roundcube]
+      - html: <script>var rcmail = new rcube_webmail();</script>
+        has: [Roundcube]
+
+  - name: SquirrelMail
+    kinds: [Web mail]
+    signs:
+      - cookie: '^SQMSESSID$'
+      - html: 'function squirrelmail_loginpage_onload\(\)'
+    source: squirrelmail, include/init.php and src/login.php
+    pages:
+      - header: {Set-Cookie: SQMSESSID=1; path=/}
+        has: [SquirrelMail]
+      - html: <script>function squirrelmail_loginpage_onload() {
+        has: [SquirrelMail]
+
+  - name: SnappyMail
+    kinds: [Web mail]
+    signs:
+      - html: '<body id="rl-app"'
+    source: the-djmaze/snappymail, templates/Index.html
+    pages:
+      - html: <body id="rl-app" data-admin='' spellcheck="false">
+        has: [SnappyMail]
+
+  - name: RainLoop
+    kinds: [Web mail]
+    signs:
+      - html: '<div id="rl-app"></div>'
+    source: RainLoop/rainloop-webmail, templates/Index.html
+    pages:
+      - html: <div id="rl-app"></div>
+        has: [RainLoop]
+
+  - name: Zimbra
+    kinds: [Web mail]
+    signs:
+      - html: 'Zimbra Collaboration Suite Web Client'
+      - html: '<div id="ZLoginNotice"'
+    source: Zimbra/zm-web-client, WebRoot/public/login.jsp
+    pages:
+      - html: '<!-- login.jsp * Zimbra Collaboration Suite Web Client -->'
+        has: [Zimbra]
+      - html: <div id="ZLoginNotice" class="legalNotice-small">
+        has: [Zimbra]
+
+  - name: Outlook on the web
+    kinds: [Web mail]
+    signs:
+      - header: {X-Owa-Version: '^(\d+\.\d+\.\d+\.\d+)'}
+      - script: '/owa/auth/(\d+\.\d+\.\d+)/themes/resources/'
+    source: learn.microsoft.com, Customize the Outlook on the web sign-in page, and Q&A 1531654
+    pages:
+      - header: {X-Owa-Version: 15.2.1118.7}
+        has: [Outlook on the web 15.2.1118.7]
+      - html: <link rel="shortcut icon" href="/owa/auth/15.2.1118/themes/resources/favicon.ico" type="image/x-icon">
+        has: [Outlook on the web 15.2.1118]
+
+  - name: Mattermost
+    kinds: [Chat]
+    signs:
+      - html: '<meta name=.application-name. content=.Mattermost.>'
+    source: mattermost/mattermost, webapp/channels/src/root.html
+    pages:
+      - title: Mattermost
+        html: <meta name='application-name' content='Mattermost'>
+        has: [Mattermost]
+
+  - name: Element
+    kinds: [Chat]
+    signs:
+      - html: '<meta name="application-name" content="Element"'
+    source: element-hq/element-web, src/vector/index.html
+    pages:
+      - title: Element
+        html: <meta name="application-name" content="Element">
+        has: [Element]
+
+  # Where people sign in.
+  - name: Keycloak
+    kinds: [Login]
+    signs:
+      - html: '<div id="kc-header(?:-wrapper)?"|<h1 [^>]*\bid="kc-page-title"'
+    source: keycloak/keycloak, theme/base/login/template.ftl, 24 and main
+    pages:
+      - html: <div id="kc-header" class="login-pf-page-header"><div id="kc-header-wrapper" class="">
+        has: [Keycloak]
+
+  - name: authentik
+    kinds: [Login]
+    signs:
+      - header: {X-Authentik-Id: '^[0-9a-f]'}
+      - script: '/static/dist/poly-(\d{4}\.\d+\.\d+)[\w-]*\.js'
+    source: goauthentik/authentik, core/middleware.py and templates/base/skeleton.html
+    pages:
+      - header: {X-Authentik-Id: 0a1b2c3d4e5f}
+        has: [authentik]
+      - html: <script src="/static/dist/poly-2024.10.4.js" type="module"></script>
+        has: [authentik 2024.10.4]
+
+  - name: Authelia
+    kinds: [Login]
+    signs:
+      - html: '<body[^>]*\bdata-duoselfenrollment="'
+    source: authelia/authelia, web/index.html
+    pages:
+      - html: <body data-basepath="" data-duoselfenrollment="false" data-logooverride="false">
+        has: [Authelia]
+
+  - name: AD FS
+    kinds: [Login]
+    signs:
+      - script: '/adfs/portal/(?:css|script|images)/'
+    source: learn.microsoft.com, Custom Web Themes in AD FS
+    pages:
+      - html: <link rel="stylesheet" type="text/css" href="/adfs/portal/css/style.css?id=0A1B2C" />
+        has: [AD FS]
+
+  - name: Shibboleth
+    kinds: [Login]
+    signs:
+      - cookie: '^(?:__Host-)?shib_idp_'
+    source: shibboleth.atlassian.net, SessionConfiguration and StorageConfiguration of IdP 5
+    pages:
+      - header: {Set-Cookie: __Host-shib_idp_session=1;Path=/;Secure;HttpOnly}
+        has: [Shibboleth]
+
+  - name: CAS
+    kinds: [Login]
+    signs:
+      - html: '<html data-cas-|<a class="cas-skip-link"'
+    source: apereo/cas, templates/layout.html
+    pages:
+      - html: <html data-cas-autofocus="false" lang="en">
+        has: [CAS]
+
+  - name: Vault
+    kinds: [Login]
+    signs:
+      - script: '/ui/assets/vault-[0-9a-f]{16,64}\.(?:js|css)$'
+    source: hashicorp/vault, ui/app/index.html
+    pages:
+      - title: Vault
+        html: <link rel="stylesheet" href="/ui/assets/vault-0a1b2c3d4e5f60710a1b2c3d4e5f6071.css">
+        has: [Vault]
+
+  - name: Bitwarden
+    kinds: [Login]
+    signs:
+      - title: '^Bitwarden Web vault$'
+        html: '<app-root>'
+    source: bitwarden/clients, apps/web/src/index.html
+    pages:
+      - title: Bitwarden Web vault
+        html: <app-root>
+        has: [Bitwarden]
+
+  - name: Okta
+    kinds: [Login]
+    signs:
+      - script: '^https://global\.oktacdn\.com/okta-signin-widget/(\d+\.\d+\.\d+)/'
+    source: okta/okta-signin-widget, README
+    pages:
+      - html: <script src="https://global.oktacdn.com/okta-signin-widget/7.14.0/js/okta-sign-in.min.js"></script>
+        has: [Okta 7.14.0]
+
+  # At home.
+  - name: Home Assistant
+    kinds: [Home automation]
+    app: home-assistant
+    source: internal/enrich/about/rules.yaml
+
+  - name: Node-RED
+    kinds: [Home automation]
+    app: node-red
+    source: internal/enrich/about/rules.yaml
+
+  - name: ESPHome
+    kinds: [Home automation]
+    app: esphome
+    source: internal/enrich/about/rules.yaml
+
+  - name: OctoPrint
+    kinds: [Home automation]
+    app: octoprint
+    source: internal/enrich/about/rules.yaml
+
+  - name: Jellyfin
+    kinds: [Media]
+    app: jellyfin
+    source: internal/enrich/about/rules.yaml
+
+  - name: Emby
+    kinds: [Media]
+    app: emby
+    source: internal/enrich/about/rules.yaml
+
+  - name: Plex
+    kinds: [Media]
+    app: plex
+    source: internal/enrich/about/rules.yaml
+
+  - name: Sonarr
+    kinds: [Media]
+    app: sonarr
+    source: internal/enrich/about/rules.yaml
+
+  - name: Radarr
+    kinds: [Media]
+    app: radarr
+    source: internal/enrich/about/rules.yaml
+
+  - name: qBittorrent
+    kinds: [Media]
+    app: qbittorrent
+    source: internal/enrich/about/rules.yaml

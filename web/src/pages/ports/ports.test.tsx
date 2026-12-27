@@ -72,7 +72,7 @@ test("a line has the port, how it is and since when, how it runs, and who's ther
   expect(cells(lineOf("Gi1/0/40 of sw-office"))).toEqual(["sw-office", "40Gi1/0/40", "", "Down for 20 days", "", "10", "Last tank 20 days ago", ""]);
   // An access point has many behind it.
   const many = lineOf("Gi1/0/24 of sw-office");
-  expect(cells(many)[6]).toMatch(/ and \d+ more$/);
+  expect(cells(many)[6]).toMatch(/^ap-lobby and \d+ more$/);
   expect(within(many).getByRole("link", { name: /^\d+ more on Gi1\/0\/24$/ }).getAttribute("href")).toContain("switch.port");
 });
 
@@ -272,6 +272,16 @@ test("in the sample, nobody is on a port while it's down", { timeout: 40_000 }, 
     expect(wrong.length, wrong.slice(0, 5).join("\n")).toBe(0);
     expect(told).toBeGreaterThan(20);
   }
+});
+
+test("what's plugged in itself comes before who's behind it, unless it's only how things were", async () => {
+  const lastHost = { device: { id: "p", name: "phone" }, mac: "00:00:5e:00:53:04", from: new Date(), lastSeen: new Date(), current: true };
+  const hall = { pluggedIn: { device: { id: "ap", name: "ap-hall" }, read: true, behind: 8 }, neighbors: [{ name: "Hall", mac: "", port: "eth0", device: { id: "ap", name: "ap-hall" } }], lastHost, devices: 8 };
+  renderPorts("/ports", only(hall, { name: "Gi2", ...hall, asOf: new Date(Date.now() - 3 * 86_400_000) }, { name: "Gi3", pluggedIn: { device: { id: "", name: "sw-attic" }, read: false, behind: 0 } }));
+  await heading("3 ports");
+  // The neighbor's name isn't there twice.
+  expect(lines().map((line) => cells(line).slice(6))).toEqual([["ap-hall and 8 more", "Port eth0"], ["Last phone just now", "ap-hall eth0"], ["sw-attic", ""]]);
+  expect(within(lines()[0]!).getAllByRole("link", { name: "ap-hall" })[0]!.getAttribute("href")).toBe("/device/ap/network");
 });
 
 test("a neighbor is called what its own page is called, and what it announces only if nobody knows it", async () => {

@@ -3,14 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { fakeAuth } from "../../../test/render";
 import { createSampleApi } from "../data/sample";
+import { pluggedInOf } from "../data/sample/switches";
 import type { Attached, Behind, Connected, ConnectedDevice, Location, OwnWifi, SwitchPort } from "../data/network";
 import type { TimelineEntry } from "../data/types";
 import { renderSearch } from "../testing";
 import { groups } from "./Faceplate";
 
-const port = (name: string, more: Partial<SwitchPort> = {}): SwitchPort => ({
-  name, description: "", alias: "", physical: true, lag: "", admin: "up", status: "up", bitsPerSecond: 0, tagged: [], untagged: [], roleReason: "", neighbors: [], attached: [], attachedCount: 0, ...more,
-});
+const port = (name: string, more: Partial<SwitchPort> = {}): SwitchPort => {
+  const one = { name, description: "", alias: "", physical: true, lag: "", admin: "up", status: "up", bitsPerSecond: 0, tagged: [], untagged: [], roleReason: "", neighbors: [], attached: [], attachedCount: 0, ...more };
+  return { ...one, pluggedIn: pluggedInOf(one) };
+};
 
 describe("a device that's plugged in", () => {
   test("says on which port, and where it was before", async () => {
@@ -409,9 +411,9 @@ describe("a switch", () => {
     // An access point, with the phones that go through it.
     const [lobby, , , , vlans, who] = rows.find((row) => row[5]!.startsWith("ap-lobby"))!;
     expect(vlans).toBe("10, tagged 50");
-    const count = Number(/^ap-lobby and (\d+) moreNew in 24 hours/.exec(who!)![1]) + 1;
+    const count = Number(/^ap-lobby, behind it .+ and (\d+) moreNew in 24 hours/.exec(who!)![1]) + 2;
     expect(count).toBeGreaterThan(4);
-    const more = within(table).getByRole("link", { name: `${count - 1} more on ${lobby}` });
+    const more = within(table).getByRole("link", { name: `${count - 2} more on ${lobby}` });
     const query = new URL(more.getAttribute("href")!, "http://x").searchParams.get("q")!;
     expect(query).toBe(`switch:dev_sw_office switch.port:${lobby}`);
     // The phones are visitors. A search leaves those out, says so, and shows them if it's asked to.
@@ -447,7 +449,7 @@ describe("a switch", () => {
     ];
     renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, ports }) });
     const table = await screen.findByRole("table", { name: "What's in each port" });
-    expect(within(table).getAllByRole("row").slice(1).map((r) => r.children[5]!.textContent)).toEqual(["ap-hall, behind it phone and 1 more", "ap and 2 more", "sw-far"]);
+    expect(within(table).getAllByRole("row").slice(1).map((r) => r.children[5]!.textContent)).toEqual(["ap-hall, behind it phone and 1 more", "ap-hall, behind it phone and 1 more", "sw-far"]);
   });
 
   test("an open port says what each of its devices is and whose", async () => {

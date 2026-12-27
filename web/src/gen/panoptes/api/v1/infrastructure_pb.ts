@@ -744,7 +744,7 @@ export type Gear = Message<"panoptes.api.v1.Gear"> & {
   needsPerson: boolean;
 
   /**
-   * It was tried in vain too often, and isn't again before somebody has it read again.
+   * It was tried in vain too often. It's only tried again after a day and then once a week, and needs a person.
    *
    * @generated from field: bool gave_up = 34;
    */

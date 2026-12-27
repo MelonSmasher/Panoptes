@@ -69,6 +69,9 @@ function Line({ port, first, names, text, freeDays, calm, errors, narrowed, onSw
   const { switch: of, site, name, alias, description, state, since, lastHost, devices, query, mismatches, asOf } = port;
   const far = mismatches.length > 0 ? port.otherEnd : undefined;
   const here = lastHost?.current && !asOf;
+  // What's plugged in itself, such as an access point, comes before whoever is behind it.
+  const it = asOf ? undefined : port.pluggedIn;
+  const more = it ? it.behind : here ? devices - 1 : 0;
   const word = onlyItsWord(port, freeDays);
   const canOpen = of.id !== "";
   // It was found by something that isn't on the line otherwise.
@@ -103,35 +106,45 @@ function Line({ port, first, names, text, freeDays, calm, errors, narrowed, onSw
           <Vlans of={port} />
         </td>
         <td className="portlist__who">
-          {lastHost && (
+          {it ? (
+            it.device.id ? (
+              <Link to={`/device/${encodeURIComponent(it.device.id)}${it.read ? "/network" : ""}`}>
+                <DeviceName text={called(it.device, "device")} />
+              </Link>
+            ) : (
+              <DeviceName text={it.device.name} />
+            )
+          ) : (
+            lastHost && (
+              <>
+                {!here && <span className="quiet">Last </span>}
+                {lastHost.device.id ? (
+                  <Link to={`/device/${encodeURIComponent(lastHost.device.id)}`}>
+                    <DeviceName text={hostName(lastHost)} />
+                  </Link>
+                ) : (
+                  <span className="mono">{lastHost.mac}</span>
+                )}
+                {!here && (
+                  <span className="quiet">
+                    {" "}
+                    <Ago date={lastHost.lastSeen} />
+                  </span>
+                )}
+              </>
+            )
+          )}
+          {more > 0 && (
             <>
-              {!here && <span className="quiet">Last </span>}
-              {lastHost.device.id ? (
-                <Link to={`/device/${encodeURIComponent(lastHost.device.id)}`}>
-                  <DeviceName text={hostName(lastHost)} />
-                </Link>
-              ) : (
-                <span className="mono">{lastHost.mac}</span>
-              )}
-              {!here && (
-                <span className="quiet">
-                  {" "}
-                  <Ago date={lastHost.lastSeen} />
-                </span>
-              )}
-              {here && devices > 1 && (
-                <>
-                  {" and "}
-                  <QueryLink query={query} label={`${devices - 1} more on ${visible(name)}`}>
-                    {(devices - 1).toLocaleString("en")} more
-                  </QueryLink>
-                </>
-              )}
+              {" and "}
+              <QueryLink query={query} label={`${more} more on ${visible(name)}`}>
+                {more.toLocaleString("en")} more
+              </QueryLink>
             </>
           )}
         </td>
         {/* The line below says it already if the two ends don't match. */}
-        <td className={isWho(port) ? "portlist__near portlist__near--same" : "portlist__near"}>{!far && <Near port={port} />}</td>
+        <td className={isWho(port) ? "portlist__near portlist__near--same" : "portlist__near"}>{!far && <Near port={port} same={isWho(port)} />}</td>
       </tr>
       {far && <Far port={port} end={far} names={names} calm={calm} />}
       {open && (
@@ -205,12 +218,20 @@ function Vlans({ of }: { of: Pick<ListedPort, "untagged" | "tagged"> }) {
   );
 }
 
-/** Who announces itself on the port, or else where it leads to. */
-function Near({ port: { neighbors, leadsTo, uplink } }: { port: ListedPort }) {
+/** Who announces itself on the port, or else where it leads to. If it's the one that's there, only its port is new. */
+function Near({ port: { neighbors, leadsTo, uplink }, same }: { port: ListedPort; same: boolean }) {
   const [near] = neighbors;
+  const all = visible(neighbors.map((n) => [nameOf(n), n.port].filter(Boolean).join(" ")).join(", "));
+  if (same) {
+    return near?.port ? (
+      <span className="quiet" title={all}>
+        Port <Untrusted text={near.port} />
+      </span>
+    ) : null;
+  }
   if (near) {
     return (
-      <span className="portlist__neighbor" title={visible(neighbors.map((n) => [nameOf(n), n.port].filter(Boolean).join(" ")).join(", "))}>
+      <span className="portlist__neighbor" title={all}>
         {near.device?.id ? (
           <Link to={`/device/${encodeURIComponent(near.device.id)}`} aria-label={visible(nameOf(near))}>
             <Cut name={nameOf(near)} />
@@ -233,7 +254,11 @@ function Near({ port: { neighbors, leadsTo, uplink } }: { port: ListedPort }) {
 }
 
 /** The one that announces itself is the one that's there. */
-const isWho = ({ neighbors: [near, ...others], lastHost }: ListedPort): boolean => others.length === 0 && Boolean(near?.device?.id) && near!.device!.id === lastHost?.device.id;
+const isWho = ({ neighbors: [near, ...others], leadsTo, pluggedIn: it, lastHost, asOf }: ListedPort): boolean => {
+  const who = (!asOf && it?.device) || lastHost?.device;
+  if (!who || others.length > 0) return false;
+  return near ? (near.device?.id ? near.device.id === who.id : nameOf(near) === who.name) : leadsTo?.id === who.id;
+};
 
 const nameOf = ({ device, name, mac }: PortNeighbor): string => device?.name || name || mac || "Somebody without a name";
 

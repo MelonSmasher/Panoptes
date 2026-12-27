@@ -432,6 +432,18 @@ func (m *managementNetwork) begin(ctx context.Context, tx pgx.Tx, orgID, id stri
 	if _, err := tx.Exec(ctx, `UPDATE management_networks SET goes_on = true, reads_since = $3, by_itself = $4, left_alone_at = NULL WHERE org_id = $1 AND management_network_id = $2`, orgID, id, now, byItself); err != nil {
 		return fmt.Errorf("beginning to look for gear: %w", err)
 	}
+	// These addresses can have been in another network, and somebody can have left one of them out there. By its MAC address, that holds in each
+	// network. Where nobody sees one, it's up to the address.
+	if _, err := tx.Exec(ctx, `INSERT INTO gear_choices (org_id, management_network_id, about, ip, engine_id, wanted, despite, chosen_at, chosen_by)
+		SELECT DISTINCT ON (c.about) c.org_id, $2, c.about, c.ip, c.engine_id, c.wanted, c.despite, c.chosen_at, c.chosen_by FROM gear_choices c JOIN management_networks m USING (org_id, management_network_id)
+		WHERE c.org_id = $1 AND m.address_space_id = $3 AND c.ip <<= $4::cidr AND c.mac IS NULL AND c.wanted = 'leave' ORDER BY c.about, c.chosen_at DESC ON CONFLICT DO NOTHING`, orgID, id, m.space, m.cidr); err != nil {
+		return fmt.Errorf("taking along what's left out: %w", err)
+	}
+	// So has what was tried there. Without that, whoever has refused a login would get it once more.
+	if _, err := tx.Exec(ctx, `UPDATE gear_tries x SET management_network_id = $2 FROM management_networks m WHERE x.org_id = $1 AND x.state <> 'trying' AND x.address_space_id = $3 AND x.ip <<= $4::cidr AND x.management_network_id <> $2
+		AND m.org_id = $1 AND m.management_network_id = x.management_network_id AND NOT m.cidr >>= x.ip`, orgID, id, m.space, m.cidr); err != nil {
+		return fmt.Errorf("taking along what was tried: %w", err)
+	}
 	return nil
 }
 
@@ -498,10 +510,9 @@ func (s infrastructureService) AddManagementNetworks(ctx context.Context, req *c
 		if err != nil {
 			return err
 		}
-		rows, _ := tx.Query(ctx, `SELECT DISTINCT eye_id COLLATE "C" FROM eye_keys WHERE org_id = $1 AND revoked_at IS NULL AND approved ORDER BY 1`, who.orgID)
-		approved, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		approved, err := approvedEyes(ctx, tx, who.orgID)
 		if err != nil {
-			return fmt.Errorf("looking which eyes there are: %w", err)
+			return err
 		}
 		eyes := map[string]bool{}
 		for _, n := range req.Msg.GetNetworks() {
@@ -554,7 +565,7 @@ func eyeFor(ctx context.Context, tx pgx.Tx, orgID string, n *apiv1.AddManagement
 	if err != nil {
 		return "", "", err
 	}
-	why := "there's no eye that somebody has let in"
+	why, routed := "there's no eye that somebody has let in", ""
 	for _, id := range in {
 		if not := p.unreadableIn(id, cidr, space, spaceName.GetName()); not != "" {
 			why = not
@@ -563,9 +574,16 @@ func eyeFor(ctx context.Context, tx pgx.Tx, orgID string, n *apiv1.AddManagement
 		if slices.ContainsFunc(p.ranges, func(r planRange) bool { return r.attached && r.eye == id && r.space == space && r.cidr.Overlaps(cidr) }) {
 			return id, space, nil
 		}
+		// One that has the network as a range behind a router gets there, and of the others nobody knows.
+		if routed == "" && slices.ContainsFunc(p.ranges, func(r planRange) bool { return !r.attached && r.eye == id && r.space == space && r.cidr.Overlaps(cidr) }) {
+			routed = id
+		}
 		if eye == "" {
 			eye = id
 		}
+	}
+	if routed != "" {
+		eye = routed
 	}
 	if eye == "" {
 		return "", "", refuse(connect.CodeInvalidArgument, "no eye can read gear in %s: %s", cidr, why)
@@ -601,25 +619,40 @@ func (s infrastructureService) LeaveManagementNetworkAlone(ctx context.Context, 
 		if err := lockSwitches(ctx, tx, who.orgID); err != nil {
 			return err
 		}
-		action := "management_network.looked_at_again"
+		action, eyes, instead := "management_network.looked_at_again", old.GetSettings().GetEyeIds(), []string(nil)
 		if alone {
 			action = "management_network.left_alone"
-			if _, err := giveBack(ctx, tx, who.orgID, id, nil, false); err != nil {
+			// Withdrawn, so that not even a deletion by an older version has the network made again.
+			if _, err := giveBack(ctx, tx, who.orgID, id, nil, true); err != nil {
 				return err
 			}
 			if err := pauseNetwork(ctx, tx, who.orgID, id, s.now()); err != nil {
 				return err
 			}
-		} else if err := resumeNetwork(ctx, tx, who.orgID, id, s.now()); err != nil {
-			return err
+		} else {
+			if eyes, err = s.stillReaders(ctx, tx, who.orgID, old); err != nil {
+				return err
+			}
+			// What somebody has entered in an older version meanwhile goes, and the log says so.
+			rows, _ := tx.Query(ctx, `SELECT login_id FROM management_network_logins WHERE org_id = $1 AND management_network_id = $2 AND login_id <> ALL ($3) ORDER BY login_id`, who.orgID, id, old.GetSettings().GetLoginIds())
+			if instead, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+				return fmt.Errorf("looking which logins somebody has entered: %w", err)
+			}
+			if err := resumeNetwork(ctx, tx, who.orgID, id, eyes, s.now()); err != nil {
+				return err
+			}
 		}
 		if resp.Network, err = getManagementNetwork(ctx, tx, who.orgID, id); err != nil {
 			return err
 		}
-		if err := s.tellEyes(ctx, tx, who.orgID, old.GetSettings().GetEyeIds()...); err != nil {
+		if err := s.tellEyes(ctx, tx, who.orgID, append(slices.Clone(old.GetSettings().GetEyeIds()), eyes...)...); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, logged{action, id, old.GetSettings().GetCidr(), nil})
+		var changes map[string]any
+		if before := old.GetSettings(); !slices.Equal(before.GetEyeIds(), eyes) || len(instead) > 0 {
+			changes = compare(facts{"eyes": listOf(before.GetEyeIds()), "logins": listOf(append(slices.Clone(before.GetLoginIds()), instead...))}, facts{"eyes": listOf(eyes), "logins": listOf(before.GetLoginIds())})
+		}
+		return s.record(ctx, tx, logged{action, id, old.GetSettings().GetCidr(), changes})
 	})
 	if err != nil {
 		return nil, err
@@ -673,23 +706,72 @@ func pauseNetwork(ctx context.Context, tx pgx.Tx, org, id string, at time.Time) 
 	return nil
 }
 
-func resumeNetwork(ctx context.Context, tx pgx.Tx, org, id string, at time.Time) error {
+// stillReaders are the eyes of a network that's looked at again that can still read there. While it was left alone, one can have been shut out or
+// moved, and nothing has checked that. If none is left, it's chosen as for a network that's added: whoever asks for this has given the password.
+func (s infrastructureService) stillReaders(ctx context.Context, tx pgx.Tx, org string, old *apiv1.ManagementNetwork) ([]string, error) {
+	set := old.GetSettings()
+	m, err := checkManagementNetwork(set)
+	if err != nil {
+		return nil, err
+	}
+	p, err := loadPlan(ctx, tx, org)
+	if err != nil {
+		return nil, err
+	}
+	approved, err := approvedEyes(ctx, tx, org)
+	if err != nil {
+		return nil, err
+	}
+	eyes := slices.DeleteFunc(slices.Clone(set.GetEyeIds()), func(id string) bool {
+		return !slices.Contains(approved, id) || p.unreadableIn(id, m.cidr, m.space, old.GetAddressSpace().GetName()) != ""
+	})
+	if len(eyes) == 0 {
+		eye, _, err := eyeFor(ctx, tx, org, &apiv1.AddManagementNetworksRequest_Network{Cidr: set.GetCidr(), AddressSpaceId: set.GetAddressSpaceId()}, p, approved)
+		if err != nil {
+			return nil, err
+		}
+		eyes = []string{eye}
+	}
+	m.eyes, m.sendsV2C = eyes, false
+	return eyes, m.placeIn(ctx, tx, org, old.GetManagementNetworkId(), p)
+}
+
+// approvedEyes are those that somebody has let in.
+func approvedEyes(ctx context.Context, tx pgx.Tx, org string) ([]string, error) {
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT eye_id COLLATE "C" FROM eye_keys WHERE org_id = $1 AND revoked_at IS NULL AND approved ORDER BY 1`, org)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("looking which eyes there are: %w", err)
+	}
+	return ids, nil
+}
+
+func resumeNetwork(ctx context.Context, tx pgx.Tx, org, id string, eyes []string, at time.Time) error {
+	// An older version shows it without a login and an eye, and somebody can have entered some there. This goes on with what it had, which is also
+	// what the page shows. Otherwise, a community string could be sent by itself that nobody has asked for.
 	for _, sql := range []string{
-		`WITH again AS (DELETE FROM paused_network_logins WHERE org_id = $1 AND management_network_id = $2 RETURNING *)
-         INSERT INTO management_network_logins SELECT * FROM again`,
-		`WITH again AS (DELETE FROM paused_network_eyes WHERE org_id = $1 AND management_network_id = $2 RETURNING *)
-         INSERT INTO management_network_eyes SELECT * FROM again`,
+		`DELETE FROM management_network_logins l WHERE org_id = $1 AND management_network_id = $2 AND EXISTS (SELECT 1 FROM paused_network_logins p WHERE p.org_id = $1 AND p.management_network_id = $2)`,
+		`INSERT INTO management_network_logins SELECT * FROM paused_network_logins WHERE org_id = $1 AND management_network_id = $2`,
+		`DELETE FROM paused_network_logins WHERE org_id = $1 AND management_network_id = $2`,
+		`DELETE FROM paused_network_eyes WHERE org_id = $1 AND management_network_id = $2`,
+		`DELETE FROM management_network_eyes WHERE org_id = $1 AND management_network_id = $2`,
+		`UPDATE infrastructure_devices d SET network_withdrawn = false FROM management_networks m WHERE m.org_id = $1 AND m.management_network_id = $2 AND d.org_id = $1 AND d.address_space_id = m.address_space_id AND d.address <<= m.cidr`,
 	} {
 		if _, err := tx.Exec(ctx, sql, org, id); err != nil {
 			return fmt.Errorf("restoring a network's readers: %w", err)
 		}
 	}
-	// Somebody has said so now, with the password, so it doesn't go by gear that's set up by hand any more.
+	if _, err := tx.Exec(ctx, `INSERT INTO management_network_eyes (org_id, management_network_id, eye_id) SELECT $1, $2, e FROM unnest($3::text[]) e`, org, id, eyes); err != nil {
+		return fmt.Errorf("restoring a network's readers: %w", err)
+	}
+	// One that Panoptes has made goes by what's set up by hand there: which eye uses which login. Without anything like that for the eyes that it has now, it's one like any
+	// other from now on, or nothing new would ever get a login. Somebody has said so now, with the password.
 	//
 	// One that was left alone goes on as it was, also without its community string. One that never began has nothing to go by, so all of its
 	// logins count, as for one that's added. That's not so after a restore: it has begun, and only waits because of an old login.
-	if _, err := tx.Exec(ctx, `UPDATE management_networks m SET left_alone_at = NULL, outdated_logins = '{}', outdated_eyes = '{}', asks = true, goes_on = true, by_itself = false, reads_since = $2, widened_at = $2, sends_v2c = m.sends_v2c OR m.left_alone_at IS NULL AND NOT m.goes_on,
-		v2c_sent_by_itself_since = CASE WHEN m.sends_v2c OR m.left_alone_at IS NULL AND NOT m.goes_on THEN `+sendsV2C+` END WHERE m.org_id = $1 AND m.management_network_id = $3`, org, at, id); err != nil {
+	// Whoever has it go on then has seen that, so it doesn't wait for one of its switches either.
+	if _, err := tx.Exec(ctx, `UPDATE management_networks m SET left_alone_at = NULL, outdated_logins = '{}', outdated_eyes = '{}', asks = true, goes_on = true, by_itself = m.by_itself AND m.outdated = '' AND EXISTS (SELECT 1 FROM infrastructure_devices d WHERE d.org_id = m.org_id AND d.address_space_id = m.address_space_id AND d.address <<= m.cidr AND `+wasSetUp+` AND d.poller_eye_id = ANY ($4) AND d.same_as IS NULL AND d.out_of_service_at IS NULL), reads_since = $2, widened_at = $2, sends_v2c = m.sends_v2c OR m.left_alone_at IS NULL AND NOT m.goes_on,
+		v2c_sent_by_itself_since = CASE WHEN m.sends_v2c OR m.left_alone_at IS NULL AND NOT m.goes_on THEN `+sendsV2C+` END WHERE m.org_id = $1 AND m.management_network_id = $3`, org, at, id, eyes); err != nil {
 		return fmt.Errorf("looking for gear again: %w", err)
 	}
 	return nil

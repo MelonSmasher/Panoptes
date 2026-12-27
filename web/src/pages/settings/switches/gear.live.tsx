@@ -54,8 +54,7 @@ test("gear that was set up by hand brings more, until somebody leaves its networ
   await user.click(screen.getByRole("button", { name: "Look for gear here again 10.0.0.0/24" }));
   const question = await screen.findByRole("dialog", {}, slow);
   await user.type(within(question).getByLabelText(/password/i), "a long enough password{Enter}");
-  // Somebody has said so now, so it no longer goes by what was set up by hand.
-  await screen.findByText(/^Panoptes has looked for gear here since .*, with the login/, {}, slow);
+  await screen.findByText(/^Panoptes has looked for more gear here since .*, because you added/, {}, slow);
 });
 
 test("two windows save the same form at the same moment", whole, async () => {

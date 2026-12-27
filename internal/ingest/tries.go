@@ -73,8 +73,10 @@ func noteTry(ctx context.Context, tx pgx.Tx, r *run, t tryRow) error {
 		}
 		return nil
 	}
+	// An eye whose clock is behind says that it was over before it began. It's asked again after a day or a week from then, so that would come too early.
+	ended := func(at string) string { return `greatest(` + at + `::timestamptz, made_at)` }
 	end := func(state string) error {
-		return set(`state = $3, ended_at = $4`, state, r.finished)
+		return set(`state = $3, ended_at = `+ended("$4"), state, r.finished)
 	}
 	if !r.header.GetComplete() {
 		// What has signed an answer has taken the login. The rest of its tables can still go wrong.
@@ -94,7 +96,7 @@ func noteTry(ctx context.Context, tx pgx.Tx, r *run, t tryRow) error {
 					break
 				}
 			}
-			return set(`state = CASE WHEN answered_at IS NULL THEN 'refused' ELSE state END, ended_at = CASE WHEN answered_at IS NULL THEN $3::timestamptz END, why = CASE WHEN answered_at IS NULL THEN left($4, 300) ELSE why END`, r.finished, said)
+			return set(`state = CASE WHEN answered_at IS NULL THEN 'refused' ELSE state END, ended_at = CASE WHEN answered_at IS NULL THEN `+ended("$3")+` END, why = CASE WHEN answered_at IS NULL THEN left($4, 300) ELSE why END`, r.finished, said)
 		}
 		return nil // it's tried again, and whoever tends the tries ends it after a while
 	}

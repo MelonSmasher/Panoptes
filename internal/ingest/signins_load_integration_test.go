@@ -50,10 +50,10 @@ func TestIntegrationHowLongSignInsTake(t *testing.T) {
 	took("the step, with 500 devices that have signed in again", 2*time.Second, step)
 	took("the step, with nothing new", 2*time.Second, step)
 	s.exec(t, `DELETE FROM signin_newcomers`)
-	took("the step, with 2,000 new devices", 20*time.Second, step)
+	took("the step, with 15,000 new devices", 40*time.Second, step)
 	took("noticing who is quiet", 2*time.Second, func() error { return s.i.noticeQuiet(t.Context(), "acme", s.clock.now()) })
 	if s.log.Len() > 0 {
 		t.Errorf("not all of them were worked in together: %s", s.log)
 	}
-	s.want(t, "new devices", `SELECT count(*)::text AS a FROM signin_newcomers`, "2000")
+	s.want(t, "new devices", `SELECT count(*)::text AS a FROM signin_newcomers`, "15000")
 }

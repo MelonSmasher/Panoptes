@@ -79,9 +79,10 @@ type find struct {
 	answers []engineAnswer
 	// What follows from all that, for whoever tries it: where, by which eyes, the first one first, and with which login.
 	// Without a login, there's nothing to try now.
-	target  engineAnswer
-	login   string
-	pressed bool
+	target engineAnswer
+	login  string
+	// wanted says that somebody has pressed for it, and pressed that nothing has come of that yet. See unused.
+	wanted, pressed bool
 	// For what has a record: where that says it's read, and why its login isn't sent, if it isn't, with what's to say about that.
 	readAt   netip.Addr
 	withheld mayuse.Reason

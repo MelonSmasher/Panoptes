@@ -209,6 +209,24 @@ func TestIntegrationNetworkSignInLimit(t *testing.T) {
 	}
 }
 
+// A row that waits for a device can stand for several sign-ins, and people hear how many sign-ins wait. One that's over doesn't count.
+func TestIntegrationNetworkSignInsThatWait(t *testing.T) {
+	f := newFixture(t)
+	f.networks()
+	client := f.as("acme-admin").networkSignIns()
+	call(t, client.CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "East"})
+	waiting := func(what string, want int64) {
+		t.Helper()
+		if servers := call(t, client.ListSignInServers, &apiv1.ListSignInServersRequest{}).GetServers(); len(servers) != 1 || servers[0].GetWaiting() != want {
+			t.Errorf("%s: %v, want %d that wait", what, servers, want)
+		}
+	}
+	waiting("nobody", 0)
+	f.exec(`INSERT INTO signin_waiting (org_id, server_id, mac, expires, number, ticks, record) SELECT org_id, server_id, '00:00:5e:00:53:71', now() + x.until, x.n, x.n, x.record::jsonb
+		FROM signin_servers, (VALUES (1, interval '1 hour', '{"Event": 6272, "Times": 3}'), (2, interval '1 hour', '{"Event": 6272}'), (3, interval '-1 hour', '{"Event": 6272, "Times": 7}')) x (n, until, record)`)
+	waiting("three in a row, and one by itself", 4)
+}
+
 // Why somebody can't get on: for administrators, on every page that they'd look at, and also for whoever was never let in.
 func TestIntegrationRefusals(t *testing.T) {
 	f := newFixture(t)

@@ -83,9 +83,13 @@ func (t *tender) questionsIn(ctx context.Context, n *gearNetwork, list []*find) 
 				cause = causeRefused
 			}
 		}
+		if f.GetState() != apiv1.GearState_GEAR_STATE_READ && n.triedInVain(f) {
+			still[causeRefused] = append(still[causeRefused], f.about()) // people know that already, and only hear of it again once it has worked
+		}
+		inVain := f.GetState() == apiv1.GearState_GEAR_STATE_REFUSED || f.GetGaveUp()
 		// Something weak is only worth a message if it answers over SNMPv3: then a tick is all that's missing. Neither is what's
 		// tried again by itself, or what only waits for the first question.
-		if cause == "" || !f.strong && !f.pressed && (len(f.answers) == 0 || cause != causeWaits || f.GetTriedAt() != nil) || f.login != "" || f.GetNextTryAt() != nil || n.notAsked(f) || n.GetReadsByItselfSince() == nil {
+		if cause == "" || !f.strong && !f.wanted && (len(f.answers) == 0 || cause != causeWaits || f.GetTriedAt() != nil) || f.login != "" || f.GetNextTryAt() != nil && !inVain || n.notAsked(f) || n.GetReadsByItselfSince() == nil {
 			continue
 		}
 		if f.GetGroup() == apiv1.GearGroup_GEAR_GROUP_SURE && f.GetWhy() == "" {

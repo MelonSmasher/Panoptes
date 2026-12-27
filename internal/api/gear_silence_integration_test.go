@@ -4,11 +4,13 @@ package api
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 )
 
 // A MAC address that belongs to gear already read over SNMPv3 appears somewhere else.
@@ -119,10 +121,22 @@ func TestIntegrationTheNextLoginAfterSilence(t *testing.T) {
 		is("before it has said again who it is", "none")
 		y.clock.advance(24 * time.Hour)
 	}
+	// Each has had three turns. From then on, it's one after a day, and then one a week.
 	y.answers(ip, engineNo(1))
-	is("after three days", "none")
+	is("after three days, and a day since", "Gear")
+	y.unheard(ip, 1, eyeAsks)
+	y.clock.advance(4 * time.Minute)
+	is("after that one", "none")
+	y.clock.advance(betweenTries)
+	is("and the other one", "Core")
+	y.unheard(ip, 1, eyeAsks)
+	y.clock.advance(4 * time.Minute)
+	is("after both", "none")
+	y.clock.advance(3 * 24 * time.Hour)
+	y.answers(ip, engineNo(1))
+	is("within the week", "none")
 	says("then", silent, "it answers when it's asked who it is, and not once it gets the logins Gear and Core", true)
-	if n := y.one(`SELECT string_agg(l.name || ' ' || t.n, ', ' ORDER BY l.name) FROM snmp_logins l JOIN (SELECT login_id, count(*) AS n FROM gear_tries WHERE state = 'silent' GROUP BY 1) t USING (login_id)`); n != "Core 3, Gear 3" {
+	if n := y.one(`SELECT string_agg(l.name || ' ' || t.n, ', ' ORDER BY l.name) FROM snmp_logins l JOIN (SELECT login_id, count(*) AS n FROM gear_tries WHERE state = 'silent' GROUP BY 1) t USING (login_id)`); n != "Core 4, Gear 4" {
 		t.Errorf("it was silent with %s", n)
 	}
 	if p := y.list().GetPaused(); len(p) != 0 {
@@ -280,6 +294,85 @@ func TestIntegrationAHandOverTriesEachLogin(t *testing.T) {
 			y.again()
 			if g := y.gear(ip); g.GetHandOverKey() == "" || !strings.Contains(g.GetWhy(), "it hasn't answered with the login") {
 				t.Errorf("then it's %q, and it can be handed over again: %v", g.GetWhy(), g.GetHandOverKey() != "")
+			}
+		})
+	}
+}
+
+// A network has two logins with SNMPv3, and a community string that it sends by itself. The first login is held back, because many have refused it, or it's
+// paused. A new switch gets the second one and says nothing to it. The community string can be read by anybody on the way, so it still waits: the switch
+// may well take the first login, which it hasn't had yet.
+func TestIntegrationACommunityStringWaitsForAHeldLogin(t *testing.T) {
+	t.Parallel()
+	const ip = "10.0.0.6"
+	for _, what := range []string{"nothing holds it back", "many have refused it", "it's paused"} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			y := newYard(t)
+			y.second()
+			set := call(t, y.s.ListManagementNetworks, &apiv1.ListManagementNetworksRequest{}).GetNetworks()[0].GetSettings()
+			set.LoginIds = append(set.LoginIds, call(t, y.s.CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: "Open", Access: v2c("for reading", nil)}).GetLogin().GetLoginId())
+			set.ReadV2CByItself = true
+			call(t, y.s.UpdateManagementNetwork, &apiv1.UpdateManagementNetworkRequest{ManagementNetworkId: y.id, Settings: set})
+			now := y.clock.now()
+			y.exec(`UPDATE management_networks SET reads_since = $1`, now)
+			switch what {
+			case "many have refused it":
+				for n := 11; n <= 15; n++ {
+					at := fmt.Sprintf("10.0.0.%d", n)
+					y.there(n, at, true)
+					y.refusedAt(n, at, now)
+				}
+				// They have done so before, so that pauses nothing.
+				y.exec(`INSERT INTO gear_tries (org_id, try_id, management_network_id, address_space_id, ip, mac, eye_id, login_id, login_entered_at, engine_id, pressed, state, made_at, ended_at, put_away)
+					SELECT org_id, 'before-' || try_id, management_network_id, address_space_id, ip, mac, eye_id, login_id, login_entered_at, engine_id, pressed, state, made_at - interval '1 day', ended_at - interval '1 day', true FROM gear_tries`)
+			case "it's paused":
+				y.exec(`INSERT INTO gear_pauses (org_id, management_network_id, login_id, since, until, times, refused_by) VALUES ('acme', $1, $2, $3, $4, 1, 5)`, y.id, y.login, now, now.Add(time.Hour))
+			}
+			y.there(6, ip, true)
+			y.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, mac, system_name, capabilities, addresses, first_seen, last_seen)
+				VALUES ('acme', 'east', 'eno2', 'lldp', 'sw-new', '1', '00:00:5e:00:06:01', 'sw-new', '{bridge}', ARRAY[$1::inet], $2, $2)`, ip, now)
+			had := func() string {
+				return y.one(`SELECT coalesce(string_agg(l.name, ' ' ORDER BY t.made_at), '') FROM gear_tries t JOIN snmp_logins l USING (org_id, login_id) WHERE host(t.ip) = $1`, ip)
+			}
+			open := func() bool {
+				return slices.ContainsFunc(y.east.config().GetInfrastructureDevices(), func(d *enrollv1.InfrastructureDevice) bool {
+					return d.GetCredentials().GetCommunity() != nil
+				})
+			}
+			// silent has it say nothing to what it's tried with now.
+			silent := func() {
+				y.answers(ip, engineNo(6))
+				y.tend()
+				y.unheard(ip, 1, eyeAsks)
+				y.clock.advance(betweenTries + time.Minute)
+				y.tend()
+			}
+			silent()
+			if what == "nothing holds it back" {
+				if open() {
+					t.Error("the community string goes out after the first login")
+				}
+				y.clock.advance(betweenTries)
+				silent()
+				if !open() || had() != "Gear Core Open" && had() != "Gear Core" {
+					t.Errorf("after both, the community string goes out: %v, tried are %q", open(), had())
+				}
+				return
+			}
+			if had() != "Core" {
+				t.Fatalf("tried are %q", had())
+			}
+			if open() {
+				t.Error("the community string goes out, and the switch hasn't had the first login yet")
+			}
+			if g := y.gear(ip); g.GetState() != apiv1.GearState_GEAR_STATE_WAITS || g.GetNextTryAt() == nil || g.GetNextTryAt().AsTime().After(now.Add(time.Hour)) {
+				t.Errorf("the list says %v", g)
+			}
+			y.clock.advance(time.Hour)
+			silent()
+			if had() != "Core Gear" && had() != "Core Gear Open" || !open() {
+				t.Errorf("after both, the community string goes out: %v, tried are %q", open(), had())
 			}
 		})
 	}

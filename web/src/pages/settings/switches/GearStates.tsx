@@ -74,8 +74,9 @@ function Group({ title, about, folded, children }: { title: string; about: strin
 
 function Paused({ network, data, paused: { login, until, refusedBy } }: { network: ManagementNetwork; data: GearList; paused: GearList["paused"][number] }) {
   const again = useChange((api) => api.readGear(network.id, data.revision, [], [login.id], true, []));
+  const done = useDone();
   const enabled = useQuery(partQuery(useSettingsApi(), "readsGear")).data === true;
-  const { buttons, panel } = usePanels(enabled && data.canRead ? [{ name: "Use it again now", run: again }] : [], login.name, null, "button");
+  const { buttons, panel } = usePanels(enabled && data.canRead ? [{ name: "Use it again now", run: async () => { await again(); done(`${login.name} is used again.`); } }] : [], login.name, null, "button");
   return (
     <section className="gear__paused" aria-label="The login is paused">
       <p>
@@ -121,6 +122,7 @@ function Row({ one, network, data, device }: { one: Gear; network: ManagementNet
       name: word,
       run: async () => {
         if ((await choose(true)).changed.length > 0) throw isChanged;
+        done(`${called} is being looked at.`);
       },
     });
   } else if (word && overV2c) {
@@ -129,6 +131,7 @@ function Row({ one, network, data, device }: { one: Gear; network: ManagementNet
       run: async () => {
         const [no] = (await chooseV2c(true)).notRead;
         if (no) throw new Mistake(`${capital(no.why)}.`);
+        done(`${called} is being looked at.`);
       },
     });
   }

@@ -174,6 +174,43 @@ func MakesAppliances(maker string) bool {
 	return known && !sells && !slices.Contains(servers, name)
 }
 
+// Comes says whether software comes with the firmware of the device that it's on. Then nobody can update it by itself.
+type Comes int
+
+const (
+	// NoFirmware means that it doesn't, as on a computer, or that nobody knows.
+	NoFirmware Comes = iota
+	// WithFirmware means that it does.
+	WithFirmware
+	// MaybeWithFirmware means that some of it does, and that people can also have installed some, as packages or in containers.
+	MaybeWithFirmware
+)
+
+// withFirmware are the types of devices whose software comes with their firmware, whoever has made them. A router and a firewall can also be a
+// computer on which somebody has installed all of it, so there it takes the maker.
+var withFirmware = []string{
+	"bridge", "broadband router", "hub", "power-device", "print server", "printer", "remote management", "switch", "terminal server",
+	"VoIP adapter", "VoIP phone", "WAP", "webcam",
+}
+
+// withPackages are the systems whose software people install and update by itself, whatever the computer is there for: a camera can be a
+// Raspberry Pi. That one is there by its maker as well, because it often doesn't say what it runs.
+var withPackages = []string{"alpine", "centos", "debian", "fedora", "freebsd", "macos", "netbsd", "openbsd", "openwrt", "proxmox", "raspbian", "red-hat", "ubuntu", "windows"}
+
+// FirmwareOf says it for a device of a type, by a maker and with a system, as in device_types and device_facts. Any of them can be empty. A maker
+// that's only probable says less than a type that says that it's a computer.
+func FirmwareOf(typ, maker string, probably bool, system string) Comes {
+	switch {
+	case slices.Contains(withPackages, system) || maker == "Raspberry Pi":
+		return NoFirmware
+	case typ == "storage-misc":
+		return MaybeWithFirmware
+	case MakesAppliances(maker) && (!probably || typ != General) || slices.Contains(withFirmware, typ):
+		return WithFirmware
+	}
+	return NoFirmware
+}
+
 // brands are what's written on a device whose maker gives the name of the company behind it.
 var brands = map[string]string{"signify": "Philips", "signifynetherlands": "Philips", "royalphilipselectronics": "Philips"}
 

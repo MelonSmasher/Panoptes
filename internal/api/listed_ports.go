@@ -405,6 +405,9 @@ func (s *Server) listPorts(ctx context.Context, q db.Querier, wanted portsWanted
 			all = append(all, onSwitch{id, name})
 		}
 	}
+	if err := s.pluggedIn(ctx, q, wanted.orgID, byPort); err != nil {
+		return nil, err
+	}
 	known, err := s.portHealth(ctx, wanted.orgID, all)
 	if err != nil {
 		return nil, err

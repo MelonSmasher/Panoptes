@@ -48,6 +48,12 @@ function around(block: Block, others: Block[]): Block[] {
   return [block.first, block.first + sizeOf(length)].flatMap((first) => around({ first, length }, others));
 }
 
+/** Whether two networks have an address in common. */
+export function overlap(a: string, b: string): boolean {
+  const [one, other] = [blockOf(a), blockOf(b)];
+  return one !== undefined && other !== undefined && (inside(one, other) || inside(other, one));
+}
+
 /** Each address once: without what's in there twice, and without what has been added before. */
 export function sorted(cidrs: string[], added: string[]): string[] {
   const blocks = cidrs.flatMap((cidr) => blockOf(cidr) ?? []);
@@ -123,6 +129,12 @@ export const titleOf = (what: Doing, n: number) => words[what](n);
 export function byDoing(all: Gear[]): { what: Doing; gear: Gear[] }[] {
   const groups = Map.groupBy(all, doing);
   return order.flatMap((what) => (groups.has(what) ? [{ what, gear: groups.get(what)! }] : []));
+}
+
+/** Each device once. A router is in the list of every network that it has an address in, and one that fails isn't 250. */
+export function once(all: Gear[]): Gear[] {
+  const seen = new Set<string>();
+  return all.filter(({ record }) => !record || (!seen.has(record.id) && seen.add(record.id)));
 }
 
 /** In a few words, with what's read first: "14 are read, 3 need a look". */

@@ -55,6 +55,8 @@ const (
 	refusedByMany, refusedWithin = 5, time.Hour
 	// triesKept is how long it's remembered what was tried where nothing answers any more.
 	triesKept = 90 * 24 * time.Hour
+	// refusalsKept is the same for all but the last ones where something still does.
+	refusalsKept = 365 * 24 * time.Hour
 )
 
 // pauses are how long a login is paused, the first time and those after it.
@@ -1373,11 +1375,20 @@ func (t *tender) move(ctx context.Context, a answeredTry, k *knownGear) error {
 	return t.finish(ctx, a.id, a.eye, "done", "", k.ID)
 }
 
+// aboutNewGear is an SQL condition for the row r of gear_tries: something has refused a login, and that says something about others. What's to be handed
+// over has another login that works, and so has one that was read elsewhere, and whose login is being changed.
+// One host can make up MAC addresses, and engine IDs too, so whoever isn't there any more doesn't count.
+const aboutNewGear = `r.org_id = $1 AND r.state = 'refused' AND r.hand_over IS NULL
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_devices c JOIN infrastructure_snmp cs USING (org_id, infrastructure_device_id)
+				LEFT JOIN bindings cb ON cb.org_id = c.org_id AND cb.device_id = c.device_id AND cb.closed_at IS NULL AND cb.address_space_id = r.address_space_id AND cb.ip = r.ip
+				WHERE c.org_id = $1 AND cs.login_change_id IS NOT NULL AND cs.login_id = r.login_id AND (c.infrastructure_device_id = r.trace_of OR cs.engine_id = r.engine_id OR cb.ip IS NOT NULL))
+			AND (r.mac IS NULL AND NOT EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = r.address_space_id AND b.ip = r.ip AND b.closed_at IS NULL)
+				OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = r.address_space_id AND b.ip = r.ip AND b.closed_at IS NULL AND (r.mac IS NULL OR b.mac = r.mac)))`
+
 // pause stops trying a login on new gear if too many have turned it down. Somebody has probably entered the wrong one, or
 // has none on their gear yet. What's read already isn't touched.
 func (t *tender) pause(ctx context.Context) error {
-	// One host can make up MAC addresses, and engine IDs too. So whoever isn't there any more doesn't count, and neither does
-	// anybody twice who has the same address, or the same MAC address.
+	// Nobody counts twice who has the same address, or the same MAC address.
 	const devices = `least(count(DISTINCT coalesce(r.mac::text, host(r.ip))), count(DISTINCT r.ip))`
 	rows, _ := t.tx.Query(ctx, `SELECT r.management_network_id, r.login_id, `+devices+`, coalesce(max(p.times), 0),
 			-- Once it has worked again, the next pause is a short one.
@@ -1385,17 +1396,10 @@ func (t *tender) pause(ctx context.Context) error {
 			max(l.name), array_agg(DISTINCT host(r.ip))
 		FROM gear_tries r JOIN snmp_logins l ON l.org_id = r.org_id AND l.login_id = r.login_id AND l.entered_at = r.login_entered_at -- others say nothing about these
 			LEFT JOIN gear_pauses p ON p.org_id = r.org_id AND p.management_network_id = r.management_network_id AND p.login_id = r.login_id
-		-- What's to be handed over has another login that works, so that it turns this one down says nothing about new gear.
-		WHERE r.org_id = $1 AND r.state = 'refused' AND r.hand_over IS NULL AND r.ended_at > $2 AND r.ended_at > coalesce(p.until, 'epoch') AND coalesce(p.until, 'epoch') <= $3
-			-- The same goes for one that was read elsewhere, and whose login is being changed.
-			AND NOT EXISTS (SELECT 1 FROM infrastructure_devices c JOIN infrastructure_snmp cs USING (org_id, infrastructure_device_id)
-				LEFT JOIN bindings cb ON cb.org_id = c.org_id AND cb.device_id = c.device_id AND cb.closed_at IS NULL AND cb.address_space_id = r.address_space_id AND cb.ip = r.ip
-				WHERE c.org_id = $1 AND cs.login_change_id IS NOT NULL AND cs.login_id = r.login_id AND (c.infrastructure_device_id = r.trace_of OR cs.engine_id = r.engine_id OR cb.ip IS NOT NULL))
+		WHERE `+aboutNewGear+` AND r.ended_at > $2 AND r.ended_at > coalesce(p.until, 'epoch') AND coalesce(p.until, 'epoch') <= $3
 			-- Whoever has turned these credentials down before says nothing new.
 			AND NOT EXISTS (SELECT 1 FROM gear_tries e WHERE e.org_id = $1 AND e.management_network_id = r.management_network_id AND e.login_id = r.login_id AND e.login_entered_at = r.login_entered_at
 				AND e.state = 'refused' AND e.made_at < r.made_at AND (e.ip = r.ip OR e.mac = r.mac))
-			AND (r.mac IS NULL AND NOT EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = r.address_space_id AND b.ip = r.ip AND b.closed_at IS NULL)
-				OR EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = r.address_space_id AND b.ip = r.ip AND b.closed_at IS NULL AND (r.mac IS NULL OR b.mac = r.mac)))
 		GROUP BY r.management_network_id, r.login_id HAVING `+devices+` >= $4`, t.org, t.at.Add(-refusedWithin), t.at, refusedByMany)
 	type many struct {
 		Network, Login string
@@ -1473,12 +1477,14 @@ func (t *tender) startIn(ctx context.Context, m *apiv1.ManagementNetwork) (start
 	if err := t.alone(ctx, "looking again at what wasn't clear", id, func(ctx context.Context) error { return t.settle(ctx, n, list) }); err != nil {
 		return 0, err
 	}
-	// Those that somebody has pressed for come first, then those that are sure.
+	// Those that somebody has pressed for come first, then those that are sure. What hasn't taken a login before waits for all others.
 	slices.SortStableFunc(list, func(a, b *find) int {
 		rank := func(f *find) int {
 			switch {
 			case f.pressed:
 				return 0
+			case n.triedInVain(f):
+				return 4
 			case f.trace != nil || f.home:
 				return 1
 			case f.strong:
@@ -1522,7 +1528,7 @@ func (t *tender) startIn(ctx context.Context, m *apiv1.ManagementNetwork) (start
 		i := slices.IndexFunc(n.logins, func(l gearLogin) bool { return l.id == f.login })
 		if err := t.exec(ctx, "trying a login on gear", `INSERT INTO gear_tries (org_id, try_id, management_network_id, address_space_id, ip, mac, eye_id, login_id, login_entered_at, engine_id, pressed, as_new, trace_of, hand_over, hand_over_at, state, made_at)
 			VALUES ($1, $2, $3, $4, $5, nullif($6, '')::macaddr, $7, $8, $9, $10, $11, $12, nullif($13, ''), nullif($14, ''), $15, 'trying', $16)`,
-			db.NewID(), m.GetManagementNetworkId(), n.space, f.target.ip, f.mac, f.target.eye, f.login, n.logins[i].entered, f.target.engine, f.pressed, n.choice(f).asNew && f.pressed, of, over, overAt, t.at); err != nil {
+			db.NewID(), m.GetManagementNetworkId(), n.space, f.target.ip, f.mac, f.target.eye, f.login, n.logins[i].entered, f.target.engine, f.pressed, n.choice(f).asNew && f.wanted, of, over, overAt, t.at); err != nil {
 			return started, err
 		}
 		n.running.engines[string(f.target.engine)] = engineTry{f.target.ip, t.at}
@@ -1540,6 +1546,9 @@ func (t *tender) forget(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return t.exec(ctx, "forgetting old tries", `DELETE FROM gear_tries x WHERE org_id = $1 AND ended_at < $2
-		AND NOT EXISTS (SELECT 1 FROM engine_answers a WHERE a.org_id = $1 AND a.address_space_id = x.address_space_id AND a.ip = x.ip AND a.answered_at > $3)`, trusted.Add(-triesKept), trusted.Add(-answersCount))
+	return t.exec(ctx, "forgetting old tries", `DELETE FROM gear_tries x WHERE org_id = $1 AND (ended_at < $2
+			AND NOT EXISTS (SELECT 1 FROM engine_answers a WHERE a.org_id = $1 AND a.address_space_id = x.address_space_id AND a.ip = x.ip AND a.answered_at > $3)
+		-- What goes on refusing it is asked once a week. Of all that, the last ones say enough.
+		OR ended_at < $4 AND state IN ('refused', 'silent', 'other') AND (SELECT count(*) FROM (SELECT 1 FROM gear_tries n WHERE n.org_id = $1 AND n.management_network_id = x.management_network_id AND n.ip = x.ip
+			AND n.login_id = x.login_id AND n.login_entered_at = x.login_entered_at AND n.mac IS NOT DISTINCT FROM x.mac AND n.state = x.state AND n.made_at > x.made_at LIMIT $5) l) >= $5)`, trusted.Add(-triesKept), trusted.Add(-answersCount), trusted.Add(-refusalsKept), maxSilent+1)
 }

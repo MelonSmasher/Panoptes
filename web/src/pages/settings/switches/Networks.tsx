@@ -14,7 +14,7 @@ import type { GearInShort, GearList, ManagementNetwork, Switch } from "../data/t
 import { GearBars } from "./GearBars";
 import { GearStates, Sentence } from "./GearStates";
 import { DeleteNetwork, EditNetwork } from "./NetworkForms";
-import { canListen, inOrder, inShort, isOpen, mostOpen, namesOf, needsLook, withReadings } from "./networks";
+import { canListen, inOrder, inShort, isOpen, mostOpen, namesOf, needsLook, once, withReadings } from "./networks";
 import "./networks.css";
 
 /** Whether gear is read here by itself. That's a setting of the server, and without it, gear is only listed. */
@@ -62,7 +62,7 @@ export function Networks({ added = [] }: { added?: string[] }) {
   return (
     <section className="nets" aria-label="Networks">
       <h2 className="nets__total loud">
-        {active.length === 0 ? "Left alone" : known.length > 0 ? inShort(known.flatMap((list) => list.all)) : failed ? "The readings couldn't be loaded" : "Loading readings…"}
+        {active.length === 0 ? "Left alone" : known.length > 0 ? inShort(once(known.flatMap((list) => list.all))) : failed ? "The readings couldn't be loaded" : "Loading readings…"}
         {folded && <>{" "}<span className="nets__in">in {counted(all.length, "network")}</span></>}
       </h2>
       {failed && known.length > 0 && <p role="alert">This may be out of date, because the last refresh failed.</p>}

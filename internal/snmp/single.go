@@ -326,144 +326,126 @@ type SingleOptions struct {
 	dial      dialer
 }
 
-// singleSeqStore durably persists the next poll sequence per approval generation before every read.
-// Next sequence is max(stored+1, inMemory+1, UnixSeconds) so a short exclusion, missing file,
-// corrupt file, or restored backup never stalls readings behind the server's high-water mark.
+const (
+	// seqAhead is how far ahead of the clock the numbers of readings are reserved. So one write is enough for that long, however many
+	// devices there are, and not one for each reading: the eye may run from an SD card, and each write waits for it.
+	seqAhead = uint64(time.Hour / time.Second)
+	// seqSpare is how many numbers are reserved at least, for when the clock was set back. Then they only go up by one each time.
+	seqSpare = 120
+)
+
+// singleSeqStore numbers the readings of each approval generation. The server drops a reading whose number isn't higher than that of the last
+// one, so they never go back: not after a crash, and not if the clock is set back.
+//
+// A number is the time in Unix seconds, or one more than the last one if that's higher. The file says up to where they're reserved, and no
+// reading has a higher one. An eye that has crashed goes on after that. If the file is gone, damaged or an old copy, the clock is still
+// ahead of whatever was used.
 type singleSeqStore struct {
 	mu   sync.Mutex
 	path string
 	log  *slog.Logger
-	disk map[string]uint64
-	mem  map[string]uint64
+	now  func() time.Time
+	put  func(path string, v any) error
+	// reserved is what's in the file, and used is the last number of each generation, or the last that an eye before this one can have used.
+	reserved map[string]uint64
+	used     map[string]uint64
 }
 
 func openSingleSeqStore(path string, log *slog.Logger) *singleSeqStore {
-	s := &singleSeqStore{
-		path: path,
-		log:  log,
-		disk: map[string]uint64{},
-		mem:  map[string]uint64{},
-	}
+	s := &singleSeqStore{path: path, log: log, now: time.Now, put: writeDurableJSON, reserved: map[string]uint64{}, used: map[string]uint64{}}
 	if path == "" {
 		return s
 	}
+	if left, err := filepath.Glob(filepath.Join(filepath.Dir(path), seqTemporary)); err == nil {
+		for _, name := range left { // the power has failed during a write
+			_ = os.Remove(name)
+		}
+	}
 	raw, err := os.ReadFile(path) //nolint:gosec // eye's own state file
-	if errors.Is(err, fs.ErrNotExist) {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return s
-	}
-	if err != nil {
-		s.warnRead(err)
-		return s
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		s.warnRead(errors.New("file is empty"))
-		return s
-	}
-	if err := json.Unmarshal(raw, &s.disk); err != nil || s.disk == nil {
-		if err == nil {
+	case err == nil && len(bytes.TrimSpace(raw)) == 0:
+		err = errors.New("file is empty")
+	case err == nil:
+		if err = json.Unmarshal(raw, &s.reserved); err == nil && s.reserved == nil {
 			err = errors.New("JSON value is null")
 		}
-		s.warnRead(err)
-		s.disk = map[string]uint64{}
-		return s
 	}
-	for k, v := range s.disk {
-		s.mem[k] = v
+	if err != nil {
+		if s.log != nil {
+			s.log.Warn("single-device sequence state couldn't be read; treating it as empty", "path", s.path, "error", err)
+		}
+		s.reserved = map[string]uint64{}
 	}
+	s.used = maps.Clone(s.reserved)
 	return s
 }
 
-func (s *singleSeqStore) warnRead(err error) {
-	if s.log != nil {
-		s.log.Warn("single-device sequence state couldn't be read; treating it as empty", "path", s.path, "error", err)
-	}
-}
-
-// reserve durably persists the next sequence number for generation before any SNMP packet is sent.
-// The next number is the largest of stored+1, in-memory+1, and current Unix seconds. If the file
-// cannot be read it is treated as empty and logged; if the write fails, reserve returns an error
-// so the caller skips this reading and tries again at the next interval.
+// reserve returns the number of the next reading, before anything is sent. If that's beyond what's reserved, the file is written first, for all
+// generations at once. If that fails, there's no number, and the caller skips this reading and tries again at the next interval.
 func (s *singleSeqStore) reserve(generation string) (uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	onDisk := maps.Clone(s.disk)
-	if onDisk == nil {
-		onDisk = map[string]uint64{}
-	}
-	if s.path != "" {
-		raw, err := os.ReadFile(s.path) //nolint:gosec // eye's own state file
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			onDisk = map[string]uint64{}
-		case err != nil:
-			s.warnRead(err)
-			onDisk = map[string]uint64{}
-		case len(bytes.TrimSpace(raw)) == 0:
-			s.warnRead(errors.New("file is empty"))
-			onDisk = map[string]uint64{}
-		default:
-			var parsed map[string]uint64
-			if err := json.Unmarshal(raw, &parsed); err != nil || parsed == nil {
-				if err == nil {
-					err = errors.New("JSON value is null")
-				}
-				s.warnRead(err)
-				onDisk = map[string]uint64{}
-			} else {
-				onDisk = parsed
-			}
-		}
-	}
-	nowSec := uint64(max(time.Now().Unix(), 1))
-	prev := max(onDisk[generation], s.mem[generation])
-	next := prev + 1
-	if next == 0 { // overflow
+	clock := uint64(max(s.now().Unix(), 1))
+	next := s.used[generation] + 1
+	if next == 0 {
 		return 0, errors.New("snmp: single-device sequence overflow")
 	}
-	if nowSec > next {
-		next = nowSec
-	}
-	onDisk[generation] = next
-	if s.path != "" {
-		if err := writeDurableJSON(s.path, onDisk); err != nil {
+	next = max(next, clock)
+	if s.path != "" && next > s.reserved[generation] {
+		ahead := maps.Clone(s.reserved)
+		ahead[generation] = next
+		for g, until := range ahead {
+			last := s.used[g]
+			if g == generation {
+				last = next
+			}
+			ahead[g] = max(until, clock+seqAhead, last+min(seqSpare, math.MaxUint64-last))
+		}
+		if err := s.put(s.path, ahead); err != nil {
 			return 0, fmt.Errorf("snmp: persisting single-device sequence: %w", err)
 		}
+		s.reserved = ahead
 	}
-	s.disk = onDisk
-	s.mem[generation] = next
+	s.used[generation] = next
 	return next, nil
 }
 
-// prune drops obsolete generations that are no longer in the config.
+// release gives back what's reserved and wasn't used. Otherwise, the next eye would be ahead of the clock for up to an hour. If it can't be
+// written, that's all that happens.
+func (s *singleSeqStore) release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.path == "" || len(s.reserved) == 0 || maps.Equal(s.reserved, s.used) {
+		return
+	}
+	if used := maps.Clone(s.used); s.put(s.path, used) == nil {
+		s.reserved = used
+	}
+}
+
+// seen is whether a generation was read before, by this eye or one before it.
 func (s *singleSeqStore) seen(generation string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.mem[generation] > 0 || s.disk[generation] > 0
+	return s.used[generation] > 0
 }
 
+// prune drops obsolete generations that are no longer in the config.
 func (s *singleSeqStore) prune(active map[string]bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.disk) == 0 && len(s.mem) == 0 {
-		return
-	}
-	changed := false
-	for g := range s.disk {
-		if !active[g] {
-			delete(s.disk, g)
-			delete(s.mem, g)
-			changed = true
-		}
-	}
-	for g := range s.mem {
-		if !active[g] {
-			delete(s.mem, g)
-		}
-	}
-	if changed && s.path != "" {
-		_ = writeDurableJSON(s.path, s.disk)
+	gone := func(g string, _ uint64) bool { return !active[g] }
+	maps.DeleteFunc(s.used, gone)
+	before := len(s.reserved)
+	if maps.DeleteFunc(s.reserved, gone); len(s.reserved) < before && s.path != "" {
+		_ = s.put(s.path, s.reserved)
 	}
 }
+
+// seqTemporary is what the file is called while it's written.
+const seqTemporary = ".single-seq-*"
 
 func writeDurableJSON(path string, v any) error {
 	raw, err := json.Marshal(v)
@@ -474,7 +456,7 @@ func writeDurableJSON(path string, v any) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".single-seq-*")
+	tmp, err := os.CreateTemp(dir, seqTemporary)
 	if err != nil {
 		return err
 	}
@@ -640,6 +622,7 @@ func (p *SinglePoller) Stop() {
 	p.applying.Lock()
 	defer p.applying.Unlock()
 	p.stop(func(*singlePolled) bool { return true })
+	p.seqs.release()
 }
 
 func (p *SinglePoller) stop(which func(*singlePolled) bool) {

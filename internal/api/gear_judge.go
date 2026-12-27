@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"hash/fnv"
 	"maps"
 	"net/netip"
 	"slices"
@@ -81,6 +82,8 @@ type gearNetwork struct {
 	deleted []string
 	// engines are those that have signed, with the device of each. The list fills them in.
 	engines map[string]engineOwner
+	// refusing is until when a login isn't tried on anything that hasn't signed with it, because so many have refused it within the hour.
+	refusing map[string]time.Time
 }
 
 // gearRound is what's the same for all networks of an organization. A round goes through all of them, and reads it once.
@@ -109,6 +112,51 @@ type gearRound struct {
 	reads map[string]int
 	// unnamed says that nobody is shown what the devices are called. Finding that out takes longer than anything else about them.
 	unnamed bool
+	// refusing is gearNetwork.refusing for each network.
+	refusing map[string]map[string]time.Time
+}
+
+// refusingIn returns until when each login isn't tried on anything that hasn't signed with it, by network. Unlike for a pause, everybody who has
+// refused it within the hour counts, also those who have before, or five of them and five new ones would be ten within a minute.
+func (e *gearRound) refusingIn(ctx context.Context, tx pgx.Tx, orgID string, now time.Time) (map[string]map[string]time.Time, error) {
+	if e.refusing != nil {
+		return e.refusing, nil
+	}
+	is := map[string]map[string]time.Time{}
+	rows, _ := tx.Query(ctx, `SELECT r.management_network_id, r.login_id, host(r.ip), coalesce(r.mac::text, host(r.ip)), r.ended_at
+		FROM gear_tries r JOIN snmp_logins l ON l.org_id = r.org_id AND l.login_id = r.login_id AND l.entered_at = r.login_entered_at
+			-- Whoever has it tried again by hand means that too.
+			LEFT JOIN gear_pauses p ON p.org_id = r.org_id AND p.management_network_id = r.management_network_id AND p.login_id = r.login_id
+		WHERE `+aboutNewGear+` AND r.ended_at > $2 AND r.ended_at <= $3 AND r.ended_at > coalesce(p.until, 'epoch') ORDER BY r.ended_at DESC, r.try_id`, orgID, now.Add(-refusedWithin), now.Add(farAhead))
+	var network, login, ip, mac string
+	var at time.Time
+	ips, macs := map[[3]string]bool{}, map[[3]string]bool{}
+	many := map[[2]string][2]int{} // how many addresses and how many MAC addresses, the last ones first
+	if _, err := pgx.ForEachRow(rows, []any{&network, &login, &ip, &mac, &at}, func() error {
+		which, place, card := [2]string{network, login}, [3]string{network, login, ip}, [3]string{network, login, mac}
+		if !is[network][login].IsZero() {
+			return nil
+		}
+		c := many[which]
+		if !ips[place] {
+			ips[place], c[0] = true, c[0]+1
+		}
+		if !macs[card] {
+			macs[card], c[1] = true, c[1]+1
+		}
+		if many[which] = c; min(c[0], c[1]) < refusedByMany {
+			return nil
+		}
+		if is[network] == nil {
+			is[network] = map[string]time.Time{}
+		}
+		is[network][login] = at.Add(refusedWithin)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("looking for logins that many refuse: %w", err)
+	}
+	e.refusing = is
+	return is, nil
 }
 
 // readsIn returns how many devices each eye reads.
@@ -639,6 +687,11 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 	if n.deleted, err = round.deletedIn(ctx, tx, orgID); err != nil {
 		return nil, err
 	}
+	refusing, err := round.refusingIn(ctx, tx, orgID, n.now)
+	if err != nil {
+		return nil, err
+	}
+	n.refusing = refusing[id]
 	return n, nil
 }
 
@@ -1010,6 +1063,7 @@ func (n *gearNetwork) judge(f *find, about map[netip.Addr]mayuse.Asked, v3, anyR
 	}
 	if choice.wanted == "leave" {
 		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_NOT_WANTED, "somebody has said that it isn't to be read", "have it read after all"
+		f.GaveUp, f.NextTryAt = false, nil // it isn't asked again
 		if f.login = ""; len(f.deleted) > 0 {
 			f.Why = mayuse.Deleted.Because(mayuse.About{})
 		}
@@ -1120,13 +1174,15 @@ func (n *gearNetwork) notDue(f *find) {
 // needsPerson says whether something doesn't get any further by itself. What somebody has decided is no reason to look at it again.
 func (n *gearNetwork) needsPerson(f *find) bool {
 	switch {
+	case f.GetState() == apiv1.GearState_GEAR_STATE_REFUSED, f.GetGaveUp():
+		return true // it's tried again now and then, but only a person can mend that
 	case f.GetState() == apiv1.GearState_GEAR_STATE_UNREACHABLE && n.silentTwice(f):
 		return true // it's asked once a week, and only a person can find out why it doesn't answer
 	case f.GetScheduled(), n.atOnce && f.GetNextTryAt() != nil:
 		return false
 	}
 	switch f.GetState() {
-	case apiv1.GearState_GEAR_STATE_REFUSED, apiv1.GearState_GEAR_STATE_UNREACHABLE, apiv1.GearState_GEAR_STATE_UNCLEAR:
+	case apiv1.GearState_GEAR_STATE_UNREACHABLE, apiv1.GearState_GEAR_STATE_UNCLEAR:
 		return true
 	case apiv1.GearState_GEAR_STATE_LEFT_ALONE:
 		return f.GetGroup() != apiv1.GearGroup_GEAR_GROUP_MAYBE // that one is excluded at another address
@@ -1144,10 +1200,60 @@ func (n *gearNetwork) needsPerson(f *find) bool {
 	return false
 }
 
+// repeatsAt is when something is tried again that has gone wrong so many times in vain, or zero if it hasn't: after a day, and then once a week.
+// in are those tries, the last one first. again is false if that isn't done at all: only what's gear by itself is asked again, and only if it's
+// still the same engine. For anything else, a person has to press.
+func (n *gearNetwork) repeatsAt(f *find, in []triedAt, most int) (next time.Time, again bool) {
+	if len(in) < most {
+		return time.Time{}, true
+	}
+	if !f.strong || !bytes.Equal(in[0].engine, f.target.engine) {
+		return time.Time{}, false
+	}
+	wait := stillSilent
+	if len(in) == most {
+		wait = silentAgain
+	}
+	next = in[0].ended.Add(wait)
+	if n.now.Sub(next) < overdue {
+		return next, true
+	}
+	// Nobody has done that when it was due: it's from before Panoptes did, or it was away. All of those would be asked at once, so each has a
+	// time of the week for it.
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(f.about()))
+	mine := time.Duration(h.Sum64()%uint64(stillSilent/time.Second)) * time.Second
+	since := time.Duration(n.now.Unix()%int64(stillSilent/time.Second)) * time.Second
+	if late := (since - mine + stillSilent) % stillSilent; late >= itsTurn {
+		return n.now.Add(stillSilent - late).Truncate(time.Second), true
+	}
+	return next, true
+}
+
+// overdue is how long after its time something that has refused counts as forgotten, and itsTurn is how long its time of the week lasts then.
+const overdue, itsTurn = 24 * time.Hour, 6 * time.Hour
+
+// triedInVain says that a login of the network, as it's entered now, was tried on it before and hasn't worked. So it isn't new if that's so again.
+func (n *gearNetwork) triedInVain(f *find) bool {
+	return slices.ContainsFunc(n.triesOf(f), func(t triedAt) bool { return (t.state == "refused" || t.state == "silent") && n.asEntered(t.gearTry) })
+}
+
+// pressed says that somebody has pressed for something, and that nothing has come of that yet with this login. It's for one try of each: whoever has the
+// address months later isn't who somebody has pressed for. So it's also only for the engine that answered then, unless it was for a MAC address.
+func (n *gearNetwork) pressed(f *find, choice gearChoice, l *gearLogin) bool {
+	if choice.wanted != "read" || choice.about != f.mac && len(choice.engine) > 0 && !bytes.Equal(choice.engine, f.target.engine) {
+		return false
+	}
+	return !slices.ContainsFunc(n.triesOf(f), func(t triedAt) bool {
+		return t.login == l.id && t.entered.Equal(l.entered) && !t.made.Before(choice.at) && (t.state == "refused" || t.state == "silent" || t.state == "other")
+	})
+}
+
 // next says what comes next for something that could be read: which login is tried on it, or what it waits for.
 func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	const waits, sure = apiv1.GearState_GEAR_STATE_WAITS, apiv1.GearGroup_GEAR_GROUP_SURE
-	f.Group, f.State, f.pressed = sure, waits, choice.wanted == "read"
+	f.Group, f.State, f.wanted = sure, waits, choice.wanted == "read"
+	f.pressed = slices.ContainsFunc(n.logins, func(l gearLogin) bool { return n.gets(f, &l) && n.pressed(f, choice, &l) }) // with any of them, until one is chosen
 	if !f.strong {
 		f.Group = apiv1.GearGroup_GEAR_GROUP_MAYBE
 	}
@@ -1156,7 +1262,7 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	// before the change stands for the gear, and says nothing about that login.
 	changing := n.changingOf(f)
 	// It's for one try.
-	wanted := changing != nil && f.pressed && !choice.at.Before(changing.since) && (last == nil || last.made.Before(choice.at))
+	wanted := changing != nil && f.wanted && !choice.at.Before(changing.since) && (last == nil || last.made.Before(choice.at))
 	// What nobody can tell has the new one, and is only asked again once something has changed. See settle.
 	over := func(t *triedAt) bool {
 		return changing != nil && t.ended != nil && t.state != "unclear" && (future(*t.ended, n.now) || n.now.Sub(*t.ended) >= changingAgain)
@@ -1170,10 +1276,9 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 			last = nil
 		}
 	}
-	// What was tried counts from the last press on, and only for the device that was there. Many say nothing at all to a login that isn't theirs,
-	// such as one with another encryption. So silence is no refusal, but it's the next login's turn then. quiet is since when each has got none.
-	// before is when that was the time before.
-	refused, silent, quiet, before, inVain := map[string]bool{}, map[string]int{}, map[string]time.Time{}, map[string]time.Time{}, 0
+	// What was tried counts from the last press on, and only for the device that was there, with each login by itself, the last one first. Many say
+	// nothing at all to a login that isn't theirs, such as one with another encryption. So silence is no refusal, but it's the next login's turn then.
+	turnedDown, silences, inVain := map[string][]triedAt{}, map[string][]triedAt{}, 0
 	// A pause is for what nobody knows yet. Whoever has signed with a login has it.
 	signed := map[string]bool{}
 	known := f.GetDevice().GetId()
@@ -1201,58 +1306,90 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 				inVain++
 			}
 		}
-		switch t.state {
+		switch t.state { // the last one first. What was written while the clock was ahead would hold it up for as long as that
 		case "refused":
 			if n.triedAgain(f, t) {
 				continue
 			}
-			for _, l := range n.logins {
-				refused[l.id] = refused[l.id] || l.id == t.login && l.entered.Equal(t.entered)
+			if t.ended != nil && !future(*t.ended, n.now) && n.asEntered(t.gearTry) {
+				turnedDown[t.login] = append(turnedDown[t.login], t)
 			}
 		case "silent":
-			if !n.asEntered(t.gearTry) {
-				continue
-			}
-			silent[t.login]++
-			switch {
-			case t.ended == nil || future(*t.ended, n.now):
-			case t.ended.After(quiet[t.login]):
-				quiet[t.login], before[t.login] = *t.ended, quiet[t.login]
-			case t.ended.After(before[t.login]):
-				before[t.login] = *t.ended
+			if t.ended != nil && !future(*t.ended, n.now) && n.asEntered(t.gearTry) {
+				silences[t.login] = append(silences[t.login], t)
 			}
 		}
 	}
-	var login, owed *gearLogin // owed is one that it hasn't had yet, because that's paused
-	var spent bool             // with one of them, it was silent often enough
-	several := 0               // how many of them it can get
-	var pausedUntil *time.Time // for all of its logins, until the first of them goes on
+	silent := map[string]int{}
+	for id, all := range silences {
+		silent[id] = len(all)
+	}
+	// ended is when a login was last met with silence there, or with back as 1 the time before that.
+	ended := func(id string, back int) (at time.Time) {
+		if all := silences[id]; len(all) > back {
+			at = *all[back].ended
+		}
+		return at
+	}
+	first := func(at **time.Time, other time.Time) {
+		if *at == nil || other.Before(**at) {
+			*at = &other
+		}
+	}
+	var login, owed *gearLogin // owed is one that it hasn't had yet, because that's paused or held back until owedAt
+	var owedAt time.Time
+	owedOnce := ""
+	owes := func(l *gearLogin, until time.Time, once string) {
+		if len(turnedDown[l.id]) == 0 && len(silences[l.id]) == 0 && (owed == nil || until.Before(owedAt)) {
+			owed, owedAt, owedOnce = l, until, once
+		}
+	}
+	var spent bool                                 // with one of them, it was silent often enough
+	several := 0                                   // how many of them it can get
+	var pausedUntil, heldUntil, againAt *time.Time // for all of its logins, until the first of them goes on
 	for _, l := range n.inTurn(f.target.engine) {
 		if !n.gets(f, l) {
 			continue
 		}
-		if several++; refused[l.id] {
-			continue
+		several++
+		// Somebody can have mended it on the device, and nobody has to say so here: it's tried again after a day, and then once a week.
+		if all := turnedDown[l.id]; len(all) > 0 {
+			if next, again := n.repeatsAt(f, all, 1); !again {
+				continue
+			} else if n.now.Before(next) {
+				first(&againAt, next)
+				continue
+			}
 		}
-		if silent[l.id] >= maxSilent && !f.isBack() { // what Panoptes took out of service itself has to come back without anybody
-			spent = true
-			continue
+		if all := silences[l.id]; len(all) >= maxSilent && !f.isBack() { // what Panoptes took out of service itself has to come back without anybody
+			if next, again := n.repeatsAt(f, all, maxSilent); !again || n.now.Before(next) {
+				if spent = true; again {
+					first(&againAt, next)
+				}
+				continue
+			}
 		}
 		// Neither does a press from before somebody changed the login.
-		if l.paused(n.now) && (!f.pressed || choice.at.Before(l.entered)) && !signed[l.id] {
-			if pausedUntil == nil || l.pausedUntil.Before(*pausedUntil) {
-				pausedUntil = &l.pausedUntil
-			}
-			if silent[l.id] == 0 && (owed == nil || l.pausedUntil.Before(owed.pausedUntil)) {
-				owed = l
-			}
+		mayGoOn := signed[l.id] || n.pressed(f, choice, l) && !choice.at.Before(l.entered)
+		if l.paused(n.now) && !mayGoOn {
+			first(&pausedUntil, l.pausedUntil)
+			owes(l, l.pausedUntil, "once that isn't paused any more")
 			continue
 		}
-		if login == nil || quiet[l.id].Before(quiet[login.id]) {
+		// Some directories lock an account after a few wrong passphrases, whoever they come from.
+		if held := n.refusing[l.id]; n.now.Before(held) && !mayGoOn {
+			first(&heldUntil, held)
+			owes(l, held, "within an hour")
+			continue
+		}
+		if login == nil || ended(l.id, 0).Before(ended(login.id, 0)) {
 			login = l
 		}
 	}
-	open := last != nil && (!f.pressed || !last.made.Before(choice.at)) // what came of it still stands
+	if login != nil {
+		f.pressed = n.pressed(f, choice, login)
+	}
+	open := last != nil && (!f.wanted || !last.made.Before(choice.at)) // what came of it still stands
 	switch {
 	case open && (last.state == "unclear" || last.state == "trying"):
 		f.State, f.Why, f.LooksLike = apiv1.GearState_GEAR_STATE_UNCLEAR, last.why, last.looksLike
@@ -1283,12 +1420,26 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		f.NextTryAt = timestamp(pausedUntil)
 		f.Why, f.Help = "too many devices have refused the network's login lately, so nothing new gets it for now", "check the login"
 		return
+	case login == nil && heldUntil != nil && owed == nil && len(turnedDown) > 0:
+		f.State, f.NextTryAt = apiv1.GearState_GEAR_STATE_REFUSED, timestamp(heldUntil)
+		f.Why, f.Help = "it hasn't taken the network's login, and neither have others lately", "check the user name and the passphrases on the device, and try it again"
+		return
+	case login == nil && heldUntil != nil:
+		// It still waits: a community string only follows once it has had all of these.
+		f.NextTryAt = timestamp(heldUntil)
+		f.Why, f.Help = "others have refused the network's login within the last hour, so it's asked after that", ""
+		return
 	case login == nil && spent:
-		f.GaveUp = true
+		f.GaveUp, f.NextTryAt = true, timestamp(againAt)
 		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_UNREACHABLE, "it answers when it's asked who it is, and not once it gets "+n.named(silent), "check on the device whether that user may read it, with encryption, and try it again"
 		return
 	case login == nil:
+		f.NextTryAt = timestamp(againAt)
 		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_REFUSED, "it refused every login of the network"+f.said(last), "check the user name and the passphrases on the device, and try it again"
+		return
+	case !f.strong && !f.pressed && len(silences) > 0:
+		// Somebody has pressed for it, and that was for one try of each login.
+		f.State, f.Why, f.Help = apiv1.GearState_GEAR_STATE_UNREACHABLE, "it hasn't answered with "+n.named(silent), "check on the device whether that user may read it, with encryption, and try it again"
 		return
 	case choice.wanted == "wait":
 		f.Why, f.Help = "it was there when somebody chose what to read, and wasn't in the list like this", "have it read"
@@ -1314,7 +1465,7 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 		// It still waits: a community string only follows once it has had all of these.
 		f.Why = "it hasn't answered with " + n.named(silent) + ", so " + login.name + " is next"
 	case owed != nil:
-		f.Why = "it hasn't answered with " + n.named(silent) + ", so " + owed.name + " is next once that isn't paused any more"
+		f.Why = "it hasn't answered with " + n.named(silent) + ", so " + owed.name + " is next " + owedOnce
 	default:
 		f.State, f.Why = apiv1.GearState_GEAR_STATE_UNREACHABLE, "it hasn't answered with "+n.named(silent)
 		f.Help = "check on the device whether that user may read it, with encryption"
@@ -1327,18 +1478,18 @@ func (n *gearNetwork) next(f *find, choice gearChoice, last *triedAt) {
 	if last != nil && open && last.ended != nil && !future(*last.ended, n.now) {
 		if next := last.ended.Add(n.untilNext(f, last)); n.now.Before(next) {
 			f.login, f.NextTryAt = "", timestamp(&next)
-		} else if next := before[login.id].Add(24 * time.Hour); several > 1 && n.now.Before(next) {
+		} else if next := ended(login.id, 1).Add(24 * time.Hour); several > 1 && n.now.Before(next) {
 			// Several eyes can get an answer on one day, and each would be good for a turn of all logins. They can be of one user, and some gear
 			// locks that one after a few in vain.
 			f.login, f.NextTryAt = "", timestamp(&next)
-		} else if last.state == "other" && !f.target.at.After(*last.ended) || (last.state == "silent" || last.state == "refused") && !quiet[login.id].IsZero() && !f.target.at.After(quiet[login.id]) {
+		} else if last.state == "other" && !f.target.at.After(*last.ended) || (last.state == "silent" || last.state == "refused") && silent[login.id] > 0 && !f.target.at.After(ended(login.id, 0)) {
 			f.login = ""
 			next = f.target.at.Add(24 * time.Hour)
 			f.NextTryAt = timestamp(&next)
 		}
 	}
-	if owed != nil && f.login == "" && (f.NextTryAt == nil || owed.pausedUntil.Before(f.GetNextTryAt().AsTime())) {
-		f.NextTryAt = timestamp(&owed.pausedUntil)
+	if owed != nil && f.login == "" && (f.NextTryAt == nil || owedAt.Before(f.GetNextTryAt().AsTime())) {
+		f.NextTryAt = timestamp(&owedAt)
 	}
 	if n.GetReadsByItselfSince() == nil && !f.pressed {
 		f.login = ""

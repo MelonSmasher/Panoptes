@@ -5,7 +5,7 @@ import { GetSwitchResponse_Role as Role, type GetSwitchResponse_Port, type Neigh
 import { PortChange_What as What, PortMismatch, PortService, PortState, type ListedPort, type PortHost } from "../../../gen/panoptes/api/v1/port_pb";
 import type { Named as ApiNamed } from "../../../gen/panoptes/api/v1/search_pb";
 import { portErrors } from "../../../parts/portHealth";
-import { portRef } from "../../search/data/networkServer";
+import { pluggedIn, portRef } from "../../search/data/networkServer";
 import type { Named } from "../../search/data/types";
 import type * as t from "./types";
 
@@ -103,6 +103,7 @@ function listed({ switch: from, site, port, state, query, otherEnd, mismatches: 
     uplink: p.role === Role.UPLINK,
     leadsTo: p.leadsTo && named(p.leadsTo),
     neighbors: onceEach(p.neighbors?.map(neighbor) ?? []),
+    pluggedIn: pluggedIn(p.pluggedIn),
     query,
     otherEnd: otherEnd && {
       at: portRef(otherEnd.port) ?? { device: named(), port: "" },

@@ -157,17 +157,19 @@ export function vulnerabilityValues(filter: string, v: Known): string[] {
 }
 
 /** What the server works out from the records: which version ends them all. */
-function updatesOf(found: Vulnerability[]): Update[] {
+function updatesOf(found: Vulnerability[], type: string): Update[] {
   const open = found.flatMap((v) => v.matches.filter((m) => m.likely && !m.suppressedBy).map((m) => ({ v, m })));
+  const firmware: Update["firmware"] = ["printer", "switch", "WAP", "webcam"].includes(type) ? "yes" : undefined;
   return [...Map.groupBy(open, ({ m }) => `${m.product} ${m.version}`).values()]
     .map((list) => {
-      const { product, version } = list[0]!.m;
+      const { product, version, system: itself } = list[0]!.m;
       const own = [...new Set(list.map(({ v }) => v))];
       const ends = [...all, ...onItself].filter((k) => own.some((v) => v.id === k.id)).map((k) => k.before);
       return {
         product,
         version,
-        atLeast: ends.sort((a, b) => b.localeCompare(a, "en", { numeric: true }))[0],
+        atLeast: firmware && !itself ? undefined : ends.sort((a, b) => b.localeCompare(a, "en", { numeric: true }))[0],
+        firmware: itself ? undefined : firmware,
         later: false,
         vulnerabilities: own.length,
         exploited: own.filter((v) => v.exploited).length,
@@ -229,7 +231,7 @@ export function sampleVulnerabilities(find: (id: string) => SampleDevice, now: n
           }],
         });
       }
-      const updates = updatesOf(found);
+      const updates = updatesOf(found, device.kind.type);
       const old = ended.find((v) => v.product === system?.value && firmware?.value.startsWith(v.start));
       if (old && !updates.some((u) => u.product === old.product)) {
         updates.push({ product: old.product, version: firmware!.value, atLeast: undefined, later: false, vulnerabilities: 0, exploited: 0, critical: 0, unrepaired: 0, ports: [], oldestCounted: old.from });

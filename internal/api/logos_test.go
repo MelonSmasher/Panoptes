@@ -191,7 +191,7 @@ func TestWebTechnologiesHaveTheirKind(t *testing.T) {
 		"two":                         {page([]string{"PHP", "jQuery"}, []string{"JavaScript libraries", "Programming languages"}), "PHP: Programming languages, ; jQuery: JavaScript libraries, jquery"},
 		"one of a list that's gone":   {page([]string{"Oldie"}, []string{"Games"}), "Oldie: Games, "},
 		"nobody can tell which it is": {page([]string{"Oldie", "PHP"}, []string{"Games", "Programming languages"}), "Oldie: , ; PHP: Programming languages, "},
-		"versions":                    {with(page([]string{"jQuery", "jQuery UI", "PHP"}, nil), "jQuery 3.6.0", "jQuery UI 1.13.2", "Something 7"), "jQuery 3.6.0: JavaScript libraries, jquery; jQuery UI 1.13.2: , ; PHP: Programming languages, "},
+		"versions":                    {with(page([]string{"jQuery", "jQuery UI", "PHP", "Nobody Knows This"}, nil), "jQuery 3.6.0", "jQuery UI 1.13.2", "Nobody Knows This 1.2", "Something 7"), "jQuery 3.6.0: JavaScript libraries, jquery; jQuery UI 1.13.2: JavaScript libraries, ; PHP: Programming languages, ; Nobody Knows This 1.2: , "},
 	} {
 		var got []string
 		for _, x := range l.technologies(tt.s) {

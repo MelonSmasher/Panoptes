@@ -4,7 +4,7 @@ import { titleOf, whatItEnds, type Software } from "./bySoftware";
 
 /** The head of some software with vulnerabilities: what to do about it, how many that ends, and where it is. */
 export function WhatToUpdate({ software, caveats = [] }: { software: Software; caveats?: string[] }) {
-  const { update, ports, vulnerabilities } = software;
+  const { update, ports, vulnerabilities, parts = [] } = software;
   return (
     <div className="software__head">
       <h3>
@@ -12,7 +12,7 @@ export function WhatToUpdate({ software, caveats = [] }: { software: Software; c
       </h3>
       {(update || ports.length > 0) && (
         <p>
-          {update && <span className={update.exploited > 0 ? "entry__alarm" : undefined}>{whatItEnds(update, vulnerabilities)} </span>}
+          {update && <span className={update.exploited > 0 ? "entry__alarm" : undefined}>{whatItEnds(update, vulnerabilities, parts.length > 1)} </span>}
           <OnPorts ports={ports} />
         </p>
       )}

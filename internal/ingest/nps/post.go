@@ -66,7 +66,24 @@ type Record struct {
 	Reason int `json:",omitempty"`
 	// NASPort is the number that a switch gave for the port.
 	NASPort int64 `json:",omitempty"`
+
+	// If it has waited for its device, it can stand for several that say the same: it's the newest, first is when the first one was, and times
+	// how many there are. No server can send that. See waiting.
+	first time.Time
+	times int
 }
+
+// since is when the first of those was that it stands for.
+func (r *Record) since() time.Time {
+	if r.first.IsZero() || r.first.After(r.At) {
+		return r.At
+	}
+	return r.first
+}
+
+// total is how many it stands for.
+func (r *Record) total() int { return max(r.times, 1) }
+
 type Answer struct {
 	Accepted int `json:"accepted"`
 	Refused  int `json:"refused"`

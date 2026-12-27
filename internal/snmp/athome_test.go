@@ -145,6 +145,41 @@ func TestNothingLeavesAbroad(t *testing.T) {
 	}
 }
 
+// The eye comes back just while a device is being tried, and that try has still found it away. It's read at once all the same, and not at the next
+// try a minute later.
+func TestBackDuringATry(t *testing.T) {
+	t.Parallel()
+	for name, during := range map[string]int{"the first one": 1, "a later one": 5} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				b := newBench(t, 1)
+				sent := b.tap()
+				var mu sync.Mutex
+				tries, back := 0, make(chan struct{})
+				b.opts.May = func(context.Context, string, netip.Addr) error {
+					mu.Lock()
+					defer mu.Unlock()
+					if tries++; tries > during {
+						return nil
+					}
+					if tries == during {
+						b.Back()
+						close(back)
+					}
+					return errAway
+				}
+				b.apply(1, b.add("sw", "router"))
+				<-back
+				time.Sleep(3 * time.Second)
+				if sent.showing() == 0 {
+					t.Error("three seconds after it's back, it hasn't been read")
+				}
+			})
+		})
+	}
+}
+
 // The network can change after a question was begun: an SNMPv3 session asks for the engine first, and signs only then. So it's looked at once
 // more right before a login leaves.
 func TestAwayBetweenTheEngineAndTheSignature(t *testing.T) {

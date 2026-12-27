@@ -192,8 +192,7 @@ func TestIntegrationANetworkLeftAlone(t *testing.T) {
 	}
 	call(t, y.s.LeaveManagementNetworkAlone, &apiv1.LeaveManagementNetworkAloneRequest{ManagementNetworkId: id})
 	gets("looked at again", "sw-found", "sw-hand")
-	// Somebody has said so with the password, so it doesn't go by sw-hand any more.
-	y.are("looked at again", "10.0.0.0/24 with Gear because of ")
+	y.are("looked at again", "10.0.0.0/24 with Gear because of sw-hand")
 }
 
 // A login and its networks are saved together, or not at all, and looked at right away.

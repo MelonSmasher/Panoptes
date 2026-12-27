@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	"github.com/melonsmasher/panoptes/internal/classify"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/query"
 	"github.com/melonsmasher/panoptes/internal/vulns"
@@ -226,8 +227,22 @@ func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, sup
 	if err != nil {
 		return nil, err
 	}
+	firmware, err := vulns.FirmwareOf(ctx, s.pool, orgID, id)
+	if err != nil {
+		return nil, err
+	}
 	var out []*apiv1.VulnerabilityRepair
 	for _, x := range list {
+		// Whoever names a distribution's package there has packages, whatever kind of device it is.
+		if len(x.repair.GetPorts()) > 0 && x.said == "" && firmware == classify.WithFirmware && !match.Installed(x.cpe) {
+			// Its next version isn't what anybody installs there.
+			x.repair.Firmware = apiv1.VulnerabilityFirmware_VULNERABILITY_FIRMWARE_YES
+			out = append(out, x.repair)
+			continue
+		}
+		if len(x.repair.GetPorts()) > 0 && x.said == "" && firmware == classify.MaybeWithFirmware && !match.Installed(x.cpe) {
+			x.repair.Firmware = apiv1.VulnerabilityFirmware_VULNERABILITY_FIRMWARE_MAYBE
+		}
 		if p, ok := cpe.ParseDistroBanner(x.said); ok {
 			// Its makers' next version isn't what anybody installs there.
 			version, ends, err := vulns.PackageRepairOf(ctx, s.pool, p, x.cves)

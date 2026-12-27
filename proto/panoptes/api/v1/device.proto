@@ -903,6 +903,19 @@ message GetSwitchResponse {
     PortErrors errors = 24;
     // Unset if the switch isn't asked, or if the port has no power to give.
     PortPower power = 25;
+    // Unset if nobody can tell. Then what's attached can be plugged in there itself.
+    PluggedIn plugged_in = 26;
+  }
+
+  // PluggedIn is what's plugged into a port itself, by what it announces: an access point, a switch, or a telephone with a computer on
+  // it. The others that are attached are behind it.
+  message PluggedIn {
+    // The ID is empty if nobody knows more than the name that it announces, which may only ever be shown as text.
+    Named device = 1;
+    // It's polled itself, so it has ports of its own.
+    bool read = 2;
+    // How many others there are now. It's 0 for an uplink: everybody is behind that.
+    uint32 behind = 3;
   }
 
   enum Role {

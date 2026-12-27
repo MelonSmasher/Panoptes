@@ -353,7 +353,7 @@ func TestIntegrationAListedPort(t *testing.T) {
 			Switch: edge, Site: hq, State: apiv1.PortState_PORT_STATE_UP, WatchedSince: at(days(20)), Query: `switch:edge-dev switch.port:0/2`,
 			Port: &apiv1.GetSwitchResponse_Port{
 				Name: "0/2", Description: "Port 2", Alias: "to the core", Physical: true, AdminStatus: "up", Status: "up", SpeedBps: 10_000_000_000, Duplex: "full", Pvid: proto.Uint32(1), TaggedVlans: []uint32{30, 40},
-				UntaggedVlans: []uint32{1}, Role: apiv1.GetSwitchResponse_ROLE_UPLINK, RoleReason: "neighbor", LeadsTo: core, LinkSince: &apiv1.Since{After: at(days(10)), By: at(days(10))},
+				UntaggedVlans: []uint32{1}, Role: apiv1.GetSwitchResponse_ROLE_UPLINK, RoleReason: "neighbor", LeadsTo: core, PluggedIn: &apiv1.GetSwitchResponse_PluggedIn{Device: core, Read: true}, LinkSince: &apiv1.Since{After: at(days(10)), By: at(days(10))},
 				Neighbors: []*apiv1.Neighbor{{Protocol: "lldp", Name: "core-1", Capabilities: []string{"router"}, Port: "Gi1", Device: &apiv1.PortRef{Device: core, Port: "GigabitEthernet1"}, LastSeenAt: at(0)}},
 			},
 			OtherEnd:   &apiv1.ListedPort_OtherEnd{Port: &apiv1.PortRef{Device: core, Port: "GigabitEthernet1"}, Status: "up", SpeedBps: 1_000_000_000, Duplex: "half", TaggedVlans: []uint32{30}, UntaggedVlans: []uint32{1}},

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Gear, GearInShort, ManagementNetwork } from "../data/types";
-import { byDoing, doing, inOrder, inShort, namesOf, needsLook, placeOf, readNetworks, sorted } from "./networks";
+import { byDoing, doing, inOrder, inShort, namesOf, needsLook, once, overlap, placeOf, readNetworks, sorted } from "./networks";
 
 test("networks can be pasted however they were written down", () => {
   expect(readNetworks("192.0.2.0/24, 198.51.100.0/24\n203.0.113.9/28;192.0.2.77/24\t 192.0.2.5", "more")).toEqual(["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/28", "192.0.2.0/24", "192.0.2.5/32"]);
@@ -64,4 +64,15 @@ test("access points that a controller manages don't need a look, however many th
   // Their network doesn't come before one where something is wrong, nor before one that was there first.
   const network = (id: string, all: Gear[]) => ({ one: { id } as ManagementNetwork, list: { all, more: 0, isPaused: false } satisfies GearInShort });
   expect(inOrder([network("fine", [gear("read")]), network("managed", managed), network("wrong", [gear("refused")])]).map(({ one }) => one.id)).toEqual(["wrong", "fine", "managed"]);
+});
+
+test("a router that's in many networks counts once", () => {
+  const router = gear("refused", { record: { id: "r1", name: "core" } });
+  expect(once([router, { ...router }, gear("refused"), gear("refused")])).toHaveLength(3);
+});
+
+test("networks have an address in common, or not", () => {
+  expect(overlap("192.0.2.0/24", "192.0.2.64/26")).toBe(true);
+  expect(overlap("192.0.2.64/26", "192.0.2.0/24")).toBe(true);
+  expect(overlap("192.0.2.0/25", "192.0.2.128/25")).toBe(false);
 });

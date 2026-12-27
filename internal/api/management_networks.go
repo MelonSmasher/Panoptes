@@ -216,8 +216,9 @@ func (m *managementNetwork) save(ctx context.Context, tx pgx.Tx, orgID, id strin
 // listManagementNetworks returns one, or all of them if id is empty.
 func listManagementNetworks(ctx context.Context, q db.Querier, orgID, id string) ([]*apiv1.ManagementNetwork, error) {
 	rows, _ := q.Query(ctx, `
-		WITH all_logins AS (SELECT * FROM management_network_logins UNION ALL SELECT * FROM paused_network_logins),
-             all_eyes AS (SELECT * FROM management_network_eyes UNION ALL SELECT * FROM paused_network_eyes)
+		-- An older version shows a network that's left alone without any, and somebody can have entered some there. What it had counts.
+		WITH all_logins AS (SELECT * FROM paused_network_logins UNION ALL SELECT * FROM management_network_logins l WHERE NOT EXISTS (SELECT 1 FROM paused_network_logins p WHERE p.org_id = l.org_id AND p.management_network_id = l.management_network_id)),
+             all_eyes AS (SELECT * FROM paused_network_eyes UNION ALL SELECT * FROM management_network_eyes e WHERE NOT EXISTS (SELECT 1 FROM paused_network_eyes p WHERE p.org_id = e.org_id AND p.management_network_id = e.management_network_id))
         SELECT m.management_network_id, m.cidr, a.address_space_id, a.name, s.site_id, s.name, m.asks, m.created_at, m.reads_since, m.asked_once_a_day, m.v2c_sent_by_itself_since IS NOT NULL, m.left_alone_at, m.goes_on AND m.outdated = '', m.sends_v2c, m.outdated,
 			ARRAY(SELECT d.infrastructure_device_id FROM infrastructure_devices d WHERE m.by_itself AND `+setUpIn("m")+` ORDER BY lower(d.name), d.infrastructure_device_id),
 			ARRAY(SELECT d.name FROM infrastructure_devices d WHERE m.by_itself AND `+setUpIn("m")+` ORDER BY lower(d.name), d.infrastructure_device_id),
@@ -433,7 +434,7 @@ func (s infrastructureService) DeleteManagementNetwork(ctx context.Context, req 
 		if err := lockSwitches(ctx, tx, who.orgID); err != nil {
 			return err
 		}
-		hand, err := giveBack(ctx, tx, who.orgID, id, nil, false)
+		hand, err := giveBack(ctx, tx, who.orgID, id, nil, true)
 		if err != nil {
 			return err
 		}

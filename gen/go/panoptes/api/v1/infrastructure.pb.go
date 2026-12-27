@@ -1416,7 +1416,7 @@ type Gear struct {
 	// It doesn't get any further without a person. Not set for what's about to happen by itself, nor for what somebody has decided. For what's
 	// read, InfrastructureDevice.needs_person says it.
 	NeedsPerson bool `protobuf:"varint,33,opt,name=needs_person,json=needsPerson,proto3" json:"needs_person,omitempty"`
-	// It was tried in vain too often, and isn't again before somebody has it read again.
+	// It was tried in vain too often. It's only tried again after a day and then once a week, and needs a person.
 	GaveUp        bool `protobuf:"varint,34,opt,name=gave_up,json=gaveUp,proto3" json:"gave_up,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

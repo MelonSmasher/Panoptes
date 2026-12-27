@@ -60,10 +60,12 @@ func joins(records []Record) []joined {
 		if name == "" {
 			continue
 		}
-		j := joined{Record: r, name: name, since: r.At, always: true}
+		j := joined{Record: r, name: name, since: r.since(), always: true}
 		if n := len(out); n > 0 && out[n-1].MAC == r.MAC {
 			last := out[n-1]
-			if j.always = last.name == name && last.always; last.name == name {
+			if j.always = last.name == name && last.always; last.name != name {
+				j.since = r.At // if it stands for several, nobody knows which of them were after the other Wi-Fi
+			} else if last.since.Before(j.since) {
 				j.since = last.since
 			}
 			out[n-1] = j

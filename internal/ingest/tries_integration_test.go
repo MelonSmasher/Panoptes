@@ -527,3 +527,29 @@ func TestIntegrationAllOfADeletedSwitchIsInAStack(t *testing.T) {
 	}))
 	c.w.want(t, "the deletion is over", `SELECT (SELECT count(*) FROM deleted_gear) AS a, (SELECT string_agg(deleted_gear_id, ',') FROM gear_chosen_again) AS b`, "0 gone")
 }
+
+// An eye whose clock is days behind says that a login was refused before it was even tried. It's asked again after a day or a week from then, so what
+// counts is that it can't have ended before it began.
+func TestIntegrationATryDoesntEndBeforeItBegan(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	i := w.ingest(t, Config{})
+	w.exec(t, `INSERT INTO management_networks (org_id, management_network_id, address_space_id, cidr, site_id) VALUES ('acme', 'gear', 'lan', '192.0.2.0/24', 'hq')`)
+	w.exec(t, `INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'l', 'Gear', 'x', 'v3', 'reader', 'sha256', 'aes128')`)
+	for n, days := range []float64{2, 6} {
+		for what, engine := range map[string]string{"refused": "", "other": "somebody else"} {
+			id := fmt.Sprintf("%s-%v", what, days)
+			w.exec(t, `INSERT INTO gear_tries (org_id, try_id, management_network_id, address_space_id, ip, eye_id, login_id, login_entered_at, engine_id, pressed, state, made_at)
+				VALUES ('acme', $1, 'gear', 'lan', $2, 'east', 'l', now(), $3, true, 'trying', now())`, id, fmt.Sprintf("192.0.2.%d", 10*(n+1)+len(engine)), []byte("\x80\x00\x7e\xd9\x04core"))
+			w.one(t, i, w.run("east", w.at(-days*24*60), envelopev1.Method_METHOD_SNMP_SYSTEM, gearTarget(id), func(x *envelopev1.SnapshotChunk) {
+				if engine != "" {
+					signedBy(x, engine, 3, 480)
+				} else {
+					x.Header.Complete, x.Header.Errors = false, []*envelopev1.SnapshotError{{Code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_AUTH, Message: "no"}}
+				}
+				x.Rows = &envelopev1.SnapshotChunk_SnmpSystem{SnmpSystem: &envelopev1.SnmpSystemRows{}}
+			}))
+		}
+	}
+	w.want(t, "how they have ended", `SELECT try_id AS a, state AS b, ended_at >= made_at AS c FROM gear_tries ORDER BY 1`, "other-2 other true", "other-6 other true", "refused-2 refused true", "refused-6 refused true")
+}

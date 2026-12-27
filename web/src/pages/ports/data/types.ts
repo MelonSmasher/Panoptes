@@ -1,7 +1,7 @@
 // What the page of all ports needs from the server. Names, and what's written on a port, are text from the network.
 
 import type { PortErrors } from "../../../parts/portHealth";
-import type { PortRef } from "../../search/data/network";
+import type { PluggedIn, PortRef } from "../../search/data/network";
 import type { Named } from "../../search/data/types";
 
 export interface PortsApi {
@@ -83,6 +83,8 @@ export interface ListedPort extends Runs {
   uplink: boolean;
   leadsTo?: Named;
   neighbors: PortNeighbor[];
+  /** As on the switch's own page. */
+  pluggedIn?: PluggedIn;
   /** Finds what's on it now. Empty if nothing can say that. */
   query: string;
   /** Only if it's a port of a switch that's read, and the only one on the cable. */

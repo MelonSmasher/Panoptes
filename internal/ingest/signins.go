@@ -30,7 +30,7 @@ const (
 	signInsAtOnce, signInsLookedAt = 200, 1000
 	// newForAccount and newForServer are how many devices there can be new in a day because of one account, and of all of a server's. It
 	// takes a login to get in at all, but whoever has one can make up MAC addresses. A computer has an account of its own.
-	newForAccount, newForServer = 10, 2000
+	newForAccount, newForServer = 10, 20000
 	// failuresInARow is after how many sign-ins that fail one after the other nobody tries the rest of a page.
 	failuresInARow = 5
 )
@@ -43,11 +43,11 @@ func (i *Ingest) takeSignIns(ctx context.Context, org string, now time.Time) err
 	if err != nil || n.pending { // what's for visitors is being worked out anew, and then all of them still wait
 		return err
 	}
+	var room *signInRoom // it's the same for all pages, until something new has come
 	for behind := ""; ; {
 		list, next, err := nps.Unknown(ctx, i.pool, org, behind, signInsLookedAt, now)
-		var room *signInRoom
-		if err == nil && len(list) > 0 {
-			room, err = loadSignInRoom(ctx, i.pool, org, now, list)
+		if err == nil && room == nil {
+			room, err = loadSignInRoom(ctx, i.pool, org, now, nil)
 		}
 		if err == nil {
 			list, err = fitting(ctx, i.pool, org, n, list, room)
@@ -58,6 +58,9 @@ func (i *Ingest) takeSignIns(ctx context.Context, org string, now time.Time) err
 		errs = append(errs, i.eachSignIn(ctx, org, list, func(ctx context.Context, tx *inventory.Tx, list []nps.SignedIn) error {
 			return i.newBySignIn(ctx, tx, org, now, list)
 		}))
+		if len(list) > 0 {
+			room = nil
+		}
 		if behind = next; next == "" {
 			break
 		}
@@ -149,6 +152,9 @@ func (i *Ingest) newBySignIn(ctx context.Context, tx *inventory.Tx, org string, 
 		return err
 	}
 	list = slices.DeleteFunc(slices.Clone(list), func(s nps.SignedIn) bool { return !slices.Contains(unknown, s.MAC) })
+	if len(list) == 0 {
+		return nil
+	}
 	room, err := loadSignInRoom(ctx, tx, org, now, list)
 	if err != nil {
 		return err
@@ -365,13 +371,14 @@ type signInRoom struct {
 	took             []nps.SignedIn
 }
 
+// loadSignInRoom is about the accounts of a list, or about all of them if it's empty.
 func loadSignInRoom(ctx context.Context, tx db.Querier, org string, now time.Time, list []nps.SignedIn) (*signInRoom, error) {
 	r := &signInRoom{day: now.UTC().Format(time.DateOnly), account: map[string]int{}, servers: map[string]int{}}
-	var keys []string
+	keys := []string{}
 	for _, s := range list {
 		keys = append(keys, s.Key)
 	}
-	rows, _ := tx.Query(ctx, `SELECT true, identity_key, count(*) FROM signin_newcomers WHERE org_id = $1 AND day = $2 AND identity_key = ANY ($3) GROUP BY identity_key
+	rows, _ := tx.Query(ctx, `SELECT true, identity_key, count(*) FROM signin_newcomers WHERE org_id = $1 AND day = $2 AND (cardinality($3::text[]) = 0 OR identity_key = ANY ($3)) GROUP BY identity_key
 		UNION ALL SELECT false, server_id, count(*) FROM signin_newcomers WHERE org_id = $1 AND day = $2 GROUP BY server_id`, org, r.day, keys)
 	var isAccount bool
 	var key string

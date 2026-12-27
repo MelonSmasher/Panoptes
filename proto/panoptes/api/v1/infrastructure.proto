@@ -341,7 +341,7 @@ message Gear {
   // It doesn't get any further without a person. Not set for what's about to happen by itself, nor for what somebody has decided. For what's
   // read, InfrastructureDevice.needs_person says it.
   bool needs_person = 33;
-  // It was tried in vain too often, and isn't again before somebody has it read again.
+  // It was tried in vain too often. It's only tried again after a day and then once a week, and needs a person.
   bool gave_up = 34;
 }
 

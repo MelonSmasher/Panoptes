@@ -150,7 +150,7 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 		next := last.ended.Add(betweenTries)
 		f.Why, f.NextTryAt = "it gets the network's login again in a few minutes"+asBefore, timestamp(&next)
 	default:
-		f.login, f.pressed, f.handOver = login.id, true, true
+		f.login, f.wanted, f.pressed, f.handOver = login.id, true, true, true
 		f.Why = "it gets the network's login within a minute" + asBefore
 	}
 	return false

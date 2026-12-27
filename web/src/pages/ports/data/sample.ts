@@ -52,7 +52,7 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
       since: changed(),
       bitsPerSecond: p.bitsPerSecond, duplex: state !== "up" ? "" : p.bitsPerSecond < 1e9 && pick(p.name) % 2 ? "half" : "full", untagged: p.untagged, tagged: p.tagged,
       uplink: p.role === "uplink", leadsTo: p.leadsTo,
-      neighbors: p.neighbors.map(({ name, mac, port, device, known }) => ({ name, mac, port, device: device?.device ?? known })),
+      neighbors: p.neighbors.map(({ name, mac, port, device, known }) => ({ name, mac, port, device: device?.device ?? known })), pluggedIn: p.pluggedIn,
       query: `switch:${of.name} switch.port:${p.name}`, mismatches: [], lastHost: last, devices: p.attachedCount, watchedSince: new Date(now - watched), errors: p.errors,
     };
   }
@@ -130,8 +130,8 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
     return { device: { id: "", name: "" }, mac: `00:00:5e:00:53:${(n % 256).toString(16).padStart(2, "0")}`, vlan: 10, from: new Date(at.getTime() - 120 * day), to: at, lastSeen: at, current: false };
   }
 
-  function uplink(far: Named, port: string, n: number): Pick<ListedPort, "state" | "uplink" | "leadsTo" | "neighbors" | keyof Runs> {
-    return { state: "up", uplink: true, leadsTo: far, neighbors: [{ name: far.name, mac: "", port, device: far }], bitsPerSecond: n % 23 ? 1e10 : 1e9, duplex: "full", untagged: [10], tagged: n % 7 ? [20, 30, 40, 50, 60, 70] : [20, 30, 40] };
+  function uplink(far: Named, port: string, n: number): Pick<ListedPort, "state" | "uplink" | "leadsTo" | "neighbors" | "pluggedIn" | keyof Runs> {
+    return { state: "up", uplink: true, leadsTo: far, neighbors: [{ name: far.name, mac: "", port, device: far }], pluggedIn: { device: far, read: true, behind: 0 }, bitsPerSecond: n % 23 ? 1e10 : 1e9, duplex: "full", untagged: [10], tagged: n % 7 ? [20, 30, 40, 50, 60, 70] : [20, 30, 40] };
   }
 
   /** Finds the other end of a cable, and what the two don't agree on. */

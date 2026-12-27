@@ -422,7 +422,7 @@ func (w *writer) batch(ctx context.Context, records []Record, holders map[string
 	}
 	// Preserve arrival order for the new-account budget.
 	var groups []*group
-	var known, unknown []Record
+	var known, unknown, later []Record
 	var err error
 	for _, r := range records {
 		if !queue {
@@ -436,7 +436,7 @@ func (w *writer) batch(ctx context.Context, records []Record, holders map[string
 		}
 		h, found := holders[r.MAC]
 		if found && (h.visitor || h.one() == "") {
-			w.discarded++
+			w.discarded += r.total()
 			leave(r)
 			continue
 		}
@@ -447,14 +447,10 @@ func (w *writer) batch(ctx context.Context, records []Record, holders map[string
 			continue
 		}
 		if !found {
-			if !queue || w.waiting >= 20000 {
-				w.discarded++
-				w.limited = w.limited || queue // or somebody has deleted the device since it was found, and that's no limit
-				continue
-			}
-			w.waiting++
-			if _, err = w.Exec(ctx, `INSERT INTO signin_waiting VALUES($1,$2,$3,$4,$5,$6,$7)`, w.org, w.server, r.MAC, w.now.Add(day), r.Number, ticks(r.At), r); err != nil {
-				return err
+			if queue {
+				later = append(later, r)
+			} else {
+				w.discarded += r.total() // somebody has deleted the device since it was found, and that's no limit
 			}
 			continue
 		}
@@ -484,14 +480,14 @@ func (w *writer) batch(ctx context.Context, records []Record, holders map[string
 		k := dayKey{d, r.Policy}
 		g := byDay[k]
 		if g == nil {
-			g = &group{first: r.At, latest: r, exists: seen[r.Policy]}
+			g = &group{first: r.since(), latest: r, exists: seen[r.Policy]}
 			seen[r.Policy] = true
 			byDay[k] = g
 			groups = append(groups, g)
 		}
-		g.total++
-		if r.At.Before(g.first) {
-			g.first = r.At
+		g.total += r.total()
+		if r.since().Before(g.first) {
+			g.first = r.since()
 		}
 		if ticks(r.At) > ticks(g.latest.At) || ticks(r.At) == ticks(g.latest.At) && r.Number > g.latest.Number {
 			g.latest = r
@@ -510,6 +506,9 @@ func (w *writer) batch(ctx context.Context, records []Record, holders map[string
 		return err
 	}
 	if err := w.wait(ctx, unknown); err != nil {
+		return err
+	}
+	if err := w.waitForDevice(ctx, later); err != nil {
 		return err
 	}
 	if len(missing) == 0 {

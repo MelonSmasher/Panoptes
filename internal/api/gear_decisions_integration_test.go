@@ -426,6 +426,10 @@ func TestIntegrationNetworkDecisionAnotherEye(t *testing.T) {
 	if got := y.one(`SELECT poller_eye_id || ' ' || (s.login_id = $2) FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id) WHERE d.infrastructure_device_id = $1`, found, y.login); got != "west true" {
 		t.Errorf("after it was left alone and looked at again: %s", got)
 	}
+	// And it still goes by who uses which login there.
+	if network = call(t, y.s.ListManagementNetworks, &apiv1.ListManagementNetworksRequest{}).GetNetworks()[0]; len(network.GetBecause()) == 0 {
+		t.Error("it's a network like any other now")
+	}
 }
 
 // In the hour after a restore, a decision about one device is only about that one. Neither do the others wait for a press after it, nor does the
@@ -782,6 +786,141 @@ func TestIntegrationNetworkDecisionNeedsAPerson(t *testing.T) {
 	is("only listed", "10.0.0.4", true, false)
 	if why := y.gear("10.0.0.4").GetWhy(); why != "" {
 		t.Errorf("where gear is only listed, it says %q", why)
+	}
+}
+
+// While a network is left alone, its eye can move away. Looking there again takes one that gets there, and doesn't put the other one back.
+func TestIntegrationNetworkDecisionAgainWithAnotherEye(t *testing.T) {
+	t.Parallel()
+	y := newYard(t)
+	alone := func(on bool) *apiv1.ManagementNetwork {
+		return call(t, y.s.LeaveManagementNetworkAlone, &apiv1.LeaveManagementNetworkAloneRequest{ManagementNetworkId: y.id, Alone: on}).GetNetwork()
+	}
+	alone(true)
+	y.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'west', 'hq', 'West', 'lan')`)
+	y.enrolled("acme", "west")
+	y.exec(`UPDATE eye_keys SET approved = true`)
+	y.exec(`UPDATE eye_keys SET revoked_at = now() WHERE eye_id = 'east'`)
+	if got := alone(false).GetSettings().GetEyeIds(); !slices.Equal(got, []string{"west"}) {
+		t.Errorf("looked at again by %v", got)
+	}
+	// An older version has shown it without a login, and somebody has entered the same one.
+	alone(true)
+	y.exec(`INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', $1, $2, 0)`, y.id, y.login)
+	if got := alone(false).GetSettings().GetLoginIds(); !slices.Equal(got, []string{y.login}) {
+		t.Errorf("looked at again with %v", got)
+	}
+}
+
+// A network that's left alone isn't made again around what was set up by hand there, also if an older version has deleted it meanwhile.
+func TestIntegrationNetworkDecisionDeletedElsewhere(t *testing.T) {
+	t.Parallel()
+	y := aloneYard(t)
+	y.hasRange("10.0.0.0/24")
+	y.byHand("sw-one", "10.0.0.1", y.sharedGear(), true)
+	y.tend()
+	id := call(t, y.s.ListManagementNetworks, &apiv1.ListManagementNetworksRequest{}).GetNetworks()[0].GetManagementNetworkId()
+	call(t, y.s.LeaveManagementNetworkAlone, &apiv1.LeaveManagementNetworkAloneRequest{ManagementNetworkId: id, Alone: true})
+	y.exec(`DELETE FROM management_networks`)
+	y.tend()
+	y.are("after an older version has deleted it")
+}
+
+// What was left out by its address, because nobody sees its MAC address, still is once its network has become two.
+func TestIntegrationNetworkDecisionLeftOutAfterASplit(t *testing.T) {
+	t.Parallel()
+	y := aloneYard(t)
+	y.hasRange("10.0.0.0/22")
+	y.byHand("sw-one", "10.0.0.1", y.sharedGear(), true)
+	y.byHand("sw-two", "10.0.1.1", y.sharedGear(), true)
+	y.tend()
+	y.exec(`INSERT INTO gear_choices (org_id, management_network_id, about, ip, wanted, chosen_at, chosen_by) SELECT 'acme', management_network_id, ip, ip::inet, 'leave', $1, 'x' FROM management_networks, unnest(ARRAY['10.0.0.9', '10.0.1.9']) ip`, y.clock.now())
+	for _, n := range []int{5, 6} {
+		ip := fmt.Sprintf("10.0.%d.%d", n-5, n)
+		y.there(n, ip, true)
+		y.answers(ip, engineNo(n))
+	}
+	y.tend()
+	y.tries("before the split", "10.0.0.5", "10.0.1.6")
+	y.ends("10.0.0.5", "refused")
+	y.ends("10.0.1.6", "refused")
+	y.clock.advance(time.Hour)
+	y.answers("10.0.0.5", engineNo(5))
+	y.answers("10.0.1.6", engineNo(6))
+	y.exec(`UPDATE ranges SET cidr = '10.0.0.0/24' WHERE cidr = '10.0.0.0/22'`)
+	y.hasRange("10.0.1.0/24")
+	y.tend()
+	y.tries("after the split, nobody who has refused it gets it again")
+	y.are("after the split", "10.0.0.0/24 with Gear because of sw-one", "10.0.1.0/24 with Gear because of sw-two")
+	if got := y.one(`SELECT coalesce(string_agg(about, ' '), '') FROM gear_choices c JOIN management_networks m USING (org_id, management_network_id) WHERE m.cidr = '10.0.1.0/24'`); got != "10.0.1.9" {
+		t.Errorf("in the new network, %q is left out", got)
+	}
+}
+
+// One that has refused every login is tried again after a day, and then once a week. It still needs a person, and people hear of it once.
+func TestIntegrationNetworkDecisionTriedAgain(t *testing.T) {
+	t.Parallel()
+	for how, times := range map[string]int{"refused": 1, "silent": maxSilent} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			y := newYard(t)
+			y.exec(`UPDATE management_networks SET goes_on = true, reads_since = $1`, y.clock.now())
+			y.there(2, "10.0.0.2", true)
+			y.answers("10.0.0.2", engineNo(2))
+			later := func(d time.Duration) {
+				y.clock.advance(d)
+				y.answers("10.0.0.2", engineNo(2))
+				y.tend()
+			}
+			y.tend()
+			for n := range times {
+				if n > 0 {
+					later(10 * time.Minute)
+				}
+				y.tries(fmt.Sprintf("try %d", n+1), "10.0.0.2")
+				y.ends("10.0.0.2", how)
+			}
+			later(silentAgain - time.Hour)
+			y.tries("before a day is over")
+			if g := y.gear("10.0.0.2"); !g.GetNeedsPerson() || g.GetNextTryAt() == nil {
+				t.Errorf("before a day is over: %v", g)
+			}
+			later(2 * time.Hour)
+			y.tries("after a day", "10.0.0.2")
+			y.ends("10.0.0.2", how)
+			later(stillSilent - time.Hour)
+			y.tries("before a week is over")
+			later(2 * time.Hour)
+			y.tries("after a week", "10.0.0.2")
+			// It ended while the clock was a month ahead, and that's set right since. Nobody waits for that month.
+			y.ends("10.0.0.2", how)
+			y.exec(`UPDATE gear_tries SET ended_at = ended_at + interval '30 days', made_at = made_at + interval '30 days'`)
+			later(time.Hour)
+			y.tries("after the clock was set right", "10.0.0.2")
+			y.again() // the session is over by now
+			if q := y.questions(); !slices.Equal(q, []string{"refused"}) {
+				t.Errorf("people were asked %v", q)
+			}
+		})
+	}
+}
+
+// Of two eyes, the one that has the network as a range gets there, whatever they're called.
+func TestIntegrationNetworkDecisionWhichEye(t *testing.T) {
+	t.Parallel()
+	y := aloneYard(t)
+	y.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'west', 'hq', 'West', 'lan')`)
+	y.enrolled("acme", "west")
+	y.exec(`UPDATE eye_keys SET approved = true`)
+	y.exec(`INSERT INTO ranges (org_id, range_id, eye_id, site_id, address_space_id, kind, cidr, anchor) VALUES ('acme', 'behind', 'west', 'hq', 'lan', 'routed', '10.7.0.0/16', '10.7.0.1')`)
+	req := &apiv1.AddManagementNetworksRequest{Login: &apiv1.AddManagementNetworksRequest_LoginId{LoginId: y.login}, Networks: []*apiv1.AddManagementNetworksRequest_Network{{Cidr: "10.7.3.0/24", AddressSpaceId: "lan"}, {Cidr: "10.8.3.0/24", AddressSpaceId: "lan"}}}
+	for i, want := range []string{"west", "east"} {
+		if got := call(t, y.s.AddManagementNetworks, req).GetNetworks()[i].GetSettings().GetEyeIds(); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s is read by %v, want %s", req.GetNetworks()[i].GetCidr(), got, want)
+		}
+		if i == 0 {
+			y.exec(`DELETE FROM management_networks`)
+		}
 	}
 }
 

@@ -22,16 +22,15 @@ async function withNetworks(some: { more?: Partial<ManagementNetwork>; list: Gea
   const sample = createSampleSettings();
   const login = await sample.createLogin("Office switches", v3);
   const online = (await sample.switches()).find((s) => s.state === "ok")!;
-  for (const { list } of some) {
-    for (const g of list.all) {
-      if (g.state === "read" && !g.record) g.record = { id: online.id, name: g.name };
-    }
-  }
+  // Each is a device of its own, because one that's in many networks counts once.
+  const read = some.flatMap(({ list }) => list.all).filter((g) => g.state === "read" && !g.record);
+  const devices = read.map((_, i) => ({ ...online, id: i === 0 ? online.id : `${online.id}-${i}` }));
+  read.forEach((g, i) => (g.record = { id: devices[i]!.id, name: g.name }));
   const networks = some.map(({ more }, i): ManagementNetwork => ({
     id: `n${i}`, settings: { cidr: i === 0 ? "192.0.2.0/24" : `10.0.${i}.0/24`, spaceId: "s", siteId: "", loginIds: [login.id], eyeIds: ["e"] }, space: { id: "s", name: "main" }, site: { id: "x", name: "Office" },
     logins: [{ id: login.id, name: login.name }], eyes: [{ id: "e", name: "eye-office" }], because: [], since: new Date(), ...more,
   }));
-  return { ...sample, managementNetworks: async () => networks, gear: async (id: string) => some[Number(id.slice(1))]!.list, allGear: async () => Object.fromEntries(some.map(({ list }, i) => [`n${i}`, { all: list.all, more: list.more, isPaused: list.paused.length > 0 }])), ...api };
+  return { ...sample, switches: async (signal?: AbortSignal) => [...(await sample.switches(signal)), ...devices.slice(1)], managementNetworks: async () => networks, gear: async (id: string) => some[Number(id.slice(1))]!.list, allGear: async () => Object.fromEntries(some.map(({ list }, i) => [`n${i}`, { all: list.all, more: list.more, isPaused: list.paused.length > 0 }])), ...api };
 }
 
 test("the empty page is the form, and saving it is all that it takes", async () => {
@@ -39,7 +38,7 @@ test("the empty page is the form, and saving it is all that it takes", async () 
   const sample = createSampleSettings();
   const gone = new Set((await sample.switches()).map((s) => s.id));
   const addNetworks = vi.fn(sample.addNetworks);
-  renderSettings("/settings/switches", { api: { ...sample, addNetworks, switches: async (signal) => (await sample.switches(signal)).filter((s) => !gone.has(s.id)) } });
+  renderSettings("/settings/switches", { api: { ...sample, addNetworks, switches: async (signal?: AbortSignal) => (await sample.switches(signal)).filter((s) => !gone.has(s.id)) } });
   // It begins with the login. Nobody has to say what they are, and the steps come after what they need.
   const first = await screen.findByLabelText("Passphrase for authentication");
   const steps = screen.getByLabelText<HTMLSelectElement>("Show the steps for");
@@ -519,6 +518,29 @@ test("the page has one button that stands out", async () => {
   expect(own!.textContent).toBe("Add networks");
   expect(others.map((b) => b.closest(".section--part"))).not.toContain(null);
   expect(others.map((b) => b.textContent)).toEqual(expect.arrayContaining(["Add a single one ", "Add a login "]));
+});
+
+test("whoever adds a network that's left alone hears that, and not that gear is looked for there", async () => {
+  const user = userEvent.setup();
+  const api = await withNetworks([{ list: listOf([]), more: { space: { id: "aspace_main", name: "main" }, settings: { cidr: "198.51.100.0/24", spaceId: "aspace_main", siteId: "", loginIds: [], eyeIds: ["e"] }, leftAloneAt: new Date() } }]);
+  renderSettings("/settings/switches/find", { api });
+  await user.type(await screen.findByLabelText(/^Others|^Networks/), "198.51.100.0/24");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect((await screen.findByRole("alert")).textContent).toContain('198.51.100.0/24 is left alone. Choose "Look for gear here again" next to it.');
+});
+
+test("a router that fails in many networks is one that needs a look", async () => {
+  const core = () => one(1, "refused", { record: { id: "core", name: "core" } });
+  renderSettings("/settings/switches", { api: await withNetworks([{ list: listOf([core()]) }, { list: listOf([core()]) }, { list: listOf([core()]) }]) });
+  await screen.findByRole("heading", { level: 2, name: "1 needs a look" });
+});
+
+test("having something tried again says that it's being looked at, wherever its line goes", async () => {
+  const user = userEvent.setup();
+  const readGear = vi.fn(async () => ({ reading: 1, changed: [] as Gear[] }));
+  renderSettings("/settings/switches", { api: await withNetworks([{ list: listOf([one(1, "refused", { key: "k1", nextTry: new Date(Date.now() + 86_400_000), needsPerson: true })]) }], { readGear }) });
+  await user.click(await screen.findByRole("button", { name: "Try it again sw-1" }));
+  expect((await screen.findByText("sw-1 is being looked at.")).closest("[role=status]")).toBeTruthy();
 });
 
 test.each(["leaves it alone", "deletes it"])("a network that's being edited stays there when somebody else %s", async (what) => {

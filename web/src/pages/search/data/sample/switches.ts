@@ -1,5 +1,5 @@
 import { sampleSignIns } from "../../../../api/whoseSample";
-import type { Brief, Connected, ConnectedDevice, Location, SwitchPort, SwitchPorts } from "../network";
+import type { Brief, Connected, ConnectedDevice, Location, PluggedIn, SwitchPort, SwitchPorts } from "../network";
 import type { Named } from "../types";
 import { says, type SampleDevice } from "./devices";
 
@@ -55,6 +55,16 @@ export function connectedTo(ap: SampleDevice, devices: SampleDevice[], ports: Ma
     .filter((d) => now - d.lastSeen.getTime() < 7 * day)
     .sort((a, b) => b.lastSeen.getTime() - a.lastSeen.getTime());
   return { places: [{ at: place.at, read: ports.get(place.at.device.id)?.hostsRead, own: false, others: [] }], now: here, nowCount: here.length, lately: left, latelyCount: left.length };
+}
+
+/** As the server works it out, for a port with one neighbor at most. */
+export function pluggedInOf({ neighbors: [n], leadsTo, role, attached, attachedCount }: SwitchPort): PluggedIn | undefined {
+  const read = n?.device?.device ?? leadsTo;
+  const announced = n?.name && n.capabilities.some((c) => ["bridge", "router", "telephone", "wlan_access_point"].includes(c)) ? { id: "", name: n.name } : undefined;
+  const device = read ?? n?.known ?? announced;
+  if (!device) return undefined;
+  const itself = attached.some((a) => a.current && (a.device.id ? a.device.id === device.id : a.mac === n?.mac));
+  return { device, read: read !== undefined, behind: role === "uplink" ? 0 : attachedCount - Number(itself) };
 }
 
 /**
@@ -197,7 +207,7 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
         plan.site === "Office" ? { id: 4001, name: "xlink", addresses: [{ address: "198.51.100.18/29", down: false }] } : { id: 4001, name: "dock-link", addresses: [{ address: "203.0.113.250/30", down: false }] },
       ],
       powerUnits: Array.from({ length: Math.ceil(plan.ports / 48) }, (_, i) => ({ unit: i + 1, used: 210 - i * 130, capacity: 740 })),
-      ports: [...all, link, port(uplink(plan.ports).replace(/.$/, (n) => (n === "1" ? "2" : "1"))), port(`Vlan${plan.vlan}`, { physical: false, status: "up", role: undefined })],
+      ports: [...all, link, port(uplink(plan.ports).replace(/.$/, (n) => (n === "1" ? "2" : "1"))), port(`Vlan${plan.vlan}`, { physical: false, status: "up", role: undefined })].map((p) => ({ ...p, pluggedIn: pluggedInOf(p) })),
     });
     const [first] = devices.filter((d) => d.site?.name === plan.site);
     const eye = first!.bindings[0]!.reports[0]!.eye;

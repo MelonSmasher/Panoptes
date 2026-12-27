@@ -239,6 +239,16 @@ export interface SwitchVlan {
   addresses: { address: string; /** Its interface isn't up. */ down: boolean }[];
 }
 
+/** What's in a port itself, by what it announces: an access point, a switch, or a telephone with a computer on it. */
+export interface PluggedIn {
+  /** The ID is empty if nobody knows more than the name that it announces. */
+  device: Named;
+  /** An eye reads it, so it has ports of its own to show. */
+  read: boolean;
+  /** How many others there are now. It's 0 for an uplink: everybody is behind that. */
+  behind: number;
+}
+
 export interface SwitchPort {
   name: string;
   description: string;
@@ -268,6 +278,8 @@ export interface SwitchPort {
   /** As in PortRef. */
   crowded?: boolean;
   neighbors: Neighbor[];
+  /** Not set if nobody can tell. Then what's attached can be plugged in there itself. */
+  pluggedIn?: PluggedIn;
   /** What's plugged in there now comes first. The server stops after a few. */
   attached: Attached[];
   attachedCount: number;

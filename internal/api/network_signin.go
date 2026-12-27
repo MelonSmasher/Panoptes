@@ -100,7 +100,7 @@ func tooManySignIns(err error) error {
 
 func (s networkSignInService) ListSignInServers(ctx context.Context, _ *connect.Request[apiv1.ListSignInServersRequest]) (*connect.Response[apiv1.ListSignInServersResponse], error) {
 	rows, err := s.pool.Query(ctx, `SELECT s.server_id,s.name,s.silent,s.revoked,s.clock_ahead_at,CASE WHEN s.limited_at>=now()-interval '1 day' THEN s.limited_at END,s.heard,s.oldest,s.received,s.stored,s.refused,
- (SELECT count(*) FROM signin_waiting w WHERE w.org_id=s.org_id AND w.server_id=s.server_id AND expires>now()),
+ (SELECT coalesce(sum(coalesce((w.record->>'Times')::bigint,1)),0)::bigint FROM signin_waiting w WHERE w.org_id=s.org_id AND w.server_id=s.server_id AND expires>now()),
  -- Those since the last run aren't in signin_seen yet, and for a new server that's all of them.
  (SELECT count(DISTINCT m.device_id) FROM (SELECT mac FROM signin_seen WHERE org_id=$1 AND server_id=s.server_id AND kind<>'hint'
   UNION SELECT mac FROM signin_days WHERE org_id=$1 AND server_id=s.server_id AND kind<>'hint'

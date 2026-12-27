@@ -323,6 +323,51 @@ func TestCompaniesAreRegistered(t *testing.T) {
 	}
 }
 
+// Nobody updates OpenSSH on an access point by itself. On a computer they do, whatever it's there for.
+func TestFirmwareOf(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		typ, maker string
+		probably   bool
+		system     string
+		want       Comes
+	}{
+		"a printer of a company that sold computers":         {"printer", "Toshiba", false, "", WithFirmware},
+		"a computer of the same company":                     {"general purpose", "Toshiba", false, "", NoFirmware},
+		"a camera of nobody's":                               {"webcam", "", false, "", WithFirmware},
+		"a camera that's a Raspberry Pi":                     {"webcam", "Raspberry Pi", false, "", NoFirmware},
+		"a camera with Debian":                               {"webcam", "", false, "debian", NoFirmware},
+		"a camera with some Linux":                           {"webcam", "", false, "linux", WithFirmware},
+		"an access point with OpenWrt":                       {"WAP", "Extreme Networks", false, "openwrt", NoFirmware},
+		"by its maker, whatever it is":                       {"", "Extreme Networks", false, "exos", WithFirmware},
+		"by its maker, which is probable":                    {"", "Extreme Networks", true, "", WithFirmware},
+		"a computer, if the maker is only probable":          {"general purpose", "Extreme Networks", true, "", NoFirmware},
+		"what looks like a computer, and the maker is known": {"general purpose", "Extreme Networks", false, "", WithFirmware},
+		"an access point, whoever has probably made it":      {"WAP", "Dell", true, "", WithFirmware},
+		"a router that's a computer":                         {"router", "Dell", false, "", NoFirmware},
+		"a router of a network company":                      {"router", "Extreme Networks", true, "", WithFirmware},
+		"a firewall of nobody's":                             {"firewall", "", false, "", NoFirmware},
+		"storage":                                            {"storage-misc", "", false, "", MaybeWithFirmware},
+		"storage of a company that makes only that":          {"storage-misc", "Synology", false, "dsm", MaybeWithFirmware},
+		"storage that's a server":                            {"storage-misc", "Dell", false, "ubuntu", NoFirmware},
+		"nothing is known":                                   {"", "", false, "", NoFirmware},
+	} {
+		if got := FirmwareOf(tt.typ, tt.maker, tt.probably, tt.system); got != tt.want {
+			t.Errorf("%s: %d, want %d", name, got, tt.want)
+		}
+	}
+	for _, typ := range withFirmware {
+		if known, ok := ParseType(typ); !ok || known != typ {
+			t.Errorf("there's no type %q", typ)
+		}
+	}
+	for _, key := range withPackages {
+		if SystemName(key) == "" {
+			t.Errorf("there's no system %q", key)
+		}
+	}
+}
+
 // On a computer, a distribution's software is on it because somebody has installed that. On a switch, it's the maker's.
 func TestMakesAppliances(t *testing.T) {
 	t.Parallel()

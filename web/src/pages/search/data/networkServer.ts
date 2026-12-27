@@ -6,6 +6,7 @@ import {
   type Device_Location,
   type Device_OwnWifi,
   type GetSwitchResponse,
+  type GetSwitchResponse_PluggedIn,
   type ListConnectedResponse,
   type ListConnectedResponse_Connected,
   type ListWaitingAddressesResponse,
@@ -130,6 +131,9 @@ const stpPortStates = new Set<t.PortStpState>(["disabled", "blocking", "listenin
 
 const portStpState = (state: string): t.PortStpState => (stpPortStates.has(state as t.PortStpState) ? (state as t.PortStpState) : "unknown");
 
+/** The same on a switch's own page and in the list of all ports. */
+export const pluggedIn = (from?: GetSwitchResponse_PluggedIn): t.PluggedIn | undefined => from && { device: named(from.device), read: from.read, behind: from.behind };
+
 export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
   name: from.systemName,
   description: from.description,
@@ -169,6 +173,7 @@ export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
     leadsOn: p.leadsOn,
     crowded: p.crowded,
     neighbors: p.neighbors.map(neighbor),
+    pluggedIn: pluggedIn(p.pluggedIn),
     attached: p.attached.map(({ device, about, mac, vlan, current, lastSeenAt, somewhereBehind }) => ({ device: named(device), about: brief(about), mac, vlan, current, lastSeen: date(lastSeenAt), ...(somewhereBehind && { somewhereBehind }) })),
     attachedCount: p.attachedCount,
     spanningTree: p.spanningTree?.state

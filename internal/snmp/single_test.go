@@ -231,7 +231,7 @@ func TestSingleSequencePersistedBeforeReadAndStopsOnRollback(t *testing.T) {
 			Set("1.3.6.1.2.1.33.1.4.1.0", snmptest.Int(3))
 		ag := testSingleAgentV3(t, v, engine)
 
-		// Verify the sequence number is already persisted on disk BEFORE the first SNMP packet arrives!
+		// Verify that the disk says that this number can have been used, BEFORE the first SNMP packet arrives!
 		var sawSeqOnWire uint64
 		var once sync.Once
 		ag.SetFaults(func(_ snmptest.Request, _ *snmptest.Reply) {
@@ -272,8 +272,8 @@ func TestSingleSequencePersistedBeforeReadAndStopsOnRollback(t *testing.T) {
 		if s1 := <-got; s1 < 1 {
 			t.Fatalf("first seq = %d, want >= 1", s1)
 		} else {
-			if sawSeqOnWire != s1 {
-				t.Errorf("sequence on disk before first SNMP packet = %d, want %d", sawSeqOnWire, s1)
+			if sawSeqOnWire < s1 {
+				t.Errorf("sequence on disk before first SNMP packet = %d, want %d or more", sawSeqOnWire, s1)
 			}
 			if s2 := <-got; s2 <= s1 {
 				t.Fatalf("second seq = %d <= first %d", s2, s1)
@@ -728,7 +728,7 @@ func TestSingleSequenceRecovery(t *testing.T) {
 		})
 	})
 
-	t.Run("full disk skips one read and recovers without halting", func(t *testing.T) {
+	t.Run("full disk only stops reading once nothing is reserved, and it recovers without halting", func(t *testing.T) {
 		dir := t.TempDir()
 		stateFile := filepath.Join(dir, "single.json")
 		synctest.Test(t, func(t *testing.T) {
@@ -736,7 +736,7 @@ func TestSingleSequenceRecovery(t *testing.T) {
 				Set("1.3.6.1.2.1.1.3.0", snmptest.Ticks(1000)).
 				Set("1.3.6.1.2.1.33.1.4.1.0", snmptest.Int(3))
 			ag := testSingleAgentV3(t, v, engine)
-			got := make(chan uint64, 10)
+			got := make(chan uint64, 100)
 			d := testSingleDeviceV3("dev-1", "gen-disk", enrollv1.SingleDevice_KIND_UPS, nil)
 
 			p, err := NewSinglePoller(SingleOptions{
@@ -759,11 +759,27 @@ func TestSingleSequenceRecovery(t *testing.T) {
 			if err := os.MkdirAll(filepath.Join(stateFile, "block"), 0o700); err != nil {
 				t.Fatal(err)
 			}
+			time.Sleep(30 * time.Minute)
+			if n := len(got); n < 28 {
+				t.Errorf("it was read %d times in half an hour, although an hour's numbers are reserved", n)
+			}
+			time.Sleep(31 * time.Minute)
+			synctest.Wait()
 			reqsBefore := len(ag.Requests())
-			time.Sleep(75 * time.Second)
+			time.Sleep(5 * time.Minute)
 			synctest.Wait()
 			if len(ag.Requests()) != reqsBefore {
 				t.Errorf("sent %d SNMP requests while sequence could not be persisted", len(ag.Requests())-reqsBefore)
+			}
+			if why := p.Stopped()["dev-1"]; !strings.Contains(why, "disk is full") {
+				t.Errorf("people hear %q", why)
+			}
+			for len(got) > 0 {
+				s := <-got
+				if s <= s1 {
+					t.Fatalf("seq=%d after %d", s, s1)
+				}
+				s1 = s
 			}
 
 			// Restore writability -> must resume on the next interval without halting or restarting!

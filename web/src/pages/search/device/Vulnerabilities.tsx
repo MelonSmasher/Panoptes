@@ -194,7 +194,7 @@ function Groups({ groups, counts, details }: GroupsProps) {
       const said = caveatsOfAll(g.vulnerabilities, counts);
       const unnamed = (g.update?.vulnerabilities ?? 0) - g.vulnerabilities.length;
       return (
-        <section className="software" key={`${g.product} ${g.version} ${g.ports.join()}`}>
+        <section className="software" key={`${g.parts?.join() ?? `${g.product} ${g.version}`} ${g.ports.join()}`}>
           <WhatToUpdate software={g} caveats={said} />
           {g.vulnerabilities.length > 0 && (
             <VulnerabilityTable label={titleOf(g)} vulnerabilities={g.vulnerabilities} asked={g === first ? asked : undefined} unnamed={unnamed} open={(v) => details(v, said)} />

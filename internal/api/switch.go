@@ -452,6 +452,9 @@ func (s *Server) ports(ctx context.Context, orgID, polledID string, stpFresh boo
 	}); err != nil {
 		return fmt.Errorf("reading what's on a switch's ports: %w", err)
 	}
+	if err := s.pluggedIn(ctx, s.pool, orgID, map[string]map[string]*apiv1.GetSwitchResponse_Port{polledID: byName}); err != nil {
+		return err
+	}
 	all := make([]onSwitch, len(resp.GetPorts()))
 	var ids []string
 	for i, p := range resp.GetPorts() {

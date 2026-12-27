@@ -136,6 +136,21 @@ var patch = regexp.MustCompile(`^p\d+$`)
 
 var openSSH = cpe.Product{Vendor: "openbsd", Name: "openssh"}
 
+// ofFirmware are those of elsewhere that only makers of devices build in.
+var ofFirmware = []cpe.Product{{Vendor: "allegrosoft", Name: "rompager"}, {Vendor: "embedthis", Name: "goahead"}}
+
+// Installed reports whether people install software by itself wherever it is, also on storage, so that no firmware brings it: Grafana, or
+// Jenkins. cpe is its name, as in a Match.
+func Installed(name string) bool {
+	n, err := cpe.Parse(name)
+	if err != nil {
+		return false
+	}
+	p := n.Key().Canonical()
+	_, own := elsewhere[p]
+	return (own || only[p] != nil) && !slices.Contains(ofFirmware, p)
+}
+
 // fromElsewhere reports whether no distribution can have built this.
 func (n name) fromElsewhere(banner string) bool {
 	p := n.Key().Canonical()

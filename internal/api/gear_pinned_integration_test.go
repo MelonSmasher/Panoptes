@@ -515,6 +515,7 @@ func TestIntegrationATickIsForWhoWasThere(t *testing.T) {
 // The same for a device that's read at another address by now, whoever has moved it.
 func TestIntegrationATickEndsWithAMove(t *testing.T) {
 	t.Parallel()
+	const stranger = "\x80\x00\x00\x09\x01\x0a\x00\x00\x01" // Cisco's number, so it's in the list
 	for name, test := range map[string]struct {
 		byHand, since, leave bool
 		tried                []string
@@ -537,7 +538,7 @@ func TestIntegrationATickEndsWithAMove(t *testing.T) {
 			y.answered()
 			y.clock.advance(3 * time.Hour)
 			if test.since {
-				y.exec(`UPDATE gear_choices SET chosen_at = $1`, y.clock.now())
+				y.exec(`UPDATE gear_choices SET chosen_at = $1, engine_id = $2`, y.clock.now(), []byte(stranger)) // it's for who answers there then
 				y.clock.advance(time.Minute)
 			}
 			if test.byHand {
@@ -560,7 +561,7 @@ func TestIntegrationATickEndsWithAMove(t *testing.T) {
 			// Until the next reading, it still lists its old address, and nobody else is looked at there.
 			y.exec(`UPDATE infrastructure_addresses SET ip = $1`, homeOf(5))
 			y.there(9, homeOf(1), false)
-			y.answers(homeOf(1), "\x80\x00\x00\x09\x01\x0a\x00\x00\x01") // Cisco's number, so it's in the list
+			y.answers(homeOf(1), stranger)
 			y.tend()
 			y.tries(name, test.tried...)
 			if left := y.one(`SELECT count(*)::text FROM gear_choices WHERE wanted = 'leave' AND mac IS NULL`); (left == "1") != test.leave {

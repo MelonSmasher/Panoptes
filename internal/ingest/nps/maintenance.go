@@ -85,7 +85,7 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 				if err != nil {
 					return err
 				}
-				records, err := pgx.CollectRows(rows, pgx.RowTo[Record])
+				records, err := pgx.CollectRows(rows, scanWaiting)
 				if err != nil {
 					return err
 				}

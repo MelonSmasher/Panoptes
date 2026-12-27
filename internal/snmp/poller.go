@@ -185,7 +185,8 @@ func (p *Poller) recall(file string) {
 	p.load.calm, p.load.busy = p.holds.lately()
 }
 
-// Back has everything read now that couldn't be because nothing could be sent.
+// Back has everything read now that couldn't be because nothing could be sent. A device that's just being tried may only find out after this that
+// nothing can be sent, and then it's tried again at once: see failed.
 func (p *Poller) Back() {
 	p.mu.Lock()
 	all := slices.Collect(maps.Values(p.devices))
@@ -193,6 +194,7 @@ func (p *Poller) Back() {
 	for _, d := range all {
 		d.mu.Lock()
 		waits := d.failure.GetCode() == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE
+		d.back = d.running
 		d.mu.Unlock()
 		if waits {
 			d.recovered()
@@ -487,6 +489,7 @@ type polled struct {
 	enterprise    uint32  // IANA Private Enterprise Number from sysObjectID, or 0
 	enterpriseSet bool
 	running       bool
+	back          bool // whether the eye came back since it runs
 	jobs          map[envelopev1.Method]*job
 	failures      int // in a row
 	failure       *envelopev1.SnapshotError
@@ -879,7 +882,7 @@ func (d *polled) fdbDue() time.Time {
 // readDue runs all methods that are due, in one session.
 func (d *polled) readDue(ctx context.Context) {
 	d.mu.Lock()
-	d.running = true
+	d.running, d.back = true, false
 	d.mu.Unlock()
 	defer func() {
 		d.mu.Lock()
@@ -1602,6 +1605,10 @@ func (d *polled) failed(err error, now time.Time) {
 	}
 	d.failures++
 	d.retry = now.Add(backOff(first, last, d.failures))
+	if d.back && d.failure.Code == envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_NO_ROUTE {
+		d.retry = now // that was before the eye came back
+	}
+	d.back = false
 	switch {
 	case d.changing():
 		d.poller.ledger.keep(d.device.ID)

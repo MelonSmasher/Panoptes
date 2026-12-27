@@ -309,8 +309,9 @@ func TestIntegrationSignInLimits(t *testing.T) {
 	c := a
 	c.MAC = "02:00:5e:00:53:04"
 	c.Number = 3
-	d := c
+	d := c // somebody else, or it would be added to the one before
 	d.Number++
+	d.SID += "1"
 	if result, err := Import(ctx, pool, "one", post(t, a, b, c, d), now); err != nil || result.Accepted != 4 {
 		t.Fatal(result, err)
 	}

@@ -114,7 +114,7 @@ func TestVersionsInAddresses(t *testing.T) {
 		// The numbers are the page's own, a wish, or a hash.
 		"/js/jquery.min.js?v=3.6.0": "jQuery", "/js/jquery.min.js?20240101": "jQuery", "/v2.1.0/js/jquery.min.js": "jQuery", "https://files.example.com/jquery@3/dist/jquery.js": "jQuery", "https://files.example.com/npm/jquery@3.6/dist/jquery.js": "jQuery",
 		"/assets/jquery-0123456789abcdef0123456789abcdef.js": "jQuery", "/js/jquery.min.0a1b2c3d.js": "jQuery",
-		"/js/jquery-ui.min.js": "jQuery", "/jquery": "", "/jquery.min.js/other": "", "/js/jquery.php": "", "/js/notjquery-3.6.0.js": "",
+		"/js/jquery-ui.min.js": "jQuery, jQuery UI", "/jquery": "", "/jquery.min.js/other": "", "/js/jquery.php": "", "/js/notjquery-3.6.0.js": "",
 		"/js/jquery-3.6.0.min.js" + strings.Repeat("x", maxAddress): "", "/" + strings.Repeat("x", maxAddress) + "/jquery-3.6.0.min.js": "", // nobody has files as far down as that
 	} {
 		if got := strings.Join(words(Default().Of(&Page{HTML: `<script src="` + address + `"></script>`})), ", "); got != want {

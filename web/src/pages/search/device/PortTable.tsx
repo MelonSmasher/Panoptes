@@ -8,7 +8,6 @@ import { Untrusted } from "../../../text/Untrusted";
 import { allVlans, paceWords, vlanWords } from "../../ports/words";
 import type { Attached, SwitchPort } from "../data/network";
 import { Ago } from "../parts/Ago";
-import { type OtherEnd, otherEnds } from "../parts/otherEnds";
 import { Pivot } from "../parts/Pivot";
 import { onOrBehind, onPort } from "../parts/ports";
 import type { Trouble } from "../parts/trouble";
@@ -96,47 +95,39 @@ const Host = ({ of: { device, mac } }: { of: Attached }) =>
     <Pivot filter="mac" value={mac} />
   );
 
-/** An access point that no eye reads, and that only says that it's there. */
-function accessPointOn({ neighbors }: SwitchPort): OtherEnd | undefined {
-  const it = neighbors.find((n) => n.name && n.capabilities.includes("wlan_access_point"));
-  return it && { name: it.known?.name || it.name, port: it.port, id: it.known?.id, read: false };
-}
-
 /** Who's in a port, or where its cable leads. If there's nobody now, it's who was there last. */
 function Who({ id, port }: { id: string; port: SwitchPort }) {
-  const { on, behind, plugged } = onOrBehind(port);
-  const uplink = port.role === "uplink";
-  // What announces itself there is what's plugged in, such as an access point, and the others are behind it.
-  const far = plugged && !uplink ? undefined : (otherEnds(port)[0] ?? accessPointOn(port));
+  const { on, behind, others } = onOrBehind(port);
+  const { pluggedIn: it, neighbors, role } = port;
   // Everybody is behind an uplink, which says nothing about it.
-  const host = uplink ? undefined : (plugged ?? on[0] ?? behind[0]);
-  const others = port.attachedCount - 1;
+  const host = role === "uplink" || it?.behind === 0 ? undefined : it ? others[0] : (on[0] ?? behind[0]);
+  const more = (it?.behind ?? port.attachedCount) - 1;
   const last = port.attached.find((a) => !a.current);
-  const announced = port.neighbors.find((n) => n.name);
+  const announced = neighbors.find((n) => n.name);
   return (
     <span>
-      {far &&
-        (far.id ? (
-          <Link to={`/device/${encodeURIComponent(far.id)}${far.read ? "/network" : ""}`}>
-            <Untrusted text={called(far, "switch")} name />
+      {it &&
+        (it.device.id ? (
+          <Link to={`/device/${encodeURIComponent(it.device.id)}${it.read ? "/network" : ""}`}>
+            <Untrusted text={called(it.device, "device")} name />
           </Link>
         ) : (
-          <Untrusted text={called(far, "switch")} name />
+          <Untrusted text={it.device.name} name />
         ))}
       {host ? (
         <>
-          {far ? <span className="quiet">, behind it </span> : !on[0] && <span className="quiet">Behind it </span>}
+          {it ? <span className="quiet">, behind it </span> : !on[0] && <span className="quiet">Behind it </span>}
           <Host of={host} />
-          {others > 0 && (
+          {more > 0 && (
             <>
               {" and "}
-              <Link to={searchPath(onPort(id, port.name))} aria-label={`${others.toLocaleString("en")} more on ${visible(port.name)}`}>
-                {others.toLocaleString("en")} more
+              <Link to={searchPath(onPort(id, port.name))} aria-label={`${more.toLocaleString("en")} more on ${visible(port.name)}`}>
+                {more.toLocaleString("en")} more
               </Link>
             </>
           )}
         </>
-      ) : far ? null : uplink ? (
+      ) : it ? null : role === "uplink" ? (
         <span className="quiet">Another switch</span>
       ) : announced ? (
         <Untrusted text={announced.name} name />

@@ -619,9 +619,15 @@ func TestIntegrationARefusalHoldsForADay(t *testing.T) {
 		again(y, engineNo(5), 0)
 		y.tries("something is there", ip)
 		y.ends(ip, "refused")
-		for range 3 {
+		again(y, engineNo(5), time.Minute)
+		y.tries("it has turned the login down")
+		// It's an access point like any other, so it's asked again after a day and then once a week. What was there before is asked each day.
+		again(y, engineNo(5), 24*time.Hour)
+		y.tries("the next day", ip)
+		y.ends(ip, "refused")
+		for range 6 {
 			again(y, engineNo(5), 24*time.Hour)
-			y.tries("it has turned the login down")
+			y.tries("within the week")
 		}
 		if got := y.one(`SELECT (out_of_service_at IS NOT NULL)::text FROM infrastructure_devices WHERE infrastructure_device_id=$1`, id); got != "true" {
 			t.Error("something else has brought it back")
@@ -803,9 +809,10 @@ func TestIntegrationItsEngineIsSilentToTheLogin(t *testing.T) {
 		for range 3 {
 			try(y, engineNo(5), ip)
 		}
-		for range 2 {
+		// Like any other access point, it's asked once more after a day, and then once a week.
+		for _, want := range [][]string{{ip}, nil} {
 			y.clock.advance(24 * time.Hour)
-			try(y, engineNo(5))
+			try(y, engineNo(5), want...)
 		}
 		if n := told(y); n != 1 {
 			t.Errorf("people have been told %d times", n)

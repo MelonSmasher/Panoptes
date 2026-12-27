@@ -15,7 +15,7 @@ import { inNetwork } from "./addresses";
 import { useCredentials } from "./Credentials";
 import { guessMany, type KindOfSwitch } from "./kinds";
 import { useReads } from "./Networks";
-import { isOpen, readNetworks, sorted } from "./networks";
+import { isOpen, overlap, readNetworks, sorted } from "./networks";
 import "./find.css";
 
 export function AddNetworks() {
@@ -110,7 +110,10 @@ function Fields({ network, logins, added, likely }: { network: Network; logins: 
           const networks = request(added);
           if (JSON.stringify(networks) !== JSON.stringify(request(original))) throw new Mistake("These networks changed while you were typing. Check the addresses before saving.", "more");
           if (networks.length > 250) throw new Mistake("Save up to 250 networks at a time.", "more");
-          if (networks.length === 0) throw new Mistake("Panoptes looks for gear there already.", "more");
+          if (networks.length === 0) {
+            const wantedToo = [...wanted].flatMap(([spaceId, some]) => added.filter((m) => m.leftAloneAt && m.space.id === spaceId && some.some((n) => overlap(n.cidr, m.settings.cidr))));
+            throw new Mistake(wantedToo[0] ? `${wantedToo[0].settings.cidr} is left alone. Choose "Look for gear here again" next to it.` : "Panoptes looks for gear there already.", "more");
+          }
           const made = await add({ login: loginId === fresh ? { name: field("login").trim() || "Network gear", access: credentials.read(field) } : { id: loginId }, networks });
           void navigate("/settings/switches", { state: { added: made.map((m) => m.id) } });
         }}

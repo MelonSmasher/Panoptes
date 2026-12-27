@@ -291,6 +291,10 @@ func TestIntegrationWhatToUpdateFromTheDistribution(t *testing.T) {
 	if _, err := public.Exec(t.Context(), `UPDATE vuln_distro_fixes SET status = 'fixed', fixed_version = '1:9.6p1-3ubuntu13.10' WHERE release = 'noble' AND cve_id = 'CVE-2024-0003'`); err != nil {
 		t.Fatal(err)
 	}
+	// Whoever names its package has packages, whatever kind of device it is.
+	f.exec(`INSERT INTO device_types (org_id, device_id, type, confidence, rule, reasons, rules_version, decided_at) VALUES ('acme', 'd2', 'WAP', 1, 'x', '[]', 1, now())`)
+	want("on an access point", "[22]: openssh 1:9.6p1-3ubuntu13.10 from Ubuntu, later false, 0 stay of 2")
+	f.exec(`DELETE FROM device_types`)
 	ssh(2222, "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.9")
 	want("both, and another port is further", "[22]: openssh 1:9.6p1-3ubuntu13.10 from Ubuntu, later false, 0 stay of 2", "[2222]: openssh 1:9.6p1-3ubuntu13.10 from Ubuntu, later false, 1 stay of 2")
 
@@ -298,6 +302,58 @@ func TestIntegrationWhatToUpdateFromTheDistribution(t *testing.T) {
 	ssh(22, "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.4+Fips1")
 	ssh(2222, "SSH-2.0-OpenSSH_6.7p1 Debian-5")
 	want("a package that nobody knows, and one without support", "[2222]:   from , later false, 0 stay of 2", "[22]: openssh  from Ubuntu, later false, 0 stay of 2")
+}
+
+// Nobody can install the next version of a web server on a camera. On storage somebody may be able to.
+func TestIntegrationComesWithItsFirmware(t *testing.T) {
+	t.Parallel()
+	f, public := vulnerable(t)
+	api := f.as("acme-member").vulnerabilities()
+	if _, err := public.Exec(t.Context(), `UPDATE vuln_cves SET configurations = '[{"nodes": [{"cpeMatch": [{"vulnerable": true, "criteria": "cpe:2.3:a:example:server:*:*:*:*:*:*:*:*", "versionEndExcluding": "1.6"},
+		{"vulnerable": true, "criteria": "cpe:2.3:a:grafana:grafana:*:*:*:*:*:*:*:*", "versionEndExcluding": "11.2"}]}]}]'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := public.Exec(t.Context(), `INSERT INTO vuln_cve_products (vendor, product, cve_id) SELECT v, p, id FROM (VALUES ('example', 'server'), ('grafana', 'grafana')) x (v, p), unnest('{CVE-2024-0001,CVE-2024-0002}'::text[]) id ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	want := func(what, want string) {
+		t.Helper()
+		var got []string
+		for _, x := range call(t, api.ListDeviceVulnerabilities, &apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d1"}).GetRepairs() {
+			got = append(got, fmt.Sprintf("%v %q of %d", x.GetFirmware(), x.GetAtLeast(), x.GetVulnerabilities()))
+		}
+		if got := strings.ReplaceAll(strings.Join(got, "; "), "VULNERABILITY_FIRMWARE_", ""); got != want {
+			t.Errorf("%s: %s, want %s", what, got, want)
+		}
+	}
+	is := func(typ, maker, system string) {
+		t.Helper()
+		f.exec(`DELETE FROM device_types`)
+		f.exec(`DELETE FROM device_facts`)
+		f.exec(`INSERT INTO device_types (org_id, device_id, type, confidence, rule, reasons, rules_version, decided_at) VALUES ('acme', 'd1', $1, 1, 'x', '[]', 1, now())`, typ)
+		f.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons)
+			SELECT 'acme', 'd1', fact, value, 0.9, fact = 'maker', 'mac', '', '[]' FROM (VALUES ('maker', $1), ('os', $2)) x (fact, value) WHERE value <> ''`, maker, system)
+	}
+	want("nobody knows what it is", `UNSPECIFIED "1.6" of 2`)
+	is("webcam", "", "")
+	want("a camera", `YES "" of 2`)
+	is("webcam", "", "debian")
+	want("a camera with Debian", `UNSPECIFIED "1.6" of 2`)
+	is("", "Extreme Networks", "")
+	want("whoever has probably made it makes no computers", `YES "" of 2`)
+	is("general purpose", "Extreme Networks", "")
+	want("a computer, and somebody has only probably made it", `UNSPECIFIED "1.6" of 2`)
+	is("WAP", "Extreme Networks", "openwrt")
+	want("an access point with OpenWrt", `UNSPECIFIED "1.6" of 2`)
+	is("storage-misc", "Synology", "dsm")
+	want("storage", `MAYBE "1.6" of 2`)
+	is("general purpose", "Dell", "")
+	want("a computer", `UNSPECIFIED "1.6" of 2`)
+
+	// Grafana comes with no firmware, wherever it is.
+	f.exec(`UPDATE vuln_matches SET cpe = 'cpe:2.3:a:grafana:grafana:11.0.0:*:*:*:*:*:*:*'`)
+	is("storage-misc", "Synology", "dsm")
+	want("Grafana on storage", `UNSPECIFIED "11.2" of 2`)
 }
 
 // A device can have more than anybody wants in one answer. The first one says how many there are, and the others can
