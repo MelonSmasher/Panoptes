@@ -80,7 +80,7 @@ func TestClientsByNumber(t *testing.T) {
 	const ssh, bear = "openbsd:openssh:8.1", "dropbear_ssh_project:dropbear_ssh:0.52"
 	want := map[string]string{
 		"CVE-2018-20685": ssh, "CVE-2019-6109": ssh, "CVE-2019-6110": ssh, "CVE-2019-6111": ssh, "CVE-2021-36368": ssh, "CVE-2025-26465": ssh, "CVE-2026-35385": ssh,
-		"CVE-2026-35386": ssh, "CVE-2026-35388": ssh, "CVE-2026-55653": ssh, "CVE-2026-55655": ssh, "CVE-2021-36369": bear, "CVE-2026-151151": bear,
+		"CVE-2026-35386": ssh, "CVE-2026-35388": ssh, "CVE-2026-55653": ssh, "CVE-2026-55655": ssh, "CVE-2024-39894": ssh, "CVE-2021-36369": bear, "CVE-2026-151151": bear,
 	}
 	if len(want) != len(clientsOnly) {
 		t.Errorf("there are %d, want %d", len(clientsOnly), len(want))

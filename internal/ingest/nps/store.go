@@ -17,6 +17,14 @@ import (
 
 const day = 24 * time.Hour
 
+// newPeople is how many people can sign in through a server for the first time in a day. On the first day of a place with 20,000, that's a third
+// of them or more, and all of them if it only has one server and everybody comes. Only somebody with the server's key can make people up, and
+// mostRows bounds what those take.
+const newPeople = 20000
+
+// mostRows is how many rows a server can add in a day: for each person on each device, one for the day and one for having been let in.
+const mostRows = 50000
+
 // An unrecognized policy must never be mistaken for a trusted one.
 const otherPolicy = "(other)"
 
@@ -305,7 +313,7 @@ func (w *writer) letIn(ctx context.Context, records []Record) error {
 	if len(records) == 0 {
 		return nil
 	}
-	if w.rows >= 50000 {
+	if w.rows >= mostRows {
 		w.limited = true
 		return nil
 	}
@@ -522,7 +530,7 @@ func (w *writer) batch(ctx context.Context, records []Record, holders map[string
 func (w *writer) apply(ctx context.Context, r Record, first time.Time, total int, exists bool) (stored bool, err error) {
 	kind, key := r.classify()
 	// Charge new rows to the UTC day of ingestion, even for late events.
-	if !exists && (w.rows >= 50000 || kind == "hint" && w.hints >= 5000) {
+	if !exists && (w.rows >= mostRows || kind == "hint" && w.hints >= 5000) {
 		w.discarded += total
 		w.limited = true
 		return false, nil
@@ -533,7 +541,7 @@ func (w *writer) apply(ctx context.Context, r Record, first time.Time, total int
 			return false, err
 		}
 		if !known {
-			if w.people >= 2000 {
+			if w.people >= newPeople {
 				w.limited = true
 				w.discarded += total
 				return false, nil

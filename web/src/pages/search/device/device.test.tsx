@@ -54,7 +54,7 @@ test("a user can say what kind of device it is, and leave it to the rules again"
   const choice = await screen.findByLabelText("Type", { selector: "select" });
   const section = screen.getByText("Type", { selector: "dt" }).nextElementSibling as HTMLElement;
   expect(section.textContent).toContain("Probably storage");
-  expect(section.textContent).toContain('mdns.service "_smb._tcp"');
+  expect(screen.getByText("Why").closest("details")!.textContent).toContain('mdns.service "_smb._tcp"');
   await user.selectOptions(choice, "webcam");
   await waitFor(() => expect(section.textContent).toContain("camera set by hand. Panoptes takes it for probably storage"));
   expect(within(section).getByRole("link", { name: "camera" }).getAttribute("href")).toBe("/?q=device.type%3Awebcam");
@@ -74,7 +74,7 @@ test("a user can say who made it and what it runs, and take it back", async () =
   const choice = screen.getByLabelText("System", { selector: "select" });
   await user.selectOptions(choice, "Debian");
   await waitFor(() => expect(screen.getByText("System", { selector: "dt" }).nextElementSibling!.textContent).toBe("Debian"));
-  expect(screen.getByText("Somebody here has said that.")).toBeTruthy();
+  expect(screen.getByText(/^Somebody here has said the .*system\.$/).textContent).toBe("Somebody here has said the maker and system.");
   await user.selectOptions(choice, "What Panoptes finds");
   await waitFor(() => expect(screen.queryByText("System", { selector: "dt" })).toBeNull());
 });

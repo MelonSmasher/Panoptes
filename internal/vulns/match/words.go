@@ -51,6 +51,7 @@ var clientsOnly = []string{
 	"CVE-2026-35385", "CVE-2026-35386", // scp as root, and a user's name for ssh
 	"CVE-2026-35388",                   // ssh, with a connection for several sessions
 	"CVE-2026-55653", "CVE-2026-55655", // ssh, from a malicious server, and its X11 forwarding
+	"CVE-2024-39894",                    // ssh, which hides what somebody types: ObscureKeystrokeTiming
 	"CVE-2021-36369", "CVE-2026-151151", // Dropbear's dbclient and scp
 }
 

@@ -39,11 +39,12 @@ export function OnTheNetwork({ of: { list, more, within }, devices, waits, onMor
   if (list.length === 0) return null;
   const people = !devices && list.some((c) => c.people.length > 0);
   const usual = usualSite(list);
+  // As exact as the switches are read often.
+  const at = (name: string) => (within > 0 ? { name, title: `To within about ${counted(Math.max(1, Math.round(within)), "minute")}` } : name);
   return (
     <section className="onnet" aria-labelledby={id}>
       <h2 id={id}>On the network</h2>
-      {within > 0 && <p className="quiet">To within about {counted(Math.max(1, Math.round(within)), "minute")}.</p>}
-      <Table label="On the network" columns={["From", "To", "How long", ...(devices ? ["Device"] : []), "Where", ...(people ? ["Signed in"] : [])]}>
+      <Table label="On the network" columns={[at("From"), at("To"), "How long", ...(devices ? ["Device"] : []), "Where", ...(people ? ["Signed in"] : [])]}>
         {list.map((c) => (
           <Row key={`${c.device.id} ${c.from.getTime()} ${c.to?.getTime()}`} of={c} devices={devices} people={people} usual={usual} />
         ))}

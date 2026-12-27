@@ -16,6 +16,7 @@ import type { SwitchPort, SwitchPorts } from "../data/network";
 import { portsQuery } from "../data/queries";
 import { PullButton, PulledAnswer, usePull } from "../../map/Pulled";
 import { Ago, shortTime } from "../parts/Ago";
+import { nameBeside } from "../parts/names";
 import { Pivot } from "../parts/Pivot";
 import { columnsOf, whatItIs } from "../parts/brief";
 import { otherEnds } from "../parts/otherEnds";
@@ -280,7 +281,7 @@ function stpFact(port: SwitchPort, multipleTrees: boolean): ReactNode {
 function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id: string; port: SwitchPort; trouble?: Trouble; vlans: SwitchPorts["vlans"]; multipleTrees: boolean; pull: ReturnType<typeof usePull>; close(): void }) {
   const admin = useSession().session.role === "admin";
   const named = (vlan: number) => {
-    const name = vlans.find((v) => v.id === vlan)?.name;
+    const name = nameBeside(vlan, vlans.find((v) => v.id === vlan)?.name ?? "");
     return name ? `${vlan} (${name})` : String(vlan);
   };
   const several = (ids: number[]) => `${ids.slice(0, mostVlans).map(named).join(", ")}${ids.length > mostVlans ? ` and ${ids.length - mostVlans} more` : ""}`;

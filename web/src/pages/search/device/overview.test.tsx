@@ -242,11 +242,13 @@ describe("what answers", () => {
     expect(document.querySelector(".device__now")!.textContent).toMatch(/^Last seen at Office (yesterday at|on) /);
   });
 
-  test("a device that nobody has probed says what it announces", async () => {
+  test("is one line if nothing does, with what the device announces", async () => {
     show({ services: tank.services.filter((s) => s.source === "passive") });
-    const region = await answers();
-    expect(region.textContent).toContain("No open port that anyone has found.");
-    expect(region.textContent).toContain("It announces itself over mDNS, UPnP, and NetBIOS.");
+    expect((await screen.findByText("Open ports", { selector: "dt" })).nextElementSibling!.textContent).toBe("None that anyone has found");
+    const announces = screen.getByText("Announces", { selector: "dt" }).nextElementSibling as HTMLElement;
+    expect(announces.textContent).toBe("mDNS, UPnP, and NetBIOS");
+    expect(within(announces).getByRole("link").getAttribute("href")).toBe("/device/dev_02/services");
+    expect(screen.queryByRole("region", { name: "What answers" })).toBeNull();
   });
 });
 

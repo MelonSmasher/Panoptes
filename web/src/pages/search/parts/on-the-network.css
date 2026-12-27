@@ -4,10 +4,6 @@
   min-width: 0;
 }
 
-.onnet > p.quiet {
-  margin-top: calc(-1 * var(--space-2));
-}
-
 /* From, to and how long stay in one line, and the places have the rest. */
 .onnet .table :is(th, td) {
   overflow-wrap: anywhere;

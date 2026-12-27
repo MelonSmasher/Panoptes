@@ -15,13 +15,14 @@ const certain = 90;
  */
 export const unsure = (confidence: number): boolean => Math.round(confidence * 100) < certain; // 0.9 can arrive as a little less
 
-/** What kind of device it is, with its product line before it, and what makes the rules think so. */
+/** What makes the rules think that it's this kind of device. What makes it a virtual machine is a reason for that, too. */
+export const reasonsOf = ({ kind, virtual }: { kind: Kind; virtual?: Facts["virtual"] }): Kind["reasons"] => [...(virtual?.reasons ?? []), ...kind.reasons.map((r) => ({ ...r, type: kindName(r.type) }))];
+
+/** What kind of device it is, with its product line before it. */
 export function KindOfDevice({ kind, chosen, line, virtual, known }: { kind: Kind; chosen: boolean; /** What to call its type, if that's certain and says more than its usual name. */ known?: string; /** The product line, such as UniFi. */ line?: Said; virtual?: Facts["virtual"] }) {
   const { type, workedOut, confidence } = kind;
-  // What makes it a virtual machine is a reason for what it is, so it's in the same place.
-  const reasons = [...(virtual?.reasons ?? []), ...kind.reasons.map((r) => ({ ...r, type: kindName(r.type) }))];
   const machine = isVirtual(virtual) && isMachine(type, virtual);
-  if (!type && reasons.length === 0 && !machine) return <span className="facts__plain">Not known</span>;
+  if (!type && reasonsOf({ kind, virtual }).length === 0 && !machine) return <span className="facts__plain">Not known</span>;
   return (
     <>
       <div>
@@ -47,12 +48,6 @@ export function KindOfDevice({ kind, chosen, line, virtual, known }: { kind: Kin
       </div>
       {!machine && isVirtual(virtual) && <div><VirtualMachine of={virtual} starts /></div>}
       {virtual?.from === "person" && <div className="facts__aside">Somebody here has said that it's {isVirtual(virtual) ? "a" : "no"} virtual machine.</div>}
-      {reasons.length > 0 && (
-        <details>
-          <summary>Why</summary>
-          <Reasons reasons={reasons} />
-        </details>
-      )}
     </>
   );
 }

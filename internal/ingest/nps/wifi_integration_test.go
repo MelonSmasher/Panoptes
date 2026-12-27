@@ -86,7 +86,7 @@ func TestIntegrationSignInWifi(t *testing.T) {
 	want("a stranger who's known now", stranger, "Lab 15 15 one ap-lobby 192.0.2.1")
 
 	// A limit on the days isn't one on this.
-	if _, err := pool.Exec(ctx, `UPDATE signin_servers SET budget_day = $1, day_rows = 50000, new_people = 2000 WHERE server_id = 'one'`, now); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE signin_servers SET budget_day = $1, day_rows = $2, new_people = $3 WHERE server_id = 'one'`, now, mostRows, newPeople); err != nil {
 		t.Fatal(err)
 	}
 	full := on("Lab", 13*time.Minute)

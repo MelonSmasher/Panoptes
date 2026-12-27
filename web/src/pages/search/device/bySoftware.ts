@@ -42,8 +42,10 @@ export function bySoftware(found: Vulnerability[], counts: (match: VulnerableSer
 export function titleOf({ product, version, update }: Pick<Software, "product" | "version" | "update">): string {
   const software = `${product || "The software"} ${version}`.trim();
   if (!update) return software;
-  if (!update.atLeast) return `No version that repairs ${software} is known`;
-  return `Update ${software} to ${update.later ? "a version after " : ""}${update.atLeast}`;
+  const { atLeast, from } = update;
+  if (from) return atLeast ? `Update ${software} to ${from.name} ${atLeast} from ${from.distribution}` : `Install ${from.distribution}'s updates for ${from.name}`;
+  if (!atLeast) return `No version that repairs ${software} is known`;
+  return `Update ${software} to ${update.later ? "a version after " : ""}${atLeast}`;
 }
 
 const many = (n: number) => (n === 1 ? "one" : n.toLocaleString("en"));

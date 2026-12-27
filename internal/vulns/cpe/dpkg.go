@@ -20,6 +20,11 @@ type DistroPackage struct {
 	Version string // e.g. "9.6p1-3ubuntu13.5" or "9.2p1-2+deb12u3"
 }
 
+// Name returns what people call the distribution.
+func (k DistroKey) Name() string {
+	return map[string]string{"debian": "Debian", "ubuntu": "Ubuntu"}[k.Distro]
+}
+
 // Epoch is the one that the package has. Banners leave it out.
 func (k DistroKey) Epoch() string {
 	if k.Package == "openssh" {

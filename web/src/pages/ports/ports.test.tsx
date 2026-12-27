@@ -274,6 +274,12 @@ test("in the sample, nobody is on a port while it's down", { timeout: 40_000 }, 
   }
 });
 
+test("a neighbor is called what its own page is called, and what it announces only if nobody knows it", async () => {
+  renderPorts("/ports", only({ neighbors: [{ name: "Hall AP", mac: "", port: "", device: { id: "ap", name: "ap-hall" } }] }, { name: "Gi2", neighbors: [{ name: "Yard AP", mac: "", port: "" }] }));
+  await heading("2 ports");
+  expect(lines().map((l) => /ap-hall|Hall AP|Yard AP/.exec(l.textContent!)?.[0])).toEqual(["ap-hall", "Yard AP"]);
+});
+
 test("two ends that don't match are below each other, with what's different", async () => {
   const end = { at: { device: { id: "e", name: "far" }, port: "24" }, bitsPerSecond: 1e8, duplex: "full" as const, untagged: [10], tagged: [] };
   const wrong = { tagged: [20], otherEnd: end, mismatches: ["vlan" as const, "speed" as const], neighbors: [{ name: "far", mac: "", port: "24", device: { id: "e", name: "far" } }] };

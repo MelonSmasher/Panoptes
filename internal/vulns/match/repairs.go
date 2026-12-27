@@ -81,10 +81,15 @@ func repairsEnd(services []Service, out []Software, comes []string) {
 	}
 }
 
+// Repaired reports whether the system that it's from still repairs it, as far as anybody knows.
+func (s Software) Repaired(now time.Time) bool {
+	return s.until == "" || now.UTC().Format(time.DateOnly) <= s.until
+}
+
 // At returns the software as it counts for a CVE that was published then: if nobody repaired it any more, it's what its
 // makers have released.
 func (s Software) At(published time.Time) Software {
-	if s.until == "" || published.UTC().Format(time.DateOnly) <= s.until {
+	if s.Repaired(published) {
 		return s
 	}
 	s.system.packaged, s.names = false, slices.Clone(s.names)

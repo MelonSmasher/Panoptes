@@ -14,9 +14,9 @@ const signIns = vi.hoisted(() => ({ device: vi.fn(), refused: vi.fn(async (): Pr
 vi.mock("../../../api/whose", async (real) => ({ ...(await real<object>()), useWhose: () => api }));
 vi.mock("../../../api/networkSignIns", async (real) => ({ ...(await real<object>()), useSignIns: () => signIns }));
 
-function show(whose: Partial<Whose>, people: SignIn[] = [], role: "admin" | "member" = "admin", reportsMissing = false) {
+function show(whose: Partial<Whose>, people: SignIn[] = [], role: "admin" | "member" = "admin", reportsMissing = false, gap?: { since: Date; until: Date }) {
   api.device.mockResolvedValue({ ...none, ...whose });
-  signIns.device.mockResolvedValue({ entries: people, reportsMissing });
+  signIns.device.mockResolvedValue({ entries: people, reportsMissing, gap });
   return renderSearch("/device/dev_02", {}, fakeAuth({ signedIn: { role } }));
 }
 const block = () => screen.findByRole("region", { name: "Whose it is" });
@@ -135,15 +135,43 @@ test("what was said can be taken back", async () => {
   await waitFor(() => expect(api.set).toHaveBeenCalledWith(["dev_02"], { ownership: "unknown", person: "" }, undefined));
 });
 
-test("a device on which nobody signs in only has the button", async () => {
+test("a device on which nobody signs in has one line, with the button in it", async () => {
   show({});
-  expect((await block()).textContent).toBe("Whose it isSay whose it is ");
+  const line = within(await block()).getByText("Whose it is", { selector: "dt" }).nextElementSibling as HTMLElement;
+  expect(line.textContent!.trim()).toBe("Not known Say whose it is");
+  expect(within(line).getByRole("button", { name: "Say whose it is" })).toBeTruthy();
   expect(document.querySelector(".device__whose")).toBeNull();
 });
 
 test("says if a server has stopped reporting, but not on a device that nobody signs in on", async () => {
   show({ person: "EXAMPLE\\sam", use: "main", personDays: 5, days: 5, lastDay: ago(0) }, [], "admin", true);
   expect((await block()).textContent).toContain("Possible gapsNewer sign-ins, because a sign-in server has stopped reporting");
+});
+
+test("the reason is there for whoever asks", async () => {
+  const user = userEvent.setup();
+  show({ ownership: "company", person: "EXAMPLE\\sam", use: "main", personDays: 18, days: 20, computer: "EXAMPLE\\PC-042$", lastDay: ago(0) }, [{ kind: "person", account: "EXAMPLE\\sam", last: ago(0), days: 18 }]);
+  const fold = within(await block()).getByText("Why").closest("details")!;
+  expect(fold.open).toBe(false);
+  await user.click(within(fold).getByText("Why"));
+  expect(fold.open).toBe(true);
+  expect(fold.textContent).toContain("The computer PC-042 from the company's domain signed in.");
+});
+
+test.each<[string, Partial<Whose>, number | undefined, boolean]>([
+  ["the last sign-in is older than the gap", { person: "EXAMPLE\\sam", use: "main", personDays: 9, days: 9 }, 5, true],
+  ["somebody has signed in since", { person: "EXAMPLE\\sam", use: "main", personDays: 9, days: 9 }, 1, false],
+  ["it's too early to say who mainly uses it", { use: "early", days: 3 }, 1, true],
+  ["somebody has said who has it", { person: "Room 12", personByHand: { by: "alma", at: ago(3) }, days: 3 }, 1, false],
+  ["nobody has ever signed in on it", { computer: "PC-1$" }, undefined, false],
+])("a gap in the sign-ins is only worth a word if it can change the answer: %s", async (_, whose, last, says) => {
+  show(whose, last === undefined ? [{ kind: "hint", account: "PC-1", last: ago(0), days: 1 }] : [{ kind: "person", account: "EXAMPLE\\sam", last: ago(last), days: 3 }], "admin", false, { since: ago(4), until: ago(3) });
+  expect(/Possible gaps.*Sign-ins from /.test((await block()).textContent!)).toBe(says);
+});
+
+test("that a server has stopped reporting makes no difference on the day of the last sign-in", async () => {
+  show({ person: "EXAMPLE\\sam", use: "main", personDays: 5, days: 5, lastDay: ago(0) }, [{ kind: "person", account: "EXAMPLE\\sam", last: ago(0), days: 5 }], "admin", true);
+  expect((await block()).textContent).not.toContain("Possible gaps");
 });
 
 test("members don't see any of it", async () => {

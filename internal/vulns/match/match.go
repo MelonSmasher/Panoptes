@@ -123,6 +123,8 @@ const (
 	Ciphers Caveat = "ciphers"
 	// HTTP2 means that it only matters if the server speaks HTTP/2, and that it hasn't offered that.
 	HTTP2 Caveat = "http2"
+	// Setting means that it only matters once somebody has set something that is off by default.
+	Setting Caveat = "setting"
 )
 
 // Platform is whether the software runs on what it has to for the vulnerability to matter.
@@ -346,7 +348,7 @@ var Whether = []Caveat{Packaged, PartOfVersion, Update, Edition, Unspecific, Eve
 //
 // It also goes up when people begin to hear of something that can have been there all along, as with names that
 // attackers use. Then what's there on the day of the upgrade goes into a digest, and nobody gets an alert for each device.
-const Rules = 28
+const Rules = 29
 
 // Unchecked reports whether a service names its software and gives no version of any. Nothing is ever found for
 // those, which looks the same as if they had no vulnerabilities, so whoever shows them has to say it.

@@ -235,7 +235,7 @@ function Near({ port: { neighbors, leadsTo, uplink } }: { port: ListedPort }) {
 /** The one that announces itself is the one that's there. */
 const isWho = ({ neighbors: [near, ...others], lastHost }: ListedPort): boolean => others.length === 0 && Boolean(near?.device?.id) && near!.device!.id === lastHost?.device.id;
 
-const nameOf = ({ device, name, mac }: PortNeighbor): string => name || device?.name || mac || "Somebody without a name";
+const nameOf = ({ device, name, mac }: PortNeighbor): string => device?.name || name || mac || "Somebody without a name";
 
 /** The other end of a cable, below the port that it doesn't match, and what's different. */
 function Far({ port, end, names, calm }: { port: ListedPort; end: OtherEnd; names: Map<string, string>; calm: boolean }) {

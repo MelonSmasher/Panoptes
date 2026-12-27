@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { filters } from "../data/sample/filters";
-import { devicesOf, kindName, nameFor } from "./names";
+import { devicesOf, kindName, nameBeside, nameFor } from "./names";
 
 test("every type that the server has is called something that people say", () => {
   const types = filters.find((f) => f.name === "device.type")!.values;
@@ -25,4 +25,9 @@ test("the filters don't say of any device that it's here for sure, and what they
   expect(all).toEqual(["here, as far as known", "not seen lately", "known only by address"]);
   // The column of the filters has room for about that many letters.
   expect(Math.max(...all.map((name) => name.length))).toBeLessThanOrEqual(22);
+});
+
+test("a VLAN's name isn't there beside its number if it's only that number again", () => {
+  expect(["VLAN0102", "vlan 102", "Vlan102", "VLAN-102"].map((name) => nameBeside(102, name))).toEqual(["", "", "", ""]);
+  expect(["VLAN0103", "VLAN102 guests", "clients", ""].map((name) => nameBeside(102, name))).toEqual(["VLAN0103", "VLAN102 guests", "clients", ""]);
 });

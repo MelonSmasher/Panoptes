@@ -13,6 +13,7 @@ import type { Device } from "../data/types";
 import { Point } from "../parts/accessPoints";
 import { Ago, shortTime } from "../parts/Ago";
 import { columnsOf, whatItIs } from "../parts/brief";
+import { nameBeside } from "../parts/names";
 import { Pivot } from "../parts/Pivot";
 import { onPort, Port } from "../parts/ports";
 import { searchPath, termFor } from "../query/build";
@@ -20,11 +21,12 @@ import { searchPath, termFor } from "../query/build";
 /** The same place can be there with each of its ports. */
 const readTimes = ({ places }: Connected) => places.flatMap((p) => p.read ?? []).sort((a, b) => a.getTime() - b.getTime());
 
-/** How many devices are connected through an access point, for its first page. */
-export function ConnectedInShort({ id }: { id: string }) {
+/** How many devices are connected through an access point, for its first page, and on which port if the page doesn't say that yet. */
+export function ConnectedInShort({ id, plugged }: { id: string; plugged: boolean }) {
   const { data } = useQuery({ ...connectedQuery(useSearchApi(), id), retry: false });
   if (!data) return null;
   const [read] = readTimes(data);
+  const ports = plugged ? [] : data.places.filter((p) => !p.own);
   return (
     <section aria-labelledby="connected">
       <h2 id="connected">Connected through it</h2>
@@ -32,7 +34,8 @@ export function ConnectedInShort({ id }: { id: string }) {
         <Link to={`/device/${encodeURIComponent(id)}/network`}>{data.places.length === 0 ? "Nobody knows" : data.nowCount === 0 ? "No device" : counted(data.nowCount, "device")}</Link>
       </p>
       <p className="quiet">
-        {data.places.length === 0 ? "No switch that's read hears it" : read && <>Read <Ago date={read} /></>}
+        {ports.length === 1 && <>On port <Port at={ports[0]!.at} />, </>}
+        {data.places.length === 0 ? "No switch that's read hears it" : read && <>{ports.length === 1 ? "read" : "Read"} <Ago date={read} /></>}
         {data.latelyCount > 0 && `, and ${counted(data.latelyCount, "more device")} in the last 7 days`}
       </p>
     </section>
@@ -112,7 +115,7 @@ function Row({ device: { device, about, mac, vlan, vlanName }, has, children }: 
       {has.vlan && (
         <td data-label="VLAN">
           {vlan === undefined ? "Not known" : <Pivot filter="vlan" value={String(vlan)} />}
-          {vlanName && <Untrusted text={` ${vlanName}`} />}
+          {vlan !== undefined && nameBeside(vlan, vlanName) && <Untrusted text={` ${vlanName}`} />}
         </td>
       )}
       <td>
@@ -157,7 +160,7 @@ function HowKnown({ data, one }: { data: Connected; /** Set if all of them are i
       {one && (
         <>
           {" "}All in VLAN <Pivot filter="vlan" value={String(one.vlan)} />
-          {one.vlanName && <Untrusted text={` ${one.vlanName}`} />}.
+          {nameBeside(one.vlan!, one.vlanName) && <Untrusted text={` ${one.vlanName}`} />}.
         </>
       )}
     </p>

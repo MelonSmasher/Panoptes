@@ -3,6 +3,8 @@ package match
 import (
 	"slices"
 	"strings"
+
+	"github.com/melonsmasher/panoptes/internal/vulns/cpe"
 )
 
 // The NVD's ranges name every OpenSSH, and the CVE's own text says that it only matters on one system, or with something that most
@@ -55,6 +57,48 @@ var needGSSAPI = []string{
 	"CVE-2026-60000",  // "MaxAuthTries was mishandled for GSSAPIAuthentication"
 	"CVE-2026-106553", // "after failure of a GSSAPIAuthentication authentication attempt"
 	"CVE-2026-106555", // "GSSAPIAuthentication authentication state can incorrectly be persisted"
+}
+
+// needSetting are the CVEs that only matter once whoever runs the server has set something that is off by default. That was read in the
+// source of versions 5.1 to 10.6 of OpenSSH and 1.5 of CUPS, and in what Debian and Red Hat change in OpenSSH's. What those turn on isn't in
+// here: X11 forwarding (CVE-2016-3115) and LC_* in AcceptEnv (CVE-2014-2532). Neither is what an attacker or a client decides, such as
+// compression (CVE-2026-106582), which some clients have on. The words are from the release notes, or from the CVE.
+var needSetting = []string{
+	// OpenSSH
+	"CVE-2026-59999",  // 10.4: "Note that PermitTunnel is not enabled by default."
+	"CVE-2026-73283",  // 10.5: "restrict" didn't "apply correctly to tunnel forwarding too (which is administratively disabled by default)"
+	"CVE-2026-106586", // 10.6: "not being properly applied to tunnel forwarding (PermitTunnel, disabled by default)"
+	"CVE-2026-106587", // 10.6: "none", for AuthorizedPrincipalsFile for one, "when overridden by an sshd_config(5) Match keyword"
+	"CVE-2026-59997",  // 10.4: "internal-sftp" ("this is not the default"), with a tenth argument. A client can't give it any.
+	"CVE-2026-35414",  // 10.3: "requires an authorized_keys principals="" option that lists more than one principal"
+	"CVE-2026-35387",  // 10.3: a list of accepted algorithms that has some of ECDSA's and not others. By default, it has all of them.
+	"CVE-2025-32728",  // 10.0: "the DisableForwarding directive", which is no
+	"CVE-2021-41617",  // 8.8: "Neither AuthorizedKeysCommand nor AuthorizedPrincipalsCommand are enabled by default"
+	"CVE-2017-15906",  // sftp-server "does not properly prevent write operations in readonly mode", so with -R
+	"CVE-2016-10010",  // 7.4: "Privilege separation has been enabled by default for 14 years"
+	"CVE-2015-8325",   // 7.3: "UseLogin=yes in sshd_config"
+	"CVE-2014-1692",   // "when Makefile.inc is modified to enable the J-PAKE protocol"
+	// CUPS
+	"CVE-2023-32324", // when cupsd.conf "sets the value of loglevel to DEBUG". It's warn.
+	"CVE-2025-58060", // "Any configuration that allows an AuthType that is not Basic"
+}
+
+// since are the first versions with what a CVE is about, as far as somebody has looked: the version before that is in the public sources,
+// and has nothing of it. What's older can't have the CVE, whatever range the NVD gives.
+var since = map[string]string{
+	"CVE-2026-59999":  "7.4",   // OpenSSH 7.4: "Add a sshd_config DisableForwarding option"
+	"CVE-2026-73283":  "7.2",   // 7.2: "add a new authorized_keys option "restrict""
+	"CVE-2026-106586": "7.2",   // the same
+	"CVE-2026-39316":  "2.2b1", // temporary printers aren't in scheduler/ipp.c of CUPS 2.1.4
+	"CVE-2026-107888": "2.2b1", // the same
+	"CVE-2026-39314":  "2.2.5", // job-password-supported isn't in cups/ppd-cache.c of 2.2.4
+	"CVE-2026-55467":  "2.4.3", // pre-dial-string isn't in scheduler/job.c of 2.4.2
+}
+
+// before reports whether a match is with a version from before another one.
+func (m Match) before(first string) bool {
+	have, err := cpe.Parse(m.CPE)
+	return err == nil && first != "" && have.HasVersion() && have.Span().To.Compare(cpe.ParseVersion(have.Key().Canonical(), first)) < 0
 }
 
 // terrapin is an attack on SSH itself, whoever has built it. "The bypass occurs in chacha20-poly1305@openssh.com and (if CBC is used)
@@ -116,6 +160,12 @@ func (s Software) byHand(m Match, id string) (_ Match, ok bool) {
 	}
 	if slices.Contains(needGSSAPI, id) && !s.ssh.GSSAPI {
 		doubt(GSSAPI)
+	}
+	if m.before(since[id]) {
+		return Match{}, false
+	}
+	if slices.Contains(needSetting, id) {
+		doubt(Setting)
 	}
 	if id == terrapin {
 		switch s.ssh.Terrapin {

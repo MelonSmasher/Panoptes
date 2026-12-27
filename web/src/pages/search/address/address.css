@@ -291,6 +291,17 @@
   color: var(--on-solid);
 }
 
+/* Each time that one device had it, as many beside each other as there's room for. */
+.held__times {
+  columns: 20rem;
+  column-gap: var(--space-8);
+}
+
+.held__times li {
+  padding: 0.125rem 0;
+  break-inside: avoid;
+}
+
 .held .flag {
   margin-left: var(--space-2);
 }

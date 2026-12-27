@@ -255,6 +255,51 @@ func TestIntegrationWhatToUpdate(t *testing.T) {
 	want("all are", ask(d1), "")
 }
 
+// On a server whose package is known, the repair is the distribution's own one, and never its makers' next version.
+func TestIntegrationWhatToUpdateFromTheDistribution(t *testing.T) {
+	t.Parallel()
+	f, public := vulnerable(t)
+	api := f.as("acme-member").vulnerabilities()
+	ssh := func(port int, says string) {
+		t.Helper()
+		version := says[len("SSH-2.0-OpenSSH_"):strings.Index(says, "p1 ")]
+		f.exec(`INSERT INTO active_services (org_id, address_space_id, ip, transport, port, generation, device_id, protocol, product, version, os, data, service, worker_id, first_seen, since, last_seen)
+			VALUES ('acme', 'lan', '192.0.2.2', 'tcp', $1, 1, 'd2', 'ssh', 'OpenSSH', '9.6p1', CASE WHEN $2 LIKE '%Debian%' THEN 'Debian' ELSE 'Ubuntu' END, $2, '', 'w1', $3, $3, $3)
+			ON CONFLICT (org_id, address_space_id, ip, transport, port) DO UPDATE SET protocol = 'ssh', product = 'OpenSSH', version = '9.6p1', os = EXCLUDED.os, data = EXCLUDED.data`, port, says, noon)
+		f.exec(`INSERT INTO vuln_matches (org_id, address_space_id, ip, transport, port, cve_id, confidence, caveats, platform, cpe, criterion, first_matched_at)
+			SELECT 'acme', 'lan', '192.0.2.2', 'tcp', $1, id, 'likely', '{}', '', 'cpe:2.3:a:openbsd:openssh:' || $3 || ':p1:*:*:*:*:*:*', '{}', $2 FROM unnest('{CVE-2024-0001,CVE-2024-0003}'::text[]) id
+			ON CONFLICT (org_id, address_space_id, ip, transport, port, cve_id) DO UPDATE SET confidence = 'likely', caveats = '{}', cpe = EXCLUDED.cpe`, port, noon, version)
+	}
+	want := func(what string, want ...string) {
+		t.Helper()
+		var got []string
+		for _, x := range call(t, api.ListDeviceVulnerabilities, &apiv1.ListDeviceVulnerabilitiesRequest{DeviceId: "d2"}).GetRepairs() {
+			got = append(got, fmt.Sprintf("%v: %s %s from %s, later %t, %d stay of %d", x.GetPorts(), x.GetPackage(), x.GetAtLeast(), x.GetDistribution(), x.GetLater(), x.GetUnrepaired(), x.GetVulnerabilities()))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s:\n got %q\nwant %q", what, got, want)
+		}
+	}
+	ssh(22, "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.2\nKey type: ssh-ed25519")
+	want("nobody has said what's repaired", "[22]:   from , later false, 0 stay of 2")
+	if _, err := public.Exec(t.Context(), `INSERT INTO vuln_distro_fixes (distro, release, package, cve_id, status, fixed_version) VALUES
+		('ubuntu', 'noble', 'openssh', 'CVE-2024-0001', 'fixed', '1:9.6p1-3ubuntu13.9'), ('ubuntu', 'noble', 'openssh', 'CVE-2024-0003', 'ignored', ''),
+		('ubuntu', 'jammy', 'openssh', 'CVE-2024-0003', 'fixed', '1:8.9p1-3ubuntu0.99')`); err != nil {
+		t.Fatal(err)
+	}
+	want("one of them is", "[22]: openssh 1:9.6p1-3ubuntu13.9 from Ubuntu, later false, 1 stay of 2")
+	if _, err := public.Exec(t.Context(), `UPDATE vuln_distro_fixes SET status = 'fixed', fixed_version = '1:9.6p1-3ubuntu13.10' WHERE release = 'noble' AND cve_id = 'CVE-2024-0003'`); err != nil {
+		t.Fatal(err)
+	}
+	ssh(2222, "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.9")
+	want("both, and another port is further", "[22]: openssh 1:9.6p1-3ubuntu13.10 from Ubuntu, later false, 0 stay of 2", "[2222]: openssh 1:9.6p1-3ubuntu13.10 from Ubuntu, later false, 1 stay of 2")
+
+	// If nobody can tell which package it is, it's still the distribution that repairs it, for as long as it does.
+	ssh(22, "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.4+Fips1")
+	ssh(2222, "SSH-2.0-OpenSSH_6.7p1 Debian-5")
+	want("a package that nobody knows, and one without support", "[2222]:   from , later false, 0 stay of 2", "[22]: openssh  from Ubuntu, later false, 0 stay of 2")
+}
+
 // A device can have more than anybody wants in one answer. The first one says how many there are, and the others can
 // be asked for.
 func TestIntegrationDeviceWithManyVulnerabilities(t *testing.T) {

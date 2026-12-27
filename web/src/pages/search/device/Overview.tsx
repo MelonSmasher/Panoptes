@@ -1,6 +1,7 @@
+import { allTimes, deviceConnectionsQuery, fewTimes, useConnections } from "../../../api/connections";
 import { useLeases, type Lease } from "../../../api/dhcpLeases";
-import { useQuery } from "@tanstack/react-query";
-import { Fragment, type ReactNode } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Face, frontOf } from "../../../parts/Face";
 import { called, capital, counted, list as listed } from "../../../parts/words";
@@ -11,7 +12,9 @@ import { portsQuery } from "../data/queries";
 import type { Device, Service } from "../data/types";
 import { Ago, shortTime } from "../parts/Ago";
 import { excerpt } from "../parts/excerpt";
-import { howSure, isSure, Point, pointOf, SawItThere, SignedIn, Vlan } from "../parts/accessPoints";
+import { inShort, isSure, Point, pointOf, SawItThere, SignedIn, Vlan } from "../parts/accessPoints";
+import { OnTheNetwork } from "../parts/OnTheNetwork";
+import { nameBeside } from "../parts/names";
 import { Pivot } from "../parts/Pivot";
 import { Runs } from "../parts/ports";
 import { isHere } from "../parts/presence";
@@ -28,53 +31,85 @@ import { InDirectory } from "./InDirectory";
 import { Provenance } from "./Provenance";
 import { Readings } from "./Readings";
 import { useReadOverSnmp } from "./ReadOverSnmp";
-import { cardsOf, WhatItIs } from "./WhatItIs";
-import { Whose } from "./Whose";
+import { cardsOf, saysNothing, WhatItIs } from "./WhatItIs";
+import { useNobodys, Whose } from "./Whose";
 import { RefusedLately } from "../../../parts/RefusedLately";
 import { usePhone } from "../../../parts/usePhone";
 
 /**
  * Where it is, how it's doing, what it is and at which addresses, who has signed in on it, and what answers. It's the same order
- * for every device, so that nobody has to look for the port on a printer.
+ * for every device, so that nobody has to look for the port on a printer. If nothing answers, as on nearly every laptop and phone,
+ * these stand next to each other in the room that the answers would take.
  */
 export function Overview({ device, title, exploited, deciding }: { device: Device; title: string; exploited: Set<number>; deciding: Deciding }) {
   const here = device.locations.filter((l) => !l.to);
   const snmp = useReadOverSnmp(device);
   const phone = usePhone();
-  const front = device.polled && <Front device={device} phone={phone} />;
+  // An access point has one or two sockets, which are no front. Where it's plugged in says more.
+  const isSwitch = device.polled && !device.accessPoint;
+  const front = isSwitch && <Front device={device} phone={phone} />;
+  const quiet = !isSwitch && device.services.every((s) => s.source === "passive");
+  const nobodys = useNobodys(device.id);
+  const read = Boolean(device.readings?.length);
+  const hasPlace = Boolean(device.ownWifi || here.length > 0 || device.wifiNames?.length || device.accessPoint || read || snmp.first);
+  const where = (
+    <>
+      {!isSwitch && (
+        <>
+          {device.ownWifi && <OnWifi own={device.ownWifi} place={here.find((l) => isSure(l, device.ownWifi))} />}
+          {here.length > 0 && <Plugged locations={here} own={device.ownWifi} />}
+        </>
+      )}
+      {device.wifiNames && device.wifiNames.length > 0 && <ItsWifi names={device.wifiNames} more={device.moreWifiNames} />}
+      {device.accessPoint && <ConnectedInShort id={device.id} plugged={here.length > 0} />}
+      {/* That nobody reads it any more comes before what was read. */}
+      <Readings device={device} trouble={snmp.first} />
+      {!read && snmp.first}
+    </>
+  );
+  const whose = (
+    <>
+      <Whose id={device.id} />
+      <RefusedLately deviceId={device.id} />
+      <InDirectory id={device.id} />
+    </>
+  );
   return (
     <>
-      <div className={device.polled ? "overview overview--switch" : "overview"}>
+      <div className={["overview", isSwitch && "overview--switch", quiet && "overview--quiet", quiet && !hasPlace && "overview--nowhere", quiet && nobodys && "overview--nobodys"].filter(Boolean).join(" ")}>
         {phone && front}
-        <div className="overview__about">
-          {!device.polled && (
-            <>
-              {device.ownWifi && <OnWifi own={device.ownWifi} place={here.find((l) => isSure(l, device.ownWifi))} />}
-              {here.length > 0 && <Plugged locations={here} own={device.ownWifi} />}
-            </>
-          )}
-          {device.wifiNames && device.wifiNames.length > 0 && <ItsWifi names={device.wifiNames} more={device.moreWifiNames} />}
-          {device.accessPoint && <ConnectedInShort id={device.id} />}
-          {/* That nobody reads it any more comes before what was read. */}
-          <Readings device={device} trouble={snmp.first} />
-          {!device.readings?.length && snmp.first}
-          <Facts device={device} title={title} />
-          <MadeWith services={device.services} />
-          <Whose id={device.id} />
-          <RefusedLately deviceId={device.id} />
-          <InDirectory id={device.id} />
-          <ToNotes device={device} />
-        </div>
-        {device.polled ? (
-          <div className="overview__right">
-            {!phone && front}
-            <Answers device={device} title={title} exploited={exploited} />
-          </div>
+        {quiet ? (
+          <>
+            {hasPlace && <div className="overview__where">{where}</div>}
+            <section className="overview__what" aria-labelledby="what">
+              <h2 id="what">What it is</h2>
+              <Facts device={device} title={title} />
+              <Silence device={device} />
+            </section>
+            <div className="overview__whose">{whose}</div>
+            <Times id={device.id} />
+          </>
         ) : (
-          <Answers device={device} title={title} exploited={exploited} />
+          <>
+            <div className="overview__about">
+              {where}
+              <Facts device={device} title={title} />
+              <MadeWith services={device.services} />
+              {whose}
+              <ToNotes device={device} />
+            </div>
+            {isSwitch ? (
+              <div className="overview__right">
+                {!phone && front}
+                <Answers device={device} title={title} exploited={exploited} />
+              </div>
+            ) : (
+              <Answers device={device} title={title} exploited={exploited} />
+            )}
+          </>
         )}
-        {/* What people do here comes after what there is to know, also on a phone. */}
-        <div className="overview__ours">
+        {/* What people do here comes after what there is to know, also on a phone. It stays the same if something starts to answer meanwhile, with what was typed. */}
+        <div key="ours" className="overview__ours">
           <Edits device={device} />
           <Belongs device={device} deciding={deciding} />
           {snmp.last}
@@ -93,6 +128,44 @@ function MadeWith({ services }: { services: Service[] }) {
       <h2 id="made-with">Web technologies</h2>
       <Technologies of={services} />
     </section>
+  );
+}
+
+/** That nothing answers, in a line, and what it announces all the same. */
+function Silence({ device }: { device: Device }) {
+  const announced = [...new Set(device.services.map((s) => protocolName(s.protocol)))];
+  // Its system says so already if nothing at all is known.
+  if (saysNothing(device)) return null;
+  return (
+    <dl className="facts">
+      <dt>Open ports</dt>
+      <dd>
+        <span className="facts__plain">None that anyone has found</span>
+      </dd>
+      {announced.length > 0 && (
+        <>
+          <dt>{isHere(device) ? "Announces" : "Announced"}</dt>
+          <dd>
+            <Link to={`/device/${encodeURIComponent(device.id)}/services`}>{listed(announced)}</Link>
+          </dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
+/** How many times are there at first. The page has more to say. */
+const someTimes = 5;
+
+/** When it was on the network lately. */
+function Times({ id }: { id: string }) {
+  const [limit, setLimit] = useState(someTimes);
+  const { data, isPlaceholderData } = useQuery({ ...deviceConnectionsQuery(useConnections(), id, limit), placeholderData: keepPreviousData });
+  if (!data || data.list.length === 0) return null;
+  return (
+    <div className="overview__times">
+      <OnTheNetwork of={data} waits={isPlaceholderData} onMore={() => setLimit(limit === someTimes ? fewTimes : allTimes)} />
+    </div>
   );
 }
 
@@ -134,12 +207,14 @@ function ItsWifi({ names, more }: { names: string[]; more?: boolean }) {
   );
 }
 
+const hour = 3_600_000;
+
 /** The socket that the device is in, on the switch itself, or the one that leads to what it's connected through. */
 function Plugged({ locations, own }: { locations: Location[]; own?: OwnWifi }) {
   const [first, ...others] = locations;
   const { data } = useQuery({ ...portsQuery(useSearchApi(), first!.at.device.id), retry: false });
-  const { at, vlan, vlanName, from, current, behind, several, onAccessPoint, bitsPerSecond, duplex, written } = first!;
-  const sure = howSure(first!, own);
+  const { at, vlan, vlanName, from, current, lastSeen, behind, several, onAccessPoint, bitsPerSecond, duplex, written } = first!;
+  const on = inShort(first!, own);
   const point = pointOf(first!, own);
   const socket = (
     <>
@@ -166,7 +241,7 @@ function Plugged({ locations, own }: { locations: Location[]; own?: OwnWifi }) {
         {vlan !== undefined && !isSure(first!, own) && (
           <>
             VLAN <Pivot filter="vlan" value={String(vlan)} />
-            {vlanName && <Untrusted text={` ${vlanName}`} />},{" "}
+            {nameBeside(vlan, vlanName) && <Untrusted text={` ${vlanName}`} />},{" "}
           </>
         )}
         {(bitsPerSecond || duplex) && (
@@ -176,9 +251,15 @@ function Plugged({ locations, own }: { locations: Location[]; own?: OwnWifi }) {
         )}
         since <time dateTime={from.toISOString()}>{shortTime(from)}</time>
       </p>
-      {sure && (
+      {on && (
         <p className="quiet">
-          <SawItThere location={first!} /> <Untrusted text={sure} />
+          <Untrusted text={on} />
+        </p>
+      )}
+      {/* Switches are read every few minutes, so only an old word is worth a word. */}
+      {current && Date.now() - lastSeen.getTime() > hour && (
+        <p className="quiet">
+          <SawItThere location={first!} />
         </p>
       )}
       {others.map((l) => (
@@ -210,6 +291,20 @@ function Front({ device, phone }: { device: Device; phone: boolean }) {
         </div>
       </Faceplate>
     </div>
+  );
+}
+
+/** Since when one without a front here has been running. */
+function Started({ id }: { id: string }) {
+  const { data } = useQuery({ ...portsQuery(useSearchApi(), id), retry: false });
+  if (!data?.started) return null;
+  return (
+    <>
+      <dt>Started</dt>
+      <dd>
+        <Ago date={data.started} />
+      </dd>
+    </>
   );
 }
 
@@ -345,6 +440,7 @@ function Facts({ device, title }: { device: Device; title: string }) {
             <dd>{list(names.map((h) => <Pivot key={h.name} filter="hostname" value={h.name} />))}</dd>
           </>
         )}
+        {device.polled && device.accessPoint && isHere(device) && <Started id={device.id} />}
       </dl>
       {(device.visitorSince || device.joined) && (
         <dl className="facts">

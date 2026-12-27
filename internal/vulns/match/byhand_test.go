@@ -89,24 +89,76 @@ func TestByHand(t *testing.T) {
 	}
 }
 
+// Many only matter once somebody has set something that's off by default, or need something that older versions haven't got.
+func TestWhatItNeeds(t *testing.T) {
+	t.Parallel()
+	const ssh, cups = "openbsd:openssh:", "openprinting:cups:"
+	for name, tt := range map[string]struct {
+		software, id, os string
+		want             string
+	}{
+		"a setting that's off":                   {ssh + "10.0", "CVE-2026-73283", "", "possible [setting]"},
+		"from a distribution":                    {ssh + "9.2p1", "CVE-2026-73283", "Debian", "possible [packaged setting]"},
+		"from before there was that setting":     {ssh + "6.6", "CVE-2026-73283", "", "none"},
+		"from the first version that has it":     {ssh + "7.4p1", "CVE-2026-59999", "", "possible [setting]"},
+		"from the one before that":               {ssh + "7.3", "CVE-2026-59999", "", "none"},
+		"nothing but the server":                 {ssh + "10.0", "CVE-2026-60001", "", "likely []"},
+		"compression, which servers offer":       {ssh + "10.0", "CVE-2026-106585", "", "likely []"},
+		"compression, which clients choose":      {ssh + "10.0", "CVE-2026-106582", "", "likely []"},
+		"X11, which distributions turn on":       {ssh + "5.1p1", "CVE-2016-3115", "", "likely []"},
+		"LC_*, which distributions let in":       {ssh + "5.1p1", "CVE-2014-2532", "", "likely []"},
+		"CUPS before temporary printers":         {cups + "1.5", "CVE-2026-39316", "", "none"},
+		"CUPS with them":                         {cups + "2.2.4", "CVE-2026-39316", "", "likely []"},
+		"CUPS with them, and not with passwords": {cups + "2.2.4", "CVE-2026-39314", "", "none"},
+		"CUPS before faxes":                      {cups + "2.4.2", "CVE-2026-55467", "", "none"},
+		"CUPS with faxes":                        {cups + "2.4.7", "CVE-2026-55467", "", "likely []"},
+		"CUPS, with more in its log":             {cups + "1.5", "CVE-2023-32324", "", "possible [setting]"},
+		"CUPS with D-Bus, as it's built":         {cups + "1.5", "CVE-2017-18248", "", "likely []"},
+		"CUPS and its pages":                     {cups + "1.5", "CVE-2015-1159", "", "likely []"},
+	} {
+		c := vulnerable(tt.software[:strings.LastIndex(tt.software, ":")] + ":*")
+		c.EndExcluding = "99"
+		s := Device([]Service{{CPEs: names(tt.software), OS: tt.os}}, true)[0] // so that no version looks like a distribution's
+		m, ok := s.Evaluate(one(c))
+		if !ok {
+			t.Fatalf("%s: no match at all", name)
+		}
+		got := "none"
+		if m, ok = s.Speaking(m, Words{ID: tt.id}); ok {
+			got = fmt.Sprint(m.Confidence, " ", m.Caveats)
+		}
+		if got != tt.want {
+			t.Errorf("%s: %s, want %s", name, got, tt.want)
+		}
+	}
+	if slices.Contains(Whether, Setting) {
+		t.Error("nobody would hear of it if attackers use one that needs a setting")
+	}
+}
+
 func TestListsByHand(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{terrapin: true}
+	for id, first := range since {
+		if !slices.Contains(needSetting, id) && !strings.HasPrefix(first, "2.") {
+			t.Errorf("%s came with %s, and nothing says what it needs", id, first)
+		}
+	}
 	for id, on := range onlyOn {
 		if seen[id] = true; len(OnlyOn(id)) == 0 || len(on) == 0 {
 			t.Errorf("%s matters on no system", id)
 		}
 	}
-	for _, id := range slices.Concat(needGSSAPI, needHTTP2) {
+	for _, id := range slices.Concat(needGSSAPI, needHTTP2, needSetting) {
 		if seen[id] {
 			t.Errorf("%s is in there twice", id)
 		}
 		seen[id] = true
 	}
-	// The first crashes a server without GSSAPI, too, and the others are about all ways to log in.
-	for _, id := range []string{"CVE-2006-5051", "CVE-2018-15473", "CVE-2024-6387"} {
+	// The first crashes a server without GSSAPI, too, the next two are about all ways to log in, and the others need nothing but a server.
+	for _, id := range []string{"CVE-2006-5051", "CVE-2018-15473", "CVE-2024-6387", "CVE-2026-60001", "CVE-2026-106585", "CVE-2015-1158", "CVE-2025-58436"} {
 		if seen[id] {
-			t.Errorf("%s matters without GSSAPI, too", id)
+			t.Errorf("%s matters without that, too", id)
 		}
 	}
 	if OnlyOn("CVE-2018-15473") != nil {

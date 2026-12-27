@@ -4,7 +4,8 @@ import "./table.css";
 interface Props {
   /** What's in it, for people who can't see the heading above it. */
   label: string;
-  columns: string[];
+  /** Their names. One can have a title, for what's only worth knowing now and then. */
+  columns: (string | { name: string; title: string })[];
   /** One row each, whose first cell is a th with the scope "row". */
   children: ReactNode;
 }
@@ -15,9 +16,9 @@ export function Table({ label, columns, children }: Props) {
     <table className="table" aria-label={label}>
       <thead>
         <tr>
-          {columns.map((c) => (
-            <th key={c} scope="col">
-              {c}
+          {columns.map((c) => (typeof c === "string" ? { name: c, title: undefined } : c)).map(({ name, title }) => (
+            <th key={name} scope="col" title={title}>
+              {name}
             </th>
           ))}
         </tr>

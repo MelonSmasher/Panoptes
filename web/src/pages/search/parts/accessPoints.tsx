@@ -5,6 +5,7 @@ import { Untrusted } from "../../../text/Untrusted";
 import type { Location, OwnWifi } from "../data/network";
 import type { Named } from "../data/types";
 import { Ago, At } from "./Ago";
+import { nameBeside } from "./names";
 import { Pivot } from "./Pivot";
 
 /** An access point by its name, with its page. One that isn't in the inventory has none, but a search finds who's on it. */
@@ -45,6 +46,20 @@ export function howSure(location: Location, own?: OwnWifi): string | undefined {
   return sentences.length > 0 ? sentences.join(" ") : undefined;
 }
 
+/** The same in a few words, for a page that's about more than that: "Wi-Fi Guests, or a cable". Its Network tab has all of it. */
+export function inShort(location: Location, own?: OwnWifi): string | undefined {
+  if (isSure(location, own) || whatItIsOn(location, false) === undefined) return undefined;
+  const { behind, onAccessPoint, onRadio, learnedWifiNames = [], taughtWifiNames = [], wifiNames = [], accessPointWifiNames = [] } = location;
+  // The first of these that knows a name is the one that knows best.
+  const [names = []] = [onAccessPoint && radioCalled(location) ? accessPointWifiNames : [], [...new Set([...learnedWifiNames, ...taughtWifiNames])], wifiNames, accessPointWifiNames].filter((all) => all.length > 0);
+  const wifi = `Wi-Fi ${either(names)}`;
+  if (onAccessPoint && onRadio) return names.length > 0 ? wifi : "On Wi-Fi";
+  // Behind a phone or the like, it's on a cable. And without a name, nothing says that there's any Wi-Fi behind a port.
+  if (behind ? !behind.accessPoint : !onAccessPoint && names.length === 0) return undefined;
+  const points = behind?.others?.length ? [behind.device, ...behind.others] : [];
+  return `${names.length > 0 ? `${wifi}, or` : "Wi-Fi or"} a cable${points.length > 0 ? `, through ${either(points.map((o) => called(o, "access point")))}` : ""}`;
+}
+
 /** Its radio has one name, so there's nothing left to guess. */
 const radioCalled = ({ onAccessPoint, accessPointWifiNames: names = [], moreAccessPointWifiNames: more }: Location): string | undefined =>
   onAccessPoint && !more && names.length === 1 ? `The Wi-Fi there is ${names[0]}.` : undefined;
@@ -77,7 +92,7 @@ export function Vlan({ id, name }: { id: number; name: string }) {
   return (
     <>
       <Pivot filter="vlan" value={String(id)} />
-      {name && (
+      {nameBeside(id, name) && (
         <>
           {" "}
           (<Untrusted text={name} />)

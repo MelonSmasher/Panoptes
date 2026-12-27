@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Update, Vulnerability, VulnerableService } from "../data/vulnerabilities";
-import { bySoftware, whatItEnds } from "./bySoftware";
+import { bySoftware, titleOf, whatItEnds } from "./bySoftware";
 
 const on = (port: number, more: Partial<VulnerableService> = {}): VulnerableService => ({
   ip: "192.0.2.10", port, transport: "tcp", product: "OpenSSH", version: "9.6p1", likely: true, caveats: [], platformUnknown: false, nvdVersions: [], vendorVersions: [], evidence: "", ...more,
@@ -40,4 +40,13 @@ test("says how many an update ends, and how bad they are", () => {
   expect(ends({ vulnerabilities: 2, critical: 2 })).toBe("Ends 2, all of them critical.");
   expect(ends({ vulnerabilities: 5, unrepaired: 2 })).toBe("Ends 3 of 5. No repair is known for the other 2.");
   expect(ends({ vulnerabilities: 1, exploited: 1, atLeast: undefined })).toBe("It has one, which is exploited.");
+});
+
+test("what a distribution repairs is its package, and never the makers' next version", () => {
+  const title = (more: Partial<Update>) => titleOf({ product: "OpenSSH", version: "9.6p1", update: update(more) });
+  const from = { name: "openssh", distribution: "Ubuntu" };
+  expect(title({ from, atLeast: "1:9.6p1-3ubuntu13.9" })).toBe("Update OpenSSH 9.6p1 to openssh 1:9.6p1-3ubuntu13.9 from Ubuntu");
+  expect(title({ from, atLeast: undefined })).toBe("Install Ubuntu's updates for openssh");
+  expect(title({ atLeast: undefined })).toBe("No version that repairs OpenSSH 9.6p1 is known");
+  expect(title({ atLeast: "10.1", later: true })).toBe("Update OpenSSH 9.6p1 to a version after 10.1");
 });

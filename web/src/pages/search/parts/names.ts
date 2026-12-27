@@ -40,6 +40,9 @@ export const types: Record<string, [name: string, many: string, one?: string]> =
   webcam: ["camera", "cameras"],
 };
 
+/** What to call a VLAN beside its number. Switches name them VLAN0102 by themselves, which says the number once more. */
+export const nameBeside = (id: number, name: string): string => (new RegExp(`^vlan[ _-]?0*${id}$`, "i").test(name) ? "" : name);
+
 /** What to call a type. One that isn't here goes by the server's name for it. */
 export const kindName = (type: string): string => types[type]?.[0] ?? type;
 

@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { capital, counted, list } from "../../../parts/words";
+import { capital, list } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
 import { scansQuery } from "../data/queries";
-import type { Device, Fact, Facts, System } from "../data/types";
+import type { Device, Fact, System } from "../data/types";
 import { Ago } from "../parts/Ago";
 import { isMaker } from "../parts/makers";
 import { lineOf } from "../parts/line";
@@ -12,7 +12,7 @@ import { Logo } from "../parts/Logo";
 import { Pivot } from "../parts/Pivot";
 import { allOf, saidOf } from "../parts/said";
 import { Symbol } from "../parts/Symbol";
-import { KindOfDevice, Reasons } from "./KindOfDevice";
+import { KindOfDevice, Reasons, reasonsOf } from "./KindOfDevice";
 import { batteryBackup } from "./single";
 import { Maker, PartBy, partsBy, probableMakers, registeredTo } from "./Maker";
 import { WorksAs } from "./WorksAs";
@@ -92,7 +92,6 @@ export function WhatItIs({ device }: { device: Device }) {
           <Silent id={device.id} />
         </Row>
       )}
-      <Said of={device.facts} />
       {onPorts.length > 0 && (
         <Row name="On its ports">
           {onPorts.map((name, i) => (
@@ -109,6 +108,7 @@ export function WhatItIs({ device }: { device: Device }) {
           <Pivot filter="site" value={device.site.name} />
         </Row>
       )}
+      <Why device={device} />
     </dl>
   );
 }
@@ -117,7 +117,7 @@ export function WhatItIs({ device }: { device: Device }) {
 const inItsWords = new Set(["dhcp", "dhcpv6", "mdns", "ssdp", "netbios", "lldp", "cdp"]);
 
 /** Whether all that's known is its addresses. */
-function saysNothing({ polled, kind, services, dhcp, macs, bindings, hostnames, facts }: Device): boolean {
+export function saysNothing({ polled, kind, services, dhcp, macs, bindings, hostnames, facts }: Device): boolean {
   const neighbor = kind.reasons.some(({ because }) => because.some((clue) => clue.startsWith("lldp.") || clue.startsWith("med.")));
   const heard = [...macs, ...bindings, ...hostnames].some(({ reports }) => reports.some(({ method }) => inItsWords.has(method)));
   const known = [facts.maker, facts.model, facts.serial, facts.asset, facts.virtual].some((f) => f && f.from !== "address");
@@ -177,35 +177,33 @@ function BuiltOn({ system: { builtOn, builtOnVersion } }: { system: System }) {
   );
 }
 
-/** Whose word it is, how old, and what makes the rules think so. */
-function Said({ of: { maker, model, firmware, serial, asset, system } }: { of: Facts }) {
+/** Whose word all of this is, how old, and what makes the rules think so. It's there once for all of it, for whoever doubts it. */
+function Why({ device }: { device: Device }) {
+  const { maker, model, firmware, serial, asset, system } = device.facts;
   const names = new Map([[maker, "maker"], [model, "model"], [firmware, "firmware"], [serial, "serial number"], [asset, "asset ID"], [system, "system"]].filter((x): x is [Fact, string] => x[0] !== undefined));
   const facts = [...names.keys()];
-  if (facts.length === 0) return null;
-  const reasons = facts.flatMap((f) => f.reasons);
+  const reasons = [...reasonsOf({ kind: device.kind, virtual: device.facts.virtual }), ...facts.flatMap((f) => f.reasons)];
   // Mostly one rule says all of it.
   const once = [...Map.groupBy(reasons, (r) => `${r.rule} ${r.because.join()} ${r.overruled}`).values()].map((same) => ({ ...same[0]!, type: [...new Set(same.map((r) => r.type))].join(", ") }));
+  if (facts.length + once.length === 0) return null;
   return (
     <dd className="facts__said">
-      {(["person", "directory", "itself", "ports", "address"] as const).map((from) => {
-        const those = facts.filter((f) => f.from === from);
-        const read = those.flatMap((f) => f.readAt ?? []).toSorted((a, b) => a.getTime() - b.getTime())[0];
-        if (those.length === 0) return null;
-        const what = those.length < facts.length ? `the ${list(those.map((f) => names.get(f)!))}` : "that";
-        const is = those.length < facts.length ? `${what} ${those.length > 1 ? "are" : "is"}` : "that's";
-        return (
-          <div key={from} className="facts__aside">
-            {from === "person" ? `Somebody here has said ${what}` : from === "ports" ? `Its open ports show ${what}` : from === "directory" ? `Active Directory shows ${what}` : capital(`${is} ${from === "itself" ? "what it says itself" : "known by its MAC address"}`)}
-            {read && <>, last <Ago date={read} /></>}.
-          </div>
-        );
-      })}
-      {once.length > 0 && (
-        <details>
-          <summary>{once.length > 1 ? counted(once.length, "sign") : "Why"}</summary>
-          <Reasons reasons={once} />
-        </details>
-      )}
+      <details>
+        <summary>Why</summary>
+        {(["person", "directory", "itself", "ports", "address"] as const).map((from) => {
+          const those = facts.filter((f) => f.from === from);
+          const read = those.flatMap((f) => f.readAt ?? []).toSorted((a, b) => a.getTime() - b.getTime())[0];
+          if (those.length === 0) return null;
+          const what = `the ${list(those.map((f) => names.get(f)!))}`;
+          return (
+            <p key={from} className="facts__word">
+              {from === "person" ? `Somebody here has said ${what}` : from === "ports" ? `Its open ports show ${what}` : from === "directory" ? `Active Directory shows ${what}` : capital(`${what} ${those.length > 1 ? "are" : "is"} ${from === "itself" ? "what it says itself" : "known by its MAC address"}`)}
+              {read && <>, last <Ago date={read} /></>}.
+            </p>
+          );
+        })}
+        {once.length > 0 && <Reasons reasons={once} />}
+      </details>
     </dd>
   );
 }

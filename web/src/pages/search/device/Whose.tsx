@@ -23,6 +23,9 @@ import "../../../parts/section.css"; // for the panel
 /** After this many days, an answer says as of when it is. */
 const old = 14;
 
+/** With this many days that have a sign-in, it's settled who mainly uses it. */
+const enoughDays = 5;
+
 /** What's known of whose a device is, and who has signed in on it. All of it is for administrators, as the sign-ins are. */
 function useBoth(id: string) {
   const [api, signIns] = [useWhose(), useSignIns()];
@@ -39,6 +42,12 @@ function useBoth(id: string) {
 export function useWhoseInShort(id: string): ReactNode {
   const { whose: { data }, people, nothing } = useBoth(id);
   return !data || !people.data || nothing ? null : <Summary whose={data} />;
+}
+
+/** Whether there's nothing to say about whose it is, or nobody who may know. False until that's clear. */
+export function useNobodys(id: string): boolean {
+  const { admin, nothing } = useBoth(id);
+  return !admin || nothing;
 }
 
 /** Why that's so, who has signed in on it, and saying it by hand. */
@@ -89,6 +98,12 @@ export function Whose({ id }: { id: string }) {
   const hint = all.find((e) => e.kind === "hint" || e.kind === "uncertain");
   // The main user is mostly the last one, too. Then one line says both.
   const once = last !== undefined && last.account === data.person && byDays(data);
+  // A sign-in that's missing only matters if it could be newer than the last one, or if nobody can say yet who mainly uses it. And on a
+  // printer, there's none to miss.
+  const signsIn = last !== undefined || data.person !== "";
+  const undecided = !data.personByHand && data.use !== "adapter" && data.use !== "shared" && !(data.person && data.days >= enoughDays);
+  const stopped = signsIn && reportsMissing && last?.last.toDateString() !== new Date().toDateString();
+  const lost = signsIn && gap && (undecided || !last || gap.until > last.last) ? gap : undefined;
   return (
     <section className="whose" aria-labelledby={heading}>
       <h2 id={heading} className={nothing ? "visually-hidden" : undefined}>
@@ -115,7 +130,6 @@ export function Whose({ id }: { id: string }) {
               </details>
             </Fact>
           )}
-          <Why whose={data} counted={once} />
           {hint?.kind === "uncertain" && (
             <Fact name="Maybe">
               <Untrusted text={hint.account} />, a computer that signed in under that name <Ago date={hint.last} />
@@ -134,19 +148,28 @@ export function Whose({ id }: { id: string }) {
               , which may be the same one
             </Fact>
           )}
-          {(reportsMissing || (all.length > 0 && gap)) && (
+          {(stopped || lost) && (
             <Fact name="Possible gaps">
-              {reportsMissing && <p>Newer sign-ins, because a sign-in server has stopped reporting</p>}
-              {all.length > 0 && gap && (
+              {stopped && <p>Newer sign-ins, because a sign-in server has stopped reporting</p>}
+              {lost && (
                 <p>
-                  Sign-ins from <At date={gap.since} /> to <At date={gap.until} />
+                  Sign-ins from <At date={lost.since} /> to <At date={lost.until} />
                 </p>
               )}
             </Fact>
           )}
+          <Why whose={data} counted={once} />
         </dl>
       )}
-      <div className="whose__buttons">{buttons}</div>
+      {nothing ? (
+        <dl className="facts whose__facts">
+          <Fact name="Whose it is">
+            <span className="whose__none">Not known {buttons}</span>
+          </Fact>
+        </dl>
+      ) : (
+        <div className="whose__buttons">{buttons}</div>
+      )}
       <Keep onForms={onForms} gone={false}>{panel}</Keep>
     </section>
   );
@@ -226,11 +249,14 @@ function Why({ whose, counted }: { whose: Answer; counted: boolean }) {
   if (lastDay && Date.now() - lastDay.getTime() > old * 86_400_000) parts.push(<>That's from the last sign-in, {dayOf(lastDay)}.</>);
   if (parts.length === 0) return null;
   return (
-    <Fact name="Why">
-      {parts.map((part, i) => (
-        <p key={i}>{part}</p>
-      ))}
-    </Fact>
+    <dd className="facts__said">
+      <details>
+        <summary>Why</summary>
+        {parts.map((part, i) => (
+          <p key={i}>{part}</p>
+        ))}
+      </details>
+    </dd>
   );
 }
 

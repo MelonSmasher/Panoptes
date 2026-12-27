@@ -2,7 +2,7 @@
 // The package asks nothing by itself. It gets what a worker has fetched already.
 //
 // Everything that it reads comes from the network and can be hostile. So the patterns are Go's, whose time grows only with the length of
-// the text, and each text has a limit.
+// the text. Each text is cut to a fixed length, there's a fixed number of them, and a pattern only runs where a word of it is.
 package technologies
 
 import (
@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strings"
 	"sync"
@@ -30,11 +31,16 @@ const (
 	// else is looked for in.
 	maxPage = 512 << 10
 	maxHead = 64 << 10
-	// maxAddresses is how many scripts, and how many style sheets, are looked at, and maxAddress how long one can be.
-	maxAddresses = 200
-	maxAddress   = 2 << 10
-	// maxPattern keeps a rule to what somebody can read.
+	// A page can have any number of addresses, headers and cookies, of any length. maxAddresses is how many scripts, and how many style
+	// sheets, are looked at, and maxAddress how much of each. maxValues and maxValue are the same for the rest.
+	maxAddresses = 100
+	maxAddress   = 300
+	maxValues    = 20
+	maxValue     = 300
+	// maxPattern keeps a rule to what somebody can read, and maxSteps to what costs little: a pattern with many steps can take all of
+	// them again for each character.
 	maxPattern = 200
+	maxSteps   = 350
 )
 
 //go:embed technologies.yaml
@@ -74,7 +80,7 @@ type Technology struct {
 	// Pages are examples.
 	Pages []Example `yaml:"pages"`
 
-	files []*regexp.Regexp
+	files []*pattern
 }
 
 // Sign fits a page if everything in it does. If a pattern has a group, that's the version.
@@ -95,30 +101,113 @@ type Example struct {
 	Has    []string          `yaml:"has"`
 }
 
-type pattern struct{ *regexp.Regexp }
+// pattern is a regular expression, and words of which one has to be in a text that it fits, in small letters. Looking for a word costs a
+// hundredth of what the expression does. So the expression only runs where it can fit.
+type pattern struct {
+	*regexp.Regexp
+	words []string
+}
+
+func compile(text string) (*pattern, error) {
+	tree, err := syntax.Parse(text, syntax.Perl)
+	if err != nil {
+		return nil, err
+	}
+	tree = tree.Simplify()
+	prog, err := syntax.Compile(tree)
+	if err != nil {
+		return nil, err
+	}
+	if len(prog.Inst) > maxSteps {
+		return nil, fmt.Errorf("the pattern has %d steps, and may have %d", len(prog.Inst), maxSteps)
+	}
+	r, err := regexp.Compile(text)
+	switch {
+	case err != nil:
+		return nil, err
+	case r.MatchString(""):
+		return nil, errors.New("the pattern fits everything")
+	case r.NumSubexp() > 1:
+		return nil, errors.New("the pattern has more than one group")
+	}
+	return &pattern{r, wordsIn(tree)}, nil
+}
+
+// wordsIn returns words of which one is in every text that an expression fits, or nil if there are none.
+func wordsIn(re *syntax.Regexp) []string {
+	switch re.Op {
+	case syntax.OpLiteral:
+		return []string{strings.ToLower(string(re.Rune))}
+	case syntax.OpCapture, syntax.OpPlus:
+		return wordsIn(re.Sub[0])
+	case syntax.OpConcat: // all of it is there, so the longest will do
+		var best []string
+		shortest := func(words []string) int {
+			n := len(words[0])
+			for _, w := range words {
+				n = min(n, len(w))
+			}
+			return n
+		}
+		for _, sub := range re.Sub {
+			if words := wordsIn(sub); words != nil && (best == nil || shortest(words) > shortest(best)) {
+				best = words
+			}
+		}
+		return best
+	case syntax.OpAlternate:
+		var all []string
+		for _, sub := range re.Sub {
+			words := wordsIn(sub)
+			if words == nil {
+				return nil
+			}
+			all = append(all, words...)
+		}
+		return all
+	}
+	return nil
+}
+
+// can reports whether the expression can fit a text, which is in small letters here.
+func (p *pattern) can(lower string) bool {
+	return p.words == nil || slices.ContainsFunc(p.words, func(w string) bool { return strings.Contains(lower, w) })
+}
 
 func (p *pattern) UnmarshalYAML(n *yaml.Node) error {
 	if n.Value == "" || len(n.Value) > maxPattern {
 		return fmt.Errorf("line %d: a pattern has 1 to %d characters", n.Line, maxPattern)
 	}
-	r, err := regexp.Compile(n.Value)
-	switch {
-	case err != nil:
+	read, err := compile(n.Value)
+	if err != nil {
 		return fmt.Errorf("line %d: %w", n.Line, err)
-	case r.MatchString(""):
-		return fmt.Errorf("line %d: the pattern fits everything", n.Line)
-	case r.NumSubexp() > 1:
-		return fmt.Errorf("line %d: the pattern has more than one group", n.Line)
 	}
-	p.Regexp = r
+	*p = *read
 	return nil
+}
+
+// text is one that patterns are looked for in, and the same in small letters.
+type text struct{ as, lower string }
+
+// texts cuts what a page has, before any pattern sees it.
+func texts(list []string, most, length int) []text {
+	var out []text
+	for _, s := range list[:min(len(list), most)] {
+		out = append(out, newText(s, length))
+	}
+	return out
+}
+
+func newText(s string, length int) text {
+	s = s[:min(len(s), length)]
+	return text{s, strings.ToLower(s)}
 }
 
 const (
 	// number is a version in an address. It needs a dot: other numbers there are mostly the date or the hash of a file.
-	number = `(\d{1,4}(?:\.\d{1,8}){1,3}(?:-?(?:alpha|beta|rc)[.-]?\d{0,3})?)`
+	number = `(\d+(?:\.\d+)+(?:-?(?:alpha|beta|rc)[.-]?\d*)?)`
 	// built are the words that say how a file was made, and maybe a hash of what's in it.
-	built = `(?:[.-](?:min|slim|bundle|full|prod|production|dev|umd|global|iife|esm|module|pkgd|all|core|legacy|pack|packed))*(?:[.-][0-9a-f]{8,64})?\.(?:js|mjs|css)$`
+	built = `(?:[.-](?:min|slim|bundle|full|prod|production|dev|umd|global|iife|esm|module|pkgd|all|core|legacy|pack|packed|compressed|debug|nc))*(?:[.-][0-9a-f]{8}[0-9a-f]*)?\.(?:js|mjs|css)$`
 )
 
 // prepare writes the patterns for a library's file: jquery-3.6.0.min.js, jquery/3.6.0/jquery.min.js, jquery-3.6.0-dist/jquery.js, and
@@ -131,25 +220,34 @@ func (t *Technology) prepare() error {
 	if folder == "" {
 		folder = t.File
 	}
-	texts := []string{
-		`(?:^|/)(?:` + t.File + `)[.-]v?` + number + built,
-		`(?:^|/)(?:` + folder + `)@v?(\d+\.\d+\.\d+[0-9a-z.-]*)/`,
-		`(?:^|/)(?:` + folder + `)[/-]v?` + number + `(?:-dist)?/(?:[^/]+/)*(?:` + t.File + `)` + built,
-	}
-	if !t.Versioned {
-		texts = append(texts, `(?:^|/)(?:`+t.File+`)`+built)
-	}
-	for _, text := range texts {
-		r, err := regexp.Compile(`(?i)` + text)
+	// Any address can end with ".js", so the words are those of the name.
+	add := func(name, before, after string) error {
+		own, err := compile(`(?i)` + name)
 		if err != nil {
-			return err
+			return fmt.Errorf("the name of its file or folder: %w", err)
 		}
-		if r.NumSubexp() > 1 {
-			return errors.New("the name of its file or folder has a group")
+		if own.words == nil || own.NumSubexp() > 0 {
+			return errors.New("the name of its file or folder needs letters that are always there, and has no group")
 		}
-		t.files = append(t.files, r)
+		p, err := compile(`(?i)` + before + `(?:` + name + `)` + after)
+		if err != nil {
+			return fmt.Errorf("the name of its file or folder: %w", err)
+		}
+		p.words = own.words
+		t.files = append(t.files, p)
+		return nil
 	}
-	return nil
+	const start = `(?:^|/)`
+	err := errors.Join(
+		add(t.File, start, `[.-]v?`+number+built),
+		add(folder, start, `@v?(\d+\.\d+\.\d+[0-9a-z.-]*)(?:/|$)`),
+		add(folder, start, `[/-]v?`+number+`(?:-dist)?/(?:[^/]+/)*(?:`+t.File+`)`+built),
+		add(folder, start, `@[\w.^~-]+(?:/|$)`), // a wish, such as jquery@3
+	)
+	if !t.Versioned {
+		err = errors.Join(err, add(t.File, start, built))
+	}
+	return err
 }
 
 func (g *Sign) empty() bool {
@@ -220,8 +318,12 @@ func (t *Technology) check() error {
 		return errors.New("it has a folder, and no file")
 	}
 	for i := range t.Signs {
-		if t.Signs[i].empty() {
+		g := &t.Signs[i]
+		if g.empty() {
 			return errors.New("a sign that's empty fits everything")
+		}
+		if g.HTML != nil && g.HTML.words == nil || g.Script != nil && g.Script.words == nil {
+			return errors.New("what's looked for in a page or an address needs letters that are always there")
 		}
 	}
 	return t.prepare()
@@ -245,29 +347,35 @@ type Page struct {
 	// About is which application it belongs to, by package about.
 	About []*enrichv1.About
 
-	head       string
-	generators []string
-	addresses  []string
-	paths      []string // the same without what's after a question mark
-	cookies    []string
+	title, head, generators, addresses, cookies []text
+	paths                                       []text // the addresses without what's after a question mark
+	headers                                     map[string][]text
 }
 
 // loads are what a page takes from the address of a link. Others only lead somewhere, such as to the same page in another language.
 var loads = []string{"stylesheet", "preload", "modulepreload", "icon", "apple-touch-icon", "manifest"}
 
 func (p *Page) prepare() {
-	p.Title = p.Title[:min(len(p.Title), 1<<10)]
-	p.head = p.HTML[:min(len(p.HTML), maxHead)]
+	p.title = []text{newText(p.Title, maxValue)}
+	p.head = []text{newText(p.HTML, maxHead)}
+	p.headers = map[string][]text{}
+	var cookies []string
 	for _, c := range p.Header.Values("Set-Cookie") {
-		if name, _, ok := strings.Cut(c, "="); ok && len(p.cookies) < maxAddresses {
-			p.cookies = append(p.cookies, strings.TrimSpace(name))
+		if name, _, ok := strings.Cut(c, "="); ok {
+			cookies = append(cookies, strings.TrimSpace(name))
 		}
 	}
-	// Each has room of its own, so that many of one don't keep the other out.
-	var scripts, links []string
+	p.cookies = texts(cookies, maxValues, maxValue)
+	// Each has room of its own, so that many of one don't keep the other out. What's there twice says nothing new.
+	var scripts, links, generators []string
+	seen := map[string]bool{}
 	add := func(to *[]string, at string) {
 		at = strings.TrimSpace(at)
-		if at != "" && len(at) <= maxAddress && len(*to) < maxAddresses && (len(at) < 5 || !strings.EqualFold(at[:5], "data:")) {
+		if len(*to) == maxAddresses || at == "" || len(at) >= 5 && strings.EqualFold(at[:5], "data:") {
+			return
+		}
+		if at = at[:min(len(at), maxAddress)]; !seen[at] {
+			seen[at] = true
 			*to = append(*to, at)
 		}
 	}
@@ -293,18 +401,29 @@ func (p *Page) prepare() {
 				add(&scripts, attrs["src"])
 			case name == "link" && slices.ContainsFunc(strings.Fields(strings.ToLower(attrs["rel"])), func(r string) bool { return slices.Contains(loads, r) }):
 				add(&links, attrs["href"])
-			case name == "meta" && strings.EqualFold(attrs["name"], "generator") && len(p.generators) < 10:
-				p.generators = append(p.generators, attrs["content"])
+			case name == "meta" && strings.EqualFold(attrs["name"], "generator") && len(generators) < maxValues:
+				generators = append(generators, attrs["content"])
 			}
 		}
 	}
-	p.addresses = append(scripts, links...)
+	p.generators = texts(generators, maxValues, maxValue)
+	p.addresses = texts(append(scripts, links...), 2*maxAddresses, maxAddress)
 	for _, a := range p.addresses {
-		if i := strings.IndexAny(a, "?#"); i >= 0 {
-			a = a[:i]
+		if i := strings.IndexAny(a.as, "?#"); i >= 0 {
+			a = newText(a.as, i)
 		}
 		p.paths = append(p.paths, a)
 	}
+}
+
+// under returns the values of a header.
+func (p *Page) under(name string) []text {
+	list, ok := p.headers[name]
+	if !ok {
+		list = texts(p.Header.Values(name), maxValues, maxValue)
+		p.headers[name] = list
+	}
+	return list
 }
 
 // Of returns what a page uses, in the order of the list.
@@ -331,7 +450,7 @@ func (t *Technology) on(p *Page) (version string, ok bool) {
 		if version != "" {
 			break
 		}
-		v, found := first(r, p.paths...)
+		v, found := first(r, p.paths)
 		version, ok = v, ok || found
 	}
 	for i := range t.Signs {
@@ -348,9 +467,12 @@ func (t *Technology) on(p *Page) (version string, ok bool) {
 var looksLikeOne = regexp.MustCompile(`^\d[0-9A-Za-z.+~_-]{0,39}$`)
 
 // first returns the first version that a pattern finds in one of the texts. ok says that it's in any of them at all.
-func first(r *regexp.Regexp, texts ...string) (version string, ok bool) {
-	for _, text := range texts {
-		m := r.FindStringSubmatch(text)
+func first(r *pattern, in []text) (version string, ok bool) {
+	for _, t := range in {
+		if !r.can(t.lower) {
+			continue
+		}
+		m := r.FindStringSubmatch(t.as)
 		if m == nil {
 			continue
 		}
@@ -366,22 +488,22 @@ func first(r *regexp.Regexp, texts ...string) (version string, ok bool) {
 }
 
 func (g *Sign) on(p *Page) (version string, ok bool) {
-	in := func(want *pattern, texts ...string) bool {
+	in := func(want *pattern, where []text) bool {
 		if want == nil {
 			return true
 		}
-		v, found := first(want.Regexp, texts...)
+		v, found := first(want, where)
 		if version == "" {
 			version = v
 		}
 		return found
 	}
 	for name, want := range g.Header {
-		if !in(want, p.Header.Values(name)...) {
+		if !in(want, p.under(name)) {
 			return "", false
 		}
 	}
-	if !in(g.Title, p.Title) || !in(g.Generator, p.generators...) || !in(g.Cookie, p.cookies...) || !in(g.Script, p.addresses...) || !in(g.HTML, p.head) {
+	if !in(g.Title, p.title) || !in(g.Generator, p.generators) || !in(g.Cookie, p.cookies) || !in(g.Script, p.addresses) || !in(g.HTML, p.head) {
 		return "", false
 	}
 	return version, true

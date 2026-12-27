@@ -280,7 +280,7 @@ technologies:
   - name: Angular
     kinds: [JavaScript frameworks]
     signs:
-      - html: '<[a-z][\w-]* [^>]{0,300}\bng-version="(\d[0-9.]+)'
+      - html: '<[a-z][\w-]* [^>]*\bng-version="(\d[0-9.]+)'
     source: angular/angular, packages/core/src/render3/component_ref.ts
     pages:
       - html: <app-root _nghost-ng-c1 ng-version="17.0.8" ng-server-context="ssg">

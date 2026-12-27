@@ -56,6 +56,8 @@ export interface Update {
   version: string;
   /** The lowest one that has nothing likely. Not set if none is known. */
   atLeast?: string;
+  /** The distribution's package that atLeast is a version of. Without atLeast, nobody can tell which version is there. */
+  from?: { name: string; distribution: string };
   /** That one still has some itself, so it has to be one after it. */
   later: boolean;
   /** How many likely ones it has now, or 0 if it's only here for oldestCounted, how many of them are known to be exploited, and how many are critical. */

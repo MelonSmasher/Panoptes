@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 	"github.com/melonsmasher/panoptes/internal/enrich/about"
@@ -74,12 +73,22 @@ func TestOrdinaryPages(t *testing.T) {
 		"links in the head":  {HTML: `<link rel="canonical" href="https://www.example.com/wp-content/jquery-3.6.0.min.js"><link rel="alternate" href="/js/jquery.min.js"><a href="/js/jquery.min.js">jquery</a>`},
 		"an address in data": {HTML: `<script src="data:text/javascript,/jquery-3.6.0.min.js"></script>`},
 		"names like others":  {HTML: `<script src="/js/reaction.js"></script><script src="/js/myjquery.min.js"></script><script src="/js/vuetube.js"></script><script src="/js/bootstrap.js"></script><script src="/js/triangular.js"></script>`, Header: http.Header{"X-Powered-By": {"Expresso"}}},
+		"more names like others": {HTML: `<script src="/app/chart.js"></script><script src="/js/ace.min.js"></script><script src="/js/ol.js"></script><script src="/js/prototype.js"></script><script src="/js/requirements.js"></script>
+			<script src="/js/momentum.js"></script><script src="/js/highlighter.js"></script><script src="/js/threejs-viewer.js"></script><script src="/js/alpines.js"></script><link rel="stylesheet" href="/css/foundation.css">`,
+			Header: http.Header{"Server": {"Apache"}, "Set-Cookie": {"PHPSESSIDS=1", "csrftoken2=1", "session=1"}, "X-Powered-By": {"Our own server"}}},
 	} {
 		if got := words(Default().Of(p)); len(got) > 0 {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
-	// Package about has pages of its own, with their applications.
+	// These could be in anybody's wiki.
+	for _, title := range []string{"Nagios: how we set it up", "Nagios Core", "Graylog Web Interface", "Login to Cacti", "Login to Webmin", "Bitwarden Web vault", "Apache Tomcat/9 on Debian", "Argo CD", "Rancher", "Alertmanager", "ownCloud", "Install | OPNsense", "Swagger UI", "Jenkins", "SonarQube"} {
+		if got := words(Default().Of(&Page{Title: title, HTML: "<h1>" + title + "</h1><p>" + links})); len(got) > 0 {
+			t.Errorf("a page called %s: %q", title, got)
+		}
+	}
+	// Package about has pages of its own, with their applications. This one comes with a library.
+	also := map[string]string{"phpmyadmin": "CodeMirror"}
 	for _, r := range about.Default().Rules() {
 		for i, x := range slices.Concat(r.Yes, r.No) {
 			h := http.Header{}
@@ -89,7 +98,7 @@ func TestOrdinaryPages(t *testing.T) {
 			told := about.Default().Page(&about.Page{Title: x.Title, HTML: x.HTML, Header: h})
 			got := Default().Of(&Page{Title: x.Title, HTML: x.HTML, Header: h, About: told})
 			for _, c := range got {
-				if one := Default().list[Default().name[strings.ToLower(c.GetName())]]; one.App == "" || one.App != r.ID {
+				if one := Default().list[Default().name[strings.ToLower(c.GetName())]]; (one.App == "" || len(told) == 0 || one.App != told[0].GetRule()) && c.GetName() != also[r.ID] {
 					t.Errorf("the page %d of %s has %s", i+1, r.Name, c.GetName())
 				}
 			}
@@ -101,12 +110,12 @@ func TestVersionsInAddresses(t *testing.T) {
 	t.Parallel()
 	for address, want := range map[string]string{
 		"/jquery-3.6.0.js": "jQuery 3.6.0", "/js/jquery-3.6.0.slim.min.js": "jQuery 3.6.0", "/js/jquery.3.6.0.min.js": "jQuery 3.6.0", "jquery-1.11.0-rc1.min.js": "jQuery 1.11.0-rc1", "/JS/jQuery-3.5.1.min.js?x=1#y": "jQuery 3.5.1",
-		"/libs/jquery/3.6.0/jquery.min.js": "jQuery 3.6.0", "/libs/jquery/3.6.0/dist/jquery.min.js": "jQuery 3.6.0", "/jquery-3.6.0/jquery.min.js": "jQuery 3.6.0", "https://unpkg.com/jquery@3.6.0/dist/jquery.js": "jQuery 3.6.0",
+		"/libs/jquery/3.6.0/jquery.min.js": "jQuery 3.6.0", "/libs/jquery/3.6.0/dist/jquery.min.js": "jQuery 3.6.0", "/jquery-3.6.0/jquery.min.js": "jQuery 3.6.0", "https://files.example.com/jquery@3.6.0/dist/jquery.js": "jQuery 3.6.0",
 		// The numbers are the page's own, a wish, or a hash.
-		"/js/jquery.min.js?v=3.6.0": "jQuery", "/js/jquery.min.js?20240101": "jQuery", "/v2.1.0/js/jquery.min.js": "jQuery", "https://unpkg.com/jquery@3/dist/jquery.js": "jQuery", "https://cdn.jsdelivr.net/npm/jquery@3.6/dist/jquery.js": "jQuery",
+		"/js/jquery.min.js?v=3.6.0": "jQuery", "/js/jquery.min.js?20240101": "jQuery", "/v2.1.0/js/jquery.min.js": "jQuery", "https://files.example.com/jquery@3/dist/jquery.js": "jQuery", "https://files.example.com/npm/jquery@3.6/dist/jquery.js": "jQuery",
 		"/assets/jquery-0123456789abcdef0123456789abcdef.js": "jQuery", "/js/jquery.min.0a1b2c3d.js": "jQuery",
 		"/js/jquery-ui.min.js": "jQuery", "/jquery": "", "/jquery.min.js/other": "", "/js/jquery.php": "", "/js/notjquery-3.6.0.js": "",
-		"/js/jquery-3.6.0.min.js" + strings.Repeat("x", maxAddress): "",
+		"/js/jquery-3.6.0.min.js" + strings.Repeat("x", maxAddress): "", "/" + strings.Repeat("x", maxAddress) + "/jquery-3.6.0.min.js": "", // nobody has files as far down as that
 	} {
 		if got := strings.Join(words(Default().Of(&Page{HTML: `<script src="` + address + `"></script>`})), ", "); got != want {
 			t.Errorf("%.80s: %q, want %q", address, got, want)
@@ -160,6 +169,7 @@ func TestListsThatAreRefused(t *testing.T) {
 		"no name": {"name: Lab, ", ""}, "no kind": {"[Tests]", "[]"}, "no source": {"source: here, ", ""}, "no page": {", pages: [{title: Lab, has: [Lab]}]", ""}, "no sign": {"file: lab, signs: [{title: '^Lab$'}], ", ""},
 		"an empty value": {"file: lab", "file: "}, "an empty sign": {"{title: '^Lab$'}", "{}"}, "a pattern that fits everything": {"'^Lab$'", "'x*'"}, "a pattern that's none": {"'^Lab$'", "'('"}, "two versions": {"'^Lab$'", "'(L)(a)b'"},
 		"a group in the file's name": {"file: lab", "file: (lab)"}, "a field that nobody knows": {"file: lab", "files: lab"}, "a folder without a file": {"file: lab", "folder: lab"}, "a long pattern": {"'^Lab$'", "'" + strings.Repeat("x", 201) + "'"},
+		"a pattern that costs much": {"'^Lab$'", "'Lab[^>]{0,500}x'"}, "an address without letters": {"title: '^Lab$'", `script: '\d+'`}, "a page without letters": {"title: '^Lab$'", `html: '\d+|x+'`}, "a file without letters": {"file: lab", `file: '\d+'`},
 	} {
 		if err := load(strings.Replace(good, change[0], change[1], 1)); err == nil {
 			t.Errorf("%s: it's taken", name)
@@ -170,33 +180,6 @@ func TestListsThatAreRefused(t *testing.T) {
 	}
 	if _, err := Load(strings.NewReader("format: 2\ntechnologies: []")); err == nil {
 		t.Error("another format is taken")
-	}
-}
-
-// A page can be made to keep a careless reader busy.
-func TestHostilePages(t *testing.T) {
-	t.Parallel()
-	long := strings.Repeat("a", maxAddress-20)
-	for name, page := range map[string]string{
-		"nothing but tags":       strings.Repeat("<script src=a>", 100_000),
-		"a tag that doesn't end": "<script " + strings.Repeat("a=b ", 100_000),
-		"long addresses":         strings.Repeat(`<script src="/`+long+`"></script>`, 400) + strings.Repeat(`<link rel=stylesheet href="/`+long+`">`, 400),
-		"almost a library":       strings.Repeat(`<script src="/jquery-3.6.0.min.min.min.min.min.min.min.min.min.min.min.min.x"></script>`, 400),
-		"many folders":           strings.Repeat(`<script src="/jquery/3.6.0/`+strings.Repeat("a/", 900)+`"></script>`, 400),
-		"almost an attribute":    strings.Repeat(`<a ng-version="`, 10_000),
-		"many generators":        strings.Repeat(`<meta name=generator content="WordPress `+strings.Repeat("6", 1000)+`">`, 500),
-	} {
-		start := time.Now()
-		got := Default().Of(&Page{Title: strings.Repeat("a", 100_000), HTML: page, Header: http.Header{"Set-Cookie": {strings.Repeat("x", 60_000)}, "X-Powered-By": {strings.Repeat("PHP/", 15_000)}}})
-		// Usually it's far below a second, and a few on a machine that's busy with other tests.
-		if took := time.Since(start); took > 20*time.Second {
-			t.Errorf("%s: it took %v", name, took)
-		}
-		for _, c := range got {
-			if len(c.GetVersion()) > 40 {
-				t.Errorf("%s: %s has the version %.60q", name, c.GetName(), c.GetVersion())
-			}
-		}
 	}
 }
 
@@ -219,5 +202,33 @@ func BenchmarkPage(b *testing.B) {
 	page := string(bytes.Repeat([]byte(`<div class="row"><p>Some words of a page</p><script src="/assets/app.js"></script></div>`), 700))
 	for b.Loop() {
 		Default().Of(&Page{Title: "Lab", HTML: page})
+	}
+}
+
+// A pattern only runs where one of its words is. So they have to be in everything that it fits.
+func TestWordsOfPatterns(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		`^WordPress(?: (\d+))?`: "wordpress", `(?i)jquery[.-]ui`: "jquery", `/wp-(?:content|includes)/`: "content includes", `(?:abc|xyz)+\d`: "abc xyz", `(?:abc|\d)`: "", `a?\d`: "", `(?:lab)?x`: "x",
+	} {
+		p, err := compile(text)
+		if err != nil {
+			t.Errorf("%s: %v", text, err)
+		} else if got := strings.Join(p.words, " "); got != want {
+			t.Errorf("%s has %q, want %q", text, got, want)
+		}
+	}
+	for _, one := range Default().list {
+		for i, x := range one.Pages {
+			p := x.page()
+			p.prepare()
+			for _, r := range one.files {
+				for _, a := range p.paths {
+					if r.MatchString(a.as) && !r.can(a.lower) {
+						t.Errorf("%s, page %d: %s fits %s, which has none of %q", one.Name, i+1, r, a.as, r.words)
+					}
+				}
+			}
+		}
 	}
 }

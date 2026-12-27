@@ -69,11 +69,8 @@ func (s Software) Speaking(m Match, w Words) (_ Match, ok bool) {
 	if m, ok = s.byHand(m, w.ID); !ok || !slices.Contains(needHTTP2, w.ID) {
 		return m, ok
 	}
-	if have, err := cpe.Parse(m.CPE); err == nil {
-		p := have.Key().Canonical()
-		if first := firstHTTP2[p]; first != "" && have.HasVersion() && have.Span().To.Compare(cpe.ParseVersion(p, first)) < 0 {
-			return Match{}, false
-		}
+	if have, err := cpe.Parse(m.CPE); err == nil && m.before(firstHTTP2[have.Key().Canonical()]) {
+		return Match{}, false
 	}
 	if s.http2 == NotOffered {
 		m.Confidence, m.Caveats = Possible, append(slices.Clone(m.Caveats), HTTP2)

@@ -169,3 +169,29 @@ func TestByDistroWhatCountsMore(t *testing.T) {
 		}
 	}
 }
+
+// Whoever has Ubuntu installs Ubuntu's package, and the newest one that repairs something ends the most.
+func TestRepairOfAPackage(t *testing.T) {
+	t.Parallel()
+	rows := []PackageFixRow{
+		{CVE: "CVE-2999-0001", Status: "fixed", FixedVersion: "1:9.6p1-3ubuntu13.3"}, {CVE: "CVE-2999-0002", Status: "fixed", FixedVersion: "1:9.6p1-3ubuntu13.9"},
+		{CVE: "CVE-2999-0003", Status: "fixed", FixedVersion: "1:9.6p1-3ubuntu13.10"}, {CVE: "CVE-2999-0004", Status: "open"}, {CVE: "CVE-2999-0005", Status: "fixed", FixedVersion: "4.7p1-9"},
+	}
+	for name, tt := range map[string]struct {
+		has  string
+		cves []string
+		want string
+	}{
+		"behind":                            {"9.6p1-3ubuntu13.2", []string{"CVE-2999-0001", "CVE-2999-0002"}, "1:9.6p1-3ubuntu13.10 ends 2"},
+		"some have no repair":               {"9.6p1-3ubuntu13.9", []string{"CVE-2999-0003", "CVE-2999-0004", "CVE-2999-0005"}, "1:9.6p1-3ubuntu13.10 ends 1"},
+		"the newest ends none of them":      {"9.6p1-3ubuntu13.9", []string{"CVE-2999-0004"}, " ends 0"},
+		"it has the newest one":             {"9.6p1-3ubuntu13.10", []string{"CVE-2999-0004"}, " ends 0"},
+		"a CVE that nobody has an entry of": {"9.6p1-3ubuntu13.2", []string{"CVE-2999-9999"}, " ends 0"},
+	} {
+		p := cpe.DistroPackage{DistroKey: cpe.DistroKey{Distro: "ubuntu", Release: "noble", Package: "openssh"}, Version: tt.has}
+		version, ends := BuildPackageFixes(rows, false).Repair(p, tt.cves)
+		if got := fmt.Sprint(version, " ends ", ends); got != tt.want {
+			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
+	}
+}

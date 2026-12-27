@@ -46,6 +46,26 @@ test("everybody who had an address, the newest first, and why it was over", asyn
   expect(screen.getAllByRole("link", { name: "nas" })[0]!.getAttribute("href")).toBe("/device/dev-nas");
 });
 
+test("one that comes and goes is one line, which opens to each time", async () => {
+  const user = userEvent.setup();
+  const watch = [had("watch", at(22)), had("watch", at(20), at(21), { ended: "absent" }), had("watch", at(12), at(13), { ended: "absent" })];
+  renderSearch("/address/192.0.2.7", { holders: vi.fn(() => Promise.resolve({ holders: [watch[0]!, watch[1]!, had("tablet", at(15), at(16)), watch[2]!] })) });
+  const section = await everybody();
+  const rows = rowsOf(section);
+  expect(rows.map((r) => r.slice(0, 4))).toEqual([
+    ["watch", "3 times", "November 12 at 12:00 PM", "Now, seen just now"],
+    ["tablet", "", "November 15 at 12:00 PM", "November 16 at 12:00 PM"],
+  ]);
+  const button = within(section).getByRole("button", { name: "3 times" });
+  await user.click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  expect(within(section).getAllByRole("listitem").map((li) => li.textContent!.replaceAll("\u202f", " "))).toEqual([
+    "Since November 22 at 12:00 PM", expect.stringMatching(/^From November 20 .* to November 21 /), expect.stringMatching(/^From November 12 .* to November 13 /),
+  ]);
+  await user.click(button);
+  expect(within(section).queryAllByRole("listitem")).toEqual([]);
+});
+
 test("if only a router still says so, it says when anybody else saw the device", async () => {
   const quiet = { ...nas!, remembered: at(21, 14, 18) };
   renderSearch("/address/192.0.2.7", { holders: vi.fn(() => Promise.resolve({ holders: [quiet] })) });

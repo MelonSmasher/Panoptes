@@ -13,7 +13,8 @@ test("the refused name stays separate from the people who signed in", async () =
   const block = await screen.findByRole("region", { name: "Whose it is" });
   expect(block.textContent).toContain("Main userEXAMPLE\\sam, today, on 8 of the last 90 days");
   expect(block.textContent).toContain("Calls itselfPC-042, which the server refused");
-  expect(block.textContent).toMatch(/Possible gaps.*Sign-ins from .+ to /);
+  // Somebody has signed in since the gap, and it's settled who mainly uses it.
+  expect(block.textContent).not.toContain("Possible gaps");
   await user.click(within(block).getByText("Show it"));
   expect(within(block).getByRole("listitem").textContent).toContain("EXAMPLE\\lee");
 });

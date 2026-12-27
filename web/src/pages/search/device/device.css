@@ -225,6 +225,129 @@
   align-items: baseline;
 }
 
+/* If nothing answers, what else there is has the room: where it is, what it is, and whose. Below them, when it was here. */
+.overview__where {
+  grid-area: where;
+}
+
+.overview__what {
+  grid-area: what;
+}
+
+.overview__whose {
+  grid-area: whose;
+}
+
+.overview__times {
+  grid-area: times;
+  min-width: 0;
+}
+
+.overview__whose > section + section,
+.overview__where > section + section {
+  margin-top: var(--space-6);
+}
+
+/* The columns begin at the same height. */
+.overview__what > .facts:first-of-type,
+.overview--quiet .edits {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.overview__what > .facts {
+  padding-block: 0.625rem;
+}
+
+.overview--quiet .whose__facts {
+  padding-top: 0;
+}
+
+.whose__none {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: center;
+}
+
+.overview--nobodys > .overview__whose > .whose > .facts {
+  padding-top: 0.625rem;
+  border-top: var(--line);
+}
+
+.overview__what > .facts + .facts {
+  border-top: var(--line);
+}
+
+@media (width > 62.5rem) {
+  .overview--quiet {
+    grid-template: "where whose" auto "what whose" 1fr "times times" auto "ours ours" auto / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .overview--quiet > :is(.overview__times, .overview__ours) {
+    margin-top: var(--space-10);
+  }
+
+  .overview--quiet > .overview__ours {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-14);
+    align-items: start;
+  }
+
+  /* They stand next to each other, so there's no line between them. */
+  .overview--quiet:not(.overview--nowhere, .overview--nobodys) > .overview__ours > .belongs {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .overview--nowhere {
+    grid-template-areas: "what whose" ". whose" "times times" "ours ours";
+  }
+
+  /* If nobody has signed in on it, the place of that is free for what people say about it. */
+  .overview--nobodys {
+    grid-template-areas: "where ours" "what ours" "whose ours" "times times";
+    grid-template-rows: auto auto 1fr auto;
+  }
+
+  .overview--nobodys.overview--nowhere {
+    grid-template-areas: "what ours" "whose ours" ". ours" "times times";
+  }
+
+  .overview--nobodys > .overview__ours {
+    display: block;
+    margin-top: 0;
+  }
+}
+
+@media (width > 75rem) {
+  .overview--quiet > .overview__ours {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .overview--quiet:not(.overview--nowhere) {
+    grid-template: "where what whose" auto "times times times" auto "ours ours ours" auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .overview--nowhere {
+    grid-template: "what whose ours" auto "times times times" auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .overview--nowhere > .overview__ours {
+    display: block;
+    margin-top: 0;
+  }
+
+  .overview--nobodys:not(.overview--nowhere) {
+    grid-template: "where what ours" auto "where whose ours" 1fr "times times times" auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .overview--nobodys.overview--nowhere {
+    grid-template: "what ours" auto "whose ours" 1fr "times times" auto / minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
 /* Beside the services, they're in sight. */
 .overview__tonotes {
   display: none;
@@ -688,6 +811,20 @@ p + .answer__said {
 
   .overview--switch {
     grid-template-areas: "about" "right" "ours";
+  }
+
+  .overview--quiet {
+    grid-template-areas: "where" "what" "whose" "times" "ours";
+    grid-template-rows: auto;
+  }
+
+  .overview--nowhere {
+    grid-template-areas: "what" "whose" "times" "ours";
+  }
+
+  /* One more line below what it is. */
+  .overview--nobodys > .overview__whose {
+    margin-top: calc(-1 * var(--space-10));
   }
 
   .overview__tonotes {

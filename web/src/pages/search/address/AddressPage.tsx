@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { dayWords, momentWords } from "../../../parts/dates";
+import { useOpeningRow } from "../../../parts/OpeningRow";
 import { Table } from "../../../parts/Table";
 import { called, capital, duration, list } from "../../../parts/words";
 import { ErrorNotice } from "../../../shell/Notice";
@@ -273,7 +274,9 @@ function Answer({ at, space, holders, others, unwatched, forgotten }: About) {
 }
 
 /** From when to when something was, with the day once if it's the same. */
-export function span(from: Date, to: Date = new Date()): ReactNode {
+export const span = (from: Date, to: Date = new Date()): ReactNode => spanWords(from, to);
+
+function spanWords(from: Date, to: Date): string {
   if (apart(from, to) === apart(from, from)) return `on ${momentWords(from)}`;
   const sameDay = from.toDateString() === to.toDateString();
   return `from ${momentWords(from)} to ${sameDay ? whenClock(to) : momentWords(to)}`;
@@ -300,8 +303,12 @@ function Everybody({ holders, rivals, at, then: said }: { holders: Holder[]; riv
   const then = [...(said?.holders ?? []), ...too];
   const spaces = new Set([...holders, ...then].map((h) => h.space.id)).size;
   const had = new Set(then.map(keyOf));
-  const rows = [...then, ...[...rivals, ...holders].filter((h) => !had.has(keyOf(h)))];
-  const over = rows.some((h) => h.ended && h.to);
+  // One that comes and goes has had it dozens of times, which is one line. The newest comes first.
+  const others = [...Map.groupBy([...rivals, ...holders].filter((h) => !had.has(keyOf(h))), (h) => `${h.space.id} ${h.device.id}`).values()];
+  const rows: [newest: Holder, ...before: Holder[]][] = [...then.map((h): [Holder] => [h]), ...others.map(([h, ...before]): [Holder, ...Holder[]] => [h!, ...before])];
+  const over = rows.some(([h]) => h.ended && h.to);
+  const often = rows.some(([, ...before]) => before.length > 0);
+  const columns = ["Device", ...(at ? ["At that time"] : []), ...(spaces > 1 ? ["Address space"] : []), ...(often ? ["How often"] : []), "From", "Until", ...(over ? ["After that"] : []), "MAC address"];
   return (
     <section className="held" aria-labelledby="everybody">
       <h2 id="everybody">Everybody who had it</h2>
@@ -321,27 +328,56 @@ function Everybody({ holders, rivals, at, then: said }: { holders: Holder[]; riv
         </div>
       )}
       <div className={[over && "held__ends", at && "held__asked"].filter(Boolean).join(" ")}>
-        <Table label="Everybody who had it" columns={["Device", ...(at ? ["At that time"] : []), ...(spaces > 1 ? ["Address space"] : []), "From", "Until", ...(over ? ["After that"] : []), "MAC address"]}>
-          {rows.map((h, i) => (
-            <tr key={`${keyOf(h)} ${rivals.includes(h)}`} aria-current={i < then.length ? "true" : undefined}>
-              <th scope="row">
-                <span className={i < then.length ? "held__plate" : undefined}>
-                  <DeviceLink device={h.device} />
-                </span>
-                {!h.to && (h.contested || rivals.includes(h)) && <span className="flag">Used twice</span>}
-                {h.retired && <span className="quiet"> hidden</span>}
-              </th>
-              {at && <td>{too.includes(h) ? "Used it too" : i < then.length && (h.certain || too.length > 0 ? capital(seenShort(h, at)) : `Probably, ${seenShort(h, at)}`)}</td>}
-              {spaces > 1 && <td><Untrusted text={called(h.space, "address space")} /></td>}
-              <td className="held__when-exactly" data-label="From">{momentWords(h.from)}</td>
-              <td className="held__when-exactly" data-label="Until">{h.to ? momentWords(h.lastSeen) : <Still of={h} />}</td>
-              {over && <td data-label="After that">{h.to && h.ended && endings[h.ended]}</td>}
-              <td className="mono">{h.mac && visible(h.mac)}</td>
-            </tr>
+        <Table label="Everybody who had it" columns={columns}>
+          {rows.map(([h, ...before], i) => (
+            <Times key={`${keyOf(h)} ${rivals.includes(h)}`} all={[h, ...before]} columns={columns.length} current={i < then.length}>
+              {(times) => (
+                <>
+                  <th scope="row">
+                    <span className={i < then.length ? "held__plate" : undefined}>
+                      <DeviceLink device={h.device} />
+                    </span>
+                    {!h.to && (h.contested || rivals.includes(h)) && <span className="flag">Used twice</span>}
+                    {h.retired && <span className="quiet"> hidden</span>}
+                  </th>
+                  {at && <td>{too.includes(h) ? "Used it too" : i < then.length && (h.certain || too.length > 0 ? capital(seenShort(h, at)) : `Probably, ${seenShort(h, at)}`)}</td>}
+                  {spaces > 1 && <td><Untrusted text={called(h.space, "address space")} /></td>}
+                  {often && <td>{times}</td>}
+                  <td className="held__when-exactly" data-label="From">{momentWords((before.at(-1) ?? h).from)}</td>
+                  <td className="held__when-exactly" data-label="Until">{h.to ? momentWords(h.lastSeen) : <Still of={h} />}</td>
+                  {over && <td data-label="After that">{h.to && h.ended && endings[h.ended]}</td>}
+                  <td className="mono">{h.mac && visible(h.mac)}</td>
+                </>
+              )}
+            </Times>
           ))}
         </Table>
       </div>
     </section>
+  );
+}
+
+/** A line of the table, which opens to each time if there were several. */
+function Times({ all, columns, current, children }: { all: Holder[]; columns: number; current: boolean; children(times: ReactNode): ReactNode }) {
+  const { open, id, button, onRow } = useOpeningRow();
+  const several = all.length > 1;
+  return (
+    <>
+      <tr className={several ? (open ? "opening opening--open" : "opening") : undefined} aria-current={current ? "true" : undefined} onClick={several ? onRow : undefined}>
+        {children(several && <button className="opening__name" {...button}>{all.length.toLocaleString("en")} times</button>)}
+      </tr>
+      {open && (
+        <tr className="opened" id={id}>
+          <td colSpan={columns}>
+            <ol className="held__times">
+              {all.map((h) => (
+                <li key={h.from.getTime()}>{h.to ? capital(spanWords(h.from, h.lastSeen)) : `Since ${momentWords(h.from)}`}</li>
+              ))}
+            </ol>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 

@@ -183,6 +183,10 @@ func (s vulnerabilityService) ListVulnerabilitiesByName(ctx context.Context, req
 	return connect.NewResponse(resp), nil
 }
 
+// saysItsPackage is an SQL expression: what SSH says about a service s, if that names a distribution. Two of them can have the same version and
+// be repaired in different ways.
+const saysItsPackage = `CASE WHEN s.protocol = 'ssh' AND s.data ~ '^SSH-\S+ (Debian|Raspbian|Ubuntu)-' THEN split_part(s.data, E'\n', 1) ELSE '' END AS said`
+
 // maxRepairs is for how many pieces of software an answer says what to update.
 const maxRepairs = 10
 
@@ -192,27 +196,28 @@ func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, sup
 	rows, _ := s.pool.Query(ctx, `
 		SELECT m.cpe, m.os, min(m.product), min(m.version), count(DISTINCT m.cve_id COLLATE "C"), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE k.cve_id IS NOT NULL),
 			count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE c.severity = 'critical'), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE m.caveats <> '{}'),
-			coalesce(array_agg(DISTINCT m.port ORDER BY m.port) FILTER (WHERE m.port > 0), '{}')
+			coalesce(array_agg(DISTINCT m.port ORDER BY m.port) FILTER (WHERE m.port > 0), '{}'), m.said, array_agg(DISTINCT m.cve_id)
 		FROM (
-			SELECT m.cpe, s.os, s.product, s.version, m.cve_id, m.port, m.caveats
+			SELECT m.cpe, s.os, s.product, s.version, m.cve_id, m.port, m.caveats, `+saysItsPackage+`
 			FROM `+matched+` AND m.confidence = 'likely'
 			JOIN active_services s ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port) = (m.org_id, m.address_space_id, m.ip, m.transport, m.port)
 			WHERE NOT `+hidden+`
 			UNION ALL
-			SELECT m.cpe, coalesce(s.os, ''), m.product, m.version, m.cve_id, m.port, m.caveats
+			SELECT m.cpe, coalesce(s.os, ''), m.product, m.version, m.cve_id, m.port, m.caveats, `+saysItsPackage+`
 			FROM active_device_vulns m
 			LEFT JOIN (SELECT * FROM device_last_services_now WHERE org_id = $1 AND device_id = $2 OFFSET 0) s
 				ON (s.address_space_id, s.ip, s.transport, s.port) = (m.address_space_id, m.ip, m.transport, m.port)
 			WHERE m.org_id = $1 AND m.device_id = $2 AND m.confidence = 'likely' AND NOT `+hidden+`) m
 		JOIN vuln_cves c ON c.cve_id = m.cve_id LEFT JOIN vuln_kev k ON k.cve_id = m.cve_id
-		GROUP BY m.cpe, m.os ORDER BY 6 DESC, 7 DESC, 5 DESC, 1, 2 LIMIT $5`, orgID, id, cves, ports, maxRepairs)
+		GROUP BY m.cpe, m.os, m.said ORDER BY 6 DESC, 7 DESC, 5 DESC, 1, 2, 10 LIMIT $5`, orgID, id, cves, ports, maxRepairs)
 	type software struct {
-		cpe, os string
-		repair  *apiv1.VulnerabilityRepair
+		cpe, os, said string
+		cves          []string
+		repair        *apiv1.VulnerabilityRepair
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (software, error) {
 		x := software{repair: &apiv1.VulnerabilityRepair{}}
-		return x, row.Scan(&x.cpe, &x.os, &x.repair.Product, &x.repair.Version, &x.repair.Vulnerabilities, &x.repair.Exploited, &x.repair.Critical, &x.repair.Unrepaired, &x.repair.Ports)
+		return x, row.Scan(&x.cpe, &x.os, &x.repair.Product, &x.repair.Version, &x.repair.Vulnerabilities, &x.repair.Exploited, &x.repair.Critical, &x.repair.Unrepaired, &x.repair.Ports, &x.said, &x.cves)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing what to update: %w", err)
@@ -223,6 +228,28 @@ func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, sup
 	}
 	var out []*apiv1.VulnerabilityRepair
 	for _, x := range list {
+		if p, ok := cpe.ParseDistroBanner(x.said); ok {
+			// Its makers' next version isn't what anybody installs there.
+			version, ends, err := vulns.PackageRepairOf(ctx, s.pool, p, x.cves)
+			if err != nil {
+				return nil, err
+			}
+			if version != "" {
+				x.repair.AtLeast, x.repair.Package, x.repair.Distribution = version, p.Package, p.Name()
+				x.repair.Unrepaired = x.repair.GetVulnerabilities() - uint32(ends) //nolint:gosec // it's a part of them
+			}
+			out = append(out, x.repair)
+			continue
+		}
+		if _, says, ok := strings.Cut(x.said, " "); ok {
+			// Its package can't be told: it's from the day of the release, for example, or one with FIPS.
+			if match.New(match.Service{CPEs: []string{x.cpe}, OS: x.os}).Repaired(s.now()) {
+				x.repair.Package = "openssh"
+				x.repair.Distribution, _, _ = strings.Cut(says, "-")
+			}
+			out = append(out, x.repair)
+			continue
+		}
 		if x.repair.GetUnrepaired() == x.repair.GetVulnerabilities() {
 			out = append(out, x.repair)
 			continue
@@ -691,6 +718,8 @@ func caveatText(c match.Caveat) string {
 		return "It's only affected if HTTP/2 is on, and it didn't offer that here."
 	case match.GSSAPI:
 		return "It's only affected if GSSAPI login is on, and Panoptes can't see that here."
+	case match.Setting:
+		return "It's only affected with a setting that's off by default, and Panoptes can't see that here."
 	case match.Ciphers:
 		return "Only some ciphers make it possible, and Panoptes hasn't seen those here."
 	case match.Client:

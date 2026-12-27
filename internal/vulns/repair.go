@@ -38,3 +38,14 @@ func RepairOf(ctx context.Context, q db.Querier, software match.Service) (match.
 	}
 	return match.RepairOf(software, records), nil
 }
+
+// PackageRepairOf returns which version of its distribution's package somebody should install, and how many of these CVEs that ends.
+func PackageRepairOf(ctx context.Context, q db.Querier, p cpe.DistroPackage, cves []string) (version string, ends int, err error) {
+	rows, _ := q.Query(ctx, `SELECT cve_id, status, fixed_version FROM vuln_distro_fixes WHERE distro = $1 AND release = $2 AND package = $3`, p.Distro, p.Release, p.Package)
+	fixes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[match.PackageFixRow])
+	if err != nil {
+		return "", 0, fmt.Errorf("vulns: reading what %s has repaired: %w", p.Name(), err)
+	}
+	version, ends = match.BuildPackageFixes(fixes, false).Repair(p, cves)
+	return version, ends, nil
+}

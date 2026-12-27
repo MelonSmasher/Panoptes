@@ -16,6 +16,9 @@ async function said(): Promise<string[]> {
   return [...list.querySelectorAll("dt")].map((dt) => `${dt.textContent}: ${dt.nextElementSibling!.textContent}`);
 }
 
+/** Whose word each of them is, behind "Why". */
+const words = () => [...document.querySelectorAll(".facts__word")].map((p) => p.textContent);
+
 test("a product line goes before the type, and what it's built on goes with the firmware", async () => {
   show(
     { maker: fact("Northgate"), model: fact("NG-48P"), firmware: fact("7.2.14"), system: runs("Edge", { product: true, builtOn: "Linux", builtOnVersion: "5.10" }) },
@@ -23,7 +26,9 @@ test("a product line goes before the type, and what it's built on goes with the 
   );
   expect(await said()).toEqual(["Made by: Northgate", "Model: NG-48P", "Type: Edge switch", "Firmware: 7.2.14, on Linux 5.10"]);
   expect(screen.getByRole("link", { name: "Northgate" }).getAttribute("href")).toBe("/?q=vendor%3A%22Northgate+Networks%22");
-  expect(screen.getByText(/^That's what it says itself/).textContent).toBe("That's what it says itself, last 5 minutes ago.");
+  // Whose word it is stands behind the one "Why".
+  expect(words()).toEqual(["The maker, model, firmware, and system are what it says itself, last 5 minutes ago."]);
+  expect(screen.getByText("Why").closest("details")!.open).toBe(false);
 });
 
 test("a serial number and an asset ID can be searched for, and are its own word", async () => {
@@ -31,7 +36,7 @@ test("a serial number and an asset ID can be searched for, and are its own word"
   expect(await said()).toEqual(["Model: EX 411", "Serial number: X-77", "Asset ID: IT-0042", "Type: desk phone", "Firmware: 5.9.7"]);
   expect(screen.getByRole("link", { name: "X-77" }).getAttribute("href")).toBe("/?q=device.serial%3AX-77");
   expect(screen.getByRole("link", { name: "IT-0042" }).getAttribute("href")).toBe("/?q=device.asset%3AIT-0042");
-  expect(screen.getByText(/^That's what it says itself/)).toBeTruthy();
+  expect(words()).toEqual(["The model, firmware, serial number, and asset ID are what it says itself, last 5 minutes ago."]);
 });
 
 test("a printer's serial number shows once in the facts", async () => {
@@ -68,19 +73,19 @@ test("a board that's called like its company says so once", async () => {
 test("what's known by its MAC address isn't called its own word", async () => {
   show({ maker: fact("Example", { from: "address", readAt: undefined }), system: runs("Debian", { probably: true }) }, { kind: kind("general purpose"), macs: [] });
   await said();
-  expect([...document.querySelectorAll(".facts__said > div")].map((d) => d.textContent)).toEqual(["The system is what it says itself, last 5 minutes ago.", "The maker is known by its MAC address."]);
+  expect(words()).toEqual(["The system is what it says itself, last 5 minutes ago.", "The maker is known by its MAC address."]);
 });
 
 test("what Active Directory has says so", async () => {
   show({ maker: fact("Example"), system: runs("Windows", { version: "Server 2016 Standard", from: "directory", readAt: undefined, support: { end: "2027-01-12", ended: false, probable: false } }) }, { kind: kind("general purpose"), macs: [] });
   expect((await screen.findByText("Support ends in January 2027, according to Microsoft.")).closest("dd")?.textContent).toContain("Windows Server 2016 Standard");
-  expect([...document.querySelectorAll(".facts__said > div")].map((d) => d.textContent)).toEqual(["Active Directory shows the system.", "The maker is what it says itself, last 5 minutes ago."]);
+  expect(words()).toEqual(["Active Directory shows the system.", "The maker is what it says itself, last 5 minutes ago."]);
 });
 
 test("what only its ports show isn't called its own word", async () => {
   show({ maker: fact("Example"), system: runs("Debian", { probably: true, from: "ports", readAt: new Date(Date.now() - 3 * 3_600_000) }) }, { kind: kind("general purpose"), macs: [] });
   await said();
-  expect([...document.querySelectorAll(".facts__said > div")].map((d) => d.textContent)).toEqual(["The maker is what it says itself, last 5 minutes ago.", "Its open ports show the system, last 3 hours ago."]);
+  expect(words()).toEqual(["The maker is what it says itself, last 5 minutes ago.", "Its open ports show the system, last 3 hours ago."]);
 });
 
 const on = (value: string, key: string, more: Partial<Fact> = {}) => ({ ...fact(value, more), key, onProbably: false });
@@ -90,15 +95,14 @@ test("a virtual machine is called one in place of a computer, and leads to the o
   expect(await said()).toEqual(["Type: Probably a virtual machine, on VMware", "System: Debian"]);
   expect(screen.getByRole("link", { name: "virtual machine" }).getAttribute("href")).toBe("/?q=virtual%3Ayes");
   expect(screen.getByRole("link", { name: "VMware" }).getAttribute("href")).toBe("/?q=virtual%3Avmware");
-  expect([...document.querySelectorAll(".facts__said > div")].map((d) => d.textContent)).toEqual(["That's what it says itself, last 5 minutes ago."]);
+  expect(words()).toEqual(["The system is what it says itself, last 5 minutes ago."]);
 });
 
-test("what makes it a virtual machine is with the type, and not with the rest", async () => {
+test("what makes it a virtual machine is with the reasons for the rest, behind one button", async () => {
   const reasons = [{ rule: "r", type: "VMware", because: ['address of a guest "vmware"'], overruled: false, why: "They all do." }];
   show({ virtual: on("VMware", "vmware", { probably: true, from: "address", readAt: undefined, reasons }), system: runs("Debian") }, { kind: kind("general purpose"), macs: [] });
   const why = (await screen.findAllByText("Why")).map((w) => w.closest("details")!);
   expect(why).toHaveLength(1);
-  expect(why[0]!.closest("dd")!.previousElementSibling!.textContent).toBe("Type");
   expect(within(why[0]!).getByRole("listitem").textContent).toBe('VMware: They all do. Seen: address of a guest "vmware"');
 });
 
@@ -142,7 +146,7 @@ test("what a rule says for several facts is there once", async () => {
 test("systems that only its ports name aren't taken for its own", async () => {
   show({}, { kind: kind("broadband router"), macs: [], services: [{ ...tank.services[0]!, fields: [{ filter: "service.os", value: "Debian" }] }] });
   expect(await said()).toEqual(["Type: internet router", "On its ports: Debian"]);
-  expect(screen.queryByText(/^That's what it says itself/)).toBeNull();
+  expect(words()).toEqual([]);
 });
 
 test.each([

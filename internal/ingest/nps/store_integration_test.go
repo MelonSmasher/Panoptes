@@ -296,7 +296,7 @@ func TestIntegrationSignInLimits(t *testing.T) {
 	pool := setup(t)
 	ctx := t.Context()
 	now := time.Now().UTC()
-	if _, err := pool.Exec(ctx, `UPDATE signin_servers SET budget_day=$1,new_people=1999 WHERE server_id='one'`, now); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE signin_servers SET budget_day=$1,new_people=$2 WHERE server_id='one'`, now, newPeople-1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO signin_waiting SELECT 'acme','one','02:00:5e:00:53:03',now()+interval '1 day',n,n,'{}' FROM generate_series(1,19999) n`); err != nil {
@@ -618,6 +618,40 @@ func checkLimits(t *testing.T) {
 	count("SELECT count(*) FROM signin_days WHERE kind='computer'", 0)
 	count("SELECT count(*) FROM signin_taken WHERE skipped_at IS NOT NULL", 1) // above the limit
 	count("SELECT count(*) FROM signin_servers WHERE limited_at IS NOT NULL", 1)
+}
+
+// On the first day of a large place, thousands of people are new. All of them are there on that day, and whoever comes after the last one that fits
+// is left out at that server, and at no other.
+func TestIntegrationHowManyPeopleCanBeNew(t *testing.T) {
+	pool, now := setup(t), time.Now().UTC().Truncate(time.Second)
+	who := func(when string, want ...string) {
+		t.Helper()
+		rows, _ := pool.Query(t.Context(), `SELECT DISTINCT server_id || ' ' || account FROM signin_days ORDER BY 1`)
+		if got, err := pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q, %v", when, got, want, err)
+		}
+		rows, _ = pool.Query(t.Context(), `SELECT server_id FROM signin_servers WHERE limited_at IS NOT NULL`)
+		if got, err := pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || len(got) > 0 != (when == "above the limit") || len(got) > 1 {
+			t.Errorf("%s: the servers %q are at a limit, %v", when, got, err)
+		}
+	}
+	send := func(server string, number int64) {
+		t.Helper()
+		r := sample(now)
+		r.Number, r.SID, r.Account = number, fmt.Sprintf("S-1-5-21-1-2-3-%d", 5000+number), fmt.Sprintf(`EXAMPLE\new%d`, number)
+		if a, err := Import(t.Context(), pool, server, post(t, r), now); err != nil || a.Accepted != 1 {
+			t.Fatalf("%+v %v", a, err)
+		}
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE signin_servers SET budget_day = $1, new_people = $2 WHERE server_id = 'one'`, now, newPeople-1); err != nil {
+		t.Fatal(err)
+	}
+	send("one", 1)
+	who("the last one that fits", `one EXAMPLE\new1`)
+	send("one", 2)
+	send("one", 1)
+	send("two", 2)
+	who("above the limit", `one EXAMPLE\new1`, `two EXAMPLE\new2`)
 }
 
 func TestIntegrationSignInRoundTwo(t *testing.T) {

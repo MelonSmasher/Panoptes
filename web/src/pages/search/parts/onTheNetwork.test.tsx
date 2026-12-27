@@ -44,7 +44,8 @@ test("says from when to when, how long, where and who", async () => {
     ["March 3 at 8:00 AM", "8:02 AM", "a few minutes", "Somewhere at Office", ""],
     ["March 2 at 8:00 AM", "9:00 AM", "1 hour", "Not known any more", ""],
   ].map((r) => r.map((c) => expect.stringMatching(new RegExp(`^${c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/^(March \d)/, "$1(, 2026)?").replace(/ /g, "\\s")}$`)))));
-  expect(screen.getByText("To within about 5 minutes.")).toBeTruthy();
+  // How exact that is stands behind the names of the two columns.
+  expect(screen.getAllByTitle("To within about 5 minutes").map((th) => th.textContent)).toEqual(["From", "To"]);
   expect((await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } })).violations).toEqual([]);
 });
 

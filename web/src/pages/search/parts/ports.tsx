@@ -99,14 +99,14 @@ export function moved(kind: "moved" | "vlan_changed" | "new_on_port", { from, fr
  * Who of those that are on a port now is on the port itself, and who's behind that. Behind a switch that nobody reads, it's what was known when each of them
  * got there. Behind a phone or an access point, it's everybody but that one. somewhere says that nobody knows more than that.
  */
-export function onOrBehind({ attached, leadsOn, neighbors }: Pick<SwitchPort, "attached" | "leadsOn" | "neighbors">): { on: Attached[]; behind: Attached[]; somewhere: boolean } {
+export function onOrBehind({ attached, leadsOn, neighbors }: Pick<SwitchPort, "attached" | "leadsOn" | "neighbors">): { on: Attached[]; behind: Attached[]; somewhere: boolean; plugged?: Attached } {
   // A device that's in several VLANs is there once for each.
   const here = [...new Map(attached.filter((a) => a.current).map((a) => [a.device.id || a.mac, a])).values()];
   const announced = ({ device, mac }: Attached) =>
     neighbors.some((n) => (device.id !== "" && (n.known?.id === device.id || n.device?.device.id === device.id)) || (n.mac !== "" && n.mac.toLowerCase() === mac.toLowerCase()));
   const through = !leadsOn && here.some(announced);
   const { on = [], behind = [] } = Object.groupBy(here, (a) => (announced(a) || (!a.somewhereBehind && !through) ? "on" : "behind"));
-  return { on, behind, somewhere: behind.some((a) => a.somewhereBehind) };
+  return { on, behind, somewhere: behind.some((a) => a.somewhereBehind), plugged: here.find(announced) };
 }
 
 /** Says that a port leads to something with devices of its own now. It's about the switch with the port. */
