@@ -168,8 +168,10 @@ test("only so many lines come at once", async () => {
   renderVlans("/ports/vlans", only(Array.from({ length: 450 }, (_, i) => vlan(i + 1))));
   await heading("450 VLANs");
   expect(lines()).toHaveLength(300);
-  await user.click(screen.getByRole("button", { name: "Show all 450" }));
+  screen.getByRole("button", { name: "Show all 450" }).focus();
+  await user.keyboard("{Enter}");
   expect(lines()).toHaveLength(450);
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "What if VLAN 301 is off?" }));
 });
 
 test("without any, and when the server refuses", async () => {

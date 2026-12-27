@@ -7,6 +7,7 @@ import { Headline } from "../../../parts/Headline";
 import { QueryLink } from "../../../parts/QueryLink";
 import { SearchBar } from "../../../parts/SearchBar";
 import { useChoices } from "../../../parts/useChoices";
+import { useMoreRows } from "../../../parts/useMoreRows";
 import { counted } from "../../../parts/words";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
 import { useTitle } from "../../../shell/useTitle";
@@ -44,6 +45,7 @@ export default function VlansPage() {
   const first = !find && found?.some((v) => !isEmpty(v)) ? "somebody" : "";
   const who = whoever === "nobody" || whoever === "somebody" ? whoever : whoever === "all" ? "" : first;
   const listed = found?.filter((v) => !who || isEmpty(v) === (who === "nobody")) ?? [];
+  const showMore = useMoreRows(all ? listed.length : most, false, () => setAll(true));
   const read = sites?.filter((s) => s.polled > 0 || s.id === site) ?? [];
   const chose = Boolean(site || find || who);
   const nothing = data?.length === 0 && !chose;
@@ -155,7 +157,7 @@ export default function VlansPage() {
             </tbody>
           </table>
           {!all && listed.length > most && (
-            <button className="word portspage__more" type="button" onClick={() => setAll(true)}>
+            <button className="word portspage__more" type="button" onClick={showMore}>
               Show all {listed.length.toLocaleString("en")}
             </button>
           )}

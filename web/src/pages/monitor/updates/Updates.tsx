@@ -6,6 +6,7 @@ import { dayWords } from "../../../parts/dates";
 import { OpeningRow } from "../../../parts/OpeningRow";
 import { Section } from "../../../parts/Section";
 import { FactList, Table } from "../../../parts/Table";
+import { useMoreRows } from "../../../parts/useMoreRows";
 import { called, counted } from "../../../parts/words";
 import { ErrorNotice } from "../../../shell/Notice";
 import { visible } from "../../../text/untrusted";
@@ -39,6 +40,7 @@ function List() {
   const about = useQuery(vulnerabilityDataQuery(api));
   const possible = useQuery({ ...countQuery(api, { query: onlyPossible, facets: [] }), enabled: !searchOff });
   const [all, setAll] = useState(false);
+  const showMore = useMoreRows(all ? data?.length ?? 0 : shown, false, () => setAll(true));
   const failure = error ?? about.error;
   if (!data || !about.data) {
     if (failure) return <ErrorNotice error={failure} onRetry={() => void Promise.all([refetch(), about.refetch()])} />;
@@ -59,7 +61,7 @@ function List() {
         </Table>
       )}
       {rest > 0 && (
-        <button className="button button--quiet updates__more" type="button" onClick={() => setAll(true)}>
+        <button className="button button--quiet updates__more" type="button" onClick={showMore}>
           Show {rest.toLocaleString("en")} more
         </button>
       )}
@@ -118,6 +120,7 @@ function Line({ update, summaryAt }: Details) {
 function Devices({ update, summaryAt }: Details) {
   const [all, setAll] = useState(false);
   const { data, error, refetch, isPlaceholderData } = useQuery(updateDevicesQuery(useSearchApi(), update.id, all, summaryAt));
+  const showMore = useMoreRows(data?.devices.length ?? 0, isPlaceholderData, () => setAll(true));
   if (!data) return error ? <ErrorNotice error={error} onRetry={() => void refetch()} /> : <p role="status">Loading the devices…</p>;
   const rest = data.total - data.devices.length;
   return (
@@ -143,7 +146,7 @@ function Devices({ update, summaryAt }: Details) {
         ) : all ? (
           <p>And {rest.toLocaleString("en")} more</p>
         ) : (
-          <button className="button button--quiet updates__more" type="button" onClick={() => setAll(true)}>
+          <button className="button button--quiet updates__more" type="button" onClick={showMore}>
             {data.total > maxDevices ? `Show the first ${number(maxDevices)} of ${number(data.total)}` : `Show all ${number(data.total)}`}
           </button>
         ))}

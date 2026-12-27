@@ -196,8 +196,30 @@ test("a port that has moved to the next page meanwhile is there once", async () 
   await heading("4 ports");
   // The file has fewer than that.
   expect(screen.getByText("the first 3")).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "Show more, 2 are left" }));
+  screen.getByRole("button", { name: "Show more, 2 are left" }).focus();
+  await user.keyboard(" ");
   await waitFor(() => expect(lines().map((line) => cells(line)[1])).toEqual(["1Gi1", "2Gi2", "3Gi3"]));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Gi3 of sw, its history" }));
+});
+
+test("loading more ports leaves the focus where someone moved it", async () => {
+  const user = userEvent.setup();
+  const pending = Promise.withResolvers<void>();
+  const page = { states: { up: 2, down: 0, switched_off: 0 }, unsure: 0, fileLimit: 3, total: 2 };
+  renderPorts("/ports", {
+    ports: async (_, { cursor }) => {
+      if (cursor) await pending.promise;
+      return cursor ? { ...page, ports: [{ ...plain, name: "Gi2" }] } : { ...page, ports: [plain], next: "1" };
+    },
+  });
+  (await screen.findByRole("button", { name: "Show more, 1 is left" })).focus();
+  await user.keyboard("{Enter}");
+  await screen.findByText("Loading…");
+  const earlier = screen.getByRole("button", { name: "Gi1 of sw, its history" });
+  earlier.focus();
+  pending.resolve();
+  await screen.findByRole("button", { name: "Gi2 of sw, its history" });
+  expect(document.activeElement).toBe(earlier);
 });
 
 test("a port that's free on its switch's word says so", async () => {

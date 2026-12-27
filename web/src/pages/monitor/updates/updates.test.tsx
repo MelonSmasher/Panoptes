@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { expect, test, vi } from "vitest";
 import { fakeAuth } from "../../../test/render";
@@ -47,6 +48,7 @@ test("says what stays open, and what's there", () => {
 });
 
 test("ten lines, then all, each with its numbers", async () => {
+  const user = userEvent.setup();
   const many = Array.from({ length: 13 }, (_, i) => update({ id: `u${i}`, name: `Server ${i + 1}` }));
   show([firmware({ id: "f", devices: 408, vulnerabilities: 1200, critical: 3, high: 1, exploited: 2, since: new Date(2026, 9, 12) }), update({ id: "p", open: 1, openExploited: 1 }), ...many]);
   const list = await table();
@@ -59,7 +61,9 @@ test("ten lines, then all, each with its numbers", async () => {
   // The update doesn't end the one that attackers use, and that's why it's so far up.
   expect(cells(rows()[1]!)).toEqual(["1", "3", "", "", "Stays open", ""]);
   expect(within(rows()[2]!).getAllByRole("cell")[0]!.dataset.after).toBe("device");
-  fireEvent.click(screen.getByRole("button", { name: "Show 5 more" }));
+  screen.getByRole("button", { name: "Show 5 more" }).focus();
+  await user.keyboard("{Enter}");
+  expect(document.activeElement).toBe(within(list).getByRole("button", { name: "Server 9 to 1.29.4" }));
   expect(within(list).getByRole("button", { name: "Server 13 to 1.29.4" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
 });
@@ -100,6 +104,7 @@ test("open rows refresh with the summary even if the count has stayed the same",
 });
 
 test("an opened line has exactly its devices, and asks for them only then", async () => {
+  const user = userEvent.setup();
   const asked: [string, boolean][] = [];
   const all: UpdateDevices["devices"] = Array.from({ length: 23 }, (_, i) => ({ id: `d/${i}`, name: i === 1 ? "" : `sw-${i}`, ip: `192.0.2.${i}`, parts: [part("Northgate Edge", "6.7.1"), part("OpenSSH", "8.1", { included: true })] }));
   show([system({ id: "s", devices: 23, open: 14 }), firmware({ id: "f", devices: 3, probably: 1 })], {
@@ -117,8 +122,10 @@ test("an opened line has exactly its devices, and asks for them only then", asyn
   expect(within(rows()[0]!).getByRole("link").getAttribute("href")).toBe("/device/d%2F0/vulnerabilities");
   expect(within(list).getByText("14 stay open.")).toBeTruthy();
   expect(within(list).getByText("OpenSSH 8.1 (included)").closest("div")!.textContent).toBe("OpenSSH 8.1 (included)1 device");
-  fireEvent.click(within(list).getByRole("button", { name: "Show all 23" }));
+  within(list).getByRole("button", { name: "Show all 23" }).focus();
+  await user.keyboard(" ");
   await waitFor(() => expect(rows()).toHaveLength(23));
+  expect(document.activeElement).toBe(within(devices).getByRole("link", { name: "sw-20" }));
   expect(within(list).queryByRole("button", { name: /^Show all/ })).toBeNull();
   expect(asked).toEqual([["s", false], ["s", true]]);
 
@@ -126,6 +133,27 @@ test("an opened line has exactly its devices, and asks for them only then", asyn
   expect(await within(list).findByRole("link", { name: "a device without a name" })).toBeTruthy();
   expect(within(list).getByText(/likely manufacturer/).textContent).toBe("For 1 device, the likely manufacturer is Northgate Networks.");
   expect((await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } })).violations.map((v) => v.id)).toEqual([]);
+});
+
+test("loading the rest of an update's devices leaves the focus where someone moved it", async () => {
+  const user = userEvent.setup();
+  const pending = Promise.withResolvers<void>();
+  const devices = Array.from({ length: 21 }, (_, i) => ({ id: String(i), name: `sw-${i}`, ip: "", parts: [] }));
+  show([update({ devices: devices.length })], {
+    updateDevices: async (_, whole) => {
+      if (whole) await pending.promise;
+      return { total: devices.length, devices: whole ? devices : devices.slice(0, 20) };
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "nginx to 1.29.4" }));
+  (await screen.findByRole("button", { name: "Show all 21" })).focus();
+  await user.keyboard("{Enter}");
+  await screen.findByText("Loading more devices…");
+  const earlier = screen.getByRole("link", { name: "sw-19" });
+  earlier.focus();
+  pending.resolve();
+  await screen.findByRole("link", { name: "sw-20" });
+  expect(document.activeElement).toBe(earlier);
 });
 
 test("says how many devices there are beyond those that it shows, and what if there's no answer", async () => {

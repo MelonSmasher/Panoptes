@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useSession } from "../../auth/SessionGate";
 import { Headline } from "../../parts/Headline";
 import { SearchBar } from "../../parts/SearchBar";
+import { useMoreRows } from "../../parts/useMoreRows";
 import { explainFailure } from "../../parts/useSubmit";
 import { ErrorNotice, Notice } from "../../shell/Notice";
 import { useTitle } from "../../shell/useTitle";
@@ -46,6 +47,8 @@ export default function PortsPage() {
   const { data: differing } = useQuery(portCountQuery(api, { ...about, mismatches: ["vlan", "speed", "duplex"] }));
   const { data: worn } = useQuery(portCountQuery(api, { ...about, withErrors: true }));
   const ports = useMemo(() => withoutDoubles(data?.pages.flatMap((page) => page.ports) ?? []), [data]);
+  const remaining = Math.max(0, (head?.total ?? 0) - ports.length);
+  const showMore = useMoreRows(ports.length, isFetchingNextPage, () => void fetchNextPage());
   // If no port fits, only the map knows what the site is called.
   const { data: sites } = useQuery({ ...sitesQuery(useMapApi()), enabled: site !== "" });
   const [any] = head ? ports : [];
@@ -128,8 +131,8 @@ export default function PortsPage() {
             </p>
           )}
           {hasNextPage && head && (
-            <button className="word portspage__more" type="button" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-              {isFetchingNextPage ? "Loading…" : `Show more, ${Math.max(0, head.total - ports.length).toLocaleString("en")} are left`}
+            <button className="word portspage__more" type="button" disabled={isFetchingNextPage} onClick={showMore}>
+              {isFetchingNextPage ? "Loading…" : `Show more, ${remaining.toLocaleString("en")} ${remaining === 1 ? "is" : "are"} left`}
             </button>
           )}
         </>
