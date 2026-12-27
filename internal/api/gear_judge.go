@@ -431,6 +431,7 @@ type gearLogin struct {
 	id, name                 string
 	v3, v2c, short           bool // short: with a passphrase that can be guessed
 	entered                  time.Time
+	revision                 int // one more with each new login
 	pausedSince, pausedUntil time.Time
 	refusedBy                uint32
 }
@@ -509,12 +510,12 @@ func (s infrastructureService) loadGearNetwork(ctx context.Context, tx pgx.Tx, o
 			return nil, fmt.Errorf("reading which eye uses each login: %w", err)
 		}
 	}
-	rows, _ := tx.Query(ctx, `SELECT l.login_id, x.name, x.version = 'v3', x.version = 'v2c', x.entered_at, coalesce(p.since, 'epoch'), coalesce(p.until, 'epoch'), coalesce(p.refused_by, 0), x.credentials
+	rows, _ := tx.Query(ctx, `SELECT l.login_id, x.name, x.version = 'v3', x.version = 'v2c', x.entered_at, coalesce(p.since, 'epoch'), coalesce(p.until, 'epoch'), coalesce(p.refused_by, 0), x.revision, x.credentials
 		FROM management_network_logins l JOIN snmp_logins x USING (org_id, login_id) LEFT JOIN gear_pauses p USING (org_id, management_network_id, login_id)
 		WHERE l.org_id = $1 AND l.management_network_id = $2 ORDER BY l.place`, orgID, id)
 	if n.logins, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (l gearLogin, err error) {
 		var sealed []byte
-		if err := row.Scan(&l.id, &l.name, &l.v3, &l.v2c, &l.entered, &l.pausedSince, &l.pausedUntil, &l.refusedBy, &sealed); err != nil {
+		if err := row.Scan(&l.id, &l.name, &l.v3, &l.v2c, &l.entered, &l.pausedSince, &l.pausedUntil, &l.refusedBy, &l.revision, &sealed); err != nil {
 			return l, err
 		}
 		// If the server can't open it, it isn't sent anywhere either.
@@ -626,6 +627,10 @@ func (n *gearNetwork) revision() string {
 	}
 	for _, l := range n.logins {
 		_, _ = fmt.Fprintf(h, "|%s %d", l.id, l.entered.UnixMicro())
+		// Two can be entered at the same time by the clock. One that was never changed is as it was in lists from before this.
+		if l.revision > 1 {
+			_, _ = fmt.Fprintf(h, " %d", l.revision)
+		}
 	}
 	for _, e := range n.GetSettings().GetEyeIds() {
 		_, _ = fmt.Fprintf(h, "|%s", e)

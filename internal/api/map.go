@@ -131,6 +131,13 @@ type mapMaker struct {
 	quiet   map[place][]string
 }
 
+func (d *mapDevice) siteID() string {
+	if d == nil {
+		return ""
+	}
+	return d.site.GetId()
+}
+
 func mapID(d *mapDevice) string {
 	if d.eye {
 		return "e-" + d.id
@@ -403,6 +410,10 @@ func (m *mapMaker) strangers(heard []mapTalker) {
 		}
 		sum := sha256.Sum256([]byte(slices.Min(keys)))
 		n.NodeId = "u-" + base64.RawURLEncoding.EncodeToString(sum[:9])
+		if m.nodes[n.GetNodeId()] != nil { // something at another site announces the same, and nobody knows that it's the same one
+			sum = sha256.Sum256([]byte(m.devices[m.from(&best)].siteID() + " " + slices.Min(keys)))
+			n.NodeId = "u-" + base64.RawURLEncoding.EncodeToString(sum[:9])
+		}
 		m.nodes[n.GetNodeId()] = n
 		named := map[place]bool{}
 		for _, t := range g {

@@ -42,7 +42,7 @@ export const sinceWords = ({ after, by }: Since, now = Date.now()): string => `f
 export function onlyItsWord({ state, since, watchedSince, asOf }: Pick<ListedPort, "state" | "since" | "watchedSince" | "asOf">, freeDays = 0, now = Date.now()): string | undefined {
   if (state !== "down" || asOf || !since || !watchedSince) return undefined;
   const from = freeDays > 0 ? Math.max(since.by.getTime(), now - freeDays * 86_400_000) : since.by.getTime();
-  return watchedSince.getTime() > from ? ` for ${forHowLong(since.by, now)}, says the switch` : undefined;
+  return watchedSince.getTime() > from ? ` for ${forHowLong(since.by, now)}` : undefined;
 }
 
 /** How a port was when its switch last said so. How long it had been like that then would only sound like today. */

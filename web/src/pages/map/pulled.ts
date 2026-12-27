@@ -140,15 +140,32 @@ export function details(p: Pulled): string[] {
     const where = u.network ? ` in ${visible(u.network)}` : "";
     say(u.reason === "no_place", () => `Where ${u.devices.toLocaleString("en")}${more} ${it(u.devices, "device", "devices")}${where} ${it(u.devices, "is", "are")} plugged in isn't known, so ${it(u.devices, "it", "they")} can be cut off too.`);
     say(u.reason === "not_ours", () => `${counted(u.devices, "device", "devices")}${where} ${it(u.devices, "is", "are")} only known to a router, at an address on the internet that isn't yours.`);
-    say(u.reason !== "no_place" && u.reason !== "not_ours", () => `For ${u.devices.toLocaleString("en")}${more} ${it(u.devices, "device", "devices")}${where}, ${why[u.reason]}.`);
+    say(u.reason === "between", () => `For ${u.devices.toLocaleString("en")}${more} ${it(u.devices, "device", "devices")}${where}, it isn't known whether ${unread(u.notRead)} has another way.`);
+    say(u.reason !== "no_place" && u.reason !== "not_ours" && u.reason !== "between", () => `For ${u.devices.toLocaleString("en")}${more} ${it(u.devices, "device", "devices")}${where}, ${why[u.reason as keyof typeof why]}.`);
   }
   const unsure = unsureMachines(p);
   const unsureCritical = unsure.filter((m) => m.critical);
   say(unsureCritical.length > 0, () => `${names(unsureCritical.map(nameOf))} ${it(unsureCritical.length, "is", "are")} tagged critical.`);
   const unsureInHeadline = p.devices === 0 && cant(p) === 0 && cut.length === 0 && !p.goesBy.some(doesntSay);
-  say(unsure.length > 0 && !unsureInHeadline, () => `${names(unsure.map(nameOf))} may be cut off too, because no active way to a gateway is known for ${it(unsure.length, "it", "them")} even now.`);
-  say(unsure.length > 0 && unsureInHeadline, () => `No active way to a gateway is known for ${names(unsure.map(nameOf))} even now.`);
-  for (const e of p.eyes.filter((e) => e.unknown)) say(true, () => `Where ${visible(e.name)} is plugged in isn't known, so it can be cut off too.`);
+  const [between, lost] = [unsure.filter((m) => m.notRead), unsure.filter((m) => !m.notRead)];
+  say(lost.length > 0 && !unsureInHeadline, () => `${names(lost.map(nameOf))} may be cut off too, because no active way to a gateway is known for ${it(lost.length, "it", "them")} even now.`);
+  say(lost.length > 0 && unsureInHeadline, () => `No active way to a gateway is known for ${names(lost.map(nameOf))} even now.`);
+  // Machines and eyes that stay connected to a switch that nobody reads. Whether that one has another way is only said once.
+  const unsureEyes = p.eyes.filter((e) => e.unknown);
+  for (const notRead of new Set([...between, ...unsureEyes].flatMap((m) => m.notRead ?? []))) {
+    const machines = between.filter((m) => m.notRead === notRead);
+    const asked = unsureInHeadline && machines.length > 0;
+    say(asked, () => `It isn't known whether ${unread(notRead)} has another way.`);
+    // The headline has them. That one itself is only worth a word if nobody else is behind it.
+    const others = asked ? [] : machines.filter((m) => m.name !== notRead);
+    const who = [...others.map(nameOf), ...unsureEyes.filter((e) => e.notRead === notRead).map((e) => e.name)];
+    if (who.length === 0 && !asked) who.push(notRead);
+    const said = asked || p.unknown.some((u) => u.reason === "between" && u.notRead === notRead);
+    say(who.length > 0, () => `${names(who, "more", 4)} may be cut off too${said ? "" : `, if ${unread(notRead)} has no other way`}.`);
+  }
+  for (const e of unsureEyes.filter((e) => !e.notRead)) say(true, () => `Where ${visible(e.name)} is plugged in isn't known, so it can be cut off too.`);
+
+  say(p.sitesRead, () => `Only ${p.sitesRead} sites were looked at.`);
 
   const { lag } = p;
   say(lag && lag.left > 0, () => `It's one of ${lag!.cables} cables that work as one. ${lag!.left} of them ${it(lag!.left, "stays", "stay")} up.`);
@@ -161,7 +178,10 @@ export function details(p: Pulled): string[] {
   return out;
 }
 
-const why: Record<Pulled["unknown"][number]["reason"], string> = {
+/** A switch that nobody reads, and that others are connected through. */
+const unread = (name = "") => (name ? visible(name) : "a switch that no eye reads");
+
+const why: Record<Exclude<Pulled["unknown"][number]["reason"], "between">, string> = {
   no_place: "it isn't known where they're plugged in",
   not_ours: "only a router knows them",
   no_network: "it isn't known which network they're in",

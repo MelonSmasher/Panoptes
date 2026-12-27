@@ -24,7 +24,9 @@ export function Strips() {
   if (!data || data.ranges.length === 0) return null;
   // That nobody is looking is the greatest news.
   const news = ({ isNew, wrong, notWatched }: RangeOccupancy) => isNew + wrong + (notWatched ? 1000 : 0);
-  const full = new Set(data.ranges.toSorted((a, b) => news(b) - news(a)).slice(0, most));
+  // Where nobody could look and nothing was ever found, there's nothing to draw. What needs a look says why.
+  const drawn = data.ranges.filter((r) => !r.notWatched || r.inUse + r.gone > 0);
+  const full = new Set((drawn.length > 0 ? drawn : data.ranges).toSorted((a, b) => news(b) - news(a)).slice(0, most));
   const spaces = new Set(data.ranges.map((r) => r.space.id)).size;
   const rest = data.ranges.filter((r) => !full.has(r));
   return (

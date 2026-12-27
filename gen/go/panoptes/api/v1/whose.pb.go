@@ -215,8 +215,10 @@ type GetDeviceWhoseResponse struct {
 	GapUntil *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=gap_until,json=gapUntil,proto3" json:"gap_until,omitempty"`
 	// The person's full name in the directory that computers are read from. Empty if nobody knows it.
 	PersonFullName string `protobuf:"bytes,20,opt,name=person_full_name,json=personFullName,proto3" json:"person_full_name,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// What people have said about it right now, also if nobody has. Send it back with SetWhose. What sign-ins say makes no difference.
+	Revision      string `protobuf:"bytes,23,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetDeviceWhoseResponse) Reset() {
@@ -389,6 +391,13 @@ func (x *GetDeviceWhoseResponse) GetPersonFullName() string {
 	return ""
 }
 
+func (x *GetDeviceWhoseResponse) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
 type ByHand struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The user. Empty if they're gone.
@@ -449,7 +458,10 @@ type SetWhoseRequest struct {
 	// Unset: that stays as it is.
 	Ownership *Ownership `protobuf:"varint,2,opt,name=ownership,proto3,enum=panoptes.api.v1.Ownership,oneof" json:"ownership,omitempty"`
 	// Any name, or an account from ListPeople as it's written there. Unset: that stays as it is. Empty: takes back what was said.
-	Person        *string `protobuf:"bytes,3,opt,name=person,proto3,oneof" json:"person,omitempty"`
+	Person *string `protobuf:"bytes,3,opt,name=person,proto3,oneof" json:"person,omitempty"`
+	// Only for a single device: the one that was seen. If somebody has said something else since, nothing is saved, and it's ABORTED.
+	// Empty: whatever is there is replaced.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -501,6 +513,13 @@ func (x *SetWhoseRequest) GetOwnership() Ownership {
 func (x *SetWhoseRequest) GetPerson() string {
 	if x != nil && x.Person != nil {
 		return *x.Person
+	}
+	return ""
+}
+
+func (x *SetWhoseRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
 	}
 	return ""
 }
@@ -2020,7 +2039,7 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\n" +
 	"\x1bpanoptes/api/v1/whose.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/device.proto\x1a\x1cpanoptes/api/v1/search.proto\"4\n" +
 	"\x15GetDeviceWhoseRequest\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\x9b\b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xb7\b\n" +
 	"\x16GetDeviceWhoseResponse\x128\n" +
 	"\townership\x18\x01 \x01(\x0e2\x1a.panoptes.api.v1.OwnershipR\townership\x12C\n" +
 	"\x11ownership_by_hand\x18\x02 \x01(\v2\x17.panoptes.api.v1.ByHandR\x0fownershipByHand\x12\x16\n" +
@@ -2046,7 +2065,8 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\n" +
 	"not_stored\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tnotStored\x127\n" +
 	"\tgap_until\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\bgapUntil\x12(\n" +
-	"\x10person_full_name\x18\x14 \x01(\tR\x0epersonFullName\"\\\n" +
+	"\x10person_full_name\x18\x14 \x01(\tR\x0epersonFullName\x12\x1a\n" +
+	"\brevision\x18\x17 \x01(\tR\brevision\"\\\n" +
 	"\x03Use\x12\x13\n" +
 	"\x0fUSE_UNSPECIFIED\x10\x00\x12\f\n" +
 	"\bUSE_MAIN\x10\x01\x12\x0e\n" +
@@ -2056,12 +2076,13 @@ const file_panoptes_api_v1_whose_proto_rawDesc = "" +
 	"\vUSE_ADAPTER\x10\x04\"D\n" +
 	"\x06ByHand\x12\x0e\n" +
 	"\x02by\x18\x01 \x01(\tR\x02by\x12*\n" +
-	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xa5\x01\n" +
+	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xc1\x01\n" +
 	"\x0fSetWhoseRequest\x12\x1d\n" +
 	"\n" +
 	"device_ids\x18\x01 \x03(\tR\tdeviceIds\x12=\n" +
 	"\townership\x18\x02 \x01(\x0e2\x1a.panoptes.api.v1.OwnershipH\x00R\townership\x88\x01\x01\x12\x1b\n" +
-	"\x06person\x18\x03 \x01(\tH\x01R\x06person\x88\x01\x01B\f\n" +
+	"\x06person\x18\x03 \x01(\tH\x01R\x06person\x88\x01\x01\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevisionB\f\n" +
 	"\n" +
 	"_ownershipB\t\n" +
 	"\a_person\"\xa0\x01\n" +

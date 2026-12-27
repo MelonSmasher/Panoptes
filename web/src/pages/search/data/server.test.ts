@@ -78,6 +78,7 @@ test("asks for a page of results, and reads all of what comes back", async () =>
         ],
         lastPage: 3,
         onlyHolderDeviceId: "d1",
+        namedByDeviceId: "d2",
       };
     },
   });
@@ -88,6 +89,7 @@ test("asks for a page of results, and reads all of what comes back", async () =>
     devices: 41,
     lastPage: 3,
     onlyHolder: "d1",
+    namedBy: "d2",
     facets: [{ filter: "port", buckets: [{ value: "22", devices: 40 }] }],
     parsed: {
       normalized: "ssh last_seen:<30d",

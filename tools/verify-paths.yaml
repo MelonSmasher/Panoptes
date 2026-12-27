@@ -65,7 +65,7 @@ vm:
 # `ws ready` runs these tests itself when a change touches one of the paths, or only when it adds a line
 # like `adds` to one, if there is such a pattern. They say what a new table, call or field still needs,
 # and that's better heard before a train. `except` takes paths out again. Those of Go have a package and a
-# pattern for the names, and those of the web a file below web/.
+# pattern for the names, and those of the web a file below web/. With `race: false`, they run without the race detector.
 ready_tests:
   - package: ./internal/api
     run: '^(TestEvery(Read|Change)IsTried|TestIntegrationNothing(OfAnother|ChangesInAnother)Organization)$'
@@ -151,6 +151,44 @@ ready_tests:
   - package: ./internal/ingest/deletion
     run: '^TestEveryEventThatNamesOthersIsCovered$'
     paths: ['proto/panoptes/events/**']
+  # The watchers: these read all of the code or go through every page, so a change anywhere can break them, and whoever made it has never heard of
+  # them. They have ended whole versions. Those in Go only read, so they need no race detector.
+  - package: ./internal/db
+    run: '^(TestWhateverIsDeletedByAgeGoesByTheTrustedTime|TestNobodyElseKeepsAConnection)$'
+    race: false
+    paths: ['internal/**/*.go', 'cmd/**/*.go', 'internal/db/migrations/**']
+    except: ['**/*_test.go']
+  - package: ./internal/identity/called
+    run: '^TestEveryOrderHasAllSources$'
+    race: false
+    paths: ['internal/**/*.go']
+    except: ['**/*_test.go']
+  - package: ./internal/enrich/dial
+    run: '^TestNothingElseConnects$'
+    race: false
+    paths: ['internal/enrich/**/*.go', 'internal/screenshot/**/*.go', 'cmd/panoptes-worker/**']
+    except: ['**/*_test.go']
+  - package: ./deploy/images
+    run: '^TestEachBuildSeesWhatItsProgramsImport$'
+    race: false
+    adds: '^import |^\s+(\w+ )?"github\.com/melonsmasher/|COPY|go build'
+    paths: ['internal/**/*.go', 'cmd/**/*.go', 'e2e/**', 'deploy/images/**']
+  - package: ./internal/outbox/wire
+    run: '^TestEventTypes$'
+    paths: ['proto/panoptes/events/**', 'internal/outbox/**']
+  - web: src/test/access.test.tsx
+    paths: ['web/src/**']
+    except: ['web/src/gen/**', 'web/src/**.test.ts', 'web/src/**.test.tsx']
+  - web: src/test/styles.test.ts
+    paths: ['web/src/**']
+    except: ['web/src/gen/**']
+  - web: src/test/csp.test.ts
+    paths: ['web/src/**', 'web/index.html']
+    except: ['web/src/gen/**']
+  # Each kind of data that the pages read, from the made-up server and through the real calls.
+  - web: src/test/revisions.test.tsx
+    paths: ['web/src/pages/**/data/**', 'web/src/gen/**']
+    except: ['web/src/**.test.ts', 'web/src/**.test.tsx']
   # Every page, with hostile text in every field.
   - web: src/test/hostile.test.tsx
     paths:

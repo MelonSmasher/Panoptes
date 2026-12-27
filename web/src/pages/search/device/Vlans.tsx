@@ -2,15 +2,15 @@ import { useState } from "react";
 import { Untrusted } from "../../../text/Untrusted";
 import type { SwitchVlan } from "../data/network";
 
-/** With so many, there's nothing to leave out. */
-const few = 12;
+/** More than these only come once somebody asks. */
+const most = 10;
 
-/** The VLANs that a switch knows, with its own addresses in them. If there are many, those without one only come once somebody asks. */
+/** The VLANs that a switch knows, with its own addresses in them. Of many, it's first those with an address. */
 export function Vlans({ vlans }: { vlans: SwitchVlan[] }) {
   const [all, setAll] = useState(false);
   if (vlans.length === 0) return null;
   const its = vlans.filter((v) => v.addresses.length > 0);
-  const shown = all || vlans.length <= few ? vlans : its.length > 0 ? its : vlans.slice(0, few);
+  const shown = all || vlans.length <= most ? vlans : (its.length > 0 ? its : vlans).slice(0, most);
   return (
     <section className="its-vlans">
       <h3>Its VLANs</h3>

@@ -1,7 +1,8 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useId, type ReactNode } from "react";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useId, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { allTimes, fewTimes, personConnectionsQuery, useConnections } from "../../api/connections";
 import { dayOf, useWhose, type HasDevice, type Person } from "../../api/whose";
 import { useSession } from "../../auth/SessionGate";
 import { DeviceName } from "../../parts/DeviceName";
@@ -13,6 +14,7 @@ import { Untrusted } from "../../text/Untrusted";
 import { Name } from "../search/device/Name";
 import { Ago } from "../search/parts/Ago";
 import { kindName } from "../search/parts/names";
+import { OnTheNetwork } from "../search/parts/OnTheNetwork";
 import { searchPath, termFor, writeValue } from "../search/query/build";
 import { QueryBar } from "../search/query/QueryBar";
 import "../search/device/device.css";
@@ -122,7 +124,20 @@ function Loaded({ person: { name, fullName, department, goneAt, accountId, count
       {more(theirs.length, total)}
       {others.length > 0 && <Part title="Also signed in on" devices={others} />}
       {more(others.length, totalOthers)}
+      <Times accountId={accountId} name={name} />
     </article>
+  );
+}
+
+/** When they were on the network, over all of their devices. */
+function Times(of: { accountId: string; name: string }) {
+  const [limit, setLimit] = useState(fewTimes);
+  const { data, isPlaceholderData } = useQuery({ ...personConnectionsQuery(useConnections(), of, limit), placeholderData: keepPreviousData });
+  if (!data || data.list.length === 0) return null;
+  return (
+    <div className="somebody__part">
+      <OnTheNetwork of={data} devices waits={isPlaceholderData} onMore={() => setLimit(allTimes)} />
+    </div>
   );
 }
 

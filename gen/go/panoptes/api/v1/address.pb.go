@@ -1099,7 +1099,7 @@ type DhcpPart struct {
 	Spans []*AddressSpan         `protobuf:"bytes,1,rep,name=spans,proto3" json:"spans,omitempty"`
 	By    *Named                 `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`
 	At    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
-	// What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+	// The same as ListRangeAddressesResponse.dhcp_revision.
 	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1242,7 +1242,10 @@ type ListRangeAddressesResponse struct {
 	// True if "looks free" relied on all_reachable rather than a router saying whom it reaches.
 	ReliedOnReach bool `protobuf:"varint,13,opt,name=relied_on_reach,json=reliedOnReach,proto3" json:"relied_on_reach,omitempty"`
 	// True if an eye reaches this range through a router, so DHCP isn't overheard here.
-	Routed        bool `protobuf:"varint,14,opt,name=routed,proto3" json:"routed,omitempty"`
+	Routed bool `protobuf:"varint,14,opt,name=routed,proto3" json:"routed,omitempty"`
+	// What's said about DHCP right now, also if nobody has said anything: with another network or address space, it's another one.
+	// Send it back with SetDhcpPart.
+	DhcpRevision  string `protobuf:"bytes,15,opt,name=dhcp_revision,json=dhcpRevision,proto3" json:"dhcp_revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1373,6 +1376,13 @@ func (x *ListRangeAddressesResponse) GetRouted() bool {
 		return x.Routed
 	}
 	return false
+}
+
+func (x *ListRangeAddressesResponse) GetDhcpRevision() string {
+	if x != nil {
+		return x.DhcpRevision
+	}
+	return ""
 }
 
 // AddressBlock is how many of 256 addresses are in each state.
@@ -2112,7 +2122,7 @@ const file_panoptes_api_v1_address_proto_rawDesc = "" +
 	"\brevision\x18\x04 \x01(\tR\brevision\"L\n" +
 	"\x19ListRangeAddressesRequest\x12\x19\n" +
 	"\brange_id\x18\x01 \x01(\tR\arangeId\x12\x14\n" +
-	"\x05block\x18\x02 \x01(\tR\x05block\"\xcb\a\n" +
+	"\x05block\x18\x02 \x01(\tR\x05block\"\xf0\a\n" +
 	"\x1aListRangeAddressesResponse\x12\x12\n" +
 	"\x04cidr\x18\x01 \x01(\tR\x04cidr\x12*\n" +
 	"\x04site\x18\x02 \x01(\v2\x16.panoptes.api.v1.NamedR\x04site\x12;\n" +
@@ -2130,7 +2140,8 @@ const file_panoptes_api_v1_address_proto_rawDesc = "" +
 	"\tdays_left\x18\v \x01(\rR\bdaysLeft\x12B\n" +
 	"\rall_reachable\x18\f \x01(\v2\x1d.panoptes.api.v1.AllReachableR\fallReachable\x12&\n" +
 	"\x0frelied_on_reach\x18\r \x01(\bR\rreliedOnReach\x12\x16\n" +
-	"\x06routed\x18\x0e \x01(\bR\x06routed\"\xa4\x02\n" +
+	"\x06routed\x18\x0e \x01(\bR\x06routed\x12#\n" +
+	"\rdhcp_revision\x18\x0f \x01(\tR\fdhcpRevision\"\xa4\x02\n" +
 	"\x04Lack\x12\x14\n" +
 	"\x10LACK_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fLACK_NO_NETWORK\x10\x01\x12\x15\n" +

@@ -109,6 +109,8 @@ var readsToTry = map[string]string{
 	"LookupKeyService/ListLookupKeys":                     `{}`,
 	"ScriptKeyService/ListScriptKeys":                     `{}`,
 	"NetworkSignInService/ListSignInServers":              `{}`,
+	"ConnectionService/ListDeviceConnections":             "{\"deviceId\": \"dev\"}\n{\"deviceId\": \"theirs\"}",
+	"ConnectionService/ListPersonConnections":             `{"accountId":"S-1-5-21-1","name":"x"}`,
 	"DhcpLeaseService/ListLeaseServers":                   `{}`,
 	"DhcpLeaseService/ListDeviceLeases":                   `{"deviceId":"dev"}`,
 	"DhcpLeaseService/ListDhcpNetworks":                   `{"days":30}`,

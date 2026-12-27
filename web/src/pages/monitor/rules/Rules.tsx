@@ -144,9 +144,9 @@ function AddRule({ searchId, close }: { searchId?: string; close: () => void }) 
   const readings = filters.data?.some((f) => f.name === "power");
   const create = useMonitorChange(async (api, settings: RuleSettings, channelIds: string[]) => {
     const rule = await api.createRule(settings);
-    // The rule is there by now. If this fails, it's still worth more than starting over.
+    // The rule is there by now. If this fails, it's still worth more than starting over. Somebody else can have chosen who's told already.
     const to = channelIds.map((channelId): Subscription => ({ channelId, randomized: "digest" }));
-    const told = to.length === 0 || (await api.subscribe(rule.trigger, to).then(() => true, () => false));
+    const told = to.length === 0 || (await api.subscribe(rule.trigger, to, "none").then(() => true, () => false));
     return { rule, told };
   });
   if (filters.isPending || (params.has("reading") && !readings && filters.isFetching)) {

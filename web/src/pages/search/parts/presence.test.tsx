@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { Status } from "../data/types";
+import type { WhyNot } from "../data/watching";
 import { absence, isHere, nobodyLooks } from "./presence";
 
 const now = new Date(2026, 11, 22, 15, 42).getTime();
@@ -22,6 +23,10 @@ test("nor is it here if nobody is looking any more, and that says why", () => {
   expect(nobodyLooks(missed, new Date(now))).toMatch(/^Nobody has looked since yesterday at 1:42\sPM, because eye-lab is offline$/);
   expect(nobodyLooks({ ...missed, watchers: [watcher("a", true), watcher("b", true), watcher("core-1", false)] }, new Date(now))).toContain("because a and b are offline and core-1 can't look there");
   expect(nobodyLooks({ watchers: [watcher("a", false)] }, new Date(now))).toBe("Nobody has ever looked there, because a can't look there");
+  const stuck = (name: string, why: WhyNot, address?: string) => ({ ...watcher(name, false), why, address });
+  const router = "192.0.2.1";
+  expect(nobodyLooks({ watchers: [stuck("a", "router", router), stuck("b", "router", router)] })).toBe("Nobody has ever looked there, because the router 192.0.2.1 doesn't answer a and b");
+  expect(nobodyLooks({ watchers: [stuck("a", "guard"), stuck("b", "guard")] })).toContain("because the firewall guard on the host of a isn't in place and the firewall guard on the host of b isn't in place");
 });
 
 test("nor is it here if only a router still has its address, and then it was seen when somebody else saw it", () => {

@@ -16,11 +16,12 @@ export function addressServer(transport: Transport): AddressApi {
       };
     },
     async rangeAddresses(rangeId, block = "", signal) {
-      const { cidr, site, addressSpace, windowDays, blocks, block: listed, stretches, dhcpPart, dhcpHeard, lacks: rawLacks, daysLeft, allReachable, reliedOnReach, routed } = await addresses.listRangeAddresses({ rangeId, block }, { signal });
+      const { cidr, site, addressSpace, windowDays, blocks, block: listed, stretches, dhcpPart, dhcpHeard, lacks: rawLacks, daysLeft, allReachable, reliedOnReach, routed, dhcpRevision } = await addresses.listRangeAddresses({ rangeId, block }, { signal });
       return {
         cidr, site: named(site), space: named(addressSpace), windowDays, block: listed,
         blocks: blocks.map(({ cidr, inUse, had, reserved, dhcp, unsure, silent }) => ({ cidr, in_use: inUse, had, reserved, dhcp, unsure, silent })),
-        dhcpPart: dhcpPart && { revision: dhcpPart.revision || undefined, spans: dhcpPart.spans.map(span), by: named(dhcpPart.by), at: dhcpPart.at ? timestampDate(dhcpPart.at) : new Date(0) },
+        dhcpPart: dhcpPart && { spans: dhcpPart.spans.map(span), by: named(dhcpPart.by), at: dhcpPart.at ? timestampDate(dhcpPart.at) : new Date(0) },
+        dhcpRevision: dhcpRevision || undefined,
         dhcpHeard: dhcpHeard && span(dhcpHeard),
         lacks: rawLacks.map((l) => lackMap[l]).filter((l): l is Lack => l !== undefined),
         daysLeft,

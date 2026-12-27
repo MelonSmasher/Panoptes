@@ -214,6 +214,7 @@ func TestIntegrationADeviceThatGoesOnSigningIn(t *testing.T) {
 func TestIntegrationManyDevicesOfOneAccount(t *testing.T) {
 	t.Parallel()
 	s := newSignIns(t)
+	s.onOneDay(13)
 	var list []nps.Record
 	for n := range newForAccount + 5 {
 		list = append(list, s.record(1, fmt.Sprintf("00:00:5e:00:53:%02x", 0x60+n)))

@@ -71,7 +71,7 @@ describe("making one", () => {
       enabled: true,
       ignored: [{ ip: "192.0.2.100", port: 3389, space: { id: "aspace_main", name: "main" }, note: "The jump host" }],
     });
-    expect(subscribe).toHaveBeenCalledWith("rule_new-1", [{ channelId: "channel_hook", randomized: "digest" }]);
+    expect(subscribe).toHaveBeenCalledWith("rule_new-1", [{ channelId: "channel_hook", randomized: "digest" }], "none");
     await waitFor(async () => expect((await row("Remote desktops")).textContent).toContain("To On call."));
   });
 

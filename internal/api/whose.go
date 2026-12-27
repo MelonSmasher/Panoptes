@@ -71,22 +71,24 @@ func (s whoseService) GetDeviceWhose(ctx context.Context, req *connect.Request[a
 		return nil, err
 	}
 	resp := &apiv1.GetDeviceWhoseResponse{}
-	var ownership, use string
+	var ownership, use, saidOwnership, saidPerson string
 	var lastDay, computerDay, ownedAt, personAt *time.Time
 	var ownedBy, personBy *string
 	var points, days, computers int64
 	var unsure bool
 	err = s.pool.QueryRow(ctx, `
 		SELECT n.ownership, n.account, coalesce(w.use, ''), coalesce(w.points, 0), coalesce(w.days, 0), w.last_at, coalesce(w.computer, ''), w.proved_at, coalesce(w.computers, 0), coalesce(w.maybe_anew, false),
-			ou.username, o.chosen_at, pu.username, p.chosen_at, NOT EXISTS (SELECT 1 FROM whose_settings WHERE org_id = $1), coalesce(w.unsure, false), coalesce(dp.full_name, '')
+			ou.username, o.chosen_at, pu.username, p.chosen_at, NOT EXISTS (SELECT 1 FROM whose_settings WHERE org_id = $1), coalesce(w.unsure, false), coalesce(dp.full_name, ''),
+			coalesce(o.value, ''), coalesce(p.value, '')
 		FROM device_whose_now n LEFT JOIN device_whose w USING (org_id, device_id) LEFT JOIN directory_people dp ON dp.org_id = n.org_id AND dp.identity_key = n.person AND n.person <> ''
 		LEFT JOIN device_whose_choices_now o ON o.org_id = n.org_id AND o.device_id = n.device_id AND o.fact = 'ownership' LEFT JOIN users ou ON ou.org_id = o.org_id AND ou.user_id = o.chosen_by
 		LEFT JOIN device_whose_choices_now p ON p.org_id = n.org_id AND p.device_id = n.device_id AND p.fact = 'person' LEFT JOIN users pu ON pu.org_id = p.org_id AND pu.user_id = p.chosen_by
 		WHERE n.org_id = $1 AND n.device_id = $2`, org, id).
-		Scan(&ownership, &resp.Person, &use, &points, &days, &lastDay, &resp.Computer, &computerDay, &computers, &resp.MaybeSetUpAgain, &ownedBy, &ownedAt, &personBy, &personAt, &resp.ComputersUnanswered, &unsure, &resp.PersonFullName)
+		Scan(&ownership, &resp.Person, &use, &points, &days, &lastDay, &resp.Computer, &computerDay, &computers, &resp.MaybeSetUpAgain, &ownedBy, &ownedAt, &personBy, &personAt, &resp.ComputersUnanswered, &unsure, &resp.PersonFullName, &saidOwnership, &saidPerson)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("reading whose a device is: %w", err)
 	}
+	resp.Revision = saidRevision(saidOwnership, saidPerson)
 	resp.Ownership, resp.Use = ownershipOf[ownership], uses[whose.Use(use)]
 	resp.OwnershipByHand, resp.PersonByHand = whoseByHand(ownedBy, ownedAt), whoseByHand(personBy, personAt)
 	resp.PersonDays, resp.Days, resp.Computers = uint32(points), uint32(days), uint32(computers) //nolint:gosec // small counts
@@ -199,17 +201,14 @@ func (s whoseService) SetWhose(ctx context.Context, req *connect.Request[apiv1.S
 			}
 			ids = append(ids, o.id)
 		}
-		said := map[string]map[string]string{}
-		rows, _ := tx.Query(ctx, `SELECT device_id, fact, value FROM device_whose_choices_now WHERE org_id = $1 AND device_id = ANY ($2)`, who.orgID, ids)
-		var id, fact, value string
-		if _, err := pgx.ForEachRow(rows, []any{&id, &fact, &value}, func() error {
-			if said[id] == nil {
-				said[id] = map[string]string{}
+		said, err := saidOf(ctx, tx, who.orgID, ids)
+		if err != nil {
+			return err
+		}
+		if len(r.GetDeviceIds()) == 1 && len(ids) == 1 {
+			if err := unchanged(r.GetRevision(), saidRevision(said[ids[0]]["ownership"], said[ids[0]]["person"])); err != nil {
+				return err
 			}
-			said[id][fact] = value
-			return nil
-		}); err != nil {
-			return fmt.Errorf("reading what people said about devices: %w", err)
 		}
 		now := s.now().UTC().Truncate(time.Microsecond)
 		is := map[string]string{} // what's said now, by fact
@@ -289,6 +288,26 @@ func (s whoseService) SetWhose(ctx context.Context, req *connect.Request[apiv1.S
 	s.whoseNow(ctx, who.orgID, changed)
 	return connect.NewResponse(resp), nil
 }
+
+// saidOf returns what people say about whose some devices are, by device and fact.
+func saidOf(ctx context.Context, q db.Querier, orgID string, ids []string) (map[string]map[string]string, error) {
+	said := map[string]map[string]string{}
+	rows, _ := q.Query(ctx, `SELECT device_id, fact, value FROM device_whose_choices_now WHERE org_id = $1 AND device_id = ANY ($2)`, orgID, ids)
+	var id, fact, value string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &fact, &value}, func() error {
+		if said[id] == nil {
+			said[id] = map[string]string{}
+		}
+		said[id][fact] = value
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading what people said about devices: %w", err)
+	}
+	return said, nil
+}
+
+// saidRevision is of what people have said, and not of what sign-ins say.
+func saidRevision(ownership, person string) string { return revisionOf(ownership, person) }
 
 // whoseNow works out some devices at once, after somebody has said something about them: who has one depends on whose it is.
 func (s *Server) whoseNow(ctx context.Context, orgID string, ids []string) {

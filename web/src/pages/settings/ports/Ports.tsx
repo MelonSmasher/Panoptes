@@ -142,8 +142,10 @@ function EditList({ list, close }: { list: CommonPorts; close: () => void }) {
 }
 
 /** Deletes a site's list, or puts the one for every site back. */
-function DropList({ list: { site }, close }: { list: CommonPorts; close: () => void }) {
-  const reset = useChange((api, siteId: string | undefined) => api.resetCommonPorts(siteId));
+function DropList({ list, close }: { list: CommonPorts; close: () => void }) {
+  // What goes is what somebody has seen. If somebody else has changed the list since, it stays.
+  const [{ site, revision }] = useState(list);
+  const reset = useChange((api, siteId: string | undefined, seen?: string) => api.resetCommonPorts(siteId, seen));
   const done = useDone();
   return (
     <Form
@@ -152,7 +154,7 @@ function DropList({ list: { site }, close }: { list: CommonPorts; close: () => v
       danger
       onCancel={close}
       submit={async () => {
-        await reset(site?.id);
+        await reset(site?.id, revision);
         done(site ? `${site.name} goes by the list for every site again.` : "The list is the one that Panoptes comes with again.");
         close();
       }}

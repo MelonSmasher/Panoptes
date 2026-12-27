@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package panoptes.api.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "panoptes/api/v1/device.proto";
+import "panoptes/api/v1/search.proto";
+
+// ConnectionService says from when to when devices were connected, where that was, and who had signed in. It goes by what switches
+// have in their tables, so there's nothing about a device that none of them has seen, and nothing about visitors.
+service ConnectionService {
+  // ListDeviceConnections returns the times of a device, the newest first. Only administrators get to know who had signed in.
+  rpc ListDeviceConnections(ListDeviceConnectionsRequest) returns (ListDeviceConnectionsResponse);
+  // ListPersonConnections returns the times of a person, the newest first: on their own devices, unless only somebody else had
+  // signed in then, and on any other when they had signed in.
+  rpc ListPersonConnections(ListPersonConnectionsRequest) returns (ListPersonConnectionsResponse);
+}
+
+message ListDeviceConnectionsRequest {
+  string device_id = 1;
+  // How many to return, up to 200. 0 is 20.
+  uint32 limit = 2;
+}
+message ListDeviceConnectionsResponse {
+  repeated Connection connections = 1;
+  // There are more.
+  bool more = 2;
+  // How often the switches are read that these are from, or the slowest of them. A time is only right to within that.
+  google.protobuf.Duration within = 3;
+}
+
+message ListPersonConnectionsRequest {
+  // As GetPerson returns them. The account can be empty, for a name that somebody has only typed.
+  string account_id = 1;
+  string name = 2;
+  // How many to return, up to 200. 0 is 20.
+  uint32 limit = 3;
+}
+message ListPersonConnectionsResponse {
+  repeated Connection connections = 1;
+  bool more = 2;
+  google.protobuf.Duration within = 3;
+}
+
+// Connection is a time in which a device was connected without a longer break.
+message Connection {
+  google.protobuf.Timestamp from = 1;
+  // Until when the device was heard. Unset if it's still here. Every sum of hours goes by this.
+  google.protobuf.Timestamp to = 2;
+  // It can have been there before, or have stayed: nobody read the switch then. If plugged_in_until is set, or_later is about that.
+  bool or_earlier = 3;
+  bool or_later = 4;
+  // Where it was, the last place first, and ten at most. Empty if the switch is deleted.
+  repeated Place places = 5;
+  // How many places there were.
+  uint32 place_count = 6;
+  // Who had signed in to the network. Empty if nobody had, if nobody can tell, or if the caller isn't an administrator.
+  repeated Person people = 7;
+  Named device = 8;
+  // Until when its port still had a link after it was heard for the last time, for up to a day. It can be a computer that sleeps, or a dock
+  // whose laptop is gone, so this says nothing about a person. Unset if there's nothing to say, or if still_plugged_in is set.
+  google.protobuf.Timestamp plugged_in_until = 9;
+  bool still_plugged_in = 10;
+
+  message Place {
+    Named site = 1;
+    // Unset if the device was only somewhere behind a port, or connected through an access point.
+    PortRef port = 2;
+    // The access point that it was connected through.
+    Named access_point = 3;
+    // The access point's Wi-Fi in that VLAN. Empty if nobody knows, or if there are several.
+    string wifi_name = 4;
+  }
+  message Person {
+    string account = 1;
+    // What a directory says. Empty if none does.
+    string full_name = 2;
+  }
+}

@@ -1618,7 +1618,7 @@ type SetSubscriptionsRequest struct {
 	Trigger       string                 `protobuf:"bytes,1,opt,name=trigger,proto3" json:"trigger,omitempty"`
 	Subscriptions []*Subscription        `protobuf:"bytes,2,rep,name=subscriptions,proto3" json:"subscriptions,omitempty"`
 	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
-	// Empty: whatever is there is replaced.
+	// Empty: whatever is there is replaced. "none": only if nobody gets these alerts yet, such as those of a new rule.
 	Revision      string `protobuf:"bytes,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

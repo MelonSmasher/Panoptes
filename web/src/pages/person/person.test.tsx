@@ -41,9 +41,9 @@ test("says first why somebody can't get on, and where", async () => {
   show("EXAMPLE\\sam");
   const refused = await part("Refused sign-ins");
   expect(within(refused).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-    "Password expired 3 minutes ago, 14 times that dayOn ws-rowan, at ap-lobby, Wi-Fi Staff",
-    "Password expired 1 day ago, 31 times that dayOn ws-rowan, at other places",
-    "Password expired 1 day ago, 8 times that dayOn ws-rowan, at ap-library, Wi-Fi Staff",
+    "Password expired 3 minutes ago, 14 timesOn ws-rowan, at ap-lobby, Wi-Fi Staff",
+    "Password expired 1 day ago, 31 timesOn ws-rowan, at other places",
+    "Password expired 1 day ago, 8 timesOn ws-rowan, at ap-library, Wi-Fi Staff",
   ]);
   expect(refused.compareDocumentPosition(await part("Their devices")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

@@ -39,9 +39,11 @@ import "./results.css";
 
 /**
  * Typing an address is asking for the device that has it, so the search leads there. If nobody has it any more, it leads
- * to who had it: that isn't the same thing. If several use it, it leads nowhere, because nobody can say whose it is.
+ * to the switch that has it on an interface, or else to who had it: that isn't the same thing. If several use it, it
+ * leads nowhere, because nobody can say whose it is.
  */
-export function leadsTo(query: string, { onlyHolder, hits }: SearchResult): { to: string } | undefined {
+export function leadsTo(query: string, { onlyHolder, namedBy, hits }: SearchResult): { to: string; named?: boolean } | undefined {
+  if (namedBy) return { to: `/device/${encodeURIComponent(namedBy)}`, named: true };
   if (!onlyHolder) return undefined;
   const address = hits.find((h) => h.id === onlyHolder)?.addresses.find((a) => a.matched);
   if (address?.contested) return undefined;
@@ -56,7 +58,7 @@ export function Results({ query, page }: { query: string; page: number }) {
 
   const holder = data && !isPlaceholderData && leadsTo(query, data);
   useEffect(() => {
-    if (holder) void navigate(holder.to, { replace: true, state: { searched: query.trim() } satisfies SearchedFor });
+    if (holder) void navigate(holder.to, { replace: true, state: { searched: query.trim(), named: holder.named } satisfies SearchedFor });
   }, [holder, navigate, query]);
 
   return (

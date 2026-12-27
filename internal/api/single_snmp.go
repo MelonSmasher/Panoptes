@@ -66,7 +66,7 @@ func (s infrastructureService) useSingleLogin(ctx context.Context, tx pgx.Tx, or
 
 func listSingleLogins(ctx context.Context, q db.Querier, orgID, id string) ([]*apiv1.SingleSnmpLogin, error) {
 	rows, err := q.Query(ctx, `
-		SELECT l.login_id, l.name, l.version, l.username, l.auth_protocol, l.priv_protocol, l.created_at, l.entered_at,
+		SELECT l.login_id, l.name, l.version, l.username, l.auth_protocol, l.priv_protocol, l.created_at, l.entered_at, l.revision,
 			(SELECT count(*) FROM single_approvals a WHERE a.org_id = l.org_id AND a.login_id = l.login_id)
 		FROM single_snmp_logins l
 		WHERE l.org_id = $1 AND ($2 = '' OR l.login_id = $2)
@@ -78,8 +78,10 @@ func listSingleLogins(ctx context.Context, q db.Querier, orgID, id string) ([]*a
 		l := &apiv1.SingleSnmpLogin{Access: &apiv1.InfrastructureDevice_Access{}}
 		var created, entered time.Time
 		var count int64
+		var rev int
 		a := l.GetAccess()
-		err := row.Scan(&l.LoginId, &l.Name, &a.Version, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &created, &entered, &count)
+		err := row.Scan(&l.LoginId, &l.Name, &a.Version, &a.Username, &a.AuthProtocol, &a.PrivProtocol, &created, &entered, &rev, &count)
+		l.Revision = revisionOf(l.GetName(), a, rev)
 		l.CreatedAt, l.EnteredAt = timestamp(&created), timestamp(&entered)
 		l.Warnings = warnings(a.GetVersion(), a.GetAuthProtocol(), a.GetPrivProtocol())
 		l.DeviceCount = uint32(max(count, 0)) //nolint:gosec // bounded
@@ -192,6 +194,9 @@ func (s infrastructureService) UpdateSingleSnmpLogin(ctx context.Context, req *c
 	err = s.change(ctx, who.orgID, func(tx pgx.Tx) error {
 		old, err := s.getSingleLogin(ctx, tx, who.orgID, id)
 		if err != nil {
+			return err
+		}
+		if err := unchanged(req.Msg.GetRevision(), old.GetRevision()); err != nil {
 			return err
 		}
 		if err := s.asksIf(ctx, a != nil, changingLogin); err != nil {

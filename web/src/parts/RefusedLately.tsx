@@ -33,7 +33,7 @@ export function RefusedLately({ deviceId, accountId }: { deviceId?: string; acco
         {refusals.slice(0, few).map((r) => (
           <li key={r.id}>
             <p>
-              <strong>{why(r)}</strong> <span className="refused__when"><Ago date={r.last} />{r.times > 1 && `, ${often(r.times).toLowerCase()} that day`}</span>
+              <strong>{why(r)}</strong> <span className="refused__when"><Ago date={r.last} />{r.times > 1 && `, ${often(r.times).toLowerCase()}`}</span>
             </p>
             <p className="quiet">
               {deviceId ? <Who of={r} /> : <>On <On of={r} /></>}, <Where of={r} />

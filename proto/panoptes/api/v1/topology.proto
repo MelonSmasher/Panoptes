@@ -260,6 +260,9 @@ message WhatIfPulledResponse {
   // When that was read, if spanning tree was left out of the switch's latest reading to spare it, or if that was more than half
   // an hour ago. It may have changed since.
   google.protobuf.Timestamp stp_read_at = 26;
+  // How many sites were looked at, if cables lead to more than that. What's connected to one that wasn't looked at counts as
+  // connected to a switch that nobody polls. See REASON_BETWEEN.
+  uint32 sites_read = 27;
 
   message Device {
     Named device = 1;
@@ -325,8 +328,10 @@ message WhatIfPulledResponse {
     // It has the tag "critical". It isn't among the devices, so it isn't in that number.
     bool critical = 9;
     // Set when no active way to a gateway is known for this machine even now (only a blocked link on
-    // the map), so Panoptes can't say whether pulling what was picked would cut it off.
+    // the map), so Panoptes can't say whether pulling what was picked would cut it off. Also set with through.
     bool way_unknown = 10;
+    // The name of a switch that it stays connected to, and that nobody polls. It's only cut off if that one has no other way.
+    string through = 11;
   }
 
   message Way {
@@ -356,6 +361,8 @@ message WhatIfPulledResponse {
     // The network, if that's known.
     string network = 2;
     uint32 devices = 3;
+    // For REASON_BETWEEN, the name of that switch.
+    string through = 4;
 
     enum Reason {
       REASON_UNSPECIFIED = 0;
@@ -378,6 +385,9 @@ message WhatIfPulledResponse {
       // They aren't the organization's, as in Device.not_ours: only a router knows them, at an address on the
       // internet. That's mostly the internet provider's router, on the far side of the organization's.
       REASON_NOT_OURS = 9;
+      // They keep their way to a switch that others are connected through, and that nobody polls. It isn't known whether that
+      // one has another way.
+      REASON_BETWEEN = 10;
     }
   }
 
@@ -389,6 +399,8 @@ message WhatIfPulledResponse {
     repeated string networks = 3;
     // The switches that it reads.
     repeated string switches = 4;
+    // As for a machine. Then unknown is set, too.
+    string through = 5;
   }
 
   message Lag {

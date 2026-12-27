@@ -1,7 +1,8 @@
-import { useId, useMemo, useState, type MouseEvent } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router";
 import { momentWords } from "../../parts/dates";
 import { DeviceName } from "../../parts/DeviceName";
+import { useOpeningRow } from "../../parts/OpeningRow";
 import { QueryLink } from "../../parts/QueryLink";
 import { errorsSaid } from "../../parts/portHealth";
 import { called, counted } from "../../parts/words";
@@ -64,19 +65,12 @@ export function Lines({ ports, stale, ...rest }: Props) {
 
 /** The name of a switch is loud where its ports begin, and quiet on the lines after that. */
 function Line({ port, first, names, text, freeDays, calm, errors, narrowed, onSwitch }: { port: ListedPort; first: boolean; names: Map<string, string> } & Omit<Props, "ports" | "stale">) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
+  const { open, id, button, onRow } = useOpeningRow();
   const { switch: of, site, name, alias, description, state, since, lastHost, devices, query, mismatches, asOf } = port;
   const far = mismatches.length > 0 ? port.otherEnd : undefined;
   const here = lastHost?.current && !asOf;
   const word = onlyItsWord(port, freeDays);
   const canOpen = of.id !== "";
-  const toggle = () => canOpen && setOpen(!open);
-  const onLine = (event: MouseEvent<HTMLTableRowElement>) => {
-    // Links and the button do what they always do, and whoever marks text to copy it isn't pressing anything.
-    if ((event.target as Element).closest("a, button") || !window.getSelection()?.isCollapsed) return;
-    toggle();
-  };
   // It was found by something that isn't on the line otherwise.
   const has = (where: string) => where.toLowerCase().includes(text.toLowerCase());
   const said = alias || (text && !has(name) && has(description) ? description : "");
@@ -84,13 +78,13 @@ function Line({ port, first, names, text, freeDays, calm, errors, narrowed, onSw
   const pace = state === "up" || mismatches.length > 0 ? paceWords(port) : "";
   return (
     <>
-      <tr className={["portlist__line", first && "portlist__line--first", canOpen && "portlist__line--opens", open && "portlist__line--open", asOf && "portlist__line--old"].filter(Boolean).join(" ")} onClick={onLine}>
+      <tr className={["portlist__line", first && "portlist__line--first", canOpen && "portlist__line--opens", open && "portlist__line--open", asOf && "portlist__line--old"].filter(Boolean).join(" ")} onClick={canOpen ? onRow : undefined}>
         <th scope="row" className="portlist__switch" title={visible(`${called(of, "switch")}, at ${site.name}`)}>
           <SwitchLink of={of} names={names} />
         </th>
         <td className="portlist__port">
           {canOpen ? (
-            <button type="button" aria-expanded={open} aria-controls={open ? id : undefined} onClick={toggle}>
+            <button {...button}>
               <Socket port={port} /> <span className="visually-hidden">of {visible(called(of, "switch"))}, its history</span>
             </button>
           ) : (
@@ -100,7 +94,7 @@ function Line({ port, first, names, text, freeDays, calm, errors, narrowed, onSw
         <td className="portlist__said" title={visible(said) || undefined}>
           {said && <Untrusted text={said} />}
         </td>
-        <td className="portlist__state" title={wrong ? errorsSaid(wrong) : asOf ? `Its switch last said so on ${momentWords(asOf)}` : since && sinceExactly(since)}>
+        <td className="portlist__state" title={wrong ? errorsSaid(wrong) : asOf ? `Its switch last said so on ${momentWords(asOf)}` : since && `${sinceExactly(since)}${word ? ", says the switch" : ""}`}>
           {state ? stateWords[state] : "It doesn't say"}
           {wrong ? `, ${counted(wrong.count, "error")}` : asOf ? <span className="quiet">{asOfWords(asOf)}</span> : since && <span className="quiet">{word ?? ` ${sinceWords(since)}`}</span>}
         </td>

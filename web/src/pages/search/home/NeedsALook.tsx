@@ -16,10 +16,52 @@ import { elsewhereMany } from "../parts/affected";
 import { shortTime } from "../parts/Ago";
 import { Outdated } from "../parts/Sources";
 import { searchPath } from "../query/build";
-import { allEvents, exploitedQuery, expiredQuery, itemsOf, longAgo, mostAsked, mostItems, mostNewAsked, rogueType, toCheck, urgentTypes, week } from "./look";
+import { allEvents, exploitedQuery, expiredQuery, itemsOf, type Item, longAgo, mostAsked, mostItems, mostNewAsked, rogueType, toCheck, urgentTypes, week } from "./look";
 
 /** Those that weren't there when their network was first looked at. */
 const newThisWeek = "arrived:<7d";
+
+/** One thing to see to. If it's about many networks, they're one press away. */
+function Line({ item: { key, urgent, who, what, at, to, networks } }: { item: Item }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className={[urgent && "lines__urgent", key === "unheard" && "look__unheard"].filter(Boolean).join(" ") || undefined}>
+      <Link to={to}>
+        <strong>
+          <Untrusted text={who} />
+        </strong>
+      </Link>
+      <span>
+        <Untrusted text={what} />
+        {networks && (
+          <>
+            {" "}
+            <button className="word" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? "Hide them" : "Show them"}
+            </button>
+          </>
+        )}
+      </span>
+      {at && (
+        <time className="lines__aside" dateTime={at.toISOString()}>
+          {shortTime(at)}
+        </time>
+      )}
+      {networks && open && (
+        <ul className="look__networks">
+          {networks.map((n) => (
+            <li key={n.id}>
+              <Link className="mono" to={n.to}>
+                {n.cidr}
+              </Link>{" "}
+              <Untrusted text={n.more} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
 
 /** What somebody should see to, from the event log, from the eyes and from searches. It comes after the rest of the page. */
 export default function NeedsALook() {
@@ -72,7 +114,7 @@ export default function NeedsALook() {
     expired: expired.data?.hits ?? [],
     events,
     devices: new Map(devices.flatMap((d, i) => (d.data ? [[about[i]!, d.data] as const] : []))),
-    ranges: occupancy.data?.ranges ?? [],
+    unwatched: occupancy.data?.unwatched ?? [],
     offline: occupancy.data?.offline ?? [],
     dhcp: edits ? (dhcp.data ?? []) : undefined,
     unheard: unheard.data,
@@ -88,22 +130,8 @@ export default function NeedsALook() {
       <h2 id="look">Needs a look</h2>
       {items.length > 0 && (
         <ul className="lines">
-          {shown.map(({ key, urgent, who, what, at, to }) => (
-            <li key={key} className={[urgent && "lines__urgent", key === "unheard" && "look__unheard"].filter(Boolean).join(" ") || undefined}>
-              <Link to={to}>
-                <strong>
-                  <Untrusted text={who} />
-                </strong>
-              </Link>
-              <span>
-                <Untrusted text={what} />
-              </span>
-              {at && (
-                <time className="lines__aside" dateTime={at.toISOString()}>
-                  {shortTime(at)}
-                </time>
-              )}
-            </li>
+          {shown.map((item) => (
+            <Line key={item.key} item={item} />
           ))}
         </ul>
       )}

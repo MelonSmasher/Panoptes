@@ -191,6 +191,85 @@ func (UncheckedReason) EnumDescriptor() ([]byte, []int) {
 	return file_panoptes_api_v1_search_proto_rawDescGZIP(), []int{2}
 }
 
+type NotWatched_Reason int32
+
+const (
+	NotWatched_REASON_UNSPECIFIED NotWatched_Reason = 0
+	// The router of the network doesn't answer the eye, so it can't tell a network that's empty from one that it can't reach.
+	NotWatched_REASON_ROUTER NotWatched_Reason = 1
+	// Far fewer hosts answer than the last time.
+	NotWatched_REASON_FEWER NotWatched_Reason = 2
+	// The eye's host has no route there, or one that leads somewhere else.
+	NotWatched_REASON_NO_ROUTE NotWatched_Reason = 3
+	// The eye's host has no working interface on the network.
+	NotWatched_REASON_INTERFACE NotWatched_Reason = 4
+	// The firewall guard isn't in place on the eye's host.
+	NotWatched_REASON_GUARD NotWatched_Reason = 5
+	// It is, and it doesn't cover the interface on the network.
+	NotWatched_REASON_NOT_ALLOWED NotWatched_Reason = 6
+	// A look takes longer than it may.
+	NotWatched_REASON_TIME NotWatched_Reason = 7
+	// Somebody has turned the sweeps off, and there's no other way to look at a network behind a router.
+	NotWatched_REASON_TURNED_OFF NotWatched_Reason = 8
+	// As REASON_ROUTER, but nobody knows whether the address is a router's: somebody has entered it.
+	NotWatched_REASON_SILENT NotWatched_Reason = 9
+)
+
+// Enum value maps for NotWatched_Reason.
+var (
+	NotWatched_Reason_name = map[int32]string{
+		0: "REASON_UNSPECIFIED",
+		1: "REASON_ROUTER",
+		2: "REASON_FEWER",
+		3: "REASON_NO_ROUTE",
+		4: "REASON_INTERFACE",
+		5: "REASON_GUARD",
+		6: "REASON_NOT_ALLOWED",
+		7: "REASON_TIME",
+		8: "REASON_TURNED_OFF",
+		9: "REASON_SILENT",
+	}
+	NotWatched_Reason_value = map[string]int32{
+		"REASON_UNSPECIFIED": 0,
+		"REASON_ROUTER":      1,
+		"REASON_FEWER":       2,
+		"REASON_NO_ROUTE":    3,
+		"REASON_INTERFACE":   4,
+		"REASON_GUARD":       5,
+		"REASON_NOT_ALLOWED": 6,
+		"REASON_TIME":        7,
+		"REASON_TURNED_OFF":  8,
+		"REASON_SILENT":      9,
+	}
+)
+
+func (x NotWatched_Reason) Enum() *NotWatched_Reason {
+	p := new(NotWatched_Reason)
+	*p = x
+	return p
+}
+
+func (x NotWatched_Reason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NotWatched_Reason) Descriptor() protoreflect.EnumDescriptor {
+	return file_panoptes_api_v1_search_proto_enumTypes[3].Descriptor()
+}
+
+func (NotWatched_Reason) Type() protoreflect.EnumType {
+	return &file_panoptes_api_v1_search_proto_enumTypes[3]
+}
+
+func (x NotWatched_Reason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NotWatched_Reason.Descriptor instead.
+func (NotWatched_Reason) EnumDescriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_search_proto_rawDescGZIP(), []int{23, 0}
+}
+
 type FoundWord_Place int32
 
 const (
@@ -240,11 +319,11 @@ func (x FoundWord_Place) String() string {
 }
 
 func (FoundWord_Place) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_api_v1_search_proto_enumTypes[3].Descriptor()
+	return file_panoptes_api_v1_search_proto_enumTypes[4].Descriptor()
 }
 
 func (FoundWord_Place) Type() protoreflect.EnumType {
-	return &file_panoptes_api_v1_search_proto_enumTypes[3]
+	return &file_panoptes_api_v1_search_proto_enumTypes[4]
 }
 
 func (x FoundWord_Place) Number() protoreflect.EnumNumber {
@@ -297,11 +376,11 @@ func (x Reading_Kind) String() string {
 }
 
 func (Reading_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_api_v1_search_proto_enumTypes[4].Descriptor()
+	return file_panoptes_api_v1_search_proto_enumTypes[5].Descriptor()
 }
 
 func (Reading_Kind) Type() protoreflect.EnumType {
-	return &file_panoptes_api_v1_search_proto_enumTypes[4]
+	return &file_panoptes_api_v1_search_proto_enumTypes[5]
 }
 
 func (x Reading_Kind) Number() protoreflect.EnumNumber {
@@ -1459,9 +1538,12 @@ type SearchResponse struct {
 	ExportLimit uint32 `protobuf:"varint,7,opt,name=export_limit,json=exportLimit,proto3" json:"export_limit,omitempty"`
 	// The query has bare words, so whatever is called just that comes first, then what's called something that begins with
 	// it, then the rest. Within each, and without this, it's the last seen first.
-	NamesFirst    bool `protobuf:"varint,8,opt,name=names_first,json=namesFirst,proto3" json:"names_first,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NamesFirst bool `protobuf:"varint,8,opt,name=names_first,json=namesFirst,proto3" json:"names_first,omitempty"`
+	// Set when the query was nothing but an IP address that nobody has now, and exactly one switch has it in the name of
+	// an interface. It's that switch. Nobody has been seen there, so it isn't among the hits for that.
+	NamedByDeviceId string `protobuf:"bytes,9,opt,name=named_by_device_id,json=namedByDeviceId,proto3" json:"named_by_device_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SearchResponse) Reset() {
@@ -1548,6 +1630,13 @@ func (x *SearchResponse) GetNamesFirst() bool {
 		return x.NamesFirst
 	}
 	return false
+}
+
+func (x *SearchResponse) GetNamedByDeviceId() string {
+	if x != nil {
+		return x.NamedByDeviceId
+	}
+	return ""
 }
 
 type ReportRequest struct {
@@ -3575,9 +3664,12 @@ type NotWatched_Watcher struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// An eye, or a switch or a router that an eye reads.
 	Who *Named `protobuf:"bytes,1,opt,name=who,proto3" json:"who,omitempty"`
-	// The eye hasn't been heard from for 2 minutes. Otherwise it's running, and can't collect: its page has
-	// the reason.
-	Offline       bool `protobuf:"varint,2,opt,name=offline,proto3" json:"offline,omitempty"`
+	// The eye hasn't been heard from for 2 minutes. Otherwise it's running, and can't collect.
+	Offline bool `protobuf:"varint,2,opt,name=offline,proto3" json:"offline,omitempty"`
+	// Why it can't, if anybody knows.
+	Reason NotWatched_Reason `protobuf:"varint,3,opt,name=reason,proto3,enum=panoptes.api.v1.NotWatched_Reason" json:"reason,omitempty"`
+	// For REASON_ROUTER and REASON_SILENT: the address that doesn't answer.
+	Address       string `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3624,6 +3716,20 @@ func (x *NotWatched_Watcher) GetOffline() bool {
 		return x.Offline
 	}
 	return false
+}
+
+func (x *NotWatched_Watcher) GetReason() NotWatched_Reason {
+	if x != nil {
+		return x.Reason
+	}
+	return NotWatched_REASON_UNSPECIFIED
+}
+
+func (x *NotWatched_Watcher) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
 }
 
 type AskedVulnerability_Place struct {
@@ -3794,7 +3900,7 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x125\n" +
 	"\x06facets\x18\x02 \x03(\v2\x1d.panoptes.api.v1.FacetRequestR\x06facets\x12\x12\n" +
 	"\x04page\x18\x03 \x01(\rR\x04page\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\rR\bpageSize\"\xcc\x02\n" +
+	"\tpage_size\x18\x04 \x01(\rR\bpageSize\"\xf9\x02\n" +
 	"\x0eSearchResponse\x122\n" +
 	"\x05query\x18\x01 \x01(\v2\x1c.panoptes.api.v1.ParsedQueryR\x05query\x12\x18\n" +
 	"\adevices\x18\x02 \x01(\x04R\adevices\x12.\n" +
@@ -3804,7 +3910,8 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\x15only_holder_device_id\x18\x06 \x01(\tR\x12onlyHolderDeviceId\x12!\n" +
 	"\fexport_limit\x18\a \x01(\rR\vexportLimit\x12\x1f\n" +
 	"\vnames_first\x18\b \x01(\bR\n" +
-	"namesFirst\"S\n" +
+	"namesFirst\x12+\n" +
+	"\x12named_by_device_id\x18\t \x01(\tR\x0fnamedByDeviceId\"S\n" +
 	"\rReportRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x18\n" +
 	"\afilters\x18\x02 \x03(\tR\afilters\x12\x12\n" +
@@ -3823,14 +3930,27 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\adevices\x18\x02 \x01(\x04R\adevices\x12\x14\n" +
 	"\x05query\x18\x03 \x01(\tR\x05query\x121\n" +
 	"\x05parts\x18\x04 \x01(\v2\x1b.panoptes.api.v1.ReportPartR\x05parts\x12\x14\n" +
-	"\x05until\x18\x05 \x01(\tR\x05until\"\xce\x01\n" +
+	"\x05until\x18\x05 \x01(\tR\x05until\"\xfd\x03\n" +
 	"\n" +
 	"NotWatched\x120\n" +
 	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12?\n" +
-	"\bwatchers\x18\x02 \x03(\v2#.panoptes.api.v1.NotWatched.WatcherR\bwatchers\x1aM\n" +
+	"\bwatchers\x18\x02 \x03(\v2#.panoptes.api.v1.NotWatched.WatcherR\bwatchers\x1a\xa3\x01\n" +
 	"\aWatcher\x12(\n" +
 	"\x03who\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x03who\x12\x18\n" +
-	"\aoffline\x18\x02 \x01(\bR\aoffline\"\xc5\r\n" +
+	"\aoffline\x18\x02 \x01(\bR\aoffline\x12:\n" +
+	"\x06reason\x18\x03 \x01(\x0e2\".panoptes.api.v1.NotWatched.ReasonR\x06reason\x12\x18\n" +
+	"\aaddress\x18\x04 \x01(\tR\aaddress\"\xd5\x01\n" +
+	"\x06Reason\x12\x16\n" +
+	"\x12REASON_UNSPECIFIED\x10\x00\x12\x11\n" +
+	"\rREASON_ROUTER\x10\x01\x12\x10\n" +
+	"\fREASON_FEWER\x10\x02\x12\x13\n" +
+	"\x0fREASON_NO_ROUTE\x10\x03\x12\x14\n" +
+	"\x10REASON_INTERFACE\x10\x04\x12\x10\n" +
+	"\fREASON_GUARD\x10\x05\x12\x16\n" +
+	"\x12REASON_NOT_ALLOWED\x10\x06\x12\x0f\n" +
+	"\vREASON_TIME\x10\a\x12\x15\n" +
+	"\x11REASON_TURNED_OFF\x10\b\x12\x11\n" +
+	"\rREASON_SILENT\x10\t\"\xc5\r\n" +
 	"\x03Hit\x12'\n" +
 	"\x0freading_summary\x18( \x03(\tR\x0ereadingSummary\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x12\n" +
@@ -4053,146 +4173,148 @@ func file_panoptes_api_v1_search_proto_rawDescGZIP() []byte {
 	return file_panoptes_api_v1_search_proto_rawDescData
 }
 
-var file_panoptes_api_v1_search_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_panoptes_api_v1_search_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_panoptes_api_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_panoptes_api_v1_search_proto_goTypes = []any{
 	(Subject)(0),                     // 0: panoptes.api.v1.Subject
 	(Status)(0),                      // 1: panoptes.api.v1.Status
 	(UncheckedReason)(0),             // 2: panoptes.api.v1.UncheckedReason
-	(FoundWord_Place)(0),             // 3: panoptes.api.v1.FoundWord.Place
-	(Reading_Kind)(0),                // 4: panoptes.api.v1.Reading.Kind
-	(*ListFoundRequest)(nil),         // 5: panoptes.api.v1.ListFoundRequest
-	(*ListFoundResponse)(nil),        // 6: panoptes.api.v1.ListFoundResponse
-	(*Named)(nil),                    // 7: panoptes.api.v1.Named
-	(*TextRange)(nil),                // 8: panoptes.api.v1.TextRange
-	(*Filter)(nil),                   // 9: panoptes.api.v1.Filter
-	(*ListFiltersRequest)(nil),       // 10: panoptes.api.v1.ListFiltersRequest
-	(*ListFiltersResponse)(nil),      // 11: panoptes.api.v1.ListFiltersResponse
-	(*ParseRequest)(nil),             // 12: panoptes.api.v1.ParseRequest
-	(*ParseResponse)(nil),            // 13: panoptes.api.v1.ParseResponse
-	(*ParsedQuery)(nil),              // 14: panoptes.api.v1.ParsedQuery
-	(*Issue)(nil),                    // 15: panoptes.api.v1.Issue
-	(*Alternative)(nil),              // 16: panoptes.api.v1.Alternative
-	(*QueryObject)(nil),              // 17: panoptes.api.v1.QueryObject
-	(*Term)(nil),                     // 18: panoptes.api.v1.Term
-	(*FacetRequest)(nil),             // 19: panoptes.api.v1.FacetRequest
-	(*Facet)(nil),                    // 20: panoptes.api.v1.Facet
-	(*CountRequest)(nil),             // 21: panoptes.api.v1.CountRequest
-	(*CountResponse)(nil),            // 22: panoptes.api.v1.CountResponse
-	(*SearchRequest)(nil),            // 23: panoptes.api.v1.SearchRequest
-	(*SearchResponse)(nil),           // 24: panoptes.api.v1.SearchResponse
-	(*ReportRequest)(nil),            // 25: panoptes.api.v1.ReportRequest
-	(*ReportResponse)(nil),           // 26: panoptes.api.v1.ReportResponse
-	(*ReportPart)(nil),               // 27: panoptes.api.v1.ReportPart
-	(*NotWatched)(nil),               // 28: panoptes.api.v1.NotWatched
-	(*Hit)(nil),                      // 29: panoptes.api.v1.Hit
-	(*HitFact)(nil),                  // 30: panoptes.api.v1.HitFact
-	(*FoundWord)(nil),                // 31: panoptes.api.v1.FoundWord
-	(*AskedVulnerability)(nil),       // 32: panoptes.api.v1.AskedVulnerability
-	(*OpenPort)(nil),                 // 33: panoptes.api.v1.OpenPort
-	(*WorstVulnerability)(nil),       // 34: panoptes.api.v1.WorstVulnerability
-	(*HitLocation)(nil),              // 35: panoptes.api.v1.HitLocation
-	(*Behind)(nil),                   // 36: panoptes.api.v1.Behind
-	(*HitAddress)(nil),               // 37: panoptes.api.v1.HitAddress
-	(*HitService)(nil),               // 38: panoptes.api.v1.HitService
-	(*Service)(nil),                  // 39: panoptes.api.v1.Service
-	(*Reading)(nil),                  // 40: panoptes.api.v1.Reading
-	(*Screenshot)(nil),               // 41: panoptes.api.v1.Screenshot
-	(*Certificate)(nil),              // 42: panoptes.api.v1.Certificate
-	(*FilterValue)(nil),              // 43: panoptes.api.v1.FilterValue
-	(*Facet_Bucket)(nil),             // 44: panoptes.api.v1.Facet.Bucket
-	(*ReportPart_Row)(nil),           // 45: panoptes.api.v1.ReportPart.Row
-	(*NotWatched_Watcher)(nil),       // 46: panoptes.api.v1.NotWatched.Watcher
-	(*AskedVulnerability_Place)(nil), // 47: panoptes.api.v1.AskedVulnerability.Place
-	(*timestamppb.Timestamp)(nil),    // 48: google.protobuf.Timestamp
+	(NotWatched_Reason)(0),           // 3: panoptes.api.v1.NotWatched.Reason
+	(FoundWord_Place)(0),             // 4: panoptes.api.v1.FoundWord.Place
+	(Reading_Kind)(0),                // 5: panoptes.api.v1.Reading.Kind
+	(*ListFoundRequest)(nil),         // 6: panoptes.api.v1.ListFoundRequest
+	(*ListFoundResponse)(nil),        // 7: panoptes.api.v1.ListFoundResponse
+	(*Named)(nil),                    // 8: panoptes.api.v1.Named
+	(*TextRange)(nil),                // 9: panoptes.api.v1.TextRange
+	(*Filter)(nil),                   // 10: panoptes.api.v1.Filter
+	(*ListFiltersRequest)(nil),       // 11: panoptes.api.v1.ListFiltersRequest
+	(*ListFiltersResponse)(nil),      // 12: panoptes.api.v1.ListFiltersResponse
+	(*ParseRequest)(nil),             // 13: panoptes.api.v1.ParseRequest
+	(*ParseResponse)(nil),            // 14: panoptes.api.v1.ParseResponse
+	(*ParsedQuery)(nil),              // 15: panoptes.api.v1.ParsedQuery
+	(*Issue)(nil),                    // 16: panoptes.api.v1.Issue
+	(*Alternative)(nil),              // 17: panoptes.api.v1.Alternative
+	(*QueryObject)(nil),              // 18: panoptes.api.v1.QueryObject
+	(*Term)(nil),                     // 19: panoptes.api.v1.Term
+	(*FacetRequest)(nil),             // 20: panoptes.api.v1.FacetRequest
+	(*Facet)(nil),                    // 21: panoptes.api.v1.Facet
+	(*CountRequest)(nil),             // 22: panoptes.api.v1.CountRequest
+	(*CountResponse)(nil),            // 23: panoptes.api.v1.CountResponse
+	(*SearchRequest)(nil),            // 24: panoptes.api.v1.SearchRequest
+	(*SearchResponse)(nil),           // 25: panoptes.api.v1.SearchResponse
+	(*ReportRequest)(nil),            // 26: panoptes.api.v1.ReportRequest
+	(*ReportResponse)(nil),           // 27: panoptes.api.v1.ReportResponse
+	(*ReportPart)(nil),               // 28: panoptes.api.v1.ReportPart
+	(*NotWatched)(nil),               // 29: panoptes.api.v1.NotWatched
+	(*Hit)(nil),                      // 30: panoptes.api.v1.Hit
+	(*HitFact)(nil),                  // 31: panoptes.api.v1.HitFact
+	(*FoundWord)(nil),                // 32: panoptes.api.v1.FoundWord
+	(*AskedVulnerability)(nil),       // 33: panoptes.api.v1.AskedVulnerability
+	(*OpenPort)(nil),                 // 34: panoptes.api.v1.OpenPort
+	(*WorstVulnerability)(nil),       // 35: panoptes.api.v1.WorstVulnerability
+	(*HitLocation)(nil),              // 36: panoptes.api.v1.HitLocation
+	(*Behind)(nil),                   // 37: panoptes.api.v1.Behind
+	(*HitAddress)(nil),               // 38: panoptes.api.v1.HitAddress
+	(*HitService)(nil),               // 39: panoptes.api.v1.HitService
+	(*Service)(nil),                  // 40: panoptes.api.v1.Service
+	(*Reading)(nil),                  // 41: panoptes.api.v1.Reading
+	(*Screenshot)(nil),               // 42: panoptes.api.v1.Screenshot
+	(*Certificate)(nil),              // 43: panoptes.api.v1.Certificate
+	(*FilterValue)(nil),              // 44: panoptes.api.v1.FilterValue
+	(*Facet_Bucket)(nil),             // 45: panoptes.api.v1.Facet.Bucket
+	(*ReportPart_Row)(nil),           // 46: panoptes.api.v1.ReportPart.Row
+	(*NotWatched_Watcher)(nil),       // 47: panoptes.api.v1.NotWatched.Watcher
+	(*AskedVulnerability_Place)(nil), // 48: panoptes.api.v1.AskedVulnerability.Place
+	(*timestamppb.Timestamp)(nil),    // 49: google.protobuf.Timestamp
 }
 var file_panoptes_api_v1_search_proto_depIdxs = []int32{
 	0,  // 0: panoptes.api.v1.Filter.subject:type_name -> panoptes.api.v1.Subject
-	9,  // 1: panoptes.api.v1.ListFiltersResponse.filters:type_name -> panoptes.api.v1.Filter
-	14, // 2: panoptes.api.v1.ParseResponse.query:type_name -> panoptes.api.v1.ParsedQuery
-	16, // 3: panoptes.api.v1.ParsedQuery.alternatives:type_name -> panoptes.api.v1.Alternative
-	15, // 4: panoptes.api.v1.ParsedQuery.errors:type_name -> panoptes.api.v1.Issue
-	15, // 5: panoptes.api.v1.ParsedQuery.warnings:type_name -> panoptes.api.v1.Issue
-	8,  // 6: panoptes.api.v1.Issue.range:type_name -> panoptes.api.v1.TextRange
-	18, // 7: panoptes.api.v1.Alternative.device:type_name -> panoptes.api.v1.Term
-	17, // 8: panoptes.api.v1.Alternative.present:type_name -> panoptes.api.v1.QueryObject
-	17, // 9: panoptes.api.v1.Alternative.absent:type_name -> panoptes.api.v1.QueryObject
+	10, // 1: panoptes.api.v1.ListFiltersResponse.filters:type_name -> panoptes.api.v1.Filter
+	15, // 2: panoptes.api.v1.ParseResponse.query:type_name -> panoptes.api.v1.ParsedQuery
+	17, // 3: panoptes.api.v1.ParsedQuery.alternatives:type_name -> panoptes.api.v1.Alternative
+	16, // 4: panoptes.api.v1.ParsedQuery.errors:type_name -> panoptes.api.v1.Issue
+	16, // 5: panoptes.api.v1.ParsedQuery.warnings:type_name -> panoptes.api.v1.Issue
+	9,  // 6: panoptes.api.v1.Issue.range:type_name -> panoptes.api.v1.TextRange
+	19, // 7: panoptes.api.v1.Alternative.device:type_name -> panoptes.api.v1.Term
+	18, // 8: panoptes.api.v1.Alternative.present:type_name -> panoptes.api.v1.QueryObject
+	18, // 9: panoptes.api.v1.Alternative.absent:type_name -> panoptes.api.v1.QueryObject
 	0,  // 10: panoptes.api.v1.QueryObject.subject:type_name -> panoptes.api.v1.Subject
-	18, // 11: panoptes.api.v1.QueryObject.terms:type_name -> panoptes.api.v1.Term
-	17, // 12: panoptes.api.v1.QueryObject.present:type_name -> panoptes.api.v1.QueryObject
-	17, // 13: panoptes.api.v1.QueryObject.absent:type_name -> panoptes.api.v1.QueryObject
-	44, // 14: panoptes.api.v1.Facet.buckets:type_name -> panoptes.api.v1.Facet.Bucket
-	19, // 15: panoptes.api.v1.CountRequest.facets:type_name -> panoptes.api.v1.FacetRequest
-	14, // 16: panoptes.api.v1.CountResponse.query:type_name -> panoptes.api.v1.ParsedQuery
-	20, // 17: panoptes.api.v1.CountResponse.facets:type_name -> panoptes.api.v1.Facet
-	19, // 18: panoptes.api.v1.SearchRequest.facets:type_name -> panoptes.api.v1.FacetRequest
-	14, // 19: panoptes.api.v1.SearchResponse.query:type_name -> panoptes.api.v1.ParsedQuery
-	20, // 20: panoptes.api.v1.SearchResponse.facets:type_name -> panoptes.api.v1.Facet
-	29, // 21: panoptes.api.v1.SearchResponse.hits:type_name -> panoptes.api.v1.Hit
-	14, // 22: panoptes.api.v1.ReportResponse.query:type_name -> panoptes.api.v1.ParsedQuery
-	27, // 23: panoptes.api.v1.ReportResponse.parts:type_name -> panoptes.api.v1.ReportPart
-	45, // 24: panoptes.api.v1.ReportPart.rows:type_name -> panoptes.api.v1.ReportPart.Row
-	48, // 25: panoptes.api.v1.NotWatched.since:type_name -> google.protobuf.Timestamp
-	46, // 26: panoptes.api.v1.NotWatched.watchers:type_name -> panoptes.api.v1.NotWatched.Watcher
+	19, // 11: panoptes.api.v1.QueryObject.terms:type_name -> panoptes.api.v1.Term
+	18, // 12: panoptes.api.v1.QueryObject.present:type_name -> panoptes.api.v1.QueryObject
+	18, // 13: panoptes.api.v1.QueryObject.absent:type_name -> panoptes.api.v1.QueryObject
+	45, // 14: panoptes.api.v1.Facet.buckets:type_name -> panoptes.api.v1.Facet.Bucket
+	20, // 15: panoptes.api.v1.CountRequest.facets:type_name -> panoptes.api.v1.FacetRequest
+	15, // 16: panoptes.api.v1.CountResponse.query:type_name -> panoptes.api.v1.ParsedQuery
+	21, // 17: panoptes.api.v1.CountResponse.facets:type_name -> panoptes.api.v1.Facet
+	20, // 18: panoptes.api.v1.SearchRequest.facets:type_name -> panoptes.api.v1.FacetRequest
+	15, // 19: panoptes.api.v1.SearchResponse.query:type_name -> panoptes.api.v1.ParsedQuery
+	21, // 20: panoptes.api.v1.SearchResponse.facets:type_name -> panoptes.api.v1.Facet
+	30, // 21: panoptes.api.v1.SearchResponse.hits:type_name -> panoptes.api.v1.Hit
+	15, // 22: panoptes.api.v1.ReportResponse.query:type_name -> panoptes.api.v1.ParsedQuery
+	28, // 23: panoptes.api.v1.ReportResponse.parts:type_name -> panoptes.api.v1.ReportPart
+	46, // 24: panoptes.api.v1.ReportPart.rows:type_name -> panoptes.api.v1.ReportPart.Row
+	49, // 25: panoptes.api.v1.NotWatched.since:type_name -> google.protobuf.Timestamp
+	47, // 26: panoptes.api.v1.NotWatched.watchers:type_name -> panoptes.api.v1.NotWatched.Watcher
 	1,  // 27: panoptes.api.v1.Hit.status:type_name -> panoptes.api.v1.Status
-	7,  // 28: panoptes.api.v1.Hit.site:type_name -> panoptes.api.v1.Named
-	48, // 29: panoptes.api.v1.Hit.first_seen_at:type_name -> google.protobuf.Timestamp
-	48, // 30: panoptes.api.v1.Hit.last_seen_at:type_name -> google.protobuf.Timestamp
-	37, // 31: panoptes.api.v1.Hit.addresses:type_name -> panoptes.api.v1.HitAddress
-	38, // 32: panoptes.api.v1.Hit.services:type_name -> panoptes.api.v1.HitService
-	35, // 33: panoptes.api.v1.Hit.locations:type_name -> panoptes.api.v1.HitLocation
-	34, // 34: panoptes.api.v1.Hit.worst_vulnerability:type_name -> panoptes.api.v1.WorstVulnerability
-	33, // 35: panoptes.api.v1.Hit.open_ports:type_name -> panoptes.api.v1.OpenPort
-	31, // 36: panoptes.api.v1.Hit.found_words:type_name -> panoptes.api.v1.FoundWord
-	32, // 37: panoptes.api.v1.Hit.asked_vulnerabilities:type_name -> panoptes.api.v1.AskedVulnerability
-	30, // 38: panoptes.api.v1.Hit.maker:type_name -> panoptes.api.v1.HitFact
-	30, // 39: panoptes.api.v1.Hit.model:type_name -> panoptes.api.v1.HitFact
-	30, // 40: panoptes.api.v1.Hit.system:type_name -> panoptes.api.v1.HitFact
-	28, // 41: panoptes.api.v1.Hit.not_watched:type_name -> panoptes.api.v1.NotWatched
-	30, // 42: panoptes.api.v1.Hit.virtual:type_name -> panoptes.api.v1.HitFact
-	30, // 43: panoptes.api.v1.Hit.reverse_proxy:type_name -> panoptes.api.v1.HitFact
-	48, // 44: panoptes.api.v1.Hit.remembered_since:type_name -> google.protobuf.Timestamp
-	3,  // 45: panoptes.api.v1.FoundWord.place:type_name -> panoptes.api.v1.FoundWord.Place
-	8,  // 46: panoptes.api.v1.FoundWord.mark:type_name -> panoptes.api.v1.TextRange
-	47, // 47: panoptes.api.v1.AskedVulnerability.places:type_name -> panoptes.api.v1.AskedVulnerability.Place
-	7,  // 48: panoptes.api.v1.HitLocation.switch:type_name -> panoptes.api.v1.Named
-	36, // 49: panoptes.api.v1.HitLocation.behind:type_name -> panoptes.api.v1.Behind
-	7,  // 50: panoptes.api.v1.Behind.device:type_name -> panoptes.api.v1.Named
-	7,  // 51: panoptes.api.v1.Behind.other_access_points:type_name -> panoptes.api.v1.Named
-	7,  // 52: panoptes.api.v1.HitAddress.address_space:type_name -> panoptes.api.v1.Named
-	39, // 53: panoptes.api.v1.HitService.service:type_name -> panoptes.api.v1.Service
-	8,  // 54: panoptes.api.v1.HitService.marks:type_name -> panoptes.api.v1.TextRange
-	43, // 55: panoptes.api.v1.Service.fields:type_name -> panoptes.api.v1.FilterValue
-	48, // 56: panoptes.api.v1.Service.first_seen_at:type_name -> google.protobuf.Timestamp
-	48, // 57: panoptes.api.v1.Service.last_seen_at:type_name -> google.protobuf.Timestamp
-	42, // 58: panoptes.api.v1.Service.certificate:type_name -> panoptes.api.v1.Certificate
+	8,  // 28: panoptes.api.v1.Hit.site:type_name -> panoptes.api.v1.Named
+	49, // 29: panoptes.api.v1.Hit.first_seen_at:type_name -> google.protobuf.Timestamp
+	49, // 30: panoptes.api.v1.Hit.last_seen_at:type_name -> google.protobuf.Timestamp
+	38, // 31: panoptes.api.v1.Hit.addresses:type_name -> panoptes.api.v1.HitAddress
+	39, // 32: panoptes.api.v1.Hit.services:type_name -> panoptes.api.v1.HitService
+	36, // 33: panoptes.api.v1.Hit.locations:type_name -> panoptes.api.v1.HitLocation
+	35, // 34: panoptes.api.v1.Hit.worst_vulnerability:type_name -> panoptes.api.v1.WorstVulnerability
+	34, // 35: panoptes.api.v1.Hit.open_ports:type_name -> panoptes.api.v1.OpenPort
+	32, // 36: panoptes.api.v1.Hit.found_words:type_name -> panoptes.api.v1.FoundWord
+	33, // 37: panoptes.api.v1.Hit.asked_vulnerabilities:type_name -> panoptes.api.v1.AskedVulnerability
+	31, // 38: panoptes.api.v1.Hit.maker:type_name -> panoptes.api.v1.HitFact
+	31, // 39: panoptes.api.v1.Hit.model:type_name -> panoptes.api.v1.HitFact
+	31, // 40: panoptes.api.v1.Hit.system:type_name -> panoptes.api.v1.HitFact
+	29, // 41: panoptes.api.v1.Hit.not_watched:type_name -> panoptes.api.v1.NotWatched
+	31, // 42: panoptes.api.v1.Hit.virtual:type_name -> panoptes.api.v1.HitFact
+	31, // 43: panoptes.api.v1.Hit.reverse_proxy:type_name -> panoptes.api.v1.HitFact
+	49, // 44: panoptes.api.v1.Hit.remembered_since:type_name -> google.protobuf.Timestamp
+	4,  // 45: panoptes.api.v1.FoundWord.place:type_name -> panoptes.api.v1.FoundWord.Place
+	9,  // 46: panoptes.api.v1.FoundWord.mark:type_name -> panoptes.api.v1.TextRange
+	48, // 47: panoptes.api.v1.AskedVulnerability.places:type_name -> panoptes.api.v1.AskedVulnerability.Place
+	8,  // 48: panoptes.api.v1.HitLocation.switch:type_name -> panoptes.api.v1.Named
+	37, // 49: panoptes.api.v1.HitLocation.behind:type_name -> panoptes.api.v1.Behind
+	8,  // 50: panoptes.api.v1.Behind.device:type_name -> panoptes.api.v1.Named
+	8,  // 51: panoptes.api.v1.Behind.other_access_points:type_name -> panoptes.api.v1.Named
+	8,  // 52: panoptes.api.v1.HitAddress.address_space:type_name -> panoptes.api.v1.Named
+	40, // 53: panoptes.api.v1.HitService.service:type_name -> panoptes.api.v1.Service
+	9,  // 54: panoptes.api.v1.HitService.marks:type_name -> panoptes.api.v1.TextRange
+	44, // 55: panoptes.api.v1.Service.fields:type_name -> panoptes.api.v1.FilterValue
+	49, // 56: panoptes.api.v1.Service.first_seen_at:type_name -> google.protobuf.Timestamp
+	49, // 57: panoptes.api.v1.Service.last_seen_at:type_name -> google.protobuf.Timestamp
+	43, // 58: panoptes.api.v1.Service.certificate:type_name -> panoptes.api.v1.Certificate
 	2,  // 59: panoptes.api.v1.Service.unchecked:type_name -> panoptes.api.v1.UncheckedReason
-	40, // 60: panoptes.api.v1.Service.readings:type_name -> panoptes.api.v1.Reading
-	48, // 61: panoptes.api.v1.Service.readings_at:type_name -> google.protobuf.Timestamp
-	41, // 62: panoptes.api.v1.Service.screenshot:type_name -> panoptes.api.v1.Screenshot
-	4,  // 63: panoptes.api.v1.Reading.kind:type_name -> panoptes.api.v1.Reading.Kind
-	48, // 64: panoptes.api.v1.Screenshot.taken_at:type_name -> google.protobuf.Timestamp
-	48, // 65: panoptes.api.v1.Certificate.issued_at:type_name -> google.protobuf.Timestamp
-	48, // 66: panoptes.api.v1.Certificate.expires_at:type_name -> google.protobuf.Timestamp
-	27, // 67: panoptes.api.v1.ReportPart.Row.parts:type_name -> panoptes.api.v1.ReportPart
-	7,  // 68: panoptes.api.v1.NotWatched.Watcher.who:type_name -> panoptes.api.v1.Named
-	10, // 69: panoptes.api.v1.SearchService.ListFilters:input_type -> panoptes.api.v1.ListFiltersRequest
-	12, // 70: panoptes.api.v1.SearchService.Parse:input_type -> panoptes.api.v1.ParseRequest
-	21, // 71: panoptes.api.v1.SearchService.Count:input_type -> panoptes.api.v1.CountRequest
-	23, // 72: panoptes.api.v1.SearchService.Search:input_type -> panoptes.api.v1.SearchRequest
-	25, // 73: panoptes.api.v1.SearchService.Report:input_type -> panoptes.api.v1.ReportRequest
-	5,  // 74: panoptes.api.v1.SearchService.ListFound:input_type -> panoptes.api.v1.ListFoundRequest
-	11, // 75: panoptes.api.v1.SearchService.ListFilters:output_type -> panoptes.api.v1.ListFiltersResponse
-	13, // 76: panoptes.api.v1.SearchService.Parse:output_type -> panoptes.api.v1.ParseResponse
-	22, // 77: panoptes.api.v1.SearchService.Count:output_type -> panoptes.api.v1.CountResponse
-	24, // 78: panoptes.api.v1.SearchService.Search:output_type -> panoptes.api.v1.SearchResponse
-	26, // 79: panoptes.api.v1.SearchService.Report:output_type -> panoptes.api.v1.ReportResponse
-	6,  // 80: panoptes.api.v1.SearchService.ListFound:output_type -> panoptes.api.v1.ListFoundResponse
-	75, // [75:81] is the sub-list for method output_type
-	69, // [69:75] is the sub-list for method input_type
-	69, // [69:69] is the sub-list for extension type_name
-	69, // [69:69] is the sub-list for extension extendee
-	0,  // [0:69] is the sub-list for field type_name
+	41, // 60: panoptes.api.v1.Service.readings:type_name -> panoptes.api.v1.Reading
+	49, // 61: panoptes.api.v1.Service.readings_at:type_name -> google.protobuf.Timestamp
+	42, // 62: panoptes.api.v1.Service.screenshot:type_name -> panoptes.api.v1.Screenshot
+	5,  // 63: panoptes.api.v1.Reading.kind:type_name -> panoptes.api.v1.Reading.Kind
+	49, // 64: panoptes.api.v1.Screenshot.taken_at:type_name -> google.protobuf.Timestamp
+	49, // 65: panoptes.api.v1.Certificate.issued_at:type_name -> google.protobuf.Timestamp
+	49, // 66: panoptes.api.v1.Certificate.expires_at:type_name -> google.protobuf.Timestamp
+	28, // 67: panoptes.api.v1.ReportPart.Row.parts:type_name -> panoptes.api.v1.ReportPart
+	8,  // 68: panoptes.api.v1.NotWatched.Watcher.who:type_name -> panoptes.api.v1.Named
+	3,  // 69: panoptes.api.v1.NotWatched.Watcher.reason:type_name -> panoptes.api.v1.NotWatched.Reason
+	11, // 70: panoptes.api.v1.SearchService.ListFilters:input_type -> panoptes.api.v1.ListFiltersRequest
+	13, // 71: panoptes.api.v1.SearchService.Parse:input_type -> panoptes.api.v1.ParseRequest
+	22, // 72: panoptes.api.v1.SearchService.Count:input_type -> panoptes.api.v1.CountRequest
+	24, // 73: panoptes.api.v1.SearchService.Search:input_type -> panoptes.api.v1.SearchRequest
+	26, // 74: panoptes.api.v1.SearchService.Report:input_type -> panoptes.api.v1.ReportRequest
+	6,  // 75: panoptes.api.v1.SearchService.ListFound:input_type -> panoptes.api.v1.ListFoundRequest
+	12, // 76: panoptes.api.v1.SearchService.ListFilters:output_type -> panoptes.api.v1.ListFiltersResponse
+	14, // 77: panoptes.api.v1.SearchService.Parse:output_type -> panoptes.api.v1.ParseResponse
+	23, // 78: panoptes.api.v1.SearchService.Count:output_type -> panoptes.api.v1.CountResponse
+	25, // 79: panoptes.api.v1.SearchService.Search:output_type -> panoptes.api.v1.SearchResponse
+	27, // 80: panoptes.api.v1.SearchService.Report:output_type -> panoptes.api.v1.ReportResponse
+	7,  // 81: panoptes.api.v1.SearchService.ListFound:output_type -> panoptes.api.v1.ListFoundResponse
+	76, // [76:82] is the sub-list for method output_type
+	70, // [70:76] is the sub-list for method input_type
+	70, // [70:70] is the sub-list for extension type_name
+	70, // [70:70] is the sub-list for extension extendee
+	0,  // [0:70] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_search_proto_init() }
@@ -4207,7 +4329,7 @@ func file_panoptes_api_v1_search_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_search_proto_rawDesc), len(file_panoptes_api_v1_search_proto_rawDesc)),
-			NumEnums:      5,
+			NumEnums:      6,
 			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,

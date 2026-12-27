@@ -759,7 +759,7 @@ export type SetSubscriptionsRequest = Message<"panoptes.api.v1.SetSubscriptionsR
 
   /**
    * The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
-   * Empty: whatever is there is replaced.
+   * Empty: whatever is there is replaced. "none": only if nobody gets these alerts yet, such as those of a new rule.
    *
    * @generated from field: string revision = 3;
    */

@@ -2,6 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { GearInShort, GearList, ManagementNetwork } from "./types";
 import { defineSource } from "../../../api/source";
+import { refreshed } from "../../../api/refreshed";
 import { sampled, sampleIsByHand, sampleIsFull, sampleIsNew, sampleTriesEveryPort } from "../../../auth/sample";
 import type { VisitorCheck, VisitorNetwork } from "./types";
 import { createSampleSettings } from "./sample";
@@ -167,10 +168,9 @@ export function useChange<Args extends unknown[], Result>(change: (api: Settings
     mutationFn: (args: Args) => change(api, ...args),
     gcTime: 0, // what comes back can be a secret, and nobody asks for it twice
     onSuccess: () => queries.invalidateQueries({ queryKey: ["settings"] }),
-    // Somebody was faster, and it's about something that isn't so any more. The next try is about what there is now.
-    onError: (err) => {
-      if (ConnectError.from(err).code === Code.Aborted) void queries.invalidateQueries({ queryKey: ["settings"] });
-    },
+    // Somebody was faster, and it's about something that isn't so any more. The next try is about what there is now, also for whoever
+    // presses Cancel and Edit right after another.
+    onError: (err) => (ConnectError.from(err).code === Code.Aborted ? refreshed(queries.invalidateQueries({ queryKey: ["settings"] })) : undefined),
   });
   return (...args: Args): Promise<Result> => mutateAsync(args);
 }

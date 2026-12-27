@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { Fragment, type ReactNode } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { allTimes, deviceConnectionsQuery, fewTimes, useConnections } from "../../../api/connections";
 import { powerSaid } from "../../../parts/portHealth";
 import { Table } from "../../../parts/Table";
 import { called, list } from "../../../parts/words";
@@ -12,6 +13,7 @@ import { waitingQuery } from "../data/queries";
 import type { Device, Named } from "../data/types";
 import { howSure, isSure, Point, pointOf, SawItThere, SignedIn, Vlan } from "../parts/accessPoints";
 import { At } from "../parts/Ago";
+import { OnTheNetwork } from "../parts/OnTheNetwork";
 import { Pivot } from "../parts/Pivot";
 import { Port, Runs } from "../parts/ports";
 import { WaitingAddresses } from "../parts/WaitingAddresses";
@@ -23,7 +25,11 @@ import "./network.css";
 export function Network({ device }: { device: Device }) {
   const { locations, polled } = device;
   const here = locations.filter((l) => !l.to);
-  const before = locations.filter((l) => l.to);
+  const [limit, setLimit] = useState(fewTimes);
+  const { data: times, isPlaceholderData } = useQuery({ ...deviceConnectionsQuery(useConnections(), device.id, limit), placeholderData: keepPreviousData });
+  // The times say where it was as well, only not from before anybody noted them.
+  const oldest = times?.list.at(-1)?.from;
+  const before = locations.filter((l) => l.to && (!oldest || (!times?.more && l.to < oldest)));
   return (
     <>
       {device.accessPoint && <ConnectedDevices device={device} />}
@@ -37,6 +43,7 @@ export function Network({ device }: { device: Device }) {
           ))}
         </section>
       )}
+      {times && <OnTheNetwork of={times} waits={isPlaceholderData} onMore={() => setLimit(allTimes)} />}
       {before.length > 0 && (
         <section className="network">
           <h2>Where it was before</h2>

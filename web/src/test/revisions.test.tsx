@@ -113,7 +113,7 @@ const forms: Record<string, () => Contested | Promise<Contested>> = {
     })),
   DHCP: () =>
     search("/range/range_office", "rangeAddresses", "setDhcpPart", 2, "What DHCP gives out", "Save", (now, revision, theirs) => ({
-      ...now, dhcpPart: { revision, spans: [{ first: "192.0.2.100", last: theirs ? "192.0.2.150" : "192.0.2.199" }], by: { id: "u1", name: "sam" }, at: new Date() },
+      ...now, dhcpRevision: revision, dhcpPart: { spans: [{ first: "192.0.2.100", last: theirs ? "192.0.2.150" : "192.0.2.199" }], by: { id: "u1", name: "sam" }, at: new Date() },
     })),
   site: () =>
     settings("/settings/sites", "network", "updateSite", 2, "Edit Lab", "Save the site", (all, revision, theirs) => ({
@@ -153,6 +153,9 @@ const forms: Record<string, () => Contested | Promise<Contested>> = {
   switch: () =>
     settings("/settings/switches", "switches", "updateSwitch", 3, "Edit sw-office", "Save", (all, revision, theirs) =>
       all.map((s) => ({ ...s, revision, settings: { ...s.settings, name: theirs ? "Theirs" : s.settings.name, fdbMinutes: often(theirs) } }))),
+  "login of printers and the like": () =>
+    settings("/settings/snmp-logins", "singleLogins", "updateSingleLogin", 3, "Edit Printers", "Save the login", (all, revision, theirs) =>
+      all.map((l) => ({ ...l, revision, devices: [], name: theirs && l.id === "single_printers" ? "Theirs" : l.name }))),
   role: () =>
     settings("/settings/people", "users", "setUserRole", 3, "Change role robin", "Change the role", (all, revision, theirs) =>
       all.map((u) => ({ ...u, revision, role: theirs && u.username === "robin" ? "admin" : u.role })), async (user) => user.click(screen.getByLabelText("Viewer"))),
@@ -255,6 +258,29 @@ test.each([
   };
   const full = await send(false);
   expect(await send(true)).toEqual(full);
+});
+
+test("Cancel and Edit right after the notice open what somebody else has saved", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  let theirs = false;
+  let reads = 0;
+  const network = async () => {
+    const all = await sample.network();
+    if (!theirs) return all;
+    // The page asks first, and gets its answer later than the form does.
+    if (++reads === 1) await new Promise((resolve) => setTimeout(resolve, 300));
+    return { ...all, sites: all.sites.map((s) => (s.name === "Lab" ? { ...s, revision: "r2", name: "Theirs" } : s)) };
+  };
+  const updateSite = vi.fn<typeof sample.updateSite>().mockRejectedValue(new ConnectError("somebody has changed this since you opened it", Code.Aborted));
+  renderSettings("/settings/sites", { api: { ...sample, network, updateSite } });
+  await user.click(await screen.findByRole("button", { name: "Edit Lab" }));
+  theirs = true;
+  await user.click(screen.getByRole("button", { name: "Save the site" }));
+  await screen.findByRole("button", { name: "Save mine anyway" });
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "Edit Theirs" }));
+  expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Theirs");
 });
 
 // Each choice is made by the person at the keyboard. The other person then takes it out of the list.
@@ -415,7 +441,7 @@ test("the page reads each revision from the server, and sends it back with the c
     service(SavedSearchService, { listSavedSearches: () => ({ searches: [{ revision: "search" }] }), updateSavedSearch: change("search", { search: {} }) });
     service(DeviceService, { getDevice: () => ({ device: { edits: { revision: "device" } } }), updateDevice: change("device", { device: {} }) });
     service(ScanService, { getDeviceScans: () => ({ settingsRevision: "scans" }), updateScanSettings: change("scans", {}) });
-    service(AddressService, { listRangeAddresses: () => ({ dhcpPart: { revision: "dhcp" } }), setDhcpPart: change("dhcp", {}) });
+    service(AddressService, { listRangeAddresses: () => ({ dhcpRevision: "dhcp" }), setDhcpPart: change("dhcp", {}) });
     service(SettingsService, {
       getSettings: () => ({
         sites: [{ revision: "site" }], addressSpaces: [{ revision: "space" }], exclusions: [{ revision: "exclusion" }], ranges: [{ revision: "range", settings: {} }], commonPorts: [{ revision: "ports" }],
@@ -439,6 +465,8 @@ test("the page reads each revision from the server, and sends it back with the c
       updateInfrastructureDevice: change("switch", { device: { settings: {} } }),
       updateSnmpLogin: change("login", { login: {} }),
       updateManagementNetwork: change("management", { network: { settings: {} } }),
+      listSingleSnmpLogins: () => ({ logins: [{ revision: "single", access: {} }] }),
+      updateSingleSnmpLogin: change("single", { login: { access: {} } }),
     });
   });
   const [about, find, ranges, set] = [monitorServer(transport), searchServer(transport), addressServer(transport), settingsServer(transport)];
@@ -451,7 +479,7 @@ test("the page reads each revision from the server, and sends it back with the c
   await find.updateSaved("s", { name: "", description: "", query: "", shared: false, tile: false }, (await find.saved())[0]!.revision);
   await find.update("d", { notes: "", revision: (await find.device("d")).edits.revision });
   await find.updateScans("d", { off: false, everyHours: 0, allPorts: false }, (await find.scans("d")).revision);
-  await ranges.setDhcpPart("r", [], (await ranges.rangeAddresses("r")).dhcpPart?.revision);
+  await ranges.setDhcpPart("r", [], (await ranges.rangeAddresses("r")).dhcpRevision);
 
   const network = await set.network();
   await set.updateSite("s", { name: "", spaceId: "" }, network.sites[0]!.revision);
@@ -469,6 +497,8 @@ test("the page reads each revision from the server, and sends it back with the c
   const [managed] = await set.managementNetworks();
   await set.updateManagementNetwork("m", managed!.settings, managed!.revision);
 
-  const all = ["channel", "told", "rule", "search", "device", "scans", "dhcp", "site", "space", "exclusion", "range", "ports", "visitors", "eye", "worker", "tag", "switch", "login", "management"];
+  await set.updateSingleLogin("p", "", undefined, (await set.singleLogins())[0]!.revision);
+
+  const all = ["single", "channel", "told", "rule", "search", "device", "scans", "dhcp", "site", "space", "exclusion", "range", "ports", "visitors", "eye", "worker", "tag", "switch", "login", "management"];
   expect(sent).toEqual(Object.fromEntries(all.map((what) => [what, what])));
 });

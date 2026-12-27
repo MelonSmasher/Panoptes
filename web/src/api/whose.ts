@@ -12,6 +12,8 @@ export type Named = { id: string; name: string };
 
 /** Whose a device is, and who has it. */
 export type Whose = {
+  /** What people have said about it right now, to send back with something else. */
+  revision?: string;
   ownership: Ownership;
   ownershipByHand?: ByHand;
   /** The owner of a personal device, the main user of any other, or nobody. */
@@ -115,7 +117,8 @@ export type Said = { ownership?: Ownership; person?: string };
 
 interface Source {
   device(id: string, signal?: AbortSignal): Promise<Whose>;
-  set(ids: string[], said: Said): Promise<{ changed: number }>;
+  /** revision is for a single device. Fails with Aborted if somebody has said something else since. leftAlone counts those that are hidden or gone. */
+  set(ids: string[], said: Said, revision?: string): Promise<{ changed: number; leftAlone?: number }>;
   /** Says that the computers' names that these devices gave mean nothing. */
   dismiss(ids: string[]): Promise<void>;
   people(search: string, signal?: AbortSignal): Promise<Found[]>;
@@ -146,13 +149,14 @@ export const [useWhose, WhoseSource] = defineSource<Source>((transport) => {
     async device(deviceId, signal) {
       const w = await client.getDeviceWhose({ deviceId }, { signal });
       return {
-        ownership: ownerships[w.ownership] ?? "unknown", ownershipByHand: byHand(w.ownershipByHand), person: w.person, personFullName: w.personFullName || undefined, personByHand: byHand(w.personByHand),
+        revision: w.revision || undefined, ownership: ownerships[w.ownership] ?? "unknown", ownershipByHand: byHand(w.ownershipByHand), person: w.person, personFullName: w.personFullName || undefined, personByHand: byHand(w.personByHand),
         use: uses[w.use] ?? "", personDays: w.personDays, days: w.days, lastDay: date(w.lastDay), computer: w.computer, computerDay: date(w.computerDay),
         computers: w.computers, maybeSetUpAgain: w.maybeSetUpAgain, leftOut: w.leftOut, computersUnanswered: w.computersUnanswered, workingOut: w.workingOut, countsFrom: date(w.countsFrom), notStored: date(w.notStored), gapUntil: date(w.gapUntil), namesake: w.namesake && named(w.namesake),
       };
     },
-    async set(deviceIds, { ownership, person }) {
-      return client.setWhose({ deviceIds, person, ownership: ownership && wireOwnership[ownership] });
+    async set(deviceIds, { ownership, person }, revision) {
+      const { changed, leftAlone } = await client.setWhose({ deviceIds, person, ownership: ownership && wireOwnership[ownership], revision });
+      return { changed, leftAlone: leftAlone?.total };
     },
     async people(search, signal) {
       const { accounts, fullNames } = await client.listPeople({ search }, { signal });

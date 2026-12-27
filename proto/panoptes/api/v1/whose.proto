@@ -96,6 +96,8 @@ message GetDeviceWhoseResponse {
   google.protobuf.Timestamp gap_until = 19;
   // The person's full name in the directory that computers are read from. Empty if nobody knows it.
   string person_full_name = 20;
+  // What people have said about it right now, also if nobody has. Send it back with SetWhose. What sign-ins say makes no difference.
+  string revision = 23;
 }
 
 message ByHand {
@@ -111,6 +113,9 @@ message SetWhoseRequest {
   optional Ownership ownership = 2;
   // Any name, or an account from ListPeople as it's written there. Unset: that stays as it is. Empty: takes back what was said.
   optional string person = 3;
+  // Only for a single device: the one that was seen. If somebody has said something else since, nothing is saved, and it's ABORTED.
+  // Empty: whatever is there is replaced.
+  string revision = 4;
 }
 
 message SetWhoseResponse {

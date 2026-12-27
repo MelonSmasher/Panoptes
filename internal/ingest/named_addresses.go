@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/topology"
 )
@@ -27,6 +28,7 @@ type namedAddress struct {
 	ip     netip.Addr
 	length uint32
 	index  uint32
+	up     bool
 }
 
 // namedAddresses are the IPv4 addresses in the names of a switch's interfaces, each once. EXOS can end its list of addresses
@@ -46,7 +48,7 @@ func namedAddresses(system systemRow, ports *topology.Ports) []namedAddress {
 		if err != nil || !aHosts(net) {
 			continue
 		}
-		found[net.Addr()] = append(found[net.Addr()], namedAddress{net.Addr(), uint32(net.Bits()), p.IfIndex}) //nolint:gosec // 1 to 32
+		found[net.Addr()] = append(found[net.Addr()], namedAddress{net.Addr(), uint32(net.Bits()), p.IfIndex, p.Oper == envelopev1.InterfaceOperStatus_INTERFACE_OPER_STATUS_UP}) //nolint:gosec // 1 to 32
 	}
 	var list []namedAddress
 	for _, n := range found {
@@ -91,6 +93,9 @@ func (p *polled) leftOut(listed map[identity.AddrKey]bool) []namedAddress {
 // takeNamed notes the addresses that only the names of a device's interfaces say. They're there to be shown, and to understand what an eye has
 // seen. Nobody has seen the device answer there, so they're nobody's sighting, and they take nothing from anybody. If its interfaces aren't known
 // at the moment, what's there stays.
+//
+// The names are as old as the reading of the interfaces, and not as that of the addresses: with each new one of the interfaces, the list from
+// before is gone through again.
 func (s *switches) takeNamed(ctx context.Context, p *polled, named []namedAddress) error {
 	if p.ports == nil {
 		return nil
@@ -98,17 +103,19 @@ func (s *switches) takeNamed(ctx context.Context, p *polled, named []namedAddres
 	var ips []netip.Addr
 	var indexes []int64
 	var lengths []int32
+	var up []bool
 	for _, a := range named {
-		ips, indexes, lengths = append(ips, a.ip), append(indexes, int64(a.index)), append(lengths, int32(a.length)) //nolint:gosec // 1 to 32
+		ips, indexes, lengths, up = append(ips, a.ip), append(indexes, int64(a.index)), append(lengths, int32(a.length)), append(up, a.up) //nolint:gosec // 1 to 32
 	}
 	if _, err := s.Exec(ctx, `DELETE FROM infrastructure_named_addresses o WHERE org_id = $1 AND infrastructure_device_id = $2
 			AND NOT EXISTS (SELECT 1 FROM unnest($4::inet[]) AS n (ip) WHERE n.ip = o.ip AND o.address_space_id = $3)`, s.org, p.ID, p.Space, ips); err != nil {
 		return fmt.Errorf("ingest: forgetting addresses that no interface's name says any more: %w", err)
 	}
-	if _, err := s.Exec(ctx, `INSERT INTO infrastructure_named_addresses AS o (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length)
-			SELECT $1::text, $2::text, $3::text, n.* FROM unnest($4::inet[], $5::bigint[], $6::integer[]) AS n
-			ON CONFLICT (org_id, infrastructure_device_id, address_space_id, ip) DO UPDATE SET if_index = EXCLUDED.if_index, prefix_length = EXCLUDED.prefix_length
-			WHERE (o.if_index, o.prefix_length) IS DISTINCT FROM (EXCLUDED.if_index, EXCLUDED.prefix_length)`, s.org, p.ID, p.Space, ips, indexes, lengths); err != nil {
+	if _, err := s.Exec(ctx, `INSERT INTO infrastructure_named_addresses AS o (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length, up_since)
+			SELECT $1::text, $2::text, $3::text, n.ip, n.if_index, n.length, CASE WHEN n.up THEN $8::timestamptz END FROM unnest($4::inet[], $5::bigint[], $6::integer[], $7::boolean[]) AS n (ip, if_index, length, up)
+			ON CONFLICT (org_id, infrastructure_device_id, address_space_id, ip) DO UPDATE SET if_index = EXCLUDED.if_index, prefix_length = EXCLUDED.prefix_length,
+				up_since = CASE WHEN EXCLUDED.up_since IS NOT NULL THEN coalesce(o.up_since, EXCLUDED.up_since) END
+			WHERE (o.if_index, o.prefix_length, o.up_since IS NULL) IS DISTINCT FROM (EXCLUDED.if_index, EXCLUDED.prefix_length, EXCLUDED.up_since IS NULL)`, s.org, p.ID, p.Space, ips, indexes, lengths, up, p.readAt["interfaces_at"]); err != nil {
 		return fmt.Errorf("ingest: storing the addresses in the names of a device's interfaces: %w", err)
 	}
 	return nil

@@ -66,7 +66,10 @@ type ListOccupancyResponse struct {
 	MoreRanges uint32 `protobuf:"varint,2,opt,name=more_ranges,json=moreRanges,proto3" json:"more_ranges,omitempty"`
 	// The eyes that should be running and haven't been heard from for 2 minutes, the longest first. The server
 	// stops after a hundred. Everybody may know this, unlike what EyeService says.
-	OfflineEyes   []*OfflineEye `protobuf:"bytes,3,rep,name=offline_eyes,json=offlineEyes,proto3" json:"offline_eyes,omitempty"`
+	OfflineEyes []*OfflineEye `protobuf:"bytes,3,rep,name=offline_eyes,json=offlineEyes,proto3" json:"offline_eyes,omitempty"`
+	// All ranges that nobody is looking at, also those that aren't among the 50, together with those that have the same reason. The
+	// largest group first, and up to 100 of them.
+	Unwatched     []*UnwatchedRanges `protobuf:"bytes,4,rep,name=unwatched,proto3" json:"unwatched,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -122,6 +125,76 @@ func (x *ListOccupancyResponse) GetOfflineEyes() []*OfflineEye {
 	return nil
 }
 
+func (x *ListOccupancyResponse) GetUnwatched() []*UnwatchedRanges {
+	if x != nil {
+		return x.Unwatched
+	}
+	return nil
+}
+
+// UnwatchedRanges are ranges that the same eyes don't look at for the same reason.
+type UnwatchedRanges struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Count uint32                 `protobuf:"varint,1,opt,name=count,proto3" json:"count,omitempty"`
+	// Since when the first of them isn't looked at. Unset if nobody ever has looked at any.
+	Since *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=since,proto3" json:"since,omitempty"`
+	// Up to 50, by address.
+	Ranges        []*UnwatchedRanges_Range `protobuf:"bytes,3,rep,name=ranges,proto3" json:"ranges,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnwatchedRanges) Reset() {
+	*x = UnwatchedRanges{}
+	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnwatchedRanges) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnwatchedRanges) ProtoMessage() {}
+
+func (x *UnwatchedRanges) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnwatchedRanges.ProtoReflect.Descriptor instead.
+func (*UnwatchedRanges) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_occupancy_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *UnwatchedRanges) GetCount() uint32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *UnwatchedRanges) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
+func (x *UnwatchedRanges) GetRanges() []*UnwatchedRanges_Range {
+	if x != nil {
+		return x.Ranges
+	}
+	return nil
+}
+
 // OfflineEye is an eye that has stopped to answer.
 type OfflineEye struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -134,7 +207,7 @@ type OfflineEye struct {
 
 func (x *OfflineEye) Reset() {
 	*x = OfflineEye{}
-	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[2]
+	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -146,7 +219,7 @@ func (x *OfflineEye) String() string {
 func (*OfflineEye) ProtoMessage() {}
 
 func (x *OfflineEye) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[2]
+	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -159,7 +232,7 @@ func (x *OfflineEye) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OfflineEye.ProtoReflect.Descriptor instead.
 func (*OfflineEye) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_occupancy_proto_rawDescGZIP(), []int{2}
+	return file_panoptes_api_v1_occupancy_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *OfflineEye) GetEye() *Named {
@@ -229,7 +302,7 @@ type RangeOccupancy struct {
 
 func (x *RangeOccupancy) Reset() {
 	*x = RangeOccupancy{}
-	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[3]
+	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -241,7 +314,7 @@ func (x *RangeOccupancy) String() string {
 func (*RangeOccupancy) ProtoMessage() {}
 
 func (x *RangeOccupancy) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[3]
+	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -254,7 +327,7 @@ func (x *RangeOccupancy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RangeOccupancy.ProtoReflect.Descriptor instead.
 func (*RangeOccupancy) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_occupancy_proto_rawDescGZIP(), []int{3}
+	return file_panoptes_api_v1_occupancy_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RangeOccupancy) GetRangeId() string {
@@ -385,7 +458,7 @@ type OccupancyMark struct {
 
 func (x *OccupancyMark) Reset() {
 	*x = OccupancyMark{}
-	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[4]
+	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -397,7 +470,7 @@ func (x *OccupancyMark) String() string {
 func (*OccupancyMark) ProtoMessage() {}
 
 func (x *OccupancyMark) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[4]
+	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -410,7 +483,7 @@ func (x *OccupancyMark) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OccupancyMark.ProtoReflect.Descriptor instead.
 func (*OccupancyMark) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_occupancy_proto_rawDescGZIP(), []int{4}
+	return file_panoptes_api_v1_occupancy_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *OccupancyMark) GetPart() uint32 {
@@ -448,17 +521,96 @@ func (x *OccupancyMark) GetNewToday() bool {
 	return false
 }
 
+type UnwatchedRanges_Range struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RangeId       string                 `protobuf:"bytes,1,opt,name=range_id,json=rangeId,proto3" json:"range_id,omitempty"`
+	Cidr          string                 `protobuf:"bytes,2,opt,name=cidr,proto3" json:"cidr,omitempty"`
+	Site          *Named                 `protobuf:"bytes,3,opt,name=site,proto3" json:"site,omitempty"`
+	NotWatched    *NotWatched            `protobuf:"bytes,4,opt,name=not_watched,json=notWatched,proto3" json:"not_watched,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnwatchedRanges_Range) Reset() {
+	*x = UnwatchedRanges_Range{}
+	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnwatchedRanges_Range) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnwatchedRanges_Range) ProtoMessage() {}
+
+func (x *UnwatchedRanges_Range) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_occupancy_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnwatchedRanges_Range.ProtoReflect.Descriptor instead.
+func (*UnwatchedRanges_Range) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_occupancy_proto_rawDescGZIP(), []int{2, 0}
+}
+
+func (x *UnwatchedRanges_Range) GetRangeId() string {
+	if x != nil {
+		return x.RangeId
+	}
+	return ""
+}
+
+func (x *UnwatchedRanges_Range) GetCidr() string {
+	if x != nil {
+		return x.Cidr
+	}
+	return ""
+}
+
+func (x *UnwatchedRanges_Range) GetSite() *Named {
+	if x != nil {
+		return x.Site
+	}
+	return nil
+}
+
+func (x *UnwatchedRanges_Range) GetNotWatched() *NotWatched {
+	if x != nil {
+		return x.NotWatched
+	}
+	return nil
+}
+
 var File_panoptes_api_v1_occupancy_proto protoreflect.FileDescriptor
 
 const file_panoptes_api_v1_occupancy_proto_rawDesc = "" +
 	"\n" +
 	"\x1fpanoptes/api/v1/occupancy.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\x16\n" +
-	"\x14ListOccupancyRequest\"\xb1\x01\n" +
+	"\x14ListOccupancyRequest\"\xf1\x01\n" +
 	"\x15ListOccupancyResponse\x127\n" +
 	"\x06ranges\x18\x01 \x03(\v2\x1f.panoptes.api.v1.RangeOccupancyR\x06ranges\x12\x1f\n" +
 	"\vmore_ranges\x18\x02 \x01(\rR\n" +
 	"moreRanges\x12>\n" +
-	"\foffline_eyes\x18\x03 \x03(\v2\x1b.panoptes.api.v1.OfflineEyeR\vofflineEyes\"\xa2\x01\n" +
+	"\foffline_eyes\x18\x03 \x03(\v2\x1b.panoptes.api.v1.OfflineEyeR\vofflineEyes\x12>\n" +
+	"\tunwatched\x18\x04 \x03(\v2 .panoptes.api.v1.UnwatchedRangesR\tunwatched\"\xbc\x02\n" +
+	"\x0fUnwatchedRanges\x12\x14\n" +
+	"\x05count\x18\x01 \x01(\rR\x05count\x120\n" +
+	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12>\n" +
+	"\x06ranges\x18\x03 \x03(\v2&.panoptes.api.v1.UnwatchedRanges.RangeR\x06ranges\x1a\xa0\x01\n" +
+	"\x05Range\x12\x19\n" +
+	"\brange_id\x18\x01 \x01(\tR\arangeId\x12\x12\n" +
+	"\x04cidr\x18\x02 \x01(\tR\x04cidr\x12*\n" +
+	"\x04site\x18\x03 \x01(\v2\x16.panoptes.api.v1.NamedR\x04site\x12<\n" +
+	"\vnot_watched\x18\x04 \x01(\v2\x1b.panoptes.api.v1.NotWatchedR\n" +
+	"notWatched\"\xa2\x01\n" +
 	"\n" +
 	"OfflineEye\x12(\n" +
 	"\x03eye\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x03eye\x12*\n" +
@@ -509,35 +661,42 @@ func file_panoptes_api_v1_occupancy_proto_rawDescGZIP() []byte {
 	return file_panoptes_api_v1_occupancy_proto_rawDescData
 }
 
-var file_panoptes_api_v1_occupancy_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_panoptes_api_v1_occupancy_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_panoptes_api_v1_occupancy_proto_goTypes = []any{
 	(*ListOccupancyRequest)(nil),  // 0: panoptes.api.v1.ListOccupancyRequest
 	(*ListOccupancyResponse)(nil), // 1: panoptes.api.v1.ListOccupancyResponse
-	(*OfflineEye)(nil),            // 2: panoptes.api.v1.OfflineEye
-	(*RangeOccupancy)(nil),        // 3: panoptes.api.v1.RangeOccupancy
-	(*OccupancyMark)(nil),         // 4: panoptes.api.v1.OccupancyMark
-	(*Named)(nil),                 // 5: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
-	(*NotWatched)(nil),            // 7: panoptes.api.v1.NotWatched
+	(*UnwatchedRanges)(nil),       // 2: panoptes.api.v1.UnwatchedRanges
+	(*OfflineEye)(nil),            // 3: panoptes.api.v1.OfflineEye
+	(*RangeOccupancy)(nil),        // 4: panoptes.api.v1.RangeOccupancy
+	(*OccupancyMark)(nil),         // 5: panoptes.api.v1.OccupancyMark
+	(*UnwatchedRanges_Range)(nil), // 6: panoptes.api.v1.UnwatchedRanges.Range
+	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*Named)(nil),                 // 8: panoptes.api.v1.Named
+	(*NotWatched)(nil),            // 9: panoptes.api.v1.NotWatched
 }
 var file_panoptes_api_v1_occupancy_proto_depIdxs = []int32{
-	3,  // 0: panoptes.api.v1.ListOccupancyResponse.ranges:type_name -> panoptes.api.v1.RangeOccupancy
-	2,  // 1: panoptes.api.v1.ListOccupancyResponse.offline_eyes:type_name -> panoptes.api.v1.OfflineEye
-	5,  // 2: panoptes.api.v1.OfflineEye.eye:type_name -> panoptes.api.v1.Named
-	5,  // 3: panoptes.api.v1.OfflineEye.site:type_name -> panoptes.api.v1.Named
-	6,  // 4: panoptes.api.v1.OfflineEye.last_heard_at:type_name -> google.protobuf.Timestamp
-	5,  // 5: panoptes.api.v1.RangeOccupancy.site:type_name -> panoptes.api.v1.Named
-	5,  // 6: panoptes.api.v1.RangeOccupancy.address_space:type_name -> panoptes.api.v1.Named
-	4,  // 7: panoptes.api.v1.RangeOccupancy.marks:type_name -> panoptes.api.v1.OccupancyMark
-	7,  // 8: panoptes.api.v1.RangeOccupancy.not_watched:type_name -> panoptes.api.v1.NotWatched
-	5,  // 9: panoptes.api.v1.OccupancyMark.device:type_name -> panoptes.api.v1.Named
-	0,  // 10: panoptes.api.v1.OccupancyService.ListOccupancy:input_type -> panoptes.api.v1.ListOccupancyRequest
-	1,  // 11: panoptes.api.v1.OccupancyService.ListOccupancy:output_type -> panoptes.api.v1.ListOccupancyResponse
-	11, // [11:12] is the sub-list for method output_type
-	10, // [10:11] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	4,  // 0: panoptes.api.v1.ListOccupancyResponse.ranges:type_name -> panoptes.api.v1.RangeOccupancy
+	3,  // 1: panoptes.api.v1.ListOccupancyResponse.offline_eyes:type_name -> panoptes.api.v1.OfflineEye
+	2,  // 2: panoptes.api.v1.ListOccupancyResponse.unwatched:type_name -> panoptes.api.v1.UnwatchedRanges
+	7,  // 3: panoptes.api.v1.UnwatchedRanges.since:type_name -> google.protobuf.Timestamp
+	6,  // 4: panoptes.api.v1.UnwatchedRanges.ranges:type_name -> panoptes.api.v1.UnwatchedRanges.Range
+	8,  // 5: panoptes.api.v1.OfflineEye.eye:type_name -> panoptes.api.v1.Named
+	8,  // 6: panoptes.api.v1.OfflineEye.site:type_name -> panoptes.api.v1.Named
+	7,  // 7: panoptes.api.v1.OfflineEye.last_heard_at:type_name -> google.protobuf.Timestamp
+	8,  // 8: panoptes.api.v1.RangeOccupancy.site:type_name -> panoptes.api.v1.Named
+	8,  // 9: panoptes.api.v1.RangeOccupancy.address_space:type_name -> panoptes.api.v1.Named
+	5,  // 10: panoptes.api.v1.RangeOccupancy.marks:type_name -> panoptes.api.v1.OccupancyMark
+	9,  // 11: panoptes.api.v1.RangeOccupancy.not_watched:type_name -> panoptes.api.v1.NotWatched
+	8,  // 12: panoptes.api.v1.OccupancyMark.device:type_name -> panoptes.api.v1.Named
+	8,  // 13: panoptes.api.v1.UnwatchedRanges.Range.site:type_name -> panoptes.api.v1.Named
+	9,  // 14: panoptes.api.v1.UnwatchedRanges.Range.not_watched:type_name -> panoptes.api.v1.NotWatched
+	0,  // 15: panoptes.api.v1.OccupancyService.ListOccupancy:input_type -> panoptes.api.v1.ListOccupancyRequest
+	1,  // 16: panoptes.api.v1.OccupancyService.ListOccupancy:output_type -> panoptes.api.v1.ListOccupancyResponse
+	16, // [16:17] is the sub-list for method output_type
+	15, // [15:16] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_occupancy_proto_init() }
@@ -552,7 +711,7 @@ func file_panoptes_api_v1_occupancy_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_occupancy_proto_rawDesc), len(file_panoptes_api_v1_occupancy_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -342,7 +342,7 @@ func (s *switches) gone(ctx context.Context, p *polled, gears []look) error {
 	rows, _ := s.Query(ctx, `
 		SELECT DISTINCT x ->> 'space', (x ->> 'ip')::inet FROM device_decisions d CROSS JOIN LATERAL jsonb_array_elements(d.because -> 'at') x
 		WHERE d.org_id = $1 AND d.device_id IN (SELECT $2::text UNION ALL SELECT old_device_id FROM device_aliases WHERE org_id = $1 AND new_device_id = $2)
-			AND d.decided_by IS NULL AND d.undone_at IS NULL AND NOT d.because ? 'mac' AND NOT x ? 'left'
+			AND d.decided_by IS NULL AND d.undone_at IS NULL AND NOT d.because ? 'mac' AND NOT d.because ? 'named' AND NOT x ? 'left'
 			AND NOT EXISTS (SELECT 1 FROM device_macs m WHERE m.org_id = $1 AND m.device_id = $2 AND replace(m.mac::text, ':', '') = right(d.because ->> 'engine', 12)) -- see engineMAC
 		ORDER BY 1, 2`, s.org, p.Device)
 	alone, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (at inventory.At, err error) {
@@ -384,14 +384,15 @@ func (s *switches) strangers(ctx context.Context, p *polled, gears []look) error
 	rows, _ := s.Query(ctx, `
 		SELECT b.device_id, b.address_space_id, b.ip, coalesce(d.because ->> 'engine', ''), coalesce(d.because ->> 'host_key', ''),
 			ARRAY(SELECT a.service FROM active_services a WHERE a.org_id = $1 AND a.address_space_id = b.address_space_id AND a.ip = b.ip AND a.generation = b.generation AND `+asked+`),
-			o.kind <> 'infrastructure' AND o.first_seen > d.decided_at AND NOT EXISTS (SELECT 1 FROM events v WHERE v.org_id = $1 AND v.device_id = b.device_id AND v.type = 'device.new' AND NOT v.baseline)
+			o.kind <> 'infrastructure' AND o.first_seen > d.decided_at AND NOT EXISTS (SELECT 1 FROM events v WHERE v.org_id = $1 AND v.device_id = b.device_id AND v.type = 'device.new' AND NOT v.baseline),
+			d.because ? 'named' AND (b.mac IS NULL OR EXISTS (SELECT 1 FROM infrastructure_interfaces i WHERE i.org_id = $1 AND i.infrastructure_device_id = $3 AND i.mac = b.mac))
 		FROM device_decisions d CROSS JOIN LATERAL jsonb_array_elements(d.because -> 'at') x
 			JOIN bindings b ON b.org_id = $1 AND b.address_space_id = x ->> 'space' AND b.ip = (x ->> 'ip')::inet AND b.closed_at IS NULL AND NOT b.contested AND b.device_id <> $2
 			JOIN devices o ON o.org_id = $1 AND o.device_id = b.device_id
 			-- Somebody has looked at all of it, so that nothing is something, too.
 			JOIN enriched_addresses e ON e.org_id = $1 AND e.address_space_id = b.address_space_id AND e.ip = b.ip AND e.generation = b.generation AND e.first_looked_at IS NOT NULL
 		WHERE d.org_id = $1 AND d.device_id IN (SELECT $2::text UNION ALL SELECT old_device_id FROM device_aliases WHERE org_id = $1 AND new_device_id = $2)
-			AND d.decided_by IS NULL AND d.undone_at IS NULL AND NOT d.because ? 'mac' AND NOT x ? 'left' ORDER BY 1, 2, 3`, s.org, p.Device)
+			AND d.decided_by IS NULL AND d.undone_at IS NULL AND NOT d.because ? 'mac' AND NOT x ? 'left' ORDER BY 1, 2, 3`, s.org, p.Device, p.ID)
 	type stranger struct {
 		look
 		news bool
@@ -400,14 +401,15 @@ func (s *switches) strangers(ctx context.Context, p *polled, gears []look) error
 	var x stranger
 	var engine, key string
 	var services [][]byte
-	if _, err := pgx.ForEachRow(rows, []any{&x.device, &x.at.Space, &x.at.IP, &engine, &key, &services, &x.news}, func() error {
+	var named bool // by the gear's word it's still the gear, and nobody else's MAC was seen
+	if _, err := pgx.ForEachRow(rows, []any{&x.device, &x.at.Space, &x.at.IP, &engine, &key, &services, &x.news, &named}, func() error {
 		x.run, x.keys = hardware.Run{}, nil
 		for _, b := range services {
 			if err := x.take(b); err != nil {
 				return err
 			}
 		}
-		maybe := x.run.Engine == engine || x.hasKey(key) || slices.ContainsFunc(gears, func(l look) bool {
+		maybe := named || engine != "" && x.run.Engine == engine || x.hasKey(key) || slices.ContainsFunc(gears, func(l look) bool {
 			return l.own() && (x.run.Engine != "" && l.run.Engine == x.run.Engine || l.keyOf(x.look) != "")
 		})
 		if contradicts(gears, x.run) || !maybe {
@@ -482,7 +484,7 @@ func (s *switches) leaves(ctx context.Context, at inventory.At, key string, same
 	tag, err := s.Exec(ctx, `UPDATE device_decisions d SET because = jsonb_set(d.because, '{at}', (SELECT jsonb_agg(CASE WHEN `+thatAddress+` THEN a || jsonb_build_object('left', $4::timestamptz) || CASE WHEN $6::boolean THEN '{"same": true}' ELSE '{}' END::jsonb ELSE a END ORDER BY n)
 				FROM jsonb_array_elements(d.because -> 'at') WITH ORDINALITY x (a, n)))
 		WHERE d.org_id = $1 AND d.decided_by IS NULL AND d.undone_at IS NULL AND NOT d.because ? 'mac' AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.because -> 'at') a WHERE `+thatAddress+`)
-			AND ($5::text = '' OR d.because ->> 'host_key' = $5)`, s.org, at.Space, at.IP, s.evidence.batch.Now, key, same)
+			AND ($5::text = '' OR d.because ->> 'host_key' = $5 OR d.because ? 'named')`, s.org, at.Space, at.IP, s.evidence.batch.Now, key, same)
 	if err != nil {
 		return false, fmt.Errorf("ingest: noting that an address has left a polled device: %w", err)
 	}
@@ -525,10 +527,20 @@ func (s *switches) joinItself(ctx context.Context, p *polled) error {
 	if err != nil {
 		return err
 	}
+	named, err := s.itsNamed(ctx, p, gears)
+	if err != nil {
+		return err
+	}
+	for _, x := range named {
+		if !slices.ContainsFunc(addresses, func(o itself) bool { return o.id == x.id }) && !slices.ContainsFunc(hosts, func(o itself) bool { return o.id == x.id }) {
+			addresses = append(addresses, x)
+		}
+	}
 	addresses = addresses[:min(len(addresses), maxItself-len(hosts))]
 	for _, x := range addresses {
 		for _, at := range x.because.At {
-			if _, err := s.leaves(ctx, at, "", false); err != nil { // it was the gear's before, and has been silent for long since
+			// It was the gear's before, and has been silent for long since. For one that the gear names, that's no sign of anybody else.
+			if _, err := s.leaves(ctx, at, "", x.because.Named); err != nil {
 				return err
 			}
 		}

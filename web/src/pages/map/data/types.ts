@@ -149,13 +149,15 @@ export interface Pulled {
   alsoElsewhere: number;
   /** Of the devices: something that says that it routes is still there for them. */
   stillHasRouter: number;
-  unknown: { reason: "no_network" | "no_gateway" | "gateway_not_placed" | "no_way" | "behind_which" | "no_place" | "which_vlan" | "other_switch" | "not_ours" | "other"; network: string; devices: number }[];
-  eyes: { name: string; /** Nobody knows whether it's cut off. */ unknown: boolean; /** Those that no other eye hears. */ networks: string[]; switches: string[] }[];
+  unknown: { reason: "no_network" | "no_gateway" | "gateway_not_placed" | "no_way" | "behind_which" | "no_place" | "which_vlan" | "other_switch" | "not_ours" | "between" | "other"; network: string; devices: number; /** The switch that nobody reads and that may have another way, for "between". */ notRead?: string }[];
+  eyes: { name: string; /** Nobody knows whether it's cut off. */ unknown: boolean; /** Those that no other eye hears. */ networks: string[]; switches: string[]; /** As for a machine. */ notRead?: string }[];
   lag?: { cables: number; up: number; left: number };
   /** How many switches it's made of, if there are several. */
   stack: number;
   /** Nothing goes through it now. */
   down: boolean;
+  /** How many sites were looked at, if cables lead to more than that. */
+  sitesRead?: number;
   /** Spanning tree blocks it, so nothing goes through it now. */
   stpBlocked?: boolean;
   /** When that was read, if spanning tree was left out of the latest reading. */
@@ -211,6 +213,8 @@ export interface PulledMachine {
   critical: boolean;
   /** No active way to a gateway is known even now, so Panoptes can't say whether it would be cut off. */
   wayUnknown?: boolean;
+  /** The switch that it stays connected to and that nobody reads, if it's because of that. It may have another way. */
+  notRead?: string;
 }
 
 export interface PulledWay {

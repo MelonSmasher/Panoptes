@@ -24,6 +24,9 @@ internal/ingest TestIntegrationManyOnEveryUplink measures how long the wiring ta
 internal/ingest TestIntegrationManyVLANsOnManySwitches measures how long the wiring takes with 200 switches that keep a table for each of 25 VLANs: PANOPTES_MEASURE=1 runs it
 internal/ingest TestIntegrationNeighborsOfManySwitches measures how long loading the neighbors of 140 and of 1,000 switches takes: PANOPTES_MEASURE=1 runs it
 internal/ingest TestIntegrationSwitchesPerSecond measures how many messages about switches ingest takes in a second, with 140 of them: PANOPTES_MEASURE=1 runs it
+internal/ingest TestIntegrationGearListIsFast measures the list of a network with 2,000 devices, without the race detector: PANOPTES_GEAR_LIST=1 runs it
+internal/ingest TestIntegrationGearWorldDays plays a week in a made-up network, and takes a quarter of an hour: PANOPTES_GEAR_WORLD=1 runs it
+internal/ingest TestIntegrationGearWorldCampus plays a made-up campus, and takes a quarter of an hour: PANOPTES_GEAR_WORLD=1 runs it
 
 # They need a program in a container of its own. `promote` runs these after a train that changed
 # what they test.

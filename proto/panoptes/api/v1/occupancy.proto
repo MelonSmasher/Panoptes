@@ -21,6 +21,25 @@ message ListOccupancyResponse {
   // The eyes that should be running and haven't been heard from for 2 minutes, the longest first. The server
   // stops after a hundred. Everybody may know this, unlike what EyeService says.
   repeated OfflineEye offline_eyes = 3;
+  // All ranges that nobody is looking at, also those that aren't among the 50, together with those that have the same reason. The
+  // largest group first, and up to 100 of them.
+  repeated UnwatchedRanges unwatched = 4;
+}
+
+// UnwatchedRanges are ranges that the same eyes don't look at for the same reason.
+message UnwatchedRanges {
+  uint32 count = 1;
+  // Since when the first of them isn't looked at. Unset if nobody ever has looked at any.
+  google.protobuf.Timestamp since = 2;
+  // Up to 50, by address.
+  repeated Range ranges = 3;
+
+  message Range {
+    string range_id = 1;
+    string cidr = 2;
+    Named site = 3;
+    NotWatched not_watched = 4;
+  }
 }
 
 // OfflineEye is an eye that has stopped to answer.

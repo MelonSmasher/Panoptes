@@ -1,0 +1,67 @@
+.onnet {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.onnet > p.quiet {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+/* From, to and how long stay in one line, and the places have the rest. */
+.onnet .table :is(th, td) {
+  overflow-wrap: anywhere;
+}
+
+.onnet .table :is(th, td):nth-child(-n + 3) {
+  white-space: nowrap;
+}
+
+.onnet__plugged {
+  display: block;
+}
+
+.onnet__places {
+  margin-top: var(--space-1);
+}
+
+/* As large as the row that it's in. */
+.onnet .table .word {
+  min-height: 0;
+  font-size: inherit;
+}
+
+@media (max-width: 62.5rem) {
+  .onnet__plugged {
+    white-space: normal;
+  }
+}
+
+/* On a phone, the first line of each says from when to when. */
+@media (max-width: 43.75rem) {
+  .onnet .table :is(th, td):nth-child(-n + 3) {
+    white-space: normal;
+  }
+
+  .onnet .table tbody :is(th, .onnet__to) {
+    display: inline;
+  }
+
+  .onnet__to::before {
+    content: " to ";
+  }
+
+  .onnet__to--here::before {
+    content: ", ";
+  }
+
+  .onnet__to--here {
+    text-transform: lowercase;
+  }
+
+  /* Large enough for a finger, and the lines stay as close as the others. */
+  .onnet .table .word {
+    min-height: 2.75rem;
+    margin-block: -0.75rem;
+  }
+}

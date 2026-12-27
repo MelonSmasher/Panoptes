@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/indexer"
 	"github.com/melonsmasher/panoptes/internal/notifier/rules"
 )
@@ -299,7 +301,7 @@ func TestIntegrationPullStaysBatched(t *testing.T) {
 			t.Fatal(err)
 		}
 		queries = 0
-		in, err := loadPull(t.Context(), tx, "acme", []string{"hq"}, noon)
+		in, err := loadPull(t.Context(), tx, "acme", []string{"hq"}, nil, noon)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -367,6 +369,115 @@ func pullFromLargeSite(t *testing.T, switches int) *fixture {
 		t.Logf("%s, with %d switches: %v; %d devices, %d of them listed, %.0f kB", tt.what, switches, took.Round(time.Millisecond), got.GetDevices(), listed, float64(proto.Size(got))/1e3)
 	}
 	return f
+}
+
+// TestIntegrationPullOverSites pulls cables at one of five sites, with a switch that nobody reads between each two. It has four switches at each,
+// and measures how long somebody waits if there are more. That needs a Postgres of its own:
+//
+//	ws soak -- sh -c 'PANOPTES_LOAD_SWITCHES=200 go test -tags integration -run "^TestIntegrationPullOverSites$" -v ./internal/api/'
+func TestIntegrationPullOverSites(t *testing.T) {
+	each, _ := strconv.Atoi(os.Getenv("PANOPTES_LOAD_SWITCHES"))
+	if each == 0 {
+		t.Parallel()
+		each = 4
+	}
+	const sites = maxPulledSites
+	base := dbtest.New(t)
+	f := newFixtureOn(t, base.App)
+	f.networks()
+	start := time.Now()
+	f.largeSite(each * sites)
+	// They're in one row. Each site has the next few, and between two sites the cable leads to somebody else.
+	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) SELECT 'acme', 'site' || s, 'Site ' || s, 'lan' FROM generate_series(2, $1::integer) s`, sites)
+	const siteOf = `(CASE (substr(split_part(%s, '-', 1), %d)::integer - 1) / $1 WHEN 0 THEN 'hq' ELSE 'site' || (substr(split_part(%[1]s, '-', 1), %[2]d)::integer - 1) / $1 + 1 END)`
+	f.exec(`UPDATE infrastructure_devices SET site_id = `+fmt.Sprintf(siteOf, "infrastructure_device_id", 3)+` WHERE org_id = 'acme'`, each)
+	f.exec(`UPDATE devices SET site_id = `+fmt.Sprintf(siteOf, "device_id", 2)+` WHERE org_id = 'acme' AND device_id ~ '^d[0-9]+-'`, each)
+	f.exec(`UPDATE infrastructure_neighbors n SET remote_device_id = NULL, remote_interface = '', mac = ('00:00:5e:00:53:0' || k.k)::macaddr, system_name = 'sw-far-' || k.k, capabilities = '{bridge}'
+		FROM generate_series(1, $2::integer - 1) k (k) WHERE (n.infrastructure_device_id, n.port) IN (('sw' || k.k * $1::integer, 'GigabitEthernet1/0/49'), ('sw' || k.k * $1 + 1, 'GigabitEthernet1/0/50'))`, each, sites)
+	f.exec(`UPDATE infrastructure_state s SET carries = c.carries FROM (
+		SELECT i, jsonb_object_agg('sw' || o, jsonb_build_array('GigabitEthernet1/0/' || CASE WHEN o > i THEN 49 ELSE 50 END)) AS carries
+		FROM generate_series(1, $1::integer * $2::integer) i, generate_series((i - 1) / $1 * $1 + 1, ((i - 1) / $1 + 1) * $1) o WHERE o <> i GROUP BY i) c WHERE s.infrastructure_device_id = 'sw' || c.i`, each, sites)
+	for _, sql := range pullSeed {
+		switch {
+		case sql == `ANALYZE`: // the application may not do that
+		case strings.HasPrefix(sql, `INSERT INTO forwarding_runs`): // each switch only has those of its own site
+			f.exec(strings.Replace(sql, `generate_series(1, $1) o`, `generate_series((i - 1) / $2::integer * $2 + 1, ((i - 1) / $2 + 1) * $2) o`, 1), each*sites, each)
+		default:
+			f.exec(sql, each*sites)
+		}
+	}
+	base.Analyze(t)
+	t.Logf("%d sites with %d switches each were made in %v", sites, each, time.Since(start).Round(time.Second))
+
+	b := f.as("acme-member").topology()
+	half := each / 2
+	cable := &apiv1.WhatIfPulledRequest{SiteId: "hq", NodeId: fmt.Sprint("d-sw", half), Port: "GigabitEthernet1/0/49", OtherNodeId: fmt.Sprint("d-sw", half+1), OtherPort: "GigabitEthernet1/0/50"}
+	for _, tt := range []struct {
+		what      string
+		req       *apiv1.WhatIfPulledRequest
+		lost, may int
+	}{
+		{"a cable in the middle of the first site", cable, 0, 48 * (each*sites - half)},
+		{"the cable to the first switch in between", &apiv1.WhatIfPulledRequest{SiteId: "hq", NodeId: fmt.Sprint("d-sw", each), Port: "GigabitEthernet1/0/49"}, 0, 48 * each * (sites - 1)},
+		{"the router", &apiv1.WhatIfPulledRequest{SiteId: "hq", NodeId: "d-sw1"}, 48 * each * sites, 0},
+		{"the last switch, from the last site", &apiv1.WhatIfPulledRequest{SiteId: fmt.Sprint("site", sites), NodeId: fmt.Sprint("d-sw", each*sites)}, 48, 0},
+		{"a port", &apiv1.WhatIfPulledRequest{DeviceId: "sw2-device", Port: "GigabitEthernet1/0/10"}, 1, 0},
+	} {
+		start := time.Now()
+		got := call(t, b.WhatIfPulled, tt.req)
+		took := time.Since(start)
+		may := 0
+		for _, u := range got.GetUnknown() {
+			if u.GetReason() == apiv1.WhatIfPulledResponse_Unknown_REASON_BETWEEN {
+				may += int(u.GetDevices())
+			}
+		}
+		if int(got.GetDevices()) != tt.lost || may != tt.may || got.GetSitesRead() != 0 {
+			t.Errorf("%s: %d devices are lost and %d may be, want %d and %d; %d sites, %v", tt.what, got.GetDevices(), may, tt.lost, tt.may, got.GetSitesRead(), got.GetUnknown())
+		}
+		t.Logf("%s: %v, %.0f kB", tt.what, took.Round(time.Millisecond), float64(proto.Size(got))/1e3)
+	}
+
+	// Where the time goes.
+	cfg := f.pool.Config().ConnConfig.Copy()
+	slow := &slowQueries{all: map[string]slowQuery{}}
+	cfg.Tracer = slow
+	conn, err := pgx.ConnectConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(t.Context())) }()
+	tx, err := conn.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := time.Now()
+	step := func(what string) {
+		t.Logf("  %s: %v", what, time.Since(last).Round(time.Millisecond))
+		last = time.Now()
+	}
+	all, also, _, err := connectedSites(t.Context(), tx, "acme", "hq", time.Now())
+	if err != nil || len(all) != sites {
+		t.Fatal(all, err)
+	}
+	step("finding the sites")
+	if _, _, err := loadWiring(t.Context(), tx, "acme", all, time.Now(), also...); err != nil {
+		t.Fatal(err)
+	}
+	step("reading the wiring, which is a part of the next one")
+	in, err := loadPull(t.Context(), tx, "acme", all, also, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	step("reading everything")
+	slow.explain(t, f.pool)
+	last = time.Now()
+	p := newPuller(in)
+	step("making the graph")
+	if _, err := p.answer(cable); err != nil {
+		t.Fatal(err)
+	}
+	step(fmt.Sprintf("working it out, with %d looks at points", p.steps))
 }
 
 // pullSeed is what pullFromLargeSite has on top. No uplink lists VLAN 40, which is in use, so all of them have to be

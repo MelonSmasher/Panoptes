@@ -18,7 +18,7 @@ func gearTarget(id string) *envelopev1.Target {
 
 // signedBy says which engine has signed a snapshot, and for how many seconds it had been running then.
 func signedBy(x *envelopev1.SnapshotChunk, engine string, boots, seconds uint32) {
-	x.Header.SnmpEngine = &envelopev1.SnmpEngine{Id: []byte("\x80\x00\x7e\xd9\x04" + engine), Boots: boots, Seconds: seconds}
+	x.Header.SnmpEngine = &envelopev1.SnmpEngine{Id: []byte(engineStart + engine), Boots: boots, Seconds: seconds}
 }
 
 func portsOfUnit(unit byte) *envelopev1.SnapshotChunk_SnmpInterfaces {

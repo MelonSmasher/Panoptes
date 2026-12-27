@@ -19,11 +19,13 @@ import (
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/indexer"
 	"github.com/melonsmasher/panoptes/internal/indexer/opensearch"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/query"
 	"github.com/melonsmasher/panoptes/internal/query/hostindex"
 )
@@ -212,8 +214,14 @@ func (s searchService) Search(ctx context.Context, req *connect.Request[apiv1.Se
 		LastPage: lastPage(r.devices, size), ExportLimit: uint32(s.cfg.ExportLimit), NamesFirst: r.namesFirst, //nolint:gosec // New has checked it
 	}
 	if r.query.Address.IsValid() && page == 1 {
-		if resp.OnlyHolderDeviceId, err = s.onlyHolder(ctx, r.query.Address); err != nil {
+		var now bool
+		if resp.OnlyHolderDeviceId, now, err = s.onlyHolder(ctx, r.query.Address); err != nil {
 			return nil, err
+		}
+		if !now {
+			if resp.NamedByDeviceId, err = s.namedBy(ctx, r.query.Address); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return connect.NewResponse(resp), nil
@@ -470,24 +478,40 @@ func (s *Server) indexProblem(ctx context.Context, err error) error {
 }
 
 // onlyHolder returns the one device that has an address, or if nobody has it, the one that
-// last did. It returns "" if there are several, or none.
-func (s *Server) onlyHolder(ctx context.Context, addr netip.Addr) (string, error) {
+// last did. It returns "" if there are several, or none. now says that somebody has it.
+func (s *Server) onlyHolder(ctx context.Context, addr netip.Addr) (id string, now bool, err error) {
 	for _, state := range []string{hostindex.StateOpen, hostindex.StateLastKnown} {
 		f, err := s.ask(ctx, hostindex.Object{
 			"query": mine(ctx, hostindex.Holders(addr, state)), "size": 2, "_source": []string{"device_id"},
 		})
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
+		now := state == hostindex.StateOpen
 		switch len(f.Hits.Hits) {
 		case 0:
 		case 1:
-			return f.Hits.Hits[0].Source.DeviceID, nil
+			return f.Hits.Hits[0].Source.DeviceID, now, nil
 		default:
-			return "", nil
+			return "", now, nil
 		}
 	}
-	return "", nil
+	return "", false, nil
+}
+
+// namedBy returns the one switch that has an address in the name of an interface (see infrastructure_named_addresses), or "" if
+// none has, or several do.
+func (s *Server) namedBy(ctx context.Context, addr netip.Addr) (string, error) {
+	rows, _ := s.pool.Query(ctx, `SELECT DISTINCT d.device_id FROM infrastructure_named_addresses n JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
+		WHERE n.org_id = $1 AND n.ip = $2 AND d.device_id IS NOT NULL AND `+inventory.InService("d")+` LIMIT 2`, caller(ctx).orgID, addr.Unmap())
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return "", fmt.Errorf("looking for the switch that names an address: %w", err)
+	}
+	if len(ids) != 1 {
+		return "", nil
+	}
+	return ids[0], nil
 }
 
 var statuses = map[string]apiv1.Status{

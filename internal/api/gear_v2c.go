@@ -594,27 +594,7 @@ func (s infrastructureService) takeBack(ctx context.Context, tx pgx.Tx, orgID st
 }
 
 // freeGearName is what new gear is called: as it calls itself, or else by its address. If something else has that name, it gets
-// a number.
+// a number. Made-up resolver names and generic placeholders are refused.
 func freeGearName(ctx context.Context, tx pgx.Tx, orgID, name, address string) (string, error) {
-	names := []string{address}
-	if name != "" {
-		names = []string{name, fmt.Sprintf("%s (%s)", name, address), address}
-	}
-	for n := 2; n < 100; n++ {
-		names = append(names, fmt.Sprintf("%s (%d)", address, n))
-	}
-	for _, n := range names {
-		n, err := checkSettingName(n)
-		if err != nil {
-			continue
-		}
-		var taken bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure_devices WHERE org_id = $1 AND name = $2)`, orgID, n).Scan(&taken); err != nil {
-			return "", fmt.Errorf("looking for a name: %w", err)
-		}
-		if !taken {
-			return n, nil
-		}
-	}
-	return address, nil
+	return freeGearNameExcluding(ctx, tx, orgID, "", name, address)
 }

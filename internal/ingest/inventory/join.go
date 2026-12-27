@@ -27,7 +27,10 @@ type Because struct {
 	MAC     string `json:"mac,omitempty"`
 	HeardBy string `json:"heard_by,omitempty"`
 	HostKey string `json:"host_key,omitempty"`
-	Engine  string `json:"engine"`
+	// Named says that the gear has the addresses in the names of its interfaces, and that nothing spoke against it. There's no engine then,
+	// and a host key only if a worker has found the same one.
+	Named  bool   `json:"named,omitempty"`
+	Engine string `json:"engine"`
 	// At is where that answered.
 	At []At `json:"at"`
 }
@@ -95,6 +98,11 @@ func (t *Tx) Join(ctx context.Context, engine *identity.Engine, stays, goes iden
 	ch, err := engine.Join(st, goes, stays, now)
 	if err != nil {
 		return fmt.Errorf("inventory: making a device a part of a polled one: %w", err)
+	}
+	if because.Named { // there can be a hundred at once, and nothing has happened in the network
+		for i := range ch.Events {
+			ch.Events[i].Baseline = true
+		}
 	}
 	if err := t.Write(ctx, ch); err != nil {
 		return err

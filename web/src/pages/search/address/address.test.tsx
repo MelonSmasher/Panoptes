@@ -162,6 +162,13 @@ test("a search for an address leads to the device that has it, and says why", as
   expect(screen.getByRole("link", { name: "Who had it before" }).getAttribute("href")).toBe("/address/192.0.2.101");
 });
 
+test("a search for an address that nobody was seen at leads to the switch that has it on an interface", async () => {
+  const app = renderSearch(resultsFor("203.0.113.250"));
+  await screen.findByText(/You searched for/);
+  expect(app.location()).toBe("/device/dev_sw_warehouse");
+  expect(document.querySelector(".device__searched")!.textContent).toBe("You searched for 203.0.113.250. This switch has it on an interface. Who had it before");
+});
+
 test("where a search for an address leads", () => {
   const found = (more: { contested?: boolean; lastKnown?: boolean }, onlyHolder: string | undefined = "a/b") =>
     leadsTo(" 192.0.2.7 ", { onlyHolder, hits: [{ id: "a/b", addresses: [{ ip: "192.0.2.9", space: lan, lastKnown: false, contested: true, matched: false }, { ip: "192.0.2.7", space: lan, lastKnown: false, contested: false, matched: true, ...more }] }] } as unknown as SearchResult)?.to;
@@ -170,6 +177,7 @@ test("where a search for an address leads", () => {
   expect(found({ contested: true })).toBeUndefined();
   expect(leadsTo("192.0.2.7", { hits: [] } as unknown as SearchResult)).toBeUndefined();
   expect(leadsTo("192.0.2.7", { hits: [], onlyHolder: "x" } as unknown as SearchResult)?.to).toBe("/address/192.0.2.7"); // so long ago that it isn't among the results
+  expect(leadsTo("192.0.2.7", { hits: [], onlyHolder: "x", namedBy: "a/b" } as unknown as SearchResult)).toEqual({ to: "/device/a%2Fb", named: true });
 });
 
 test("with several sites, a device that isn't on a known port says at which one it is", async () => {

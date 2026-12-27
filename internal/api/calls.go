@@ -303,11 +303,13 @@ var calls = map[string]rule{
 	apiv1connect.SettingsServiceUnmarkVisitorNetworkProcedure: {least: admins, changes: true},
 
 	// Whoever looks after the devices sees the alert, and knows whether the server is theirs.
-	apiv1connect.DhcpLeaseServiceListLeaseServersProcedure:  {least: editors},
-	apiv1connect.DhcpLeaseServiceCreateLeaseServerProcedure: {least: admins, changes: true, asks: "adding a DHCP server that sends its leases"},
-	apiv1connect.DhcpLeaseServiceDeleteLeaseServerProcedure: {least: admins, changes: true, asks: "removing a DHCP server"},
-	apiv1connect.DhcpLeaseServiceListDeviceLeasesProcedure:  {least: viewers},
-	apiv1connect.DhcpLeaseServiceListDhcpNetworksProcedure:  {least: viewers},
+	apiv1connect.ConnectionServiceListDeviceConnectionsProcedure: {least: viewers},
+	apiv1connect.ConnectionServiceListPersonConnectionsProcedure: {least: admins},
+	apiv1connect.DhcpLeaseServiceListLeaseServersProcedure:       {least: editors},
+	apiv1connect.DhcpLeaseServiceCreateLeaseServerProcedure:      {least: admins, changes: true, asks: "adding a DHCP server that sends its leases"},
+	apiv1connect.DhcpLeaseServiceDeleteLeaseServerProcedure:      {least: admins, changes: true, asks: "removing a DHCP server"},
+	apiv1connect.DhcpLeaseServiceListDeviceLeasesProcedure:       {least: viewers},
+	apiv1connect.DhcpLeaseServiceListDhcpNetworksProcedure:       {least: viewers},
 
 	apiv1connect.SettingsServiceListDhcpServersProcedure:  {least: editors},
 	apiv1connect.SettingsServiceAllowDhcpServerProcedure:  {least: editors, changes: true},

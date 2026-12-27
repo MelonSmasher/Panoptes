@@ -74,6 +74,7 @@ type infrastructureService struct{ *Server }
 type infrastructure struct {
 	id, name, site, space, eye, profile string
 	careful                             string // "", anyway or never
+	nameByHand                          bool
 	address                             netip.Addr
 	port                                int
 	vrfs                                []*apiv1.InfrastructureSettings_Vrf
@@ -486,11 +487,12 @@ func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string
 		eye = &d.eye
 	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id, name_by_hand)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (org_id, infrastructure_device_id) DO UPDATE SET name = EXCLUDED.name, address = EXCLUDED.address,
-			site_id = EXCLUDED.site_id, address_space_id = EXCLUDED.address_space_id, poller_eye_id = EXCLUDED.poller_eye_id`,
-		orgID, d.id, d.name, d.address, d.site, d.space, eye)
+			site_id = EXCLUDED.site_id, address_space_id = EXCLUDED.address_space_id, poller_eye_id = EXCLUDED.poller_eye_id,
+			name_by_hand = infrastructure_devices.name_by_hand OR EXCLUDED.name_by_hand`,
+		orgID, d.id, d.name, d.address, d.site, d.space, eye, d.nameByHand)
 	if err := d.taken(err); err != nil {
 		return err
 	}
@@ -988,6 +990,7 @@ func (s infrastructureService) CreateInfrastructureDevice(ctx context.Context, r
 		return nil, refuse(connect.CodeInvalidArgument, "it needs a login: a shared one, an SNMPv3 user, or a community string")
 	}
 	d.id = db.NewID()
+	d.nameByHand = true
 	resp := &apiv1.CreateInfrastructureDeviceResponse{}
 	requested := d
 	err = s.changeSwitch(ctx, who.orgID, func(tx pgx.Tx) error {
@@ -1137,6 +1140,7 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 		if err := s.useLogin(ctx, tx, who.orgID, a); err != nil {
 			return err
 		}
+		d.nameByHand = was.GetName() != d.name
 		if err := s.save(ctx, tx, who.orgID, &d, a); err != nil {
 			return err
 		}

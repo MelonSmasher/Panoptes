@@ -4,7 +4,7 @@
 import { whenWords } from "../../../parts/dates";
 import { called, list } from "../../../parts/words";
 import type { Status } from "../data/types";
-import type { NotWatched } from "../data/watching";
+import type { NotWatched, Watcher } from "../data/watching";
 import { Ago, forHowLong } from "./Ago";
 
 interface Seen {
@@ -37,11 +37,47 @@ export function Absence({ of: device }: { of: Seen }) {
   return words && <Ago date={(device.status === "active" && device.remembered) || device.lastSeen} words={words} />;
 }
 
+/** What it's about: something on a network, the network itself, or several networks with the same reason. */
+type About = "something" | "network" | "networks";
+
+const whose: Record<About, string> = { something: "the", network: "its", networks: "their" };
+
+/** What keeps eyes from looking, or a switch from saying. */
+function cant({ why, address }: Watcher, names: string, about: About): string {
+  const host = `the host of ${names}`;
+  switch (why) {
+    case "router":
+      return address ? `${whose[about]} router ${address} doesn't answer ${names}` : `${whose[about]} ${about === "networks" ? "routers don't" : "router doesn't"} answer ${names}`;
+    case "silent":
+      return address ? `${address} doesn't answer ${names}` : `the addresses that have to answer first don't answer ${names}`;
+    case "fewer":
+      return `most devices there don't answer ${names} any more`;
+    case "no_route":
+      return `${host} has no usable route there`;
+    case "interface":
+      return `${host} isn't on ${about === "networks" ? "those networks" : "that network"}`;
+    case "guard":
+      return `the firewall guard on ${host} isn't in place`;
+    case "not_allowed":
+      return `the firewall guard on ${host} doesn't let it look there`;
+    case "time":
+      return `a look there takes ${names} too long`;
+    case "turned_off":
+      return about === "something" ? "the sweeps there are turned off" : `${whose[about]} sweeps are turned off`;
+    default:
+      return `${names} can't look there`;
+  }
+}
+
 /** Why nobody is looking: "eye-lab is offline". */
-export function whyNobody({ watchers }: NotWatched): string {
-  const names = (offline: boolean) => watchers.filter((w) => w.offline === offline).map(({ who }) => called(who, "eye"));
-  const [off, stuck] = [names(true), names(false)];
-  return list([...(off.length > 0 ? [`${list(off)} ${off.length > 1 ? "are" : "is"} offline`] : []), ...(stuck.length > 0 ? [`${list(stuck)} can't look there`] : [])]);
+export function whyNobody({ watchers }: NotWatched, about: About = "something"): string {
+  const off = watchers.filter((w) => w.offline).map(({ who }) => called(who, "eye"));
+  // Each has a host of its own, and for the rest one phrase is enough.
+  const alike = Map.groupBy(watchers.filter((w) => !w.offline), ({ who, why, address }) => (["no_route", "interface", "guard", "not_allowed"].includes(why ?? "") ? who.id : `${why} ${address}`));
+  return list([
+    ...(off.length > 0 ? [`${list(off)} ${off.length > 1 ? "are" : "is"} offline`] : []),
+    ...[...alike.values()].map((some) => cant(some[0]!, list(some.map(({ who }) => called(who, "eye"))), about)),
+  ]);
 }
 
 /** Since when nobody is looking, and why. */

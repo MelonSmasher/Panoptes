@@ -17,7 +17,7 @@ function range(id: string, more: Partial<RangeOccupancy> = {}): RangeOccupancy {
     inUse: 2, isNew: 0, wrong: 1, gone: 1, parts, partPrefix: 32, marks: [mark(20, "nvr", true)], ...more,
   };
 }
-const show = (ranges: RangeOccupancy[], more = 0) => renderSearch("/", { occupancy: async (): Promise<Occupancy> => ({ ranges, more, offline: [] }) });
+const show = (ranges: RangeOccupancy[], more = 0) => renderSearch("/", { occupancy: async (): Promise<Occupancy> => ({ ranges, more, offline: [], unwatched: [] }) });
 const strip = (name: RegExp | string) => screen.findByRole("slider", { name });
 const says = (element: HTMLElement) => element.getAttribute("aria-valuetext");
 
@@ -81,6 +81,14 @@ test("a range that nobody is watching is the first one, says since when and why,
   expect(row.className).toContain("strips__range--was");
   expect(document.querySelectorAll(".strips__range--was")).toHaveLength(1);
   expect(document.querySelectorAll(".bars__was")).toHaveLength(1);
+});
+
+test("networks that nobody has ever reached don't take the place of those with devices", async () => {
+  const never = (n: number) => ({ ...range(`Harbor ${n}`, { inUse: 0, isNew: 0, wrong: 0, gone: 0, marks: [], notWatched: { watchers: [{ who: { id: "e", name: "eye-lab" }, offline: false }] } }), id: `never${n}` });
+  show([...Array.from({ length: 9 }, (_, i) => never(i)), range("Office")]);
+  expect(await strip(/^Office/)).toBeTruthy();
+  expect(screen.queryByText(/^Nobody has/)).toBeNull();
+  expect(screen.getByRole("button", { name: "9 more ranges" })).toBeTruthy();
 });
 
 test("what nobody watches is said as it was, and is hollow in the window of sixteen too", async () => {

@@ -34,7 +34,7 @@ test("a new passphrase is entered once for all of them", async () => {
   await user.type(screen.getByLabelText("Passphrase for encryption"), "fourth secret");
   await press("Save the login");
   await screen.findByText("Saved Printers. Its device is read with it now.");
-  expect(updateSingleLogin).toHaveBeenCalledWith("single_printers", "Printers", { version: "v3", user: "panoptes", auth: "sha1", authPassphrase: "third secret", priv: "aes128", privPassphrase: "fourth secret" });
+  expect(updateSingleLogin).toHaveBeenCalledWith("single_printers", "Printers", { version: "v3", user: "panoptes", auth: "sha1", authPassphrase: "third secret", priv: "aes128", privPassphrase: "fourth secret" }, undefined);
   await waitFor(() => expect(screen.queryByText(/refuses it/)).toBeNull());
 });
 

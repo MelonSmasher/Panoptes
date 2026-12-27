@@ -19,3 +19,6 @@ can also end its list of addresses after the first one, while the names of its i
 - **The VLAN of an address is the VLAN of its interface:** by the name in front of `rtif`, as the same switch calls its VLANs, or else by
   the number at the end of the interface's name.
 - **A network belongs to a name, and not to a number.** Switches that aren't connected use one number for different networks.
+- **Whoever types such an address gets to the switch,** if nobody has the address now and only one switch names it. The page says that the
+  switch has it on an interface, and not since when: nobody has seen it there. A longer search, a saved one or a rule doesn't find the switch by
+  it. Those go by who was seen where.

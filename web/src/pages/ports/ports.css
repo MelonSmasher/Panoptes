@@ -242,7 +242,7 @@ button.portbar__part:hover > :last-child {
 .portlist__line {
   align-items: center;
   min-height: 2.25rem;
-  border-bottom: var(--thin) solid var(--dim);
+  border-bottom: var(--line);
 }
 
 .portlist__line--opens {
@@ -329,6 +329,7 @@ button.portbar__part:hover > :last-child {
   width: 2.125rem;
   height: 1.5rem;
   margin-right: var(--space-2);
+  overflow: hidden;
   box-shadow: var(--hollow);
   font: 700 0.8125rem / 1.5rem var(--sans);
   font-stretch: 90%;
@@ -442,9 +443,8 @@ button:hover > .portlist__name {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4) var(--space-8);
-  padding: var(--space-4) var(--space-5) var(--space-5);
-  margin-bottom: var(--space-4);
-  border: var(--frame-open);
+  padding: var(--space-1) 0 var(--space-5) var(--space-4);
+  border-bottom: var(--line);
 }
 
 .portstory__about {
@@ -469,7 +469,7 @@ button:hover > .portlist__name {
   gap: 0 var(--space-4);
   align-items: baseline;
   padding-block: 0.375rem;
-  border-top: var(--thin) solid var(--dim);
+  border-top: var(--line);
 }
 
 .portstory .mono {
@@ -521,7 +521,14 @@ button:hover > .portlist__name {
     padding-block: 0.25rem;
   }
 
-  /* "Down for 6 months, says the switch" */
+  /* The wide letters of a name are too much for this column. */
+  .portlist__line--first .portlist__switch,
+  .portlist__far .portlist__switch {
+    font: var(--strong) 0.875rem / 1.5rem var(--sans);
+    letter-spacing: 0;
+  }
+
+  /* "Down for at least 11 months, 12 errors" */
   .portlist__line > .portlist__state {
     white-space: normal;
   }
@@ -723,7 +730,6 @@ button:hover > .portlist__name {
 
   .portstory {
     grid-template-columns: minmax(0, 1fr);
-    padding: var(--space-3);
   }
 
   .portstory__do {

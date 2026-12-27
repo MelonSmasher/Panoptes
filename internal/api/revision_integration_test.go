@@ -32,6 +32,7 @@ func TestIntegrationSettingsChangedSince(t *testing.T) {
 	away := call(t, s.CreateExclusion, &apiv1.CreateExclusionRequest{Cidr: "192.0.2.9"}).GetExclusion().GetExclusionId()
 	rng := call(t, s.CreateRange, &apiv1.CreateRangeRequest{Settings: onVLAN("east", "vlan7", "10.7.0.0/24")}).GetRange().GetRangeId()
 	guests := call(t, s.MarkVisitorNetwork, &apiv1.MarkVisitorNetworkRequest{AddressSpaceId: "lan", Cidr: "10.7.0.0/24"}).GetNetwork().GetVisitorNetworkId()
+	printers := call(t, a.infrastructure().CreateSingleSnmpLogin, &apiv1.CreateSingleSnmpLoginRequest{Name: "Printers", Access: v2c(hush, nil)}).GetLogin().GetLoginId()
 	f.exec(`INSERT INTO workers (org_id, worker_id, name, checked_at, places) VALUES ('acme', 'scanner', 'Scanner', $1, 4)`, f.clock.now())
 	f.exec(`INSERT INTO worker_address_spaces (org_id, worker_id, address_space_id) VALUES ('acme', 'scanner', 'lan')`)
 	tags := call(t, a.tagRules().CreateTagRule, &apiv1.CreateTagRuleRequest{Settings: &apiv1.TagRuleSettings{Tag: "old", Query: "port:23", Enabled: true}}).GetRule().GetTagRuleId()
@@ -132,10 +133,7 @@ func TestIntegrationSettingsChangedSince(t *testing.T) {
 			return err
 		}},
 		"DHCP": {func() string {
-			if p := call(t, a.addresses().ListRangeAddresses, &apiv1.ListRangeAddressesRequest{RangeId: rng}).GetDhcpPart(); p != nil {
-				return p.GetRevision()
-			}
-			return "none"
+			return call(t, a.addresses().ListRangeAddresses, &apiv1.ListRangeAddressesRequest{RangeId: rng}).GetDhcpRevision()
 		}, func(n int, r string) error {
 			_, err := a.addresses().SetDhcpPart(t.Context(), connect.NewRequest(&apiv1.SetDhcpPartRequest{RangeId: rng, Revision: r, Spans: []*apiv1.AddressSpan{{First: "10.7.0.10", Last: []string{"10.7.0.20", "10.7.0.21", "10.7.0.22"}[n]}}}))
 			return err
@@ -150,6 +148,18 @@ func TestIntegrationSettingsChangedSince(t *testing.T) {
 			return call(t, a.devices().GetDevice, &apiv1.GetDeviceRequest{DeviceId: "dev"}).GetDevice().GetEdits().GetRevision()
 		}, func(n int, r string) error {
 			_, err := a.devices().UpdateDevice(t.Context(), connect.NewRequest(&apiv1.UpdateDeviceRequest{DeviceId: "dev", Revision: r, Notes: &names[n]}))
+			return err
+		}},
+		"whose it is": {func() string {
+			return call(t, a.whose().GetDeviceWhose, &apiv1.GetDeviceWhoseRequest{DeviceId: "dev"}).GetRevision()
+		}, func(n int, r string) error {
+			_, err := a.whose().SetWhose(t.Context(), connect.NewRequest(&apiv1.SetWhoseRequest{DeviceIds: []string{"dev"}, Revision: r, Person: &names[n]}))
+			return err
+		}},
+		"login of single devices": {func() string {
+			return theOne(call(t, a.infrastructure().ListSingleSnmpLogins, &apiv1.ListSingleSnmpLoginsRequest{}).GetLogins(), func(x *apiv1.SingleSnmpLogin) bool { return x.GetLoginId() == printers }).GetRevision()
+		}, func(n int, r string) error {
+			_, err := a.infrastructure().UpdateSingleSnmpLogin(t.Context(), connect.NewRequest(&apiv1.UpdateSingleSnmpLoginRequest{LoginId: printers, Revision: r, Name: "Printers " + names[n]}))
 			return err
 		}},
 		"SNMP login": {func() string {
@@ -341,14 +351,13 @@ func TestIntegrationEveryUpdateHasARevision(t *testing.T) {
 	t.Parallel()
 	without := map[string]string{
 		"UpdateDevices": "adds or removes one thing", "UpdatePictureSettings": "one yes or no",
-		"UpdateSingleSnmpLogin": "it came at the same time as revisions, and gets one next",
 	}
 	protoregistry.GlobalFiles.RangeFilesByPackage("panoptes.api.v1", func(file protoreflect.FileDescriptor) bool {
 		for i := range file.Services().Len() {
 			for j := range file.Services().Get(i).Methods().Len() {
 				m := file.Services().Get(i).Methods().Get(j)
 				name := string(m.Name())
-				if len(name) < 6 || name[:6] != "Update" && name != "SetSubscriptions" && name != "SetCommonPorts" && name != "SetDhcpPart" {
+				if len(name) < 6 || name[:6] != "Update" && name != "SetSubscriptions" && name != "SetCommonPorts" && name != "SetDhcpPart" && name != "SetWhose" {
 					continue
 				}
 				if has := m.Input().Fields().ByName("revision") != nil; has == (without[name] != "") {
@@ -784,6 +793,103 @@ func TestIntegrationTwoSecretsAtTheSameTime(t *testing.T) {
 	seen[call(t, n.UpdateChannel, &apiv1.UpdateChannelRequest{ChannelId: id, Settings: webhookSettings("A"), Secret: proto.String(hookSecret + "3")}).GetChannel().GetRevision()] = true
 	if len(seen) != 3 {
 		t.Errorf("three new secrets have %d revisions", len(seen))
+	}
+}
+
+// The same words about DHCP are about something else once the range is in another address space, also if nobody has said any yet.
+func TestIntegrationDhcpOfAnotherAddressSpace(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	a := f.as("acme-admin")
+	set := onVLAN("east", "vlan7", "10.7.0.0/24")
+	rng := call(t, a.settings().CreateRange, &apiv1.CreateRangeRequest{Settings: set}).GetRange().GetRangeId()
+	seen := func() string {
+		return call(t, a.addresses().ListRangeAddresses, &apiv1.ListRangeAddressesRequest{RangeId: rng}).GetDhcpRevision()
+	}
+	spans := []*apiv1.AddressSpan{{First: "10.7.0.10", Last: "10.7.0.20"}}
+	opened := seen()
+	moved := proto.CloneOf(set)
+	moved.AddressSpaceId = "lab"
+	call(t, a.settings().UpdateRange, &apiv1.UpdateRangeRequest{RangeId: rng, Settings: moved})
+	refused(t, "what DHCP gives out, after the range has moved", a.addresses().SetDhcpPart, &apiv1.SetDhcpPartRequest{RangeId: rng, Revision: opened, Spans: spans}, connect.CodeAborted, "since you opened it")
+	call(t, a.addresses().SetDhcpPart, &apiv1.SetDhcpPartRequest{RangeId: rng, Revision: seen(), Spans: spans})
+	var space string
+	if err := f.pool.QueryRow(t.Context(), `SELECT string_agg(address_space_id, ' ') FROM dhcp_parts WHERE org_id = 'acme'`).Scan(&space); err != nil || space != "lab" {
+		t.Errorf("DHCP is said in %q (%v), want lab", space, err)
+	}
+}
+
+// Somebody else chooses who hears of a new rule before its first recipients are set. A list of ports that somebody has changed isn't
+// taken away by whoever saw another one.
+func TestIntegrationNobodyIsReplacedUnseen(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, withKey(t), keepsSecrets(t))
+	f.networks()
+	a := f.as("acme-admin")
+	n := a.notifications()
+	rule := call(t, a.rules().CreateAlertRule, &apiv1.CreateAlertRuleRequest{Settings: &apiv1.AlertRuleSettings{Name: "R", SavedSearchId: a.save("Telnet", "port:23", true), Mode: apiv1.AlertRuleMode_ALERT_RULE_MODE_NEW}}).GetRule().GetTrigger()
+	id := call(t, n.CreateChannel, &apiv1.CreateChannelRequest{Settings: webhookSettings("A"), Secret: hookSecret}).GetChannel().GetChannelId()
+	first := &apiv1.SetSubscriptionsRequest{Trigger: rule, Subscriptions: []*apiv1.Subscription{{ChannelId: id, AllSites: true}}, Revision: "none"}
+	call(t, n.SetSubscriptions, first)
+	refused(t, "first recipients once there are some", n.SetSubscriptions, first, connect.CodeAborted, "since you opened it")
+
+	ports := func() string {
+		return call(t, a.settings().GetSettings, &apiv1.GetSettingsRequest{}).GetCommonPorts()[0].GetRevision()
+	}
+	opened := ports()
+	call(t, a.settings().SetCommonPorts, &apiv1.SetCommonPortsRequest{Tcp: []uint32{22, 443}})
+	refused(t, "taking away a list that has changed", a.settings().SetCommonPorts, &apiv1.SetCommonPortsRequest{Reset_: true, Revision: opened}, connect.CodeAborted, "since you opened it")
+	call(t, a.settings().SetCommonPorts, &apiv1.SetCommonPortsRequest{Reset_: true, Revision: ports()})
+}
+
+// A new watch is of a switch that sorts before one that's watched already. Whoever locks both in order meanwhile and whoever saves the
+// watches must not wait for each other.
+func TestIntegrationNewWatchesWaitInOrder(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, withKey(t), keepsSecrets(t))
+	f.networks()
+	f.device("acme", "sw-a", "active")
+	f.device("acme", "sw-z", "active")
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, device_id) VALUES
+		('acme', 'a', 'A', '192.0.2.1', 'hq', 'lan', 'sw-a'), ('acme', 'z', 'Z', '192.0.2.2', 'hq', 'lan', 'sw-z')`)
+	n := f.as("acme-admin").notifications()
+	id := call(t, n.CreateChannel, &apiv1.CreateChannelRequest{Settings: webhookSettings("A"), Secret: hookSecret}).GetChannel().GetChannelId()
+	watch := func(switches ...string) error {
+		var ports []*apiv1.SubscriptionPort
+		for _, s := range switches {
+			ports = append(ports, &apiv1.SubscriptionPort{SwitchId: "sw-" + s, InfrastructureDeviceId: s})
+		}
+		_, err := n.SetSubscriptions(t.Context(), connect.NewRequest(&apiv1.SetSubscriptionsRequest{Trigger: "new_on_port", Subscriptions: []*apiv1.Subscription{{ChannelId: id, AllSites: true, Ports: ports}}}))
+		return err
+	}
+	if err := watch("z"); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	hold := func(id string) error {
+		_, err := tx.Exec(ctx, `SELECT FROM infrastructure_devices WHERE org_id = 'acme' AND infrastructure_device_id = $1 FOR UPDATE`, id)
+		return err
+	}
+	if err := hold("a"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- watch("a", "z") }()
+	waitForWrites(t, f, done, 1)
+	if err := hold("z"); err != nil {
+		t.Errorf("locking the second switch while watches are saved: %v", err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("saving the watches: %v", err)
 	}
 }
 

@@ -479,12 +479,12 @@ func (s *Store) Subscribe(ctx context.Context, orgID string, trigger alert.Trigg
 		type watchKey struct{ channel, switchID, port string }
 		existing := make(map[watchKey]bool)
 		if HasPorts(trigger) {
+			if err := LockSwitches(ctx, tx, orgID, trigger, subs); err != nil {
+				return err
+			}
 			rows, err := tx.Query(ctx, `
 				SELECT p.channel_id, p.infrastructure_device_id, p.port
-				FROM notification_subscription_ports p
-				JOIN infrastructure_devices i USING (org_id, infrastructure_device_id)
-				WHERE p.org_id = $1 AND p.trigger = $2
-				ORDER BY i.infrastructure_device_id COLLATE "C" FOR KEY SHARE OF i`, orgID, trigger)
+				FROM notification_subscription_ports p WHERE p.org_id = $1 AND p.trigger = $2`, orgID, trigger)
 			if err != nil {
 				return err
 			}
@@ -524,6 +524,29 @@ func (s *Store) Subscribe(ctx context.Context, orgID string, trigger alert.Trigg
 		return nil
 	})
 	return named(err, "subscribing")
+}
+
+// LockSwitches keeps the switches of a trigger from being deleted until the end of the transaction: those that are watched, and those that
+// are to be. All of them at once and in order, before anything about the watches is changed. Whoever deletes a switch waits for that, and
+// both would wait for each other if a switch came only after the watches.
+func LockSwitches(ctx context.Context, tx pgx.Tx, orgID string, trigger alert.Trigger, subs []Subscription) error {
+	if !HasPorts(trigger) {
+		return nil
+	}
+	own, devices := []string{}, []string{}
+	for _, sub := range subs {
+		for _, p := range sub.Ports {
+			own, devices = append(own, p.InfrastructureID), append(devices, p.SwitchID)
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		SELECT FROM infrastructure_devices i WHERE i.org_id = $1 AND (i.infrastructure_device_id = ANY ($3)
+			OR i.infrastructure_device_id IN (SELECT infrastructure_device_id FROM notification_subscription_ports WHERE org_id = $1 AND trigger = $2)
+			OR i.device_id IN (SELECT coalesce(a.new_device_id, d.id) FROM unnest($4::text[]) d (id) LEFT JOIN device_aliases a ON a.org_id = $1 AND a.old_device_id = d.id))
+		ORDER BY i.infrastructure_device_id COLLATE "C" FOR KEY SHARE OF i`, orgID, trigger, own, devices); err != nil {
+		return fmt.Errorf("channel: waiting for the switches of a subscription: %w", err)
+	}
+	return nil
 }
 
 // watch stores one port of a subscription. kept says that it was there before, so nobody chooses it now.

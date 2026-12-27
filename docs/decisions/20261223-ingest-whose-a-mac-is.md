@@ -151,3 +151,18 @@ People are told about each MAC address that it lists and that's another device's
 - Going by where something is plugged in to give a MAC address back. That brought back a few more hosts, and took honest
   devices apart: those polled at a loopback, firewalls, and everything with a cable back into itself.
 - One rule for getting a MAC address and another one for keeping it. The two disagreed, and devices came and went.
+
+**The addresses that only the names of an EXOS switch's interfaces say** (see 20261226-snmp-decoders-a-vlans-network.md) make a device at such an
+address a part of the switch, too. It has to be nothing but that address, or only known by MAC addresses of the switch's own interfaces. All of
+these have to be so:
+
+- In two readings in a row, the interface is up and has the address in its name, and no other device that's polled lists it, names it or is
+  polled there. A router that has an address on an interface that's up answers for it itself, whoever is asked by way of it.
+- For 30 days, no eye and no router has seen another MAC address there. The device has no name of its own and is at the same site, and no user has
+  said that the two aren't one.
+- What a worker has found there isn't another machine's: not another SSH host key on the same port, and not another SNMP engine. If something
+  else had turned out to be there before, it takes the switch's host key.
+
+Most of these have nothing that could be compared, so it rests on the switch's word and on nobody contradicting it. A second machine with the
+same address, in a part of the network that isn't reached by way of the switch, would be taken for the switch until it shows a MAC address, a host
+key or an engine. It's undone like any other of these. A name that's missing later, or an interface that's down, undoes nothing.

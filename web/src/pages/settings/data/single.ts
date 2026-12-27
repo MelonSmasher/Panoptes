@@ -19,7 +19,7 @@ export function singleApi(transport: Transport): SingleApi {
   return {
     singleLogins: async (signal) => (await api.listSingleSnmpLogins({}, { signal })).logins.map(login),
     createSingleLogin: async (name, access) => login((await api.createSingleSnmpLogin({ name, access: writeAccess(access) })).login),
-    updateSingleLogin: async (loginId, name, access) => login((await api.updateSingleSnmpLogin({ loginId, name, access: access && writeAccess(access) })).login),
+    updateSingleLogin: async (loginId, name, access, revision) => login((await api.updateSingleSnmpLogin({ loginId, name, access: access && writeAccess(access), revision })).login),
     async deleteSingleLogin(loginId) {
       await api.deleteSingleSnmpLogin({ loginId });
     },
@@ -57,7 +57,7 @@ const taker = ({ deviceId, name, address, authFailed, waitsSinceRestore }: Singl
 
 function login(from?: SingleSnmpLogin): t.SingleLogin {
   if (!from) throw new Error("the server's answer is missing what it's about");
-  return { id: from.loginId, name: from.name, access: shown(from.access), devices: from.devices.map(taker) };
+  return { id: from.loginId, revision: from.revision || undefined, name: from.name, access: shown(from.access), devices: from.devices.map(taker) };
 }
 
 function approved(from?: SingleSnmpApproval): t.SingleReading {

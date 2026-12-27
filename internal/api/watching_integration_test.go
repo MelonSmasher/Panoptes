@@ -3,6 +3,8 @@
 package api
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,5 +198,135 @@ func TestIntegrationASearchSaysWhoLooks(t *testing.T) {
 	}
 	if diff := cmp.Diff(unwatched(3*time.Hour, watcher("east", "acme East", true)), r.Msg.GetHits()[0].GetNotWatched(), protocmp.Transform()); diff != "" {
 		t.Errorf("(-want +got):\n%s", diff)
+	}
+}
+
+// Whoever reads that a network isn't watched learns why, if any eye has said so. A new network isn't among them while the first looks
+// are still going on.
+func TestIntegrationWhyNobodyWatches(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	f.exec(`INSERT INTO eye_keys (org_id, eye_id, nkey, curve_key, enrolled_at) VALUES ('acme', 'east', 'U' || repeat('A', 55), 'X' || repeat('A', 55), $1)`, noon.Add(-90*time.Hour))
+	f.heard("acme", "east", time.Minute)
+	routed := func(id string, net int, added time.Duration) {
+		f.exec(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, anchor, created_at, sweep_every)
+			VALUES ('acme', $1, 'hq', 'lan', 'east', 'routed', format('198.51.%s.0/24', $2::int)::cidr, format('198.51.%s.1', $2::int)::inet, $3, '30 minutes')`, id, net, noon.Add(-added))
+	}
+	// swept has a look at a range end so long ago, with what went wrong, or well.
+	runs := 0
+	swept := func(id, code, message string, ago time.Duration) {
+		runs++
+		at, ok, failed := noon.Add(-ago), code == "", ""
+		if !ok {
+			failed = code + ": " + message
+		}
+		f.exec(`INSERT INTO collection_runs (org_id, eye_id, snapshot_id, started_at, completed_at, received_at, method, target_kind, target, address_space_id, cidr, config_version, complete, errors, rows, counted_from, counted_until)
+			SELECT 'acme', 'east', 's' || $1::int, $2, $2, $2, 'ip_sweep', 'range', range_id, 'lan', cidr, 1, $3, CASE WHEN $3 THEN '[]' ELSE jsonb_build_array(jsonb_build_object('code', $4::text, 'message', $5::text)) END, 0, $2, $2
+			FROM ranges WHERE org_id = 'acme' AND range_id = $6`, runs, at, ok, code, message, id)
+		f.exec(`INSERT INTO collection_coverage AS c (org_id, eye_id, method, target_kind, target, address_space_id, cidr, since, last_started_at, last_completed_at, last_ok, last_error, first_ok_started_at, first_ok_completed_at, last_ok_started_at, last_ok_completed_at)
+			SELECT 'acme', 'east', 'ip_sweep', 'range', range_id, 'lan', cidr, $1, $1, $1, $2, $3, $4, $4, $4, $4 FROM ranges WHERE org_id = 'acme' AND range_id = $5
+			ON CONFLICT (org_id, eye_id, method, target_kind, target) DO UPDATE SET last_started_at = EXCLUDED.last_started_at, last_ok = EXCLUDED.last_ok, last_error = EXCLUDED.last_error,
+				first_ok_started_at = coalesce(c.first_ok_started_at, EXCLUDED.first_ok_started_at), first_ok_completed_at = coalesce(c.first_ok_completed_at, EXCLUDED.first_ok_completed_at),
+				last_ok_started_at = coalesce(EXCLUDED.last_ok_started_at, c.last_ok_started_at), last_ok_completed_at = coalesce(EXCLUDED.last_ok_completed_at, c.last_ok_completed_at)`,
+			at, ok, failed, map[bool]*time.Time{true: &at}[ok], id)
+	}
+	silent := func(net int) (string, string) {
+		return "path", fmt.Sprintf("198.51.%d.1 didn't answer before the sweep, so the range wasn't swept", net)
+	}
+	b := f.as("acme-member")
+	of := func(id string) string {
+		t.Helper()
+		for _, g := range b.occupancy().GetUnwatched() {
+			for _, r := range g.GetRanges() {
+				if r.GetRangeId() == id {
+					w := r.GetNotWatched().GetWatchers()[0]
+					return strings.TrimSpace(strings.TrimPrefix(w.GetReason().String(), "REASON_") + " " + w.GetAddress())
+				}
+			}
+		}
+		return "watched"
+	}
+	check := func(what, id, want string) {
+		t.Helper()
+		if got := of(id); got != want {
+			t.Errorf("%s: %s, want %s", what, got, want)
+		}
+	}
+
+	routed("new", 1, 4*time.Minute)
+	check("just added", "new", "watched")
+	swept("new", "canceled", "the eye stopped the run", 3*time.Minute)
+	code, message := silent(1)
+	swept("new", code, message, 2*time.Minute)
+	check("one look was stopped for a new config, and one has failed", "new", "watched")
+	swept("new", code, message, time.Minute)
+	check("two have failed", "new", "SILENT 198.51.1.1")
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, site_id, address_space_id, name, address) VALUES ('acme', 'core', 'hq', 'lan', 'core-1', '10.0.0.1')`)
+	knows := func(ip string, length int) {
+		f.exec(`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES ('acme', 'core', 'lan', $1, 1, $2)
+			ON CONFLICT (org_id, infrastructure_device_id, address_space_id, ip) DO UPDATE SET prefix_length = $2`, ip, length)
+	}
+	knows("198.51.1.1", 32)
+	check("a router has that address, for itself", "new", "SILENT 198.51.1.1")
+	knows("198.51.1.1", 24)
+	check("it's the router's in that network", "new", "ROUTER 198.51.1.1")
+
+	routed("known", 4, 20*time.Minute)
+	swept("known", "", "", 10*time.Minute)
+	f.looked("acme", "east", "ip_sweep", "known", "198.51.4.0/24", 0)
+	check("it answers", "known", "watched")
+	f.looked("acme", "east", "ip_sweep", "known", "198.51.4.0/24", 6*time.Minute)
+	code, message = silent(4)
+	swept("known", code, message, 5*time.Minute)
+	check("where an eye has been before, one failure is enough", "known", "SILENT 198.51.4.1")
+
+	routed("slow", 2, 80*time.Minute)
+	code, message = silent(2)
+	swept("slow", code, message, 74*time.Minute)
+	check("the second look is due", "slow", "watched")
+	f.exec(`UPDATE collection_coverage SET last_started_at = $1 WHERE target = 'slow'`, noon.Add(-76*time.Minute))
+	check("it never came", "slow", "SILENT 198.51.2.1")
+
+	routed("ignored", 3, 11*time.Minute)
+	check("the eye should know of it by now", "ignored", "UNSPECIFIED")
+	f.exec(`UPDATE ranges SET sweep_every = NULL WHERE range_id = 'ignored'`)
+	check("somebody has turned the sweeps off", "ignored", "TURNED_OFF")
+	f.exec(`UPDATE eye_heartbeats SET guard_state = 'missing' WHERE org_id = 'acme'`)
+	check("without a guard, nothing else matters", "ignored", "GUARD")
+	f.exec(`UPDATE eye_heartbeats SET guard_state = 'ok' WHERE org_id = 'acme'`)
+
+	f.ranged("acme", "office", "lan", "192.0.2.0/27", "eth0")
+	f.exec(`INSERT INTO eye_collector_status (org_id, eye_id, collector, target, state, message, since, reported_at) VALUES ('acme', 'east', 'arp_sweep', 'office', 'error', 'interface eth0 isn''t guarded: x', $1, $1)`, noon)
+	check("the guard doesn't cover the interface", "office", "NOT_ALLOWED")
+
+	// Its page says the same of a device there.
+	f.device("acme", "nas", "active")
+	f.bind("acme", "nas", "lan", "198.51.1.9", noon.Add(-90*time.Hour), "", time.Time{})
+	f.exec(`UPDATE bindings SET sources = jsonb_build_array(jsonb_build_object('reporter', 'east', 'method', 'ip_sweep', 'first', $1::text, 'last', $1::text)) WHERE org_id = 'acme'`, noon.Add(-3*time.Hour).Format(time.RFC3339))
+	if d, err := b.device("nas"); err != nil || len(d.GetNotWatched().GetWatchers()) != 1 || d.GetNotWatched().GetWatchers()[0].GetAddress() != "198.51.1.1" {
+		t.Errorf("a device there: %v, %v", d.GetNotWatched(), err)
+	}
+
+	// A whole site that's silent is one group, however many there are, also beyond those that are listed.
+	for net := 100; net < 160; net++ {
+		id := fmt.Sprintf("branch%d", net)
+		routed(id, net, 24*time.Hour)
+		code, message := silent(net)
+		swept(id, code, message, 2*time.Hour)
+		swept(id, code, message, 90*time.Minute)
+	}
+	got := b.occupancy()
+	g := got.GetUnwatched()[0]
+	if g.GetCount() != 62 || len(g.GetRanges()) != 50 || len(got.GetRanges()) != 50 || g.GetSince() == nil || !g.GetSince().AsTime().Equal(noon.Add(-6*time.Minute)) {
+		t.Errorf("the largest group has %d of %d ranges since %v, and %d ranges are listed", len(g.GetRanges()), g.GetCount(), g.GetSince(), len(got.GetRanges()))
+	}
+	if n := len(got.GetUnwatched()); n != 4 { // the silent addresses, the silent router, the one that's turned off, and the interface
+		t.Errorf("there are %d groups: %v", n, got.GetUnwatched())
+	}
+
+	f.heard("acme", "east", 3*time.Minute)
+	if all := b.occupancy().GetUnwatched(); len(all) != 1 || all[0].GetCount() != 65 || !all[0].GetRanges()[0].GetNotWatched().GetWatchers()[0].GetOffline() {
+		t.Errorf("an eye that's offline has %v", all)
 	}
 }

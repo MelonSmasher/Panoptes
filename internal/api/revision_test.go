@@ -97,6 +97,7 @@ func TestEverySettingIsInItsRevision(t *testing.T) {
 		"UpdateEye":                  "name site_id routed_address_space_id routed_packets_per_second", // listEyes
 		"UpdateWorker":               "name address_space_ids sites",                                   // listWorkers
 		"UpdateSnmpLogin":            "name access short_passphrases_accepted",                         // listLogins, which has snmp_logins.revision for the secret
+		"UpdateSingleSnmpLogin":      "name access",                                                    // listSingleLogins, which has single_snmp_logins.revision for the secret
 		"UpdateManagementNetwork":    "settings",                                                       // listManagementNetworks
 		"UpdateInfrastructureDevice": "settings access",                                                // listInfrastructure, which has the sealed own credentials and VRF strings
 	} {

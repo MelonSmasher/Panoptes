@@ -20,11 +20,11 @@ test("how long a port has been like that, and that it can be longer if nobody sa
 test("free on the switch's word alone, for as long as somebody asks about", () => {
   const since = { after: ago(200.01), by: ago(200) };
   const port = (watched: number, more = {}) => ({ state: "down" as const, since, watchedSince: ago(watched), ...more });
-  expect(onlyItsWord(port(30), 0, now)).toBe(" for 6 months, says the switch");
+  expect(onlyItsWord(port(30), 0, now)).toBe(" for 6 months");
   // Somebody has watched it for all of the 90 days, and only what's before that is its word.
   expect(onlyItsWord(port(100), 90, now)).toBeUndefined();
-  expect(onlyItsWord(port(80), 90, now)).toBe(" for 6 months, says the switch");
-  expect(onlyItsWord(port(100), 0, now)).toBe(" for 6 months, says the switch");
+  expect(onlyItsWord(port(80), 90, now)).toBe(" for 6 months");
+  expect(onlyItsWord(port(100), 0, now)).toBe(" for 6 months");
   expect(onlyItsWord(port(300), 0, now)).toBeUndefined();
   // Seen since the first reading.
   expect(onlyItsWord(port(200, { since: { by: ago(200) } }), 0, now)).toBeUndefined();

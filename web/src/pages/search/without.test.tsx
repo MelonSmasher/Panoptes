@@ -56,7 +56,7 @@ test("pointing at an address doesn't ask the index who has it", async () => {
 
 test("a new one leads through the first steps, and doesn't promise a search", async () => {
   const { refuse, calls } = noIndex();
-  renderSearch("/", { ...calls, occupancy: async () => ({ ranges: [], more: 0, offline: [] }) }, without());
+  renderSearch("/", { ...calls, occupancy: async () => ({ ranges: [], more: 0, offline: [], unwatched: [] }) }, without());
   await screen.findByRole("heading", { level: 1, name: "Nothing to see yet" });
   expect(screen.getByRole("heading", { level: 2, name: /^Name the place/ })).toBeTruthy();
   noSearch();
@@ -66,7 +66,7 @@ test("a new one leads through the first steps, and doesn't promise a search", as
 test("somebody who can't change the settings hears that there are no devices yet, also if there's a range", async () => {
   const { ranges } = await createSampleApi().occupancy();
   const { calls } = noIndex();
-  renderSearch("/", { ...calls, occupancy: async () => ({ ranges: [{ ...ranges[0]!, inUse: 0, gone: 0 }], more: 0, offline: [] }) }, without("viewer"));
+  renderSearch("/", { ...calls, occupancy: async () => ({ ranges: [{ ...ranges[0]!, inUse: 0, gone: 0 }], more: 0, offline: [], unwatched: [] }) }, without("viewer"));
   await screen.findByRole("heading", { name: "No devices yet" });
   noSearch();
 });

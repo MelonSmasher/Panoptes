@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { visible } from "../text/untrusted";
 import "./face.css";
 
 export interface FacePort {
@@ -118,5 +117,5 @@ export function frontsOf(ports: Parameters<typeof frontOf>[0]): Front[] {
   return [...members.values()].map((own) => frontOf(own)).filter((front) => front.ports.length + front.uplinks.length > 0);
 }
 
-/** The last number in a port's name, which is what's printed next to the socket. */
-export const socketOf = (port: string): string => /\d+$/.exec(port)?.[0] ?? visible(port);
+/** The last number in a port's name, which is what's printed next to the socket. One without a number, such as Management, has none. */
+export const socketOf = (port: string): string => /\d+$/.exec(port)?.[0] ?? "";

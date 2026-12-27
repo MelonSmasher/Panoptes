@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 )
 
@@ -39,7 +41,7 @@ func TestIntegrationSwitchInBetween(t *testing.T) {
 			}
 		}
 		var err error
-		if s.sites, err = connectedSites(t.Context(), f.pool, "acme", site); err != nil {
+		if s.sites, _, _, err = connectedSites(t.Context(), f.pool, "acme", site, noon); err != nil {
 			t.Fatal(err)
 		}
 		return s
@@ -59,22 +61,52 @@ func TestIntegrationSwitchInBetween(t *testing.T) {
 	const north, south = "d-edge 0/10 - u Te1/0/5 lldp x1", "d-core Gi22 - u Te2/0/14 lldp x1"
 	want("only one hears it", "hq", north, "", "hq")
 	hears("core", "Gi22", "Te2/0/14")
-	want("both hear it", "hq", north+"; "+south, "", "hq")
-	want("from the other site", "south", south+"; "+north, "", "south")
+	want("both hear it", "hq", north+"; "+south, "", "hq", "south")
+	want("from the other site", "south", south+"; "+north, "", "south", "hq")
 
-	// What's cut off doesn't go by it: a pull stays at the site, and finds the switch by what the map calls it.
-	id := ""
-	for _, n := range call(t, b.topology().GetTopology, &apiv1.GetTopologyRequest{SiteId: "hq"}).GetNodes() {
-		if strings.HasPrefix(n.GetNodeId(), "u-") {
-			id = n.GetNodeId()
-		}
-	}
+	// A pull goes on through it, and finds the switch by what the map calls it. That can come from an address that only the other site hears.
 	f.exec(`UPDATE infrastructure_interfaces SET oper_status = 'up' WHERE org_id = 'acme' AND name = '0/10'`)
-	for _, m := range call(t, b.topology().WhatIfPulled, &apiv1.WhatIfPulledRequest{SiteId: "hq", NodeId: "d-edge", Port: "0/10", OtherNodeId: id, OtherPort: "Te1/0/5"}).GetBehind() {
-		if m.GetNodeId() == "d-core" {
-			t.Errorf("a pull says of the other site: %v", m)
+	pull := func(what string) {
+		t.Helper()
+		id := ""
+		for _, n := range call(t, b.topology().GetTopology, &apiv1.GetTopologyRequest{SiteId: "hq"}).GetNodes() {
+			if strings.HasPrefix(n.GetNodeId(), "u-") {
+				id = n.GetNodeId()
+			}
+		}
+		for _, req := range []*apiv1.WhatIfPulledRequest{{SiteId: "hq", NodeId: id}, {SiteId: "hq", NodeId: "d-edge", Port: "0/10", OtherNodeId: id, OtherPort: "Te1/0/5"}} {
+			if _, err := b.topology().WhatIfPulled(t.Context(), connect.NewRequest(req)); err != nil {
+				t.Errorf("%s: pulling %v: %v", what, req, err)
+			}
 		}
 	}
+	pull("both only hear its MAC address")
+	for _, address := range []string{"192.0.2.78", "2001:db8::78"} {
+		f.exec(`UPDATE infrastructure_neighbors SET addresses = ARRAY[$1::inet] WHERE org_id = 'acme' AND port = 'Gi22'`, address)
+		pull("the other site hears " + address)
+	}
+	f.exec(`INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, mac, addresses, first_seen, last_seen, current)
+		VALUES ('acme', 'core', 'Gi22', 'cdp', 'far', '14', '00:04:96:00:53:10', '{192.0.2.3}', $1, $1, true)`, noon)
+	pull("the other site also hears it without a name")
+	f.exec(`DELETE FROM infrastructure_neighbors WHERE org_id = 'acme' AND protocol = 'cdp' AND port = 'Gi22' AND neighbor = 'far'`)
+	f.exec(`UPDATE infrastructure_neighbors SET addresses = '{}' WHERE org_id = 'acme' AND port = 'Gi22'`)
+
+	// Five sites are read at most, the nearest first.
+	for _, site := range []string{"s3", "s4", "s5", "s6", "s7"} {
+		f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', $1, $1, 'lan')`, site)
+		f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id)
+			VALUES ('acme', $1, $1, ('203.0.113.' || right($1, 1))::inet, $1, 'lan', 'east')`, site)
+	}
+	f.exec(`INSERT INTO infrastructure_neighbors (org_id, infrastructure_device_id, port, protocol, neighbor, remote_port, system_name, capabilities, first_seen, last_seen, current, remote_device_id, remote_interface)
+		SELECT 'acme', a, '1', 'lldp', b, '2', b, '{bridge}', $1, $1, true, b, '2' FROM (VALUES ('core', 's3'), ('s3', 's4'), ('s4', 's5'), ('s5', 's6'), ('s6', 's7')) x (a, b)`, noon)
+	if sites, _, more, err := connectedSites(t.Context(), f.pool, "acme", "hq", noon); err != nil || !more || !slices.Equal(sites, []string{"hq", "south", "s3", "s4", "s5"}) {
+		t.Errorf("of seven sites, it reads %v, %v, %v", sites, more, err)
+	}
+	if got := call(t, b.topology().WhatIfPulled, &apiv1.WhatIfPulledRequest{SiteId: "hq", NodeId: "d-edge"}); got.GetSitesRead() != 5 {
+		t.Errorf("it says that it looked at %d sites", got.GetSitesRead())
+	}
+	f.exec(`DELETE FROM infrastructure_neighbors WHERE org_id = 'acme' AND remote_device_id IS NOT NULL`)
+	f.exec(`DELETE FROM infrastructure_devices WHERE org_id = 'acme' AND site_id LIKE 's_'`)
 
 	// An eye can be the one that hears it here. It remembers for a month, and the map only believes the last two hours.
 	f.exec(`UPDATE infrastructure_neighbors SET current = false WHERE org_id = 'acme' AND port = '0/10'`)
@@ -90,6 +122,9 @@ func TestIntegrationSwitchInBetween(t *testing.T) {
 	if s := hear(noon.Add(-7 * 24 * time.Hour)); strings.Contains(s, "d-core") {
 		t.Errorf("an eye heard it a week ago, and there's %s", s)
 	}
+	if s := look("hq"); !slices.Equal(s.sites, []string{"hq"}) {
+		t.Errorf("an eye heard it a week ago, and a pull goes on to %v", s.sites)
+	}
 	f.exec(`DELETE FROM eye_neighbors WHERE org_id = 'acme'`)
 	f.exec(`UPDATE infrastructure_neighbors SET current = true WHERE org_id = 'acme' AND port = '0/10'`)
 
@@ -99,36 +134,36 @@ func TestIntegrationSwitchInBetween(t *testing.T) {
 	f.exec(`UPDATE infrastructure_neighbors SET addresses = '{192.0.2.77}' WHERE system_name = 'SW_FAR_01.far.example'`)
 	f.bind("acme", "laptop", "lan", "192.0.2.77", noon, "", noon)
 	f.exec(`UPDATE bindings SET mac = '00:03:93:00:53:01' WHERE org_id = 'acme' AND device_id = 'laptop'`)
-	want("a laptop at its address", "hq", north+"; "+south, "", "hq")
+	want("a laptop at its address", "hq", north+"; "+south, "", "hq", "south")
 	f.exec(`UPDATE bindings SET mac = '00:04:96:00:53:20', device_id = 'far-dev' WHERE org_id = 'acme' AND device_id = 'laptop'`)
-	want("by its address", "hq", north+"; "+south, "far-dev", "hq")
+	want("by its address", "hq", north+"; "+south, "far-dev", "hq", "south")
 	f.exec(`UPDATE bindings SET contested = true WHERE org_id = 'acme' AND device_id = 'far-dev'`)
-	want("two claim the address", "hq", north+"; "+south, "", "hq")
+	want("two claim the address", "hq", north+"; "+south, "", "hq", "south")
 	f.exec(`UPDATE bindings SET contested = false WHERE org_id = 'acme' AND device_id = 'far-dev'`)
 	// One that's hidden has the MAC address, and is in nobody's way.
 	f.device("acme", "old", "retired")
 	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '00:04:96:00:53:10', 'old')`)
-	want("a hidden device has the MAC address", "hq", north+"; "+south, "far-dev", "hq")
+	want("a hidden device has the MAC address", "hq", north+"; "+south, "far-dev", "hq", "south")
 	f.exec(`DELETE FROM device_macs WHERE org_id = 'acme' AND device_id = 'old'`)
 	// Gear that's read says itself who it is.
 	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id, device_id)
 		VALUES ('acme', 'read', 'sw-read', '192.0.2.99', 'south', 'lan', 'east', 'far-dev')`)
-	want("gear that's read", "hq", north+"; "+south, "", "hq")
+	want("gear that's read", "hq", north+"; "+south, "", "hq", "south")
 	f.exec(`DELETE FROM infrastructure_devices WHERE org_id = 'acme' AND infrastructure_device_id = 'read'`)
 	// It announces another address on each side, and that one is a device by itself. Each side leads to its own.
 	f.device("acme", "far-dev-2", "active")
 	f.exec(`UPDATE infrastructure_neighbors SET addresses = '{192.0.2.78}' WHERE org_id = 'acme' AND port = 'Gi22'`)
 	f.bind("acme", "far-dev-2", "lan", "192.0.2.78", noon, "", noon)
 	f.exec(`UPDATE bindings SET mac = '00:04:96:00:53:21' WHERE org_id = 'acme' AND device_id = 'far-dev-2'`)
-	want("with an address on each side", "hq", north+"; "+south, "far-dev", "hq")
+	want("with an address on each side", "hq", north+"; "+south, "far-dev", "hq", "south")
 	if s := look("south"); s.device != "far-dev-2" {
 		t.Errorf("from the other side, it's %s", s.device)
 	}
 	f.exec(`DELETE FROM bindings WHERE org_id = 'acme' AND device_id = 'far-dev-2'`)
 	f.exec(`DELETE FROM bindings WHERE org_id = 'acme' AND device_id = 'far-dev'`)
-	want("not there any more", "hq", north+"; "+south, "", "hq")
+	want("not there any more", "hq", north+"; "+south, "", "hq", "south")
 	f.exec(`INSERT INTO device_macs (org_id, mac, device_id) VALUES ('acme', '00:04:96:00:53:10', 'far-dev')`)
-	want("by its MAC address", "hq", north+"; "+south, "far-dev", "hq")
+	want("by its MAC address", "hq", north+"; "+south, "far-dev", "hq", "south")
 
 	f.exec(`DELETE FROM device_macs WHERE org_id = 'acme' AND device_id = 'far-dev'`)
 

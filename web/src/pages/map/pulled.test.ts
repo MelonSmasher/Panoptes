@@ -78,6 +78,38 @@ const cases: [what: string, of: Partial<Pulled>, says: string[]][] = [
     "sw-b is tagged critical.",
     "No active way to a gateway is known for sw-b even now.",
   ]],
+  ["devices behind a switch in between that nobody reads", {
+    atLeast: true, unknown: [{ reason: "between", network: "192.0.2.0/24", devices: 7, notRead: "sw-far" }],
+    behind: [{ ...machine, name: "core-south", wayUnknown: true, notRead: "sw-far" }, { ...machine, name: "sw-far", read: false, wayUnknown: true, notRead: "sw-far" }],
+    eyes: [{ name: "eye-south", unknown: true, networks: ["192.0.2.0/24"], switches: [], notRead: "sw-far" }],
+  }, [
+    "7 devices may lose their way to a gateway.",
+    "For 7 devices in 192.0.2.0/24, it isn't known whether sw-far has another way.",
+    "core-south and eye-south may be cut off too.",
+  ]],
+  ["others behind it, with somebody who's cut off for sure", {
+    devices: 3, atLeast: true, behind: [{ ...machine, name: "core-south", wayUnknown: true, notRead: "sw-far" }],
+    eyes: [{ name: "eye-south", unknown: true, networks: [], switches: [], notRead: "sw-far" }],
+  }, [
+    "At least 3 devices would be cut off from their gateway.",
+    "core-south and eye-south may be cut off too, if sw-far has no other way.",
+  ]],
+  ["a switch and an eye behind it, without a device", {
+    behind: [{ ...machine, name: "core-south", wayUnknown: true, notRead: "sw-far" }, { ...machine, name: "sw-far", read: false, wayUnknown: true, notRead: "sw-far" }],
+    eyes: [{ name: "eye-south", unknown: true, networks: [], switches: [], notRead: "sw-far" }],
+  }, [
+    "core-south and sw-far may be cut off.",
+    "It isn't known whether sw-far has another way.",
+    "eye-south may be cut off too.",
+  ]],
+  ["more sites than are looked at", { devices: 3, atLeast: true, sitesRead: 5 }, [
+    "At least 3 devices would be cut off from their gateway.",
+    "Only 5 sites were looked at.",
+  ]],
+  ["a switch behind it, without a device", { behind: [{ ...machine, name: "core-south", wayUnknown: true, notRead: "sw-far" }] }, [
+    "core-south may be cut off.",
+    "It isn't known whether sw-far has another way.",
+  ]],
   ["maybe another way", { maybeAnotherWay: 7, ways: [{ ...way, workedOut: true }] }, [
     "7 devices depend on another way.",
     "There's maybe another way for 7 devices, through Te1/2 of sw-b to sw-c.",

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -77,9 +76,11 @@ func (r *listedRange) readSaid(ctx context.Context, tx pgx.Tx, orgID string) err
 				of(ip).dhcp = true
 			}
 		}
-		part.Revision = revisionOf(firsts, lasts)
 		r.dhcpPart = part
 	}
+	// A range can get another address space or network, and then the same words are about something else.
+	r.dhcpRevision = revisionOf(r.space.id, r.net, r.dhcpPart != nil, firsts, lasts)
+	part.Revision = r.dhcpRevision
 
 	rows, _ = tx.Query(ctx, `SELECT ip, let_go_at FROM addresses_let_go WHERE org_id = $1 AND address_space_id = $2 AND ip BETWEEN $3 AND $4`, orgID, r.space.id, r.net.Addr(), lastOf(r.net))
 	var ip netip.Addr
@@ -113,8 +114,9 @@ func (r *listedRange) dhcpHeard() *apiv1.AddressSpan {
 // space meanwhile.
 func (s *Server) changeRange(ctx context.Context, id string, fn func(tx pgx.Tx, r *listedRange) error) error {
 	orgID := caller(ctx).orgID
-	r := &listedRange{id: id, signs: map[netip.Addr]*signsOf{}, now: s.now(), window: s.cfg.WindowDays}
-	return s.write(ctx, func(tx pgx.Tx) error {
+	// Whoever moves the range to another address space takes the settings first, too. So it's still in the one that's locked here.
+	return s.change(ctx, orgID, func(tx pgx.Tx) error {
+		r := &listedRange{id: id, signs: map[netip.Addr]*signsOf{}, now: s.now(), window: s.cfg.WindowDays}
 		if _, err := tx.Exec(ctx, `SELECT FROM address_spaces a JOIN ranges r USING (org_id, address_space_id) WHERE r.org_id = $1 AND r.range_id = $2 FOR UPDATE OF a`, orgID, id); err != nil {
 			return fmt.Errorf("changing what's said about a range: %w", err)
 		}
@@ -227,7 +229,7 @@ func (s addressService) SetDhcpPart(ctx context.Context, req *connect.Request[ap
 		return nil, refuse(connect.CodeInvalidArgument, "say up to %d parts, or none", mostSpans)
 	}
 	err := s.changeRange(ctx, req.Msg.GetRangeId(), func(tx pgx.Tx, r *listedRange) error {
-		if err := unchanged(req.Msg.GetRevision(), cmp.Or(r.dhcpPart.GetRevision(), noneYet)); err != nil {
+		if err := unchanged(req.Msg.GetRevision(), r.dhcpRevision); err != nil {
 			return err
 		}
 		type pair struct{ first, last netip.Addr }

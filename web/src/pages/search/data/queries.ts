@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { isChanged } from "../../../api/errors";
+import { refreshed } from "../../../api/refreshed";
 import { termFor } from "../query/build";
 import { indexFilters, type FilterIndex } from "../query/Highlighted";
 import { useSearchApi } from "./context";
@@ -131,9 +132,7 @@ export function useSavedChange<Args extends unknown[], Result>(change: (api: Sea
   const { mutateAsync } = useMutation({
     mutationFn: (args: Args) => change(api, ...args),
     onSuccess: () => queries.invalidateQueries({ queryKey: ["saved"] }),
-    onError: (err) => {
-      if (isChanged(err)) void queries.invalidateQueries({ queryKey: ["saved"] });
-    },
+    onError: (err) => (isChanged(err) ? refreshed(queries.invalidateQueries({ queryKey: ["saved"] })) : undefined),
   });
   return (...args: Args): Promise<Result> => mutateAsync(args);
 }

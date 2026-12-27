@@ -1,6 +1,7 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { isChanged } from "../../../api/errors";
 import { defineSource } from "../../../api/source";
+import { refreshed } from "../../../api/refreshed";
 import { sampled, sampleIsFull, sampleIsNew, sampleTriesEveryPort } from "../../../auth/sample";
 import { searchApiFor } from "../../search/data/context";
 import { createSampleMonitor } from "./sample";
@@ -63,9 +64,7 @@ export function useMonitorChange<Args extends unknown[], Result>(change: (api: M
     mutationFn: (args: Args) => change(api, ...args),
     onSuccess: () => queries.invalidateQueries({ predicate: ({ queryKey: [area, part] }) => area === "monitor" && part !== "events" }),
     // Refresh so pressing Cancel and Edit opens the other person's version.
-    onError: (err) => {
-      if (isChanged(err)) void queries.invalidateQueries({ predicate: ({ queryKey: [area, part] }) => area === "monitor" && part !== "events" });
-    },
+    onError: (err) => (isChanged(err) ? refreshed(queries.invalidateQueries({ predicate: ({ queryKey: [area, part] }) => area === "monitor" && part !== "events" })) : undefined),
   });
   return (...args: Args): Promise<Result> => mutateAsync(args);
 }

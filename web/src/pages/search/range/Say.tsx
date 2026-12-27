@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FocusEvent } from "react";
 import { isChanged } from "../../../api/errors";
+import { refreshed } from "../../../api/refreshed";
 import { Choice, CodeField, LinesField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { Mistake } from "../../../parts/useSubmit";
@@ -18,9 +19,7 @@ export function useSaid<Args extends unknown[], Result>(change: (api: SearchApi,
   const { mutateAsync } = useMutation({
     mutationFn: (args: Args) => change(api, ...args),
     onSuccess: () => queries.invalidateQueries({ queryKey: ["range"] }),
-    onError: (err) => {
-      if (isChanged(err)) void queries.invalidateQueries({ queryKey: ["range"] });
-    },
+    onError: (err) => (isChanged(err) ? refreshed(queries.invalidateQueries({ queryKey: ["range"] })) : undefined),
   });
   return (...args: Args) => mutateAsync(args);
 }
@@ -87,14 +86,17 @@ function InDns({ rangeId, ip }: { rangeId: string; ip: string }) {
 type Kind = "some" | "none" | "unknown";
 
 /** Says which part DHCP gives out. */
-export function DhcpPart({ rangeId, data: { cidr, dhcpPart, dhcpHeard }, close, done }: { rangeId: string; data: RangeAddresses; close(): void; done(message: string): void }) {
+export function DhcpPart({ rangeId, data, close, done }: { rangeId: string; data: RangeAddresses; close(): void; done(message: string): void }) {
   const set = useSaid((api, spans?: Span[], revision?: string) => api.setDhcpPart(rangeId, spans, revision));
   const api = useSearchApi();
-  const opened = useOpened<{ revision?: string; spans?: Span[] }>(
-    { revision: "none", ...dhcpPart },
-    async () => ({ revision: "none", ...(await api.rangeAddresses(rangeId)).dhcpPart }),
-    ({ spans }) => [{ label: "DHCP", value: !spans ? "Nobody has said" : spans.length > 0 ? spans.map(spanText).join("\n") : "There's none here" }],
-  );
+  const about = ({ cidr, space, dhcpPart, dhcpRevision }: RangeAddresses) => ({ revision: dhcpRevision, cidr, space: space.name, spans: dhcpPart?.spans });
+  const opened = useOpened(about(data), async () => about(await api.rangeAddresses(rangeId)), ({ cidr, space, spans }) => [
+    { label: "Network", value: cidr },
+    { label: "Address space", value: space },
+    { label: "DHCP", value: !spans ? "Nobody has said" : spans.length > 0 ? spans.map(spanText).join("\n") : "There's none here" },
+  ]);
+  const { dhcpPart, dhcpHeard } = data;
+  const { cidr } = opened.shown();
   const [kind, setKind] = useState<Kind>(dhcpPart ? (dhcpPart.spans.length > 0 ? "some" : "none") : "some");
   return (
     <Form

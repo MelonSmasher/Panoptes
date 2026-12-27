@@ -1,16 +1,16 @@
 import { expect, test } from "vitest";
 import type { Event } from "../../monitor/data/types";
 import { createSampleApi } from "../data/sample";
-import type { RangeOccupancy } from "../data/occupancy";
 import type { Device, Hit } from "../data/types";
 import type { MonitorApi } from "../../monitor/data/types";
+import type { Unwatched, Watcher } from "../data/watching";
 import { allEvents, itemsOf, toCheck, type Found } from "./look";
 
 const now = Date.now();
 const at = (hours: number) => new Date(now - hours * 3_600_000);
 const event = (hours: number, type: string, more: Partial<Event> = {}): Event => ({ id: `${type} ${hours}`, type, at: at(hours), baseline: false, ...more });
 const on = (id: string, name = id) => ({ device: { id, name } });
-const nothing = { exploited: [], exploitedCount: 0, expired: [], events: [], devices: new Map<string, Device>(), ranges: [], offline: [] };
+const nothing = { exploited: [], exploitedCount: 0, expired: [], events: [], devices: new Map<string, Device>(), unwatched: [], offline: [] };
 
 const [tank, bench] = await Promise.all(["dev_02", "dev_0e"].map((id) => createSampleApi().device(id)));
 const benchSpace = bench!.bindings.find((b) => b.ip === "192.0.2.52")!.space;
@@ -32,24 +32,65 @@ test("an exploited vulnerability comes first, by name for one device, and as a s
   expect(itemsOf({ ...nothing, exploited: [named("nas")], exploitedCount: 1, events })[0]!.at).toEqual(at(9));
 });
 
-const range = (cidr: string, ...watchers: [string, boolean][]) => ({ id: cidr, cidr, site: named("Lab"), notWatched: watchers.length > 0 ? { since: at(200), watchers: watchers.map(([name, offline]) => ({ who: named(name), offline })) } : undefined }) as unknown as RangeOccupancy;
+const eye = (name: string, more: Partial<Watcher> = {}): Watcher => ({ who: named(name), offline: false, ...more });
+/** Networks that nobody is looking at for the same reason. */
+const missed = (cidrs: string[], ...watchers: Watcher[]): Unwatched => ({ count: cidrs.length, since: at(200), ranges: cidrs.map((cidr) => ({ id: cidr, cidr, site: named("Lab"), notWatched: { since: at(200), watchers } })) });
+const down = { offline: true };
 const off = (name: string, hours = 200) => ({ eye: named(name), site: named("lab"), since: at(hours) });
 
 test("an eye that's offline stays, however long ago that was, and says what nobody is watching", () => {
   expect(itemsOf({ ...nothing, offline: [off("north")] })[0]!.at).toEqual(at(200)); // events only go back a week
   expect(words({ offline: [off("north")] })).toEqual(["north: Is offline > /settings/eyes"]); // another one looks there too
-  const missed = [range("192.0.2.0/24", ["north", true]), range("198.51.100.0/24", ["north", true], ["south", true]), range("203.0.113.0/24")];
-  expect(words({ offline: [off("north")], ranges: missed.slice(0, 1) })).toEqual(["!north: Is offline, so nobody is watching 192.0.2.0/24 at Lab > /settings/eyes"]);
-  expect(words({ offline: [off("north"), off("south")], ranges: missed })).toEqual([
-    "!north: Is offline, so nobody is watching 2 ranges > /settings/eyes",
+  const both = missed(["198.51.100.0/24"], eye("north", down), eye("south", down));
+  const one = missed(["192.0.2.0/24"], eye("north", down));
+  expect(words({ offline: [off("north")], unwatched: [one] })).toEqual(["!north: Is offline, so nobody is watching 192.0.2.0/24 at Lab > /settings/eyes"]);
+  expect(words({ offline: [off("north"), off("south")], unwatched: [one, both] })).toEqual([
+    "!north: Is offline, so nobody is watching 2 networks > /settings/eyes",
     "!south: Is offline, so nobody is watching 198.51.100.0/24 at Lab > /settings/eyes",
   ]);
   const many = ["a", "b", "c", "d"];
-  expect(words({ offline: many.map((n) => off(n)), ranges: many.map((n) => range(`${n}/24`, [n, true])) })).toEqual(["!4 eyes: Are offline, so nobody is watching 4 ranges > /settings/eyes"]);
+  expect(words({ offline: many.map((n) => off(n)), unwatched: many.map((n) => missed([`${n}/24`], eye(n, down))) })).toEqual(["!4 eyes: Are offline, so nobody is watching 4 networks > /settings/eyes"]);
 });
 
-test("a range that its eye can't reach is there too", () => {
-  expect(words({ ranges: [range("203.0.113.0/25", ["west", false])] })).toEqual(["!203.0.113.0/25: Isn't watched, because west can't look there > /settings/ranges"]);
+test.each<[Partial<Watcher>, one: string, many: string]>([
+  [{ why: "router", address: "192.0.2.1" }, "its router 192.0.2.1 doesn't answer west", "their router 192.0.2.1 doesn't answer west"],
+  [{ why: "silent", address: "192.0.2.9" }, "192.0.2.9 doesn't answer west", "192.0.2.9 doesn't answer west"],
+  [{ why: "fewer" }, "most devices there don't answer west any more", "most devices there don't answer west any more"],
+  [{ why: "no_route" }, "the host of west has no usable route there", "the host of west has no usable route there"],
+  [{ why: "interface" }, "the host of west isn't on that network", "the host of west isn't on those networks"],
+  [{ why: "guard" }, "the firewall guard on the host of west isn't in place", "the firewall guard on the host of west isn't in place"],
+  [{ why: "not_allowed" }, "the firewall guard on the host of west doesn't let it look there", "the firewall guard on the host of west doesn't let it look there"],
+  [{ why: "time" }, "a look there takes west too long", "a look there takes west too long"],
+  [{ why: "turned_off" }, "its sweeps are turned off", "their sweeps are turned off"],
+  [{}, "west can't look there", "west can't look there"],
+])("a network that its eye can't reach says why: %j", (why, one, many) => {
+  expect(words({ unwatched: [missed(["203.0.113.0/25"], eye("west", why))] })).toEqual([`!203.0.113.0/25: Isn't watched: ${one} > /settings/ranges`]);
+  expect(words({ unwatched: [missed(["203.0.113.0/25", "192.0.2.0/24", "198.51.100.0/24"], eye("west", why))] })).toEqual([`!3 networks: Aren't watched: ${many} > /settings/ranges`]);
+});
+
+test("many networks with the same reason are one line, from three on, and each keeps its router", () => {
+  const behind = (n: number, count = n): Unwatched => {
+    const ranges = Array.from({ length: n }, (_, i) => ({ id: `r${i}`, cidr: `10.0.${i}.0/${i === 0 ? 8 : 24}`, site: named("Lab"), notWatched: { since: at(1), watchers: [eye("west", { why: "router", address: `10.0.${i}.1` })] } }));
+    return { count, since: at(2), ranges };
+  };
+  expect(words({ unwatched: [behind(2)] })).toEqual([0, 1].map((i) => `!10.0.${i}.0/${i === 0 ? 8 : 24}: Isn't watched: its router 10.0.${i}.1 doesn't answer west > /settings/ranges`));
+  const [item, ...others] = itemsOf({ ...nothing, unwatched: [behind(27)] });
+  expect(others).toEqual([]);
+  expect(item).toMatchObject({ urgent: true, who: "27 networks", what: "Aren't watched: their routers don't answer west", at: at(2) });
+  expect(item!.networks).toHaveLength(27);
+  // One that's too large for a page of its own leads to the settings.
+  expect(item!.networks!.slice(0, 2)).toEqual([{ id: "r0", cidr: "10.0.0.0/8", more: "router 10.0.0.1", to: "/settings/ranges" }, { id: "r1", cidr: "10.0.1.0/24", more: "router 10.0.1.1", to: "/range/r1" }]);
+  const typed = behind(3);
+  typed.ranges.forEach((r) => r.notWatched.watchers.forEach((w) => (w.why = "silent")));
+  const [entered] = itemsOf({ ...nothing, unwatched: [typed] });
+  expect(entered).toMatchObject({ what: "Aren't watched: the addresses that have to answer first don't answer west" });
+  expect(entered!.networks![1]!.more).toBe("10.0.1.1");
+  // The server doesn't list all of very many, but it says how many there are.
+  expect(itemsOf({ ...nothing, unwatched: [behind(50, 1_200)] })[0]!.who).toBe("1,200 networks");
+  // Branches have the same addresses, so the site tells them apart.
+  const branches = behind(3);
+  branches.ranges = branches.ranges.map((r, i) => ({ ...r, cidr: "192.0.2.0/24", site: named(`Branch ${i}`) }));
+  expect(itemsOf({ ...nothing, unwatched: [branches] })[0]!.networks![1]!.more).toBe("Branch 1, router 10.0.1.1");
 });
 
 test("that alerts reach nobody comes before everything else", () => {
@@ -154,7 +195,7 @@ test("an expired certificate says since when, and comes after what's urgent", ()
   const old: Hit = { ...hit("nas"), services: [{ service: { ...service, certificate: { ...service.certificate!, expired: true, expires } }, matched: true, marks: [] }] };
   const [item] = itemsOf({ ...nothing, expired: [old] });
   expect(item).toMatchObject({ who: "nas", what: "Its certificate on port 8443 has expired", at: expires, to: "/device/nas/services", urgent: false });
-  const many = itemsOf({ ...nothing, expired: Array.from({ length: 20 }, (_, i) => ({ ...old, id: `d${i}` })), offline: [off("north")], ranges: [range("192.0.2.0/24", ["north", true])] });
+  const many = itemsOf({ ...nothing, expired: Array.from({ length: 20 }, (_, i) => ({ ...old, id: `d${i}` })), offline: [off("north")], unwatched: [missed(["192.0.2.0/24"], eye("north", down))] });
   expect(many).toHaveLength(21); // the page says how many there are
   expect(many[0]!.who).toBe("north");
 });

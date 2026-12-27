@@ -34,12 +34,15 @@ func (s topologyService) WhatIfPulled(ctx context.Context, req *connect.Request[
 				return notFound(err, errNotOnMap, "looking for a switch")
 			}
 		}
-		sites, err := connectedSites(ctx, tx, orgID, msg.GetSiteId())
+		sites, also, more, err := connectedSites(ctx, tx, orgID, msg.GetSiteId(), s.now())
 		if err != nil {
 			return err
 		}
-		if in, err = loadPull(ctx, tx, orgID, sites, s.now()); err != nil {
+		if in, err = loadPull(ctx, tx, orgID, sites, also, s.now()); err != nil {
 			return err
+		}
+		if more {
+			in.sites = sites
 		}
 		if len(sites) == 1 || !strings.HasPrefix(msg.GetNodeId(), "u-") && !strings.HasPrefix(msg.GetOtherNodeId(), "u-") {
 			return nil
@@ -73,25 +76,42 @@ func notFound(err, what error, doing string) error {
 	return fmt.Errorf("%s: %w", doing, err)
 }
 
-// connectedSites returns a site, and all others that its cables lead to, however far.
-func connectedSites(ctx context.Context, q db.Querier, orgID, siteID string) ([]string, error) {
-	sites := []string{siteID}
-	for {
-		rows, _ := q.Query(ctx, wiredTo+` SELECT DISTINCT d.site_id FROM ids JOIN infrastructure_devices d ON d.org_id = $1 AND d.infrastructure_device_id = ids.id AND `+inventory.InService("d")+` ORDER BY 1`, orgID, sites)
+// maxPulledSites is how many sites are read for one pull. What's beyond that can only make an answer less certain.
+const maxPulledSites = 5
+
+// connectedSites returns a site, and the others that its cables lead to, the nearest first, also through a switch that nobody reads and that both hear.
+// also are the polled devices that hear one of those. more says that there are more sites than are read at once.
+func connectedSites(ctx context.Context, q db.Querier, orgID, siteID string, now time.Time) (sites, also []string, more bool, err error) {
+	sites = []string{siteID}
+	for next := sites; len(next) > 0; {
+		var hear []string
+		for _, id := range next {
+			ids, err := heardElsewhere(ctx, q, orgID, id, now)
+			if err != nil {
+				return nil, nil, false, err
+			}
+			hear = append(hear, ids...)
+		}
+		also = append(also, hear...)
+		rows, _ := q.Query(ctx, wiredTo+` SELECT DISTINCT d.site_id FROM (SELECT id FROM ids UNION SELECT unnest($3::text[])) ids
+			JOIN infrastructure_devices d ON d.org_id = $1 AND d.infrastructure_device_id = ids.id AND `+inventory.InService("d")+` ORDER BY 1`, orgID, next, hear)
 		found, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil {
-			return nil, fmt.Errorf("looking for connected sites: %w", err)
+			return nil, nil, false, fmt.Errorf("looking for connected sites: %w", err)
 		}
-		before := len(sites)
+		next = nil
 		for _, id := range found {
-			if !slices.Contains(sites, id) {
-				sites = append(sites, id)
+			switch {
+			case slices.Contains(sites, id):
+			case len(sites) == maxPulledSites:
+				more = true
+			default:
+				sites, next = append(sites, id), append(next, id)
 			}
 		}
-		if len(sites) == before {
-			return sites, nil
-		}
 	}
+	slices.Sort(also)
+	return sites, slices.Compact(also), more, nil
 }
 
 func wireAll(in *pullInput) *mapMaker {
@@ -99,27 +119,40 @@ func wireAll(in *pullInput) *mapMaker {
 	return wireMap(in.mapInput)
 }
 
-// sameNode finds a node of one map on another one, by the port that it's on.
+// sameNode finds a node of one map on another one: it's on the same port, and announces the same. There can be several on one port.
 func sameNode(small, large *mapMaker, id string) string {
-	if !strings.HasPrefix(id, "u-") || large.nodes[id] != nil {
+	if !strings.HasPrefix(id, "u-") {
 		return id
 	}
-	for _, l := range small.links {
+	n, best, most := small.nodes[id], id, 0
+	for _, key := range slices.Sorted(maps.Keys(small.links)) {
+		l := small.links[key]
 		if l.b.node != id {
 			continue
 		}
-		for _, o := range large.links {
-			if o.a == l.a && strings.HasPrefix(o.b.node, "u-") && len(o.now) > 0 {
-				return o.b.node
+		for _, other := range slices.Sorted(maps.Keys(large.links)) {
+			o := large.links[other]
+			if o.a != l.a || !strings.HasPrefix(o.b.node, "u-") || len(o.now) == 0 {
+				continue
+			}
+			is, fits := large.nodes[o.b.node], 1
+			if is.GetName() == n.GetName() {
+				fits += 2
+			}
+			if is.GetMac() == n.GetMac() {
+				fits += 4
+			}
+			if fits > most {
+				best, most = o.b.node, fits
 			}
 		}
 	}
-	return id
+	return best
 }
 
 // loadPull reads all that it takes to tell who would lose their connection.
-func loadPull(ctx context.Context, q db.Querier, orgID string, sites []string, now time.Time) (*pullInput, error) {
-	wiring, ids, err := loadWiring(ctx, q, orgID, sites, now)
+func loadPull(ctx context.Context, q db.Querier, orgID string, sites, also []string, now time.Time) (*pullInput, error) {
+	wiring, ids, err := loadWiring(ctx, q, orgID, sites, now, also...)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +165,7 @@ func loadPull(ctx context.Context, q db.Querier, orgID string, sites []string, n
 	}
 
 	rows, _ := q.Query(ctx, `
-		SELECT i.infrastructure_device_id, i.name, i.admin_status NOT IN ('up', '') OR i.oper_status NOT IN ('up', 'unknown', ''), coalesce(i.mlag_id, 0),
+		SELECT i.infrastructure_device_id, i.name, i.admin_status NOT IN ('up', '') OR i.oper_status NOT IN ('up', 'unknown', ''), coalesce(i.mlag_id, 0), i.physical,
 			i.tagged_vlans || i.untagged_vlans <> '{}', i.role = 'uplink', i.tagged_vlans || i.untagged_vlans || coalesce(i.pvid, 0)
 		FROM infrastructure_interfaces i WHERE i.org_id = $1 AND i.infrastructure_device_id = ANY ($2)`, orgID, ids)
 	var id, name string
@@ -140,7 +173,7 @@ func loadPull(ctx context.Context, q db.Querier, orgID string, sites []string, n
 	var vlans []int
 	var uplink bool
 	var listed []place // the uplinks that say which VLANs are on them
-	if _, err := pgx.ForEachRow(rows, []any{&id, &name, &state.down, &state.mlag, &state.read, &uplink, &vlans}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&id, &name, &state.down, &state.mlag, &state.physical, &state.read, &uplink, &vlans}, func() error {
 		s := state
 		s.vlans = map[int]bool{}
 		for _, v := range vlans {
@@ -304,17 +337,22 @@ func loadPlaceless(ctx context.Context, q db.Querier, orgID string, ids []string
 // core switch has everybody on each of its uplinks, so it only asks about ports that lack a VLAN that's in use.
 func loadHeardVLANs(ctx context.Context, q db.Querier, orgID string, uplinks []place, used map[int]bool, in *pullInput) error {
 	var devices, ports []string
+	lacking := map[int]bool{}
 	for _, p := range uplinks {
-		has := in.states[place{"d-" + p.node, p.port}].vlans
+		has, asks := in.states[place{"d-" + p.node, p.port}].vlans, false
 		for vlan := range used {
 			if vlan != 0 && !has[vlan] {
-				devices, ports = append(devices, p.node), append(ports, p.port)
-				break
+				asks, lacking[vlan] = true, true
 			}
 		}
+		if asks {
+			devices, ports = append(devices, p.node), append(ports, p.port)
+		}
 	}
+	// Nearly everybody is in a VLAN that all of these list. Leaving those out takes half a second where all took eight.
 	rows, _ := q.Query(ctx, `SELECT DISTINCT r.infrastructure_device_id, r.port, r.vlan FROM unnest($2::text[], $3::text[]) p (device, port)
-		JOIN forwarding_runs r ON r.org_id = $1 AND r.infrastructure_device_id = p.device AND r.port = p.port AND r.last_at IS NULL`, orgID, devices, ports)
+		JOIN forwarding_runs r ON r.org_id = $1 AND r.infrastructure_device_id = p.device AND r.port = p.port AND r.last_at IS NULL
+		WHERE r.vlan = ANY ($4::integer[])`, orgID, devices, ports, slices.Sorted(maps.Keys(lacking)))
 	var p place
 	var vlan int
 	if _, err := pgx.ForEachRow(rows, []any{&p.node, &p.port, &vlan}, func() error {

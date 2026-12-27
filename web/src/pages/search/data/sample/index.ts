@@ -130,6 +130,7 @@ export function createSampleApi(now = Date.now(), empty = false, full = false, e
         hits: result.found.slice(start, start + request.pageSize).map(({ device, match }) => hit(device, match, askedCves(result.read.parsed))),
         lastPage: Math.max(1, Math.ceil(result.found.length / request.pageSize)),
         onlyHolder: onlyHolder(result.read, result.found.map((f) => f.device)),
+        namedBy: result.found.length === 0 ? namedBy(result.read, ports) : undefined,
         exportLimit: 10_000,
         namesFirst: result.read.alternatives.some((way) => way.device.some((t) => t.filter.type === "plain" && !t.negated)),
       };
@@ -180,7 +181,7 @@ export function createSampleApi(now = Date.now(), empty = false, full = false, e
         visitors: fitting.filter((d) => d.visitorSince).length,
       };
     },
-    occupancy: async () => (empty ? { ranges: [], more: 0, offline: [] } : sampleOccupancy(devices, now)),
+    occupancy: async () => (empty ? { ranges: [], more: 0, offline: [], unwatched: [] } : sampleOccupancy(devices, now)),
     days: async (id) => sampleDays(find(id), now),
     document: async (id) => document(find(id)),
     async timeline(id, cursor = "0") {
@@ -231,6 +232,12 @@ function download(hits: Hit[], format: "csv" | "json", per: "device" | "service"
   const cell = (value: unknown) => `"${String(value).replace(/^[=+@-]/, "'$&").replaceAll('"', '""')}"`;
   const csv = [Object.keys(rows[0] ?? {}).join(","), ...rows.map((row) => Object.values(row).map(cell).join(","))].join("\r\n");
   return format === "json" ? `data:application/json,${encodeURIComponent(JSON.stringify(rows))}` : `data:text/csv,${encodeURIComponent(csv)}`;
+}
+
+/** The one switch that has the address in one of its VLANs. */
+function namedBy({ address }: SampleQuery, ports: Map<string, SwitchPorts>): string | undefined {
+  const all = [...ports].filter(([, of]) => address !== undefined && of.vlans.some((v) => v.addresses.some((a) => a.address.startsWith(`${address}/`))));
+  return all.length === 1 ? all[0]![0] : undefined;
 }
 
 function onlyHolder({ address }: SampleQuery, found: SampleDevice[]): string | undefined {

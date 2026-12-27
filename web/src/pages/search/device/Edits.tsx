@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 import { describeError, isChanged, isGone } from "../../../api/errors";
+import { refreshed } from "../../../api/refreshed";
 import { mayEdit } from "../../../auth/auth";
 import { useSession } from "../../../auth/SessionGate";
 import { Gone, useKept } from "../../../parts/Kept";
@@ -91,9 +92,7 @@ export function useSaving(device: Device) {
       for (const key of ["search", "count", "timeline", "document"]) void queries.invalidateQueries({ queryKey: [key] });
     },
     // Refresh so pressing Cancel and Edit opens the other person's version.
-    onError: (err: Error) => {
-      if (isChanged(err)) void queries.invalidateQueries({ queryKey: ["device"] });
-    },
+    onError: (err: Error) => (isChanged(err) ? refreshed(queries.invalidateQueries({ queryKey: ["device"] })) : undefined),
   };
 }
 

@@ -121,7 +121,7 @@ message DhcpPart {
   repeated AddressSpan spans = 1;
   Named by = 2;
   google.protobuf.Timestamp at = 3;
-  // What it is right now. Send it back with an update: that's ABORTED if somebody has changed the settings since.
+  // The same as ListRangeAddressesResponse.dhcp_revision.
   string revision = 4;
 }
 
@@ -158,6 +158,9 @@ message ListRangeAddressesResponse {
   bool relied_on_reach = 13;
   // True if an eye reaches this range through a router, so DHCP isn't overheard here.
   bool routed = 14;
+  // What's said about DHCP right now, also if nobody has said anything: with another network or address space, it's another one.
+  // Send it back with SetDhcpPart.
+  string dhcp_revision = 15;
 
   // Lack is something that has to be known before an address can look free.
   enum Lack {

@@ -205,7 +205,8 @@ test("a port that's free on its switch's word says so", async () => {
   const down = { state: "down" as const, since: { after: ago(200), by: ago(200) } };
   renderPorts("/ports?free=90", only({ ...down, watchedSince: ago(20) }, { ...down, name: "Gi2", watchedSince: ago(120) }));
   await heading(/free for at least 90 days$/);
-  expect(lines().map((line) => cells(line)[3])).toEqual(["Down for 6 months, says the switch", "Down for 6 months"]);
+  expect(lines().map((line) => cells(line)[3])).toEqual(["Down for 6 months", "Down for 6 months"]);
+  expect(lines().map((line) => line.querySelector(".portlist__state")!.getAttribute("title")!.endsWith(", says the switch"))).toEqual([true, false]);
 });
 
 test("a switch that has gone quiet says how its ports were, and nothing about now", async () => {

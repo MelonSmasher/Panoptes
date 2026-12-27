@@ -216,6 +216,9 @@ message SearchResponse {
   // The query has bare words, so whatever is called just that comes first, then what's called something that begins with
   // it, then the rest. Within each, and without this, it's the last seen first.
   bool names_first = 8;
+  // Set when the query was nothing but an IP address that nobody has now, and exactly one switch has it in the name of
+  // an interface. It's that switch. Nobody has been seen there, so it isn't among the hits for that.
+  string named_by_device_id = 9;
 }
 
 message ReportRequest {
@@ -288,9 +291,34 @@ message NotWatched {
   message Watcher {
     // An eye, or a switch or a router that an eye reads.
     Named who = 1;
-    // The eye hasn't been heard from for 2 minutes. Otherwise it's running, and can't collect: its page has
-    // the reason.
+    // The eye hasn't been heard from for 2 minutes. Otherwise it's running, and can't collect.
     bool offline = 2;
+    // Why it can't, if anybody knows.
+    Reason reason = 3;
+    // For REASON_ROUTER and REASON_SILENT: the address that doesn't answer.
+    string address = 4;
+  }
+
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    // The router of the network doesn't answer the eye, so it can't tell a network that's empty from one that it can't reach.
+    REASON_ROUTER = 1;
+    // Far fewer hosts answer than the last time.
+    REASON_FEWER = 2;
+    // The eye's host has no route there, or one that leads somewhere else.
+    REASON_NO_ROUTE = 3;
+    // The eye's host has no working interface on the network.
+    REASON_INTERFACE = 4;
+    // The firewall guard isn't in place on the eye's host.
+    REASON_GUARD = 5;
+    // It is, and it doesn't cover the interface on the network.
+    REASON_NOT_ALLOWED = 6;
+    // A look takes longer than it may.
+    REASON_TIME = 7;
+    // Somebody has turned the sweeps off, and there's no other way to look at a network behind a router.
+    REASON_TURNED_OFF = 8;
+    // As REASON_ROUTER, but nobody knows whether the address is a router's: somebody has entered it.
+    REASON_SILENT = 9;
   }
 }
 

@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { createSampleSettings } from "../data/sample";
@@ -138,4 +138,21 @@ test("if somebody else has added lists for two sites, switching back still warns
   await user.click(screen.getByRole("button", { name: "Save mine anyway" }));
   await screen.findByText("Added a list for Office.");
   expect(setCommonPorts.mock.calls.at(-1)).toEqual([office.id, { tcp: [2222], udp: expect.anything() }, "r1"]);
+});
+
+test("a list that somebody else has changed isn't taken away by whoever saw another one", async () => {
+  const user = userEvent.setup();
+  const sample = createSampleSettings();
+  let revision = "r1";
+  const network = async () => {
+    const all = await sample.network();
+    return { ...all, commonPorts: all.commonPorts.map((list) => ({ ...list, revision })) };
+  };
+  const resetCommonPorts = vi.fn(sample.resetCommonPorts);
+  const page = renderSettings("/settings/ports", { api: { ...sample, network, resetCommonPorts } });
+  await user.click(await screen.findByRole("button", { name: "Delete Lab" }));
+  revision = "r2";
+  await page.refresh();
+  await user.click(screen.getByRole("button", { name: "Delete the list" }));
+  await waitFor(() => expect(resetCommonPorts).toHaveBeenCalledWith("site_lab", "r1"));
 });

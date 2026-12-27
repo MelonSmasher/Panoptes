@@ -30,7 +30,7 @@ import { TagRuleService } from "../../../gen/panoptes/api/v1/tag_rule_pb";
 import { behind, connected, location, move, ownWifi, switchOnPort, switchPorts, waiting } from "./networkServer";
 import type { DayState } from "./occupancy";
 import { occupied } from "./occupancyServer";
-import { notWatched } from "./watching";
+import { notWatched, unwatched } from "./watching";
 import type { Contest, VirtualGateway } from "../parts/contest";
 import { addressServer } from "./addressServer";
 import { manyServer, together } from "./manyServer";
@@ -65,6 +65,7 @@ export function serverApi(transport: Transport): t.SearchApi {
         hits: found.hits.map(hit),
         lastPage: Math.max(1, found.lastPage),
         onlyHolder: found.onlyHolderDeviceId || undefined,
+        namedBy: found.namedByDeviceId || undefined,
         exportLimit: found.exportLimit,
         namesFirst: found.namesFirst,
       };
@@ -99,8 +100,8 @@ export function serverApi(transport: Transport): t.SearchApi {
       };
     },
     async occupancy(signal) {
-      const { ranges, moreRanges, offlineEyes } = await occupancy.listOccupancy({}, { signal });
-      return { ranges: ranges.map(occupied), more: moreRanges, offline: offlineEyes.map(({ eye, site, lastHeardAt }) => ({ eye: named(eye), site: named(site), since: date(lastHeardAt) })) };
+      const { ranges, moreRanges, offlineEyes, unwatched: missed } = await occupancy.listOccupancy({}, { signal });
+      return { ranges: ranges.map(occupied), more: moreRanges, unwatched: missed.map(unwatched), offline: offlineEyes.map(({ eye, site, lastHeardAt }) => ({ eye: named(eye), site: named(site), since: date(lastHeardAt) })) };
     },
     async days(deviceId, signal) {
       const { from, days } = await devices.getDeviceDays({ deviceId }, { signal });

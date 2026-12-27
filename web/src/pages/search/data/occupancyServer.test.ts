@@ -1,6 +1,7 @@
 import { createRouterTransport } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { OccupancyService } from "../../../gen/panoptes/api/v1/occupancy_pb";
+import { NotWatched_Reason } from "../../../gen/panoptes/api/v1/search_pb";
 import { serverApi } from "./server";
 
 test("how full the ranges are", async () => {
@@ -9,6 +10,7 @@ test("how full the ranges are", async () => {
       service(OccupancyService, {
         listOccupancy: () => ({
           moreRanges: 3,
+          unwatched: [{ count: 60, since: { seconds: 60n }, ranges: [{ rangeId: "far", cidr: "203.0.113.0/24", site: { id: "s", name: "Office" }, notWatched: { watchers: [{ who: { id: "e", name: "eye-a" }, reason: NotWatched_Reason.ROUTER, address: "203.0.113.1" }] } }] }],
           ranges: [
             {
               rangeId: "r", cidr: "198.51.100.0/30", site: { id: "s", name: "Office" }, addressSpace: { id: "a", name: "main" }, inUse: 2, newToday: 1, wrong: 1, gone: 1, partPrefix: 32,
@@ -21,8 +23,12 @@ test("how full the ranges are", async () => {
       });
     }),
   );
-  const { ranges, more } = (await api.occupancy())!;
+  const { ranges, more, unwatched } = (await api.occupancy())!;
   expect(more).toBe(3);
+  expect(unwatched).toEqual([{
+    count: 60, since: new Date(60_000),
+    ranges: [{ id: "far", cidr: "203.0.113.0/24", site: { id: "s", name: "Office" }, notWatched: { since: undefined, watchers: [{ who: { id: "e", name: "eye-a" }, offline: false, why: "router", address: "203.0.113.1" }] } }],
+  }]);
   const none = { inUse: 0, isNew: 0, wrong: 0, gone: 0, openPorts: 0 };
   expect(ranges[0]).toEqual({
     id: "r", cidr: "198.51.100.0/30", site: { id: "s", name: "Office" }, space: { id: "a", name: "main" }, inUse: 2, isNew: 1, wrong: 1, gone: 1, partPrefix: 32,

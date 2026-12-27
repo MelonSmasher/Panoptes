@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/api/v1/occupancy.proto.
  */
 export const file_panoptes_api_v1_occupancy: GenFile = /*@__PURE__*/
-  fileDesc("Ch9wYW5vcHRlcy9hcGkvdjEvb2NjdXBhbmN5LnByb3RvEg9wYW5vcHRlcy5hcGkudjEiFgoUTGlzdE9jY3VwYW5jeVJlcXVlc3QikAEKFUxpc3RPY2N1cGFuY3lSZXNwb25zZRIvCgZyYW5nZXMYASADKAsyHy5wYW5vcHRlcy5hcGkudjEuUmFuZ2VPY2N1cGFuY3kSEwoLbW9yZV9yYW5nZXMYAiABKA0SMQoMb2ZmbGluZV9leWVzGAMgAygLMhsucGFub3B0ZXMuYXBpLnYxLk9mZmxpbmVFeWUiigEKCk9mZmxpbmVFeWUSIwoDZXllGAEgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEiQKBHNpdGUYAiABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSMQoNbGFzdF9oZWFyZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAipwMKDlJhbmdlT2NjdXBhbmN5EhAKCHJhbmdlX2lkGAEgASgJEgwKBGNpZHIYAiABKAkSJAoEc2l0ZRgDIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBItCg1hZGRyZXNzX3NwYWNlGAQgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEg4KBmluX3VzZRgFIAEoDRIRCgluZXdfdG9kYXkYBiABKA0SDAoEZ29uZRgHIAEoDRINCgV3cm9uZxgPIAEoDRITCgtwYXJ0X3ByZWZpeBgIIAEoDRIUCgxwYXJ0c19pbl91c2UYCSADKA0SEQoJcGFydHNfbmV3GAogAygNEhIKCnBhcnRzX2dvbmUYCyADKA0SGAoQcGFydHNfb3Blbl9wb3J0cxgMIAMoDRITCgtwYXJ0c193cm9uZxgNIAMoDRItCgVtYXJrcxgOIAMoCzIeLnBhbm9wdGVzLmFwaS52MS5PY2N1cGFuY3lNYXJrEjAKC25vdF93YXRjaGVkGBAgASgLMhsucGFub3B0ZXMuYXBpLnYxLk5vdFdhdGNoZWQicwoNT2NjdXBhbmN5TWFyaxIMCgRwYXJ0GAEgASgNEgoKAmlwGAIgASgJEiYKBmRldmljZRgDIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBINCgV3cm9uZxgEIAEoCBIRCgluZXdfdG9kYXkYBSABKAgycgoQT2NjdXBhbmN5U2VydmljZRJeCg1MaXN0T2NjdXBhbmN5EiUucGFub3B0ZXMuYXBpLnYxLkxpc3RPY2N1cGFuY3lSZXF1ZXN0GiYucGFub3B0ZXMuYXBpLnYxLkxpc3RPY2N1cGFuY3lSZXNwb25zZULCAQoTY29tLnBhbm9wdGVzLmFwaS52MUIOT2NjdXBhbmN5UHJvdG9QAVo9Z2l0aHViLmNvbS9tZWxvbnNtYXNoZXIvcGFub3B0ZXMvZ2VuL2dvL3Bhbm9wdGVzL2FwaS92MTthcGl2MaICA1BBWKoCD1Bhbm9wdGVzLkFwaS5WMcoCD1Bhbm9wdGVzXEFwaVxWMeICG1Bhbm9wdGVzXEFwaVxWMVxHUEJNZXRhZGF0YeoCEVBhbm9wdGVzOjpBcGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
+  fileDesc("Ch9wYW5vcHRlcy9hcGkvdjEvb2NjdXBhbmN5LnByb3RvEg9wYW5vcHRlcy5hcGkudjEiFgoUTGlzdE9jY3VwYW5jeVJlcXVlc3QixQEKFUxpc3RPY2N1cGFuY3lSZXNwb25zZRIvCgZyYW5nZXMYASADKAsyHy5wYW5vcHRlcy5hcGkudjEuUmFuZ2VPY2N1cGFuY3kSEwoLbW9yZV9yYW5nZXMYAiABKA0SMQoMb2ZmbGluZV9leWVzGAMgAygLMhsucGFub3B0ZXMuYXBpLnYxLk9mZmxpbmVFeWUSMwoJdW53YXRjaGVkGAQgAygLMiAucGFub3B0ZXMuYXBpLnYxLlVud2F0Y2hlZFJhbmdlcyKEAgoPVW53YXRjaGVkUmFuZ2VzEg0KBWNvdW50GAEgASgNEikKBXNpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI2CgZyYW5nZXMYAyADKAsyJi5wYW5vcHRlcy5hcGkudjEuVW53YXRjaGVkUmFuZ2VzLlJhbmdlGn8KBVJhbmdlEhAKCHJhbmdlX2lkGAEgASgJEgwKBGNpZHIYAiABKAkSJAoEc2l0ZRgDIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIwCgtub3Rfd2F0Y2hlZBgEIAEoCzIbLnBhbm9wdGVzLmFwaS52MS5Ob3RXYXRjaGVkIooBCgpPZmZsaW5lRXllEiMKA2V5ZRgBIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIkCgRzaXRlGAIgASgLMhYucGFub3B0ZXMuYXBpLnYxLk5hbWVkEjEKDWxhc3RfaGVhcmRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIqcDCg5SYW5nZU9jY3VwYW5jeRIQCghyYW5nZV9pZBgBIAEoCRIMCgRjaWRyGAIgASgJEiQKBHNpdGUYAyABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSLQoNYWRkcmVzc19zcGFjZRgEIAEoCzIWLnBhbm9wdGVzLmFwaS52MS5OYW1lZBIOCgZpbl91c2UYBSABKA0SEQoJbmV3X3RvZGF5GAYgASgNEgwKBGdvbmUYByABKA0SDQoFd3JvbmcYDyABKA0SEwoLcGFydF9wcmVmaXgYCCABKA0SFAoMcGFydHNfaW5fdXNlGAkgAygNEhEKCXBhcnRzX25ldxgKIAMoDRISCgpwYXJ0c19nb25lGAsgAygNEhgKEHBhcnRzX29wZW5fcG9ydHMYDCADKA0SEwoLcGFydHNfd3JvbmcYDSADKA0SLQoFbWFya3MYDiADKAsyHi5wYW5vcHRlcy5hcGkudjEuT2NjdXBhbmN5TWFyaxIwCgtub3Rfd2F0Y2hlZBgQIAEoCzIbLnBhbm9wdGVzLmFwaS52MS5Ob3RXYXRjaGVkInMKDU9jY3VwYW5jeU1hcmsSDAoEcGFydBgBIAEoDRIKCgJpcBgCIAEoCRImCgZkZXZpY2UYAyABKAsyFi5wYW5vcHRlcy5hcGkudjEuTmFtZWQSDQoFd3JvbmcYBCABKAgSEQoJbmV3X3RvZGF5GAUgASgIMnIKEE9jY3VwYW5jeVNlcnZpY2USXgoNTGlzdE9jY3VwYW5jeRIlLnBhbm9wdGVzLmFwaS52MS5MaXN0T2NjdXBhbmN5UmVxdWVzdBomLnBhbm9wdGVzLmFwaS52MS5MaXN0T2NjdXBhbmN5UmVzcG9uc2VCwgEKE2NvbS5wYW5vcHRlcy5hcGkudjFCDk9jY3VwYW5jeVByb3RvUAFaPWdpdGh1Yi5jb20vbWVsb25zbWFzaGVyL3Bhbm9wdGVzL2dlbi9nby9wYW5vcHRlcy9hcGkvdjE7YXBpdjGiAgNQQViqAg9QYW5vcHRlcy5BcGkuVjHKAg9QYW5vcHRlc1xBcGlcVjHiAhtQYW5vcHRlc1xBcGlcVjFcR1BCTWV0YWRhdGHqAhFQYW5vcHRlczo6QXBpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_panoptes_api_v1_search]);
 
 /**
  * @generated from message panoptes.api.v1.ListOccupancyRequest
@@ -54,6 +54,14 @@ export type ListOccupancyResponse = Message<"panoptes.api.v1.ListOccupancyRespon
    * @generated from field: repeated panoptes.api.v1.OfflineEye offline_eyes = 3;
    */
   offlineEyes: OfflineEye[];
+
+  /**
+   * All ranges that nobody is looking at, also those that aren't among the 50, together with those that have the same reason. The
+   * largest group first, and up to 100 of them.
+   *
+   * @generated from field: repeated panoptes.api.v1.UnwatchedRanges unwatched = 4;
+   */
+  unwatched: UnwatchedRanges[];
 };
 
 /**
@@ -62,6 +70,71 @@ export type ListOccupancyResponse = Message<"panoptes.api.v1.ListOccupancyRespon
  */
 export const ListOccupancyResponseSchema: GenMessage<ListOccupancyResponse> = /*@__PURE__*/
   messageDesc(file_panoptes_api_v1_occupancy, 1);
+
+/**
+ * UnwatchedRanges are ranges that the same eyes don't look at for the same reason.
+ *
+ * @generated from message panoptes.api.v1.UnwatchedRanges
+ */
+export type UnwatchedRanges = Message<"panoptes.api.v1.UnwatchedRanges"> & {
+  /**
+   * @generated from field: uint32 count = 1;
+   */
+  count: number;
+
+  /**
+   * Since when the first of them isn't looked at. Unset if nobody ever has looked at any.
+   *
+   * @generated from field: google.protobuf.Timestamp since = 2;
+   */
+  since?: Timestamp | undefined;
+
+  /**
+   * Up to 50, by address.
+   *
+   * @generated from field: repeated panoptes.api.v1.UnwatchedRanges.Range ranges = 3;
+   */
+  ranges: UnwatchedRanges_Range[];
+};
+
+/**
+ * Describes the message panoptes.api.v1.UnwatchedRanges.
+ * Use `create(UnwatchedRangesSchema)` to create a new message.
+ */
+export const UnwatchedRangesSchema: GenMessage<UnwatchedRanges> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_occupancy, 2);
+
+/**
+ * @generated from message panoptes.api.v1.UnwatchedRanges.Range
+ */
+export type UnwatchedRanges_Range = Message<"panoptes.api.v1.UnwatchedRanges.Range"> & {
+  /**
+   * @generated from field: string range_id = 1;
+   */
+  rangeId: string;
+
+  /**
+   * @generated from field: string cidr = 2;
+   */
+  cidr: string;
+
+  /**
+   * @generated from field: panoptes.api.v1.Named site = 3;
+   */
+  site?: Named | undefined;
+
+  /**
+   * @generated from field: panoptes.api.v1.NotWatched not_watched = 4;
+   */
+  notWatched?: NotWatched | undefined;
+};
+
+/**
+ * Describes the message panoptes.api.v1.UnwatchedRanges.Range.
+ * Use `create(UnwatchedRanges_RangeSchema)` to create a new message.
+ */
+export const UnwatchedRanges_RangeSchema: GenMessage<UnwatchedRanges_Range> = /*@__PURE__*/
+  messageDesc(file_panoptes_api_v1_occupancy, 2, 0);
 
 /**
  * OfflineEye is an eye that has stopped to answer.
@@ -90,7 +163,7 @@ export type OfflineEye = Message<"panoptes.api.v1.OfflineEye"> & {
  * Use `create(OfflineEyeSchema)` to create a new message.
  */
 export const OfflineEyeSchema: GenMessage<OfflineEye> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_occupancy, 2);
+  messageDesc(file_panoptes_api_v1_occupancy, 3);
 
 /**
  * RangeOccupancy is what's at the addresses of a range. Each address counts once.
@@ -210,7 +283,7 @@ export type RangeOccupancy = Message<"panoptes.api.v1.RangeOccupancy"> & {
  * Use `create(RangeOccupancySchema)` to create a new message.
  */
 export const RangeOccupancySchema: GenMessage<RangeOccupancy> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_occupancy, 3);
+  messageDesc(file_panoptes_api_v1_occupancy, 4);
 
 /**
  * OccupancyMark is an address that's wrong or new.
@@ -253,7 +326,7 @@ export type OccupancyMark = Message<"panoptes.api.v1.OccupancyMark"> & {
  * Use `create(OccupancyMarkSchema)` to create a new message.
  */
 export const OccupancyMarkSchema: GenMessage<OccupancyMark> = /*@__PURE__*/
-  messageDesc(file_panoptes_api_v1_occupancy, 4);
+  messageDesc(file_panoptes_api_v1_occupancy, 5);
 
 /**
  * OccupancyService says how full the ranges are, address by address.

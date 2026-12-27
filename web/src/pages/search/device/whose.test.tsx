@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -8,7 +9,7 @@ import { renderSearch, strayImages } from "../testing";
 
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
 const none: Whose = { ownership: "unknown", person: "", use: "", personDays: 0, days: 0, computer: "", computers: 0, computersUnanswered: false, leftOut: [] };
-const api = vi.hoisted(() => ({ device: vi.fn(), set: vi.fn(async () => ({ changed: 1 })), people: vi.fn(async () => [{ name: "EXAMPLE\\alma", fullName: "Alma Reyes" }, { name: "EXAMPLE\\sam" }]) }));
+const api = vi.hoisted(() => ({ device: vi.fn(), set: vi.fn(async (..._: unknown[]): Promise<{ changed: number; leftAlone?: number }> => ({ changed: 1 })), people: vi.fn(async () => [{ name: "EXAMPLE\\alma", fullName: "Alma Reyes" }, { name: "EXAMPLE\\sam" }]) }));
 const signIns = vi.hoisted(() => ({ device: vi.fn(), refused: vi.fn(async (): Promise<RefusalPage> => ({ refusals: [], next: "", onlyCounted: 0 })) }));
 vi.mock("../../../api/whose", async (real) => ({ ...(await real<object>()), useWhose: () => api }));
 vi.mock("../../../api/networkSignIns", async (real) => ({ ...(await real<object>()), useSignIns: () => signIns }));
@@ -16,7 +17,7 @@ vi.mock("../../../api/networkSignIns", async (real) => ({ ...(await real<object>
 function show(whose: Partial<Whose>, people: SignIn[] = [], role: "admin" | "member" = "admin", reportsMissing = false) {
   api.device.mockResolvedValue({ ...none, ...whose });
   signIns.device.mockResolvedValue({ entries: people, reportsMissing });
-  renderSearch("/device/dev_02", {}, fakeAuth({ signedIn: { role } }));
+  return renderSearch("/device/dev_02", {}, fakeAuth({ signedIn: { role } }));
 }
 const block = () => screen.findByRole("region", { name: "Whose it is" });
 
@@ -116,11 +117,11 @@ test("both can be set by hand, and only what has changed is sent", async () => {
   await user.click(within(await block()).getByRole("button", { name: "Say whose it is" }));
   await user.selectOptions(screen.getByLabelText("This device is"), "The company's");
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(api.set).toHaveBeenCalledWith(["dev_02"], { ownership: "company" }));
+  await waitFor(() => expect(api.set).toHaveBeenCalledWith(["dev_02"], { ownership: "company" }, undefined));
   await user.click(await screen.findByRole("button", { name: "Say whose it is" }));
   await user.type(screen.getByLabelText("Who has it"), "Room 12");
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(api.set).toHaveBeenLastCalledWith(["dev_02"], { person: "Room 12" }));
+  await waitFor(() => expect(api.set).toHaveBeenLastCalledWith(["dev_02"], { person: "Room 12" }, undefined));
 });
 
 test("what was said can be taken back", async () => {
@@ -130,7 +131,7 @@ test("what was said can be taken back", async () => {
   await user.selectOptions(screen.getByLabelText("This device is"), "Whatever the sign-ins say");
   await user.clear(screen.getByLabelText("Who has it"));
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(api.set).toHaveBeenCalledWith(["dev_02"], { ownership: "unknown", person: "" }));
+  await waitFor(() => expect(api.set).toHaveBeenCalledWith(["dev_02"], { ownership: "unknown", person: "" }, undefined));
 });
 
 test("a device on which nobody signs in only has the button", async () => {
@@ -158,7 +159,7 @@ test("says who was refused on it, why and where, and leads to the rest", async (
   const refused = await screen.findByRole("region", { name: "Refused sign-ins" });
   const rows = within(refused).getAllByRole("listitem");
   expect(rows).toHaveLength(5);
-  expect(rows[0]!.textContent).toBe("Password expired 1 day ago, 3 times that dayEXAMPLE\\sam, at ap-lobby, Wi-Fi Staff");
+  expect(rows[0]!.textContent).toBe("Password expired 1 day ago, 3 timesEXAMPLE\\sam, at ap-lobby, Wi-Fi Staff");
   expect(rows[1]!.textContent).toBe("Wrong name or password 1 day agoAn unknown name, at ap-lobby, Wi-Fi Staff");
   expect(rows[2]!.textContent).toContain("Sam Rivers (EXAMPLE\\sam), at ap-lobby");
   expect(within(refused).getByRole("link", { name: "See them all" }).getAttribute("href")).toBe("/monitor/refused?device=dev_02");
@@ -169,4 +170,35 @@ test("leaves that out for others than administrators", async () => {
   show({}, [], "member");
   await screen.findByRole("heading", { level: 1 });
   expect(signIns.refused).not.toHaveBeenCalled();
+});
+
+test("whoever says it second is told what somebody else has said, and nothing that was typed is lost", async () => {
+  const user = userEvent.setup();
+  const page = show({ revision: "r1" });
+  await user.click(within(await block()).getByRole("button", { name: "Say whose it is" }));
+  const person = screen.getByLabelText<HTMLInputElement>("Who has it");
+  await user.type(person, "Room 12");
+  // The page finds out by itself. The button says something else then, and the form stays.
+  api.device.mockResolvedValue({ ...none, revision: "r2", ownership: "company", ownershipByHand: { by: "alma", at: ago(0) }, person: "Room 9", personByHand: { by: "alma", at: ago(0) } });
+  await page.refresh();
+  expect([person.isConnected, person.value]).toEqual([true, "Room 12"]);
+  api.set.mockRejectedValueOnce(new ConnectError("somebody has changed this since you opened it", Code.Aborted));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const anyway = await screen.findByRole("button", { name: "Save mine anyway" });
+  expect(api.set).toHaveBeenLastCalledWith(["dev_02"], { person: "Room 12" }, "r1");
+  expect(anyway.closest("form")!.querySelector("[role=alert]")!.textContent).toContain("This device isThe company'sWho has itRoom 9");
+  await user.click(anyway);
+  // What's sent is what's in the form, compared with what they were shown.
+  await waitFor(() => expect(api.set).toHaveBeenLastCalledWith(["dev_02"], { ownership: "unknown", person: "Room 12" }, "r2"));
+});
+
+test("saying whose it is of a device that's hidden by now says that nothing was saved", async () => {
+  const user = userEvent.setup();
+  show({});
+  await user.click(within(await block()).getByRole("button", { name: "Say whose it is" }));
+  await user.type(screen.getByLabelText("Who has it"), "Room 12");
+  api.set.mockResolvedValueOnce({ changed: 0, leftAlone: 1 });
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("This device is hidden or gone, so nothing was saved.");
+  expect(screen.getByLabelText<HTMLInputElement>("Who has it").value).toBe("Room 12");
 });

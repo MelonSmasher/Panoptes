@@ -2,14 +2,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useSignIns, type SignIn } from "../../../api/networkSignIns";
+import { isChanged } from "../../../api/errors";
+import { refreshed } from "../../../api/refreshed";
 import { dayOf, useWhose, type ByHand, type Ownership, type Whose as Answer } from "../../../api/whose";
 import { useSession } from "../../../auth/SessionGate";
 import { dayWords } from "../../../parts/dates";
 import { SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { Keep, useForms, useSteady } from "../../../parts/Kept";
 import { usePanels } from "../../../parts/Panels";
 import { PersonLink } from "../../../parts/PersonLink";
+import { useOpened } from "../../../parts/useOpened";
 import { useSettled } from "../../../parts/useSettled";
+import { Mistake } from "../../../parts/useSubmit";
 import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { Ago, At } from "../parts/Ago";
@@ -43,17 +48,21 @@ export function Whose({ id }: { id: string }) {
   const heading = useId();
   const { admin, whose, people, nothing } = useBoth(id);
   const { data } = whose;
+  // The panel goes by the button's name, and somebody else can be the first to say it.
+  const [forms, onForms] = useForms();
+  const name = useSteady(data?.ownershipByHand || data?.personByHand ? "Change whose it is" : "Say whose it is", forms);
   const { buttons, panel } = usePanels(
     data
       ? [
           {
-            name: data.ownershipByHand || data.personByHand ? "Change whose it is" : "Say whose it is",
+            name,
             panel: (close) => (
               <Say
+                id={id}
                 now={data}
                 close={close}
-                save={async (said) => {
-                  await api.set([id], said);
+                save={async (said, revision) => {
+                  if ((await api.set([id], said, revision)).leftAlone) throw new Mistake("This device is hidden or gone, so nothing was saved.");
                   await cache.invalidateQueries({ queryKey: ["network-signins"] });
                   for (const key of ["device", "timeline"]) void cache.invalidateQueries({ queryKey: [key] });
                 }}
@@ -64,7 +73,7 @@ export function Whose({ id }: { id: string }) {
       : [],
   );
   if (!admin) return null;
-  if (whose.error || people.error) {
+  if ((whose.error || people.error) && forms === 0) {
     return (
       <p className="whose">
         Couldn't read whose it is.{" "}
@@ -134,7 +143,7 @@ export function Whose({ id }: { id: string }) {
         </div>
       )}
       <div className="whose__buttons">{buttons}</div>
-      {panel}
+      <Keep onForms={onForms} gone={false}>{panel}</Keep>
     </section>
   );
 }
@@ -234,33 +243,48 @@ function Account({ entry: { account, fullName, last, days }, leftOut, main = fal
   );
 }
 
-function Say({ now, close, save }: { now: Answer; close(): void; save(said: { ownership?: Ownership; person?: string }): Promise<void> }) {
+/** What people have said, without what the sign-ins say. */
+const byHandOf = ({ ownership, ownershipByHand, person, personByHand }: Answer) => ({ owned: ownershipByHand ? ownership : ("unknown" as const), person: personByHand ? person : "" });
+const ownershipWords: Record<Ownership, string> = { unknown: "Whatever the sign-ins say", company: "The company's", personal: "Personal" };
+
+function Say({ id: device, now, close, save }: { id: string; now: Answer; close(): void; save(said: { ownership?: Ownership; person?: string }, revision?: string): Promise<void> }) {
   const api = useWhose();
+  const cache = useQueryClient();
+  const opened = useOpened(now, () => api.device(device), (whose) => {
+    const { owned, person } = byHandOf(whose);
+    return [{ label: "This device is", value: ownershipWords[owned] }, { label: "Who has it", value: person || "Whoever the sign-ins say" }];
+  });
   const id = useId();
   const [typed, setTyped] = useState("");
   const search = useSettled(typed.trim(), 300);
   const { data: people = [] } = useQuery({ queryKey: ["network-signins", "people", search], queryFn: ({ signal }) => api.people(search, signal) });
-  const owned = now.ownershipByHand ? now.ownership : "unknown";
-  const person = now.personByHand ? now.person : "";
+  const first = byHandOf(opened.first);
   return (
     <Form
       action="Save"
       busyAction="Saving…"
       onCancel={close}
+      opened={opened}
       submit={async (field) => {
+        const { owned, person } = byHandOf(opened.shown());
         const said = { ownership: field("ownership") as Ownership, person: field("person").trim() };
-        await save({ ...(said.ownership !== owned && { ownership: said.ownership }), ...(said.person !== person && { person: said.person }), ...(said.ownership === owned && said.person === person && { person }) });
+        await save({ ...(said.ownership !== owned && { ownership: said.ownership }), ...(said.person !== person && { person: said.person }), ...(said.ownership === owned && said.person === person && { person }) }, opened.revision()).catch(async (err: unknown) => {
+          if (isChanged(err)) await refreshed(cache.invalidateQueries({ queryKey: ["network-signins", "whose", device] }));
+          throw err;
+        });
         close();
       }}
     >
-      <SelectField label="This device is" name="ownership" defaultValue={owned}>
-        <option value="unknown">Whatever the sign-ins say</option>
-        <option value="company">The company's</option>
-        <option value="personal">Personal</option>
+      <SelectField label="This device is" name="ownership" defaultValue={first.owned}>
+        {(Object.keys(ownershipWords) as Ownership[]).map((value) => (
+          <option key={value} value={value}>
+            {ownershipWords[value]}
+          </option>
+        ))}
       </SelectField>
       <div className="field">
         <label htmlFor={id}>Who has it</label>
-        <input id={id} className="input" name="person" defaultValue={person} list={`${id}-people`} maxLength={200} autoComplete="off" onChange={(event) => setTyped(event.target.value)} aria-describedby={`${id}-hint`} />
+        <input id={id} className="input" name="person" defaultValue={first.person} list={`${id}-people`} maxLength={200} autoComplete="off" onChange={(event) => setTyped(event.target.value)} aria-describedby={`${id}-hint`} />
         <datalist id={`${id}-people`}>
           {people.map((one) => (
             <option key={one.name} value={one.name} label={visible(one.fullName ? `${one.fullName} (${one.name})` : one.name)} />

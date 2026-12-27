@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -173,42 +174,119 @@ func (l *loader) times(ctx context.Context, q db.Querier, macs, told []string) (
 // List returns when some addresses were connected, the newest first, and at most so many. It's what's written down and what has happened since
 // then, so it's never behind. It writes nothing.
 func List(ctx context.Context, q db.Querier, org identity.OrgID, macs []string, now time.Time, most int) ([]Time, error) {
-	rows, _ := q.Query(ctx, `SELECT DISTINCT m.mac::text FROM device_macs m WHERE m.org_id = $1 AND m.mac = ANY ($2::text[]::macaddr[]) AND NOT `+shared+` AND NOT `+visitors+` ORDER BY 1`, org, macs)
-	macs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	l, out, known, err := latest(ctx, q, org, macs, now)
+	if err != nil || l == nil {
+		return nil, err
+	}
+	rows, _ := q.Query(ctx, `SELECT x.mac::text, c.from_at, c.heard_until, c.until_at, c.or_earlier, c.or_later FROM unnest($2::text[]::macaddr[]) x (mac)
+		CROSS JOIN LATERAL (SELECT * FROM connections c WHERE c.org_id = $1 AND c.mac = x.mac ORDER BY c.from_at DESC LIMIT $3) c ORDER BY c.from_at DESC, x.mac LIMIT $3`, org, l, most+len(known))
+	return newest(out, known, rows, most)
+}
+
+// Stretch is a time in which an address is of interest.
+type Stretch struct {
+	MAC          string
+	Since, Until time.Time
+}
+
+const withinSQL = `SELECT DISTINCT x.mac::text, c.from_at, c.heard_until, c.until_at, c.or_earlier, c.or_later FROM unnest($2::text[]::macaddr[], $3::timestamptz[], $4::timestamptz[]) x (mac, since, until)
+	CROSS JOIN LATERAL (
+		SELECT * FROM connections a WHERE a.org_id = $1 AND a.mac = x.mac AND a.from_at > x.since AND a.from_at <= x.until
+		UNION ALL (SELECT * FROM connections b WHERE b.org_id = $1 AND b.mac = x.mac AND b.from_at <= x.since ORDER BY b.from_at DESC LIMIT 1)) c
+	WHERE c.heard_until >= x.since`
+
+// Within returns the times of some addresses that have to do with any of these stretches, the newest first. It's like List, for many addresses of which
+// only some moments matter.
+func Within(ctx context.Context, q db.Querier, org identity.OrgID, stretches []Stretch, now time.Time) ([]Time, error) {
+	if len(stretches) == 0 {
+		return nil, nil
+	}
+	all := make([]string, len(stretches))
+	for i, s := range stretches {
+		all[i] = s.MAC
+	}
+	told, err := tellable(ctx, q, org, all)
+	if err != nil {
+		return nil, err
+	}
+	stretches = slices.DeleteFunc(slices.Clone(stretches), func(s Stretch) bool { _, is := slices.BinarySearch(told, s.MAC); return !is })
+	var macs, recent []string
+	since, until := make([]time.Time, len(stretches)), make([]time.Time, len(stretches))
+	for i, s := range stretches {
+		macs, since[i], until[i] = append(macs, s.MAC), s.Since, s.Until
+		// Whatever is older is written down, unless ingest was off for days.
+		if s.Until.After(now.Add(-2 * tablesKept)) {
+			recent = append(recent, s.MAC)
+		}
+	}
+	_, news, known, err := latest(ctx, q, org, recent, now)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.DeleteFunc(news, func(t Time) bool {
+		// Whoever signs in on a device that's there does so before its switch is read again.
+		return !slices.ContainsFunc(stretches, func(s Stretch) bool {
+			return s.MAC == t.MAC && !t.From.After(s.Until) && (t.Here || !t.Heard.Before(s.Since))
+		})
+	})
+	// Times don't overlap, so before a stretch there's only one that can reach into it.
+	rows, _ := q.Query(ctx, withinSQL, org, macs, since, until)
+	return newest(out, known, rows, math.MaxInt)
+}
+
+// written is which time that's written down it is.
+type written struct {
+	mac  string
+	from int64
+}
+
+func (t Time) written() written { return written{t.MAC, t.From.UnixMicro()} }
+
+// tellable returns those of some addresses whose times can be told, in order.
+func tellable(ctx context.Context, q db.Querier, org identity.OrgID, macs []string) ([]string, error) {
+	rows, _ := q.Query(ctx, `SELECT mac::text FROM (SELECT DISTINCT m.mac FROM device_macs m WHERE m.org_id = $1 AND m.mac = ANY ($2::text[]::macaddr[]) AND NOT `+shared+` AND NOT `+visitors+`) x`, org, macs)
+	told, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, fmt.Errorf("connected: looking up addresses: %w", err)
 	}
-	if len(macs) == 0 {
-		return nil, nil
+	slices.Sort(told)
+	return told, nil
+}
+
+// latest works out the last times of some addresses. told are those of them whose times can be told, and known is what's written down of these
+// times. It can also have been written down since it was read, and then it's there twice.
+func latest(ctx context.Context, q db.Querier, org identity.OrgID, macs []string, now time.Time) (told []string, out []Time, known map[written]bool, err error) {
+	if told, err = tellable(ctx, q, org, macs); err != nil {
+		return nil, nil, nil, err
 	}
-	written, news, err := newLoader(org, now).times(ctx, q, macs, macs)
+	known = map[written]bool{}
+	if len(told) == 0 {
+		return nil, nil, known, nil
+	}
+	before, news, err := newLoader(org, now).times(ctx, q, told, told)
 	if err != nil {
-		return nil, fmt.Errorf("connected: %w", err)
+		return nil, nil, nil, fmt.Errorf("connected: %w", err)
 	}
-	type key struct {
-		mac  string
-		from int64
-	}
-	// What's new can have been written down since it was read, and then it's there twice.
-	skip := map[key]bool{}
-	var out []Time
-	for _, mac := range macs {
+	for _, mac := range told {
 		if !sound(news[mac]) {
 			continue
 		}
-		for _, t := range slices.Concat(written[mac], news[mac]) {
-			skip[key{t.MAC, t.From.UnixMicro()}] = true
+		for _, t := range slices.Concat(before[mac], news[mac]) {
+			known[t.written()] = true
 		}
 		out = append(out, news[mac]...)
 	}
-	rows, _ = q.Query(ctx, `SELECT x.mac::text, c.from_at, c.heard_until, c.until_at, c.or_earlier, c.or_later FROM unnest($2::text[]::macaddr[]) x (mac)
-		CROSS JOIN LATERAL (SELECT * FROM connections c WHERE c.org_id = $1 AND c.mac = x.mac ORDER BY c.from_at DESC LIMIT $3) c ORDER BY c.from_at DESC, x.mac LIMIT $3`, org, macs, most+len(skip))
+	return told, out, known, nil
+}
+
+// newest adds what's written down to some times, but for what's known of it already, and returns the newest ones.
+func newest(out []Time, known map[written]bool, rows pgx.Rows, most int) ([]Time, error) {
 	have, err := pgx.CollectRows(rows, scanTime)
 	if err != nil {
 		return nil, fmt.Errorf("connected: reading what's written down: %w", err)
 	}
 	for _, t := range have {
-		if !skip[key{t.MAC, t.From.UnixMicro()}] {
+		if !known[t.written()] {
 			out = append(out, t)
 		}
 	}

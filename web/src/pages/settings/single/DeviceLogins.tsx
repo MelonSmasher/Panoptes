@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { CheckField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { useOpened } from "../../../parts/useOpened";
 import { Entries, Entry, Section, useDone } from "../../../parts/Section";
 import { capital, counted } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
@@ -9,7 +10,7 @@ import { Untrusted } from "../../../text/Untrusted";
 import { partQuery, useChange, useSettingsApi } from "../data/source";
 import type { SingleLogin, SingleLoginDevice, SnmpCredentials } from "../data/types";
 import { Loaded } from "../parts";
-import { describe, useCredentials } from "../switches/Credentials";
+import { describe, describeInNotice, useCredentials } from "../switches/Credentials";
 import "./single.css";
 
 /** What printers, battery backups and storage boxes are read with, and where to change it for all of them. */
@@ -123,7 +124,12 @@ function AddLogin({ close }: { close: () => void }) {
 }
 
 function EditLogin({ one, close }: { one: SingleLogin; close: () => void }) {
-  const update = useChange((api, name: string, access?: SnmpCredentials) => api.updateSingleLogin(one.id, name, access));
+  const api = useSettingsApi();
+  const update = useChange((api, name: string, access?: SnmpCredentials, revision?: string) => api.updateSingleLogin(one.id, name, access, revision));
+  const opened = useOpened(one, async () => (await api.singleLogins()).find(({ id }) => id === one.id), ({ name, access }) => [
+    { label: "Name", value: name },
+    { label: "Login", value: capital(describeInNotice(access)) },
+  ]);
   const done = useDone();
   const refused = one.devices.some((d) => d.refused);
   const takers = one.devices.length;
@@ -136,13 +142,15 @@ function EditLogin({ one, close }: { one: SingleLogin; close: () => void }) {
       action="Save the login"
       busyAction="Saving it…"
       onCancel={close}
+      opened={opened}
+      keepsSecret
       submit={async (field) => {
-        const { name } = await update(field("name").trim(), fresh ? credentials.read(field) : undefined);
+        const { name } = await update(field("name").trim(), fresh ? credentials.read(field) : undefined, opened.revision());
         done(fresh && takers > 0 ? `Saved ${name}. ${takers === 1 ? "Its device is" : `All ${takers} devices are`} read with it now.` : `Saved ${name}.`);
         close();
       }}
     >
-      <NameField name={one.name} />
+      <NameField name={opened.first.name} />
       <CheckField label="Enter a new login" name="fresh" checked={fresh} onChange={(event) => setFresh(event.target.checked)} hint={`Now it's ${describe(one.access)}.`} />
       {fresh && (
         <>

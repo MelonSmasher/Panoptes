@@ -4806,7 +4806,9 @@ type SingleSnmpLogin struct {
 	Warnings    []string                     `protobuf:"bytes,6,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	DeviceCount uint32                       `protobuf:"varint,7,opt,name=device_count,json=deviceCount,proto3" json:"device_count,omitempty"`
 	// The devices that are read with it, by address.
-	Devices       []*SingleSnmpLogin_Device `protobuf:"bytes,8,rep,name=devices,proto3" json:"devices,omitempty"`
+	Devices []*SingleSnmpLogin_Device `protobuf:"bytes,8,rep,name=devices,proto3" json:"devices,omitempty"`
+	// What it is right now. Send it back with UpdateSingleSnmpLogin.
+	Revision      string `protobuf:"bytes,9,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4895,6 +4897,13 @@ func (x *SingleSnmpLogin) GetDevices() []*SingleSnmpLogin_Device {
 		return x.Devices
 	}
 	return nil
+}
+
+func (x *SingleSnmpLogin) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type ListSingleSnmpLoginsRequest struct {
@@ -5080,7 +5089,10 @@ type UpdateSingleSnmpLoginRequest struct {
 	// Unset to keep existing credentials (rename only). Replacing credentials keeps existing
 	// approvals with fresh generations, resetting their counts and readings. Switching between
 	// SNMPv2c and SNMPv3 while approvals use this login is refused.
-	Access        *SnmpAccess `protobuf:"bytes,3,opt,name=access,proto3" json:"access,omitempty"`
+	Access *SnmpAccess `protobuf:"bytes,3,opt,name=access,proto3" json:"access,omitempty"`
+	// The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+	// Empty: whatever is there is replaced.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5134,6 +5146,13 @@ func (x *UpdateSingleSnmpLoginRequest) GetAccess() *SnmpAccess {
 		return x.Access
 	}
 	return nil
+}
+
+func (x *UpdateSingleSnmpLoginRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
 }
 
 type UpdateSingleSnmpLoginResponse struct {
@@ -8098,7 +8117,7 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\blogin_id\x18\x03 \x01(\tH\x00R\aloginIdB\x06\n" +
 	"\x04into\"Q\n" +
 	"\x1dPutSnmpLoginsTogetherResponse\x120\n" +
-	"\x05login\x18\x01 \x01(\v2\x1a.panoptes.api.v1.SnmpLoginR\x05login\"\xa5\x04\n" +
+	"\x05login\x18\x01 \x01(\v2\x1a.panoptes.api.v1.SnmpLoginR\x05login\"\xc1\x04\n" +
 	"\x0fSingleSnmpLogin\x12\x19\n" +
 	"\blogin_id\x18\x01 \x01(\tR\aloginId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12D\n" +
@@ -8109,7 +8128,8 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"entered_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tenteredAt\x12\x1a\n" +
 	"\bwarnings\x18\x06 \x03(\tR\bwarnings\x12!\n" +
 	"\fdevice_count\x18\a \x01(\rR\vdeviceCount\x12A\n" +
-	"\adevices\x18\b \x03(\v2'.panoptes.api.v1.SingleSnmpLogin.DeviceR\adevices\x1a\xa4\x01\n" +
+	"\adevices\x18\b \x03(\v2'.panoptes.api.v1.SingleSnmpLogin.DeviceR\adevices\x12\x1a\n" +
+	"\brevision\x18\t \x01(\tR\brevision\x1a\xa4\x01\n" +
 	"\x06Device\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
@@ -8124,11 +8144,12 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x123\n" +
 	"\x06access\x18\x02 \x01(\v2\x1b.panoptes.api.v1.SnmpAccessR\x06access\"W\n" +
 	"\x1dCreateSingleSnmpLoginResponse\x126\n" +
-	"\x05login\x18\x01 \x01(\v2 .panoptes.api.v1.SingleSnmpLoginR\x05login\"\x82\x01\n" +
+	"\x05login\x18\x01 \x01(\v2 .panoptes.api.v1.SingleSnmpLoginR\x05login\"\x9e\x01\n" +
 	"\x1cUpdateSingleSnmpLoginRequest\x12\x19\n" +
 	"\blogin_id\x18\x01 \x01(\tR\aloginId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x123\n" +
-	"\x06access\x18\x03 \x01(\v2\x1b.panoptes.api.v1.SnmpAccessR\x06access\"W\n" +
+	"\x06access\x18\x03 \x01(\v2\x1b.panoptes.api.v1.SnmpAccessR\x06access\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\"W\n" +
 	"\x1dUpdateSingleSnmpLoginResponse\x126\n" +
 	"\x05login\x18\x01 \x01(\v2 .panoptes.api.v1.SingleSnmpLoginR\x05login\"9\n" +
 	"\x1cDeleteSingleSnmpLoginRequest\x12\x19\n" +

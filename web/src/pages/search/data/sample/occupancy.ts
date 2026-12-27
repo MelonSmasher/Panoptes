@@ -42,7 +42,9 @@ export function sampleOccupancy(devices: SampleDevice[], now: number): Occupancy
     return range.inUse + range.gone > 0 ? [range] : [];
   });
   const offline = ranges.flatMap(({ site, notWatched }) => (notWatched?.since ? [{ eye: notWatched.watchers[0]!.who, site, since: notWatched.since }] : []));
-  return { ranges: ranges.sort((a, b) => b.inUse - a.inUse), more: 0, offline: offline.sort((a, b) => a.since.getTime() - b.since.getTime()) };
+  const missing = Map.groupBy(ranges.flatMap(({ id, cidr, site, notWatched }) => (notWatched ? [{ id, cidr, site, notWatched }] : [])), (r) => r.notWatched.watchers[0]!.who.id);
+  const unwatched = [...missing.values()].map((some) => ({ count: some.length, since: some[0]!.notWatched.since, ranges: some }));
+  return { ranges: ranges.sort((a, b) => b.inUse - a.inUse), more: 0, unwatched, offline: offline.sort((a, b) => a.since.getTime() - b.since.getTime()) };
 }
 
 /** Three months of a device. Laptops and phones aren't there at the weekend, and nobody watched on two days. */

@@ -471,6 +471,12 @@ describe("a switch", () => {
     expect(await list()).toHaveLength(41);
     expect((await list())[6]).toEqual(["7", "No name"]);
     expect(screen.queryByRole("button", { name: /Show all .* VLANs/ })).toBeNull();
+    // A core has an address in nearly all of them.
+    cleanup();
+    renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, vlans: vlans.map((v) => ({ ...v, addresses: [{ address: `10.0.${v.id % 256}.1/24`, down: false }] })) }) });
+    expect((await list()).map(([id]) => id)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    await user.click(screen.getByRole("button", { name: "Show all 41 VLANs" }));
+    expect(await list()).toHaveLength(41);
   });
 
   test("what it says about itself is only text", async () => {

@@ -381,13 +381,8 @@ func (s notificationService) subscribe(ctx context.Context, tx pgx.Tx, orgID str
 		return err
 	}
 	// A switch deletion also deletes its watches. Wait for it before comparing revisions.
-	if channel.HasPorts(trigger) {
-		if _, err := tx.Exec(ctx, `
-			SELECT FROM infrastructure_devices i JOIN notification_subscription_ports p USING (org_id, infrastructure_device_id)
-			WHERE i.org_id = $1 AND p.trigger = $2
-			ORDER BY i.infrastructure_device_id COLLATE "C" FOR KEY SHARE OF i`, orgID, trigger); err != nil {
-			return err
-		}
+	if err := channel.LockSwitches(ctx, tx, orgID, trigger, subs); err != nil {
+		return err
 	}
 	on := s.channels.On(tx)
 	before, err := on.Subscriptions(ctx, orgID)
@@ -409,6 +404,9 @@ func (s notificationService) subscribe(ctx context.Context, tx pgx.Tx, orgID str
 	revisions, err := subscriptionRevisions(ctx, tx, orgID)
 	if err != nil {
 		return err
+	}
+	if revision == noneYet {
+		revision = nobodyYet // whoever has just made a rule knows no other
 	}
 	if err := unchanged(revision, cmp.Or(revisions[trigger], nobodyYet)); err != nil {
 		return err

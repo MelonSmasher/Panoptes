@@ -44,8 +44,17 @@ func secretly(pool *pgxpool.Pool) *Importer {
 	return im
 }
 
-func refusingOn(t *testing.T) *refusing {
-	return &refusing{T: t, pool: setup(t), im: secretly(nil), now: time.Now().UTC().Truncate(time.Second), number: 1000}
+// refusingOn begins at noon, so that what happens in the hours before is all on one day in UTC, by which refusals are counted. Otherwise it depends
+// on when the test runs.
+func refusingOn(t *testing.T) *refusing { return refusingAt(t, 12*time.Hour) }
+
+// refusingAt begins when it was last that late, in UTC.
+func refusingAt(t *testing.T, clock time.Duration) *refusing {
+	now := time.Now().UTC().Truncate(day).Add(clock)
+	if now.After(time.Now()) {
+		now = now.Add(-day)
+	}
+	return &refusing{T: t, pool: setup(t), im: secretly(nil), now: now, number: 1000}
 }
 
 func (y *refusing) record(typed, mac string, reason int, ago time.Duration) Record {
@@ -119,10 +128,10 @@ func TestIntegrationRefusedSignIns(t *testing.T) {
 	// The search index looks at a device when there's something new, and not each time.
 	index := `SELECT count(*)::text FROM outbox WHERE subject LIKE 'idx.%.a'`
 	y.want("in the index", index, "1")
+	y.send(y.record("sam", testMAC, 16, 0)) // at noon, and the ones before were in the hour before that
+	y.want("the same in the next hour", index, "2")
 	y.send(y.record("sam", testMAC, 16, 0))
-	if y.now.Truncate(time.Hour).Equal(y.now.Add(-time.Minute).Truncate(time.Hour)) {
-		y.want("the same again", index, "1")
-	}
+	y.want("the same again", index, "2")
 	y.send(y.record("sam", testMAC, 36, 0))
 	var n int
 	if err := y.pool.QueryRow(t.Context(), `SELECT version FROM devices WHERE device_id = 'a'`).Scan(&n); err != nil || n < 3 {
@@ -604,8 +613,21 @@ func TestIntegrationRefusedByAPolicy(t *testing.T) {
 // Many laptops that nobody knows are refused all day. Each waits once, with the last name that it gave, and nobody hears of a limit: the list has all of
 // them, whether they wait or not. People's sign-ins wait beside them as before.
 func TestIntegrationSignInsOfLaptopsThatNobodyKnows(t *testing.T) {
-	y := refusingOn(t)
 	const laptops, times = mostUnknown + 100, 3
+	for name, tt := range map[string]struct {
+		clock time.Duration
+		days  []string // how many laptops the list has on each, and how many tries
+	}{
+		"at noon": {12 * time.Hour, []string{fmt.Sprintf("%d %d", laptops, laptops*times)}},
+		// They have tried for 55 minutes. A day has its own line for each, and no try is in two of them.
+		"ten minutes after midnight": {10 * time.Minute, []string{fmt.Sprintf("%d %d", laptops, laptops*times-600), "600 600"}},
+	} {
+		t.Run(name, func(t *testing.T) { laptopsThatNobodyKnows(t, tt.clock, laptops, times, tt.days) })
+	}
+}
+
+func laptopsThatNobodyKnows(t *testing.T, clock time.Duration, laptops, times int, days []string) {
+	y := refusingAt(t, clock)
 	in := y.record("", macOf(0), 0, time.Hour)
 	in.Event, in.Account, in.SID = 6272, `EXAMPLE\sam`, "S-1-5-21-1-2-3-4"
 	y.send(in)
@@ -626,7 +648,7 @@ func TestIntegrationSignInsOfLaptopsThatNobodyKnows(t *testing.T) {
 	y.want("and so does somebody", `SELECT record->>'Account' FROM signin_waiting WHERE record->>'Event' = '6272'`, `EXAMPLE\sam`)
 	y.want("no limit was reached", `SELECT server_id FROM signin_servers WHERE limited_at IS NOT NULL`)
 	y.want("nothing was turned down", `SELECT refused::text FROM signin_servers WHERE server_id = 'one'`, "0")
-	y.want("the list has them all", `SELECT concat_ws(' ', count(*), sum(total)) FROM signin_refusals`, fmt.Sprintf("%d %d", laptops, laptops*times))
+	y.want("the list has them all", `SELECT concat_ws(' ', count(*), sum(total)) FROM signin_refusals GROUP BY day ORDER BY day`, days...)
 
 	// One that arrives late doesn't take the place of a newer one, and once a device is known, it has the name.
 	y.send(try(500, "PC-OLD", 5*time.Hour))

@@ -295,8 +295,10 @@ func TestIntegrationSignInLimits(t *testing.T) {
 	pool := setup(t)
 	ctx := t.Context()
 	now := time.Now().UTC()
-	if _, err := pool.Exec(ctx, `UPDATE signin_servers SET budget_day=(now() AT TIME ZONE 'UTC')::date,new_people=1999 WHERE server_id='one';
- INSERT INTO signin_waiting SELECT 'acme','one','02:00:5e:00:53:03',now()+interval '1 day',n,n,'{}' FROM generate_series(1,19999) n`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE signin_servers SET budget_day=$1,new_people=1999 WHERE server_id='one'`, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO signin_waiting SELECT 'acme','one','02:00:5e:00:53:03',now()+interval '1 day',n,n,'{}' FROM generate_series(1,19999) n`); err != nil {
 		t.Fatal(err)
 	}
 	a := sample(now)

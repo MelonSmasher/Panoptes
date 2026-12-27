@@ -146,8 +146,8 @@ export function serverApi(transport: Transport): t.SettingsApi {
     async setCommonPorts(siteId, { tcp, udp }, revision) {
       await settings.setCommonPorts({ siteId, tcp, udp, revision });
     },
-    async resetCommonPorts(siteId) {
-      await settings.setCommonPorts({ siteId, reset: true });
+    async resetCommonPorts(siteId, revision) {
+      await settings.setCommonPorts({ siteId, reset: true, revision });
     },
     createSite: async ({ name, spaceId }) => site(needed((await settings.createSite({ name, addressSpaceId: spaceId })).site)),
     updateSite: async (siteId, { name, spaceId }, revision) =>

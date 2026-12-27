@@ -196,7 +196,9 @@ type listedRange struct {
 	reach       *apiv1.AllReachable
 	free        *looksfree.Range
 	dhcpPart    *apiv1.DhcpPart
-	routed      bool
+	// dhcpRevision is there also if nobody has said anything.
+	dhcpRevision string
+	routed       bool
 	// special are the parts that an eye left out on some day, or looked at by themselves. quiet caches what's known of an
 	// address outside of them without a sign of anybody, keyed by its real network (or the zero prefix outside all networks).
 	special []netip.Prefix
@@ -412,7 +414,7 @@ func (s addressService) ListRangeAddresses(ctx context.Context, req *connect.Req
 			return nil, refuse(connect.CodeInvalidArgument, "%q isn't a part of this range", brief(text))
 		}
 	}
-	resp := &apiv1.ListRangeAddressesResponse{DhcpPart: r.dhcpPart, DhcpHeard: r.dhcpHeard(), Cidr: r.net.String(), Site: r.site.named(), AddressSpace: r.space.named(), WindowDays: uint32(r.window), Block: blocks[chosen].String()} //nolint:gosec // it's positive
+	resp := &apiv1.ListRangeAddressesResponse{DhcpPart: r.dhcpPart, DhcpRevision: r.dhcpRevision, DhcpHeard: r.dhcpHeard(), Cidr: r.net.String(), Site: r.site.named(), AddressSpace: r.space.named(), WindowDays: uint32(r.window), Block: blocks[chosen].String()} //nolint:gosec // it's positive
 	for i, p := range blocks {
 		b := &apiv1.AddressBlock{Cidr: p.String()}
 		for n := range addressesIn(p) {

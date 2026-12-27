@@ -299,8 +299,8 @@ func TestIntegrationV2CGearMoves(t *testing.T) {
 	p.answers("51", "sw-31", "S31")
 	p.is("it's that one", "10.0.0.51")
 	var is string
-	if err := p.pool.QueryRow(t.Context(), `SELECT string_agg(infrastructure_device_id || ' ' || name || ' ' || host(address), ', ') FROM infrastructure_devices`).Scan(&is); err != nil || is != id+" there-31 10.0.0.51" {
-		t.Errorf("there's %q, %v, want %s", is, err, id)
+	if err := p.pool.QueryRow(t.Context(), `SELECT string_agg(infrastructure_device_id || ' ' || name || ' ' || host(address), ', ') FROM infrastructure_devices`).Scan(&is); err != nil || is != id+" sw-31 10.0.0.51" {
+		t.Errorf("there's %q, %v, want %s", is, err, id+" sw-31 10.0.0.51")
 	}
 }
 

@@ -661,7 +661,7 @@ func TestIntegrationWhatIsInDoubtWaitsForAPerson(t *testing.T) {
 	y.tries("somebody says that it's one of its own", "10.0.0.9")
 	y.says(1, "10.0.0.9", "10.0.0.1")
 	y.tend()
-	y.read("it's one of its own", "ap-1 10.0.0.1", "ap-1 10.0.0.9 10.0.0.9")
+	y.read("it's one of its own", "ap-1 10.0.0.1", "ap-1 (10.0.0.9) 10.0.0.9")
 }
 
 // A network that's gone, or doesn't name the login any more, takes the login from what was read because of it.

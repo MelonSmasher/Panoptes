@@ -4,9 +4,9 @@ import type { Event, EventFilter, MonitorApi } from "../../monitor/data/types";
 import type { DhcpSegment } from "../../settings/data/types";
 import { unheardWords } from "../../../shell/Unheard";
 import { daysLeft, endsSoon, lastNotice } from "../../settings/sign-in/ends";
-import type { RangeOccupancy } from "../data/occupancy";
+import { canList } from "../data/rangeAddresses";
 import type { Device, Hit, Named } from "../data/types";
-import type { OfflineEye } from "../data/watching";
+import type { OfflineEye, Unwatched } from "../data/watching";
 import { elsewhere } from "../parts/affected";
 import { contestWords, isRouters } from "../parts/contest";
 import { whyNobody } from "../parts/presence";
@@ -24,6 +24,16 @@ export interface Item {
   what: string;
   /** When it was found out, or when it happened. */
   at?: Date;
+  to: string;
+  /** The networks that it's about, if there are several. */
+  networks?: Network[];
+}
+
+interface Network {
+  id: string;
+  cidr: string;
+  /** What tells it from the others: what doesn't answer there, and its site if they have several. */
+  more: string;
   to: string;
 }
 
@@ -80,15 +90,46 @@ export function toCheck(events: Event[]): Event[] {
 const mostEyes = 3;
 
 /** Those that are offline now, however long ago that was. The events about it pass. */
-function offlineEyes(offline: OfflineEye[], ranges: RangeOccupancy[]): Item[] {
-  const missedBy = (eye: Named) => ranges.filter((r) => r.notWatched?.watchers.some((w) => w.who.id === eye.id));
+function offlineEyes(offline: OfflineEye[], unwatched: Unwatched[]): Item[] {
+  const missedBy = (eye: Named) => unwatched.filter((u) => u.ranges[0]?.notWatched.watchers.some((w) => w.who.id === eye.id));
   // Branches often have the same addresses, so the site says more than those.
-  const watches = (missed: RangeOccupancy[]) => (missed.length === 0 ? "" : `, so nobody is watching ${missed.length === 1 ? `${missed[0]!.cidr} at ${called(missed[0]!.site, "site")}` : `${missed.length} ranges`}`);
+  const watches = (missed: Unwatched[]) => {
+    const count = missed.reduce((all, u) => all + u.count, 0);
+    const one = missed[0]?.ranges[0];
+    return one ? `, so nobody is watching ${count === 1 ? `${one.cidr} at ${called(one.site, "site")}` : `${count.toLocaleString("en")} networks`}` : "";
+  };
   if (offline.length > mostEyes) {
     const missed = [...new Set(offline.flatMap(({ eye }) => missedBy(eye)))];
     return [{ key: "eyes", urgent: missed.length > 0, who: `${offline.length} eyes`, what: `Are offline${watches(missed)}`, at: offline[0]!.since, to: "/settings/eyes" }];
   }
   return offline.map(({ eye, since }) => ({ key: `eye ${eye.id}`, urgent: missedBy(eye).length > 0, who: called(eye, "eye"), what: `Is offline${watches(missedBy(eye))}`, at: since, to: "/settings/eyes" }));
+}
+
+/** So many networks with the same reason have one line. */
+const together = 3;
+
+/** Networks that an eye should look at and can't, although it's running. For those of an eye that's offline, that's said about the eye. */
+function unreached(unwatched: Unwatched[]): Item[] {
+  return unwatched.flatMap(({ count, since, ranges }): Item[] => {
+    const watchers = ranges[0]?.notWatched.watchers ?? [];
+    if (watchers.length === 0 || watchers.some((w) => w.offline)) return [];
+    if (count < together) return ranges.map(({ id, cidr, notWatched: missed }) => ({ key: `range ${id}`, urgent: true, who: cidr, what: `Isn't watched: ${whyNobody(missed, "network")}`, at: missed.since, to: "/settings/ranges" }));
+    // Many can be behind the same router. The list may not have all, and then nobody knows.
+    const same = ranges.length === count && ranges.every((r) => r.notWatched.watchers.every((w, i) => w.address === watchers[i]!.address));
+    const sites = new Set(ranges.map((r) => r.site.id)).size;
+    return [{
+      key: `range ${watchers.map((w) => `${w.who.id} ${w.why}`).join(" ")}`,
+      urgent: true,
+      who: `${count.toLocaleString("en")} networks`,
+      what: `Aren't watched: ${whyNobody({ watchers: same ? watchers : watchers.map((w) => ({ ...w, address: undefined })) }, "networks")}`,
+      at: since,
+      to: "/settings/ranges",
+      networks: ranges.map(({ id, cidr, site, notWatched: missed }) => {
+        const silent = same ? [] : [...new Set(missed.watchers.flatMap((w) => (w.address ? `${w.why === "router" ? "router " : ""}${w.address}` : [])))];
+        return { id, cidr, more: [sites > 1 && called(site, "site"), list(silent)].filter(Boolean).join(", "), to: canList(cidr) ? `/range/${encodeURIComponent(id)}` : "/settings/ranges" };
+      }),
+    }];
+  });
 }
 
 /** A DHCP server that nobody has allowed, on one network. */
@@ -173,7 +214,7 @@ export interface Found {
   expired: Hit[];
   events: Event[];
   devices: Map<string, Device>;
-  ranges: RangeOccupancy[];
+  unwatched: Unwatched[];
   offline: OfflineEye[];
   /** Unset for whoever may not see them. Then it goes by the events. */
   dhcp?: DhcpSegment[];
@@ -187,7 +228,7 @@ export interface Found {
  * What needs a look, the urgent things first. Events say when something happened, and the devices
  * and searches whether it's still so: nobody should be sent after something that's been fixed.
  */
-export function itemsOf({ exploited, exploitedCount, expired, events, devices, ranges, offline, dhcp, unheard, secrets = [] }: Found): Item[] {
+export function itemsOf({ exploited, exploitedCount, expired, events, devices, unwatched, offline, dhcp, unheard, secrets = [] }: Found): Item[] {
   const items: Item[] = [];
   // Both devices in a conflict can have an event about it.
   const add = (item: Item) => void (items.some((i) => i.key === item.key) || items.push(item));
@@ -212,14 +253,12 @@ export function itemsOf({ exploited, exploitedCount, expired, events, devices, r
     add({ key: "intruder", urgent: true, who: list(intruder.detail.eyes.map((eye) => called(eye, "eye"))), what: "Got new keys without an administrator's token, and nobody let it in", at: intruder.at, to: "/settings/eyes" });
   }
 
-  offlineEyes(offline, ranges).forEach(add);
+  offlineEyes(offline, unwatched).forEach(add);
   for (const { id, name, ends } of secrets.filter((s) => endsSoon(s.ends))) {
     const left = daysLeft(ends);
     add({ key: `secret ${id}`, urgent: left <= lastNotice, who: name, what: `Its client secret ${left < 0 ? "ended" : "ends"} on ${utcDayWords(new Date(ends))}${left < 0 ? ", so nobody can sign in through it" : ""}`, to: "/settings/sign-in" });
   }
-  for (const { id, cidr, notWatched: missed } of ranges) {
-    if (missed && missed.watchers.every((w) => !w.offline)) add({ key: `range ${id}`, urgent: true, who: cidr, what: `Isn't watched, because ${whyNobody(missed)}`, at: missed.since, to: "/settings/ranges" });
-  }
+  unreached(unwatched).forEach(add);
 
   // Two virtual gateways can have the same address without any device that says whether it's still so.
   for (const { device, detail, at } of lately) {

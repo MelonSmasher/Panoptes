@@ -327,8 +327,10 @@ var refusedWithMarkers = []struct{ name, body, code string }{
 	{"InfrastructureService/UpdateManagementNetwork", `{"managementNetworkId": "{management}", "settings": {"cidr": "10.0.0.192/27", "addressSpaceId": "lan", "loginIds": ["{login2}"], "eyeIds": ["east"]}, "revision": "m4rk3r"}`, "aborted"},
 	{"WorkerService/UpdateWorker", `{"workerId": "w-lan", "name": "Other", "addressSpaceIds": ["lan", "lab"], "revision": "m4rk3r"}`, "aborted"},
 	{"UserService/SetUserRole", `{"userId": "acme-member", "role": "ROLE_VIEWER", "revision": "m4rk3r"}`, "aborted"},
+	{"WhoseService/SetWhose", `{"deviceIds": ["dev"], "person": "Room 13", "revision": "m4rk3r"}`, "aborted"},
+	{"InfrastructureService/UpdateSingleSnmpLogin", `{"loginId": "{singleLogin}", "name": "UPS", "revision": "m4rk3r"}`, "aborted"},
 	{"UserService/RemoveLink", `{"userId": "linked", "newPassword": "another password", "revision": "m4rk3r"}`, "failed_precondition"}, // the link is gone by then
-	{"UserService/BecomeOwner", `{"newPassword": "m4rk3r m4rk3r"}`, "invalid_argument"}, // they have one already
+	{"UserService/BecomeOwner", `{"newPassword": "m4rk3r m4rk3r"}`, "invalid_argument"},                                                // they have one already
 }
 
 func TestIntegrationWhatTheLogLeavesOut(t *testing.T) {

@@ -98,14 +98,15 @@ const reasons: Partial<Record<Reason, t.Pulled["unknown"][number]["reason"]>> = 
   [Reason.WHICH_VLAN]: "which_vlan",
   [Reason.OTHER_SWITCH]: "other_switch",
   [Reason.NOT_OURS]: "not_ours",
+  [Reason.BETWEEN]: "between",
 };
 
 const machine = (m: WhatIfPulledResponse_Machine): t.PulledMachine => ({
-  node: m.nodeId, name: m.name, kind: kinds[m.kind] ?? "unknown", read: m.read, stale: m.stale, lastSeen: m.lastSeenAt && timestampDate(m.lastSeenAt), devices: m.devices, picked: m.picked, critical: m.critical, wayUnknown: m.wayUnknown,
+  node: m.nodeId, name: m.name, kind: kinds[m.kind] ?? "unknown", read: m.read, stale: m.stale, lastSeen: m.lastSeenAt && timestampDate(m.lastSeenAt), devices: m.devices, picked: m.picked, critical: m.critical, wayUnknown: m.wayUnknown, notRead: m.through || undefined,
 });
 
 const pulled = ({ devices, atLeast, critical, anotherWay, maybeAnotherWay, anotherGateway, alsoOnAnotherSwitch, alsoElsewhere, stillHasRouter, stack, down, stpBlocked, lag, quiet, onlyRouterKnows, ...from }: WhatIfPulledResponse): t.Pulled => ({
-  devices, atLeast, critical, anotherWay, maybeAnotherWay, anotherGateway, alsoOnAnotherSwitch, alsoElsewhere, stillHasRouter, stack, down, stpBlocked, stpReadAt: from.stpReadAt && timestampDate(from.stpReadAt), quiet, onlyRouterKnows, vlansUnknown: from.anotherWayVlansUnknown,
+  devices, atLeast, critical, anotherWay, maybeAnotherWay, anotherGateway, alsoOnAnotherSwitch, alsoElsewhere, stillHasRouter, stack, down, stpBlocked, stpReadAt: from.stpReadAt && timestampDate(from.stpReadAt), quiet, onlyRouterKnows, vlansUnknown: from.anotherWayVlansUnknown, sitesRead: from.sitesRead || undefined,
   groups: from.groups.map((g) => ({
     node: g.nodeId, name: g.name, through: g.through, devices: g.devices, more: g.more, query: g.query, ports: g.ports,
     list: g.list.map((d) => ({ device: named(d.device), critical: d.critical, known: d.known, port: d.port })),
@@ -115,7 +116,7 @@ const pulled = ({ devices, atLeast, critical, anotherWay, maybeAnotherWay, anoth
   goesBy: from.goesBy.map(machine),
   ways: from.ways.map(({ name, port, to, workedOut, stpBlocked: wayBlocked, stpUnknown }) => ({ name, port, to, workedOut, stpBlocked: wayBlocked, stpUnknown })),
   missingVlans: from.missingVlans.map(({ name, port, vlan: id }) => ({ name, port, vlan: id })),
-  unknown: from.unknown.map((u) => ({ reason: reasons[u.reason] ?? "other", network: u.network, devices: u.devices })),
-  eyes: from.eyes.map(({ name, unknown, networks, switches }) => ({ name, unknown, networks, switches })),
+  unknown: from.unknown.map((u) => ({ reason: reasons[u.reason] ?? "other", network: u.network, devices: u.devices, notRead: u.through || undefined })),
+  eyes: from.eyes.map(({ name, unknown, networks, switches, through }) => ({ name, unknown, networks, switches, notRead: through || undefined })),
   lag: lag && { cables: lag.cables, up: lag.up, left: lag.left },
 });

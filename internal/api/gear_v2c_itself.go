@@ -299,6 +299,7 @@ type v2cGear struct {
 	mac                   string
 	login                 string
 	entered               *time.Time
+	nameByHand            bool
 	looking               bool // its first look isn't over
 	itself                bool // it's read by itself, and hasn't been stopped
 	pressed               time.Time
@@ -400,9 +401,23 @@ func (t *tender) settleOne(ctx context.Context, d *v2cGear, all []v2cGear) (over
 		return true, t.moveV2C(ctx, d, back)
 	}
 	name := d.name
-	if d.system != "" && d.name == d.at.String() { // nobody had said what it's called
-		if name, err = freeGearName(ctx, t.tx, t.org, cutTo(d.system, 60), d.at.String()); err != nil {
-			return false, err
+	if !d.nameByHand {
+		var model, maker string
+		if d.device != "" && usableGearName(d.system, "", "") != "" {
+			facts, err := t.loadGearModelMaker(ctx, []string{d.device})
+			if err != nil {
+				return false, err
+			}
+			model, maker = facts[d.device].model, facts[d.device].maker
+		}
+		if want := usableGearName(d.system, model, maker); want != "" {
+			if name, err = freeGearNameExcluding(ctx, t.tx, t.org, d.id, want, d.at.String()); err != nil {
+				return false, err
+			}
+		} else if identity.Nobodys(d.name) {
+			if name, err = freeGearNameExcluding(ctx, t.tx, t.org, d.id, "", d.at.String()); err != nil {
+				return false, err
+			}
 		}
 	}
 	if err := t.exec(ctx, "ending a first look over SNMPv2c", `UPDATE infrastructure_devices SET name = $3 WHERE org_id = $1 AND infrastructure_device_id = $2`, d.id, name); err != nil {
@@ -496,7 +511,7 @@ func (t *tender) v2cGear(ctx context.Context) ([]v2cGear, error) {
 		return nil, nil
 	}
 	rows, _ := t.tx.Query(ctx, `SELECT d.out_of_service_at, d.retired_after IS NOT NULL AND d.same_as IS NULL AND d.split_into IS NULL AND h.part_since IS NULL AND `+mayuse.NobodyDeleted("d")+`, d.same_as IS NOT NULL, d.site_id, d.infrastructure_device_id, d.name, coalesce(d.poller_eye_id, ''), coalesce(a.system_name, ''), coalesce(d.device_id, ''), coalesce(y.network_type, ''), coalesce(m.management_network_id, ''), d.address_space_id, d.address,
-			coalesce(s.approved_macs[1]::text, ''), coalesce(s.login_id, ''), l.entered_at, coalesce(s.first_look, false), coalesce(s.sent_by_itself AND s.stopped_by_itself = '', false), coalesce(s.address_approved_at, d.created_at), a.answered_at,
+			coalesce(s.approved_macs[1]::text, ''), coalesce(s.login_id, ''), l.entered_at, d.name_by_hand, coalesce(s.first_look, false), coalesce(s.sent_by_itself AND s.stopped_by_itself = '', false), coalesce(s.address_approved_at, d.created_at), a.answered_at,
 			(SELECT max(u.at) FROM infrastructure_unanswered_days u WHERE u.org_id = $1 AND u.infrastructure_device_id = d.infrastructure_device_id), a.interfaces_at IS NOT NULL AND a.addresses_at IS NOT NULL,
 			coalesce(s.pressed_attached, false), d.by_network AND coalesce((`+mayuse.VersionInUse("s")+`) <> 'v3', false) AND NOT coalesce(s.first_look, false),
 			coalesce(h.serial_numbers, '{}'), coalesce(h.port_macs, '{}'), ARRAY(SELECT ia.ip FROM infrastructure_addresses ia WHERE ia.org_id = $1 AND ia.infrastructure_device_id = d.infrastructure_device_id)
@@ -508,7 +523,7 @@ func (t *tender) v2cGear(ctx context.Context) ([]v2cGear, error) {
 		WHERE d.org_id = $1 AND (d.out_of_service_at IS NOT NULL OR `+inventory.InService("d")+` AND (NOT d.by_network OR `+mayuse.NobodyDeleted("d")+`)) ORDER BY d.infrastructure_device_id COLLATE "C"`, t.org)
 	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (d v2cGear, err error) {
 		var macs []net.HardwareAddr
-		if err := row.Scan(&d.out, &d.retired, &d.part, &d.site, &d.id, &d.name, &d.eye, &d.system, &d.device, &d.typ, &d.network, &d.space, &d.at, &d.mac, &d.login, &d.entered, &d.looking, &d.itself, &d.pressed, &d.answered, &d.asked, &d.whole, &d.attached, &d.moves, &d.Serials, &macs, &d.own); err != nil {
+		if err := row.Scan(&d.out, &d.retired, &d.part, &d.site, &d.id, &d.name, &d.eye, &d.system, &d.device, &d.typ, &d.network, &d.space, &d.at, &d.mac, &d.login, &d.entered, &d.nameByHand, &d.looking, &d.itself, &d.pressed, &d.answered, &d.asked, &d.whole, &d.attached, &d.moves, &d.Serials, &macs, &d.own); err != nil {
 			return d, err
 		}
 		d.at = d.at.Unmap()

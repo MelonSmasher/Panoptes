@@ -304,7 +304,7 @@ func TestIntegrationOnlyHolder(t *testing.T) {
 	t.Parallel()
 	x := newIndex(t)
 	f := newFixture(t, withIndex(x))
-	f.organizations()
+	f.switches()
 	holds := func(bindings ...indexer.Binding) func(*indexer.Device) {
 		return func(d *indexer.Device) { d.Bindings, d.Stale = bindings, !bindings[0].Open }
 	}
@@ -327,6 +327,26 @@ func TestIntegrationOnlyHolder(t *testing.T) {
 	} {
 		if resp, _ := b.find(&apiv1.SearchRequest{Query: text}); resp.GetOnlyHolderDeviceId() != want {
 			t.Errorf("%q leads to %q, want %q", text, resp.GetOnlyHolderDeviceId(), want)
+		}
+	}
+	// Where nobody is, it's the switch whose interface names the address, unless two do.
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, out_of_service_at) VALUES ('acme', 'old', 'old', '192.0.2.7', 'hq', 'lan', now())`)
+	f.exec(`INSERT INTO infrastructure_named_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES
+		('acme', 'core', 'lan', '192.0.2.1', 1, 24), ('acme', 'core', 'lan', '192.0.2.2', 2, 24), ('acme', 'core', 'lan', '192.0.2.3', 3, 24), ('acme', 'core', 'lan', '198.51.100.18', 4, 29),
+		('acme', 'core', 'lan', '198.51.100.19', 5, 29), ('acme', 'edge', 'lan', '198.51.100.19', 5, 29), ('acme', 'old', 'lan', '198.51.100.20', 1, 29), ('other', 'core', 'lan', '198.51.100.21', 1, 29)`)
+	for text, want := range map[string]string{
+		"198.51.100.18":    "core-dev",
+		"192.0.2.2":        "core-dev", // somebody had it, and the switch says that it has it now
+		"192.0.2.1":        "",         // somebody has it
+		"192.0.2.3":        "",
+		"198.51.100.19":    "", // two say so
+		"198.51.100.20":    "", // it isn't in use any more
+		"198.51.100.21":    "", // the other organization's
+		"198.51.100.99":    "",
+		"ip:198.51.100.18": "",
+	} {
+		if resp, _ := b.find(&apiv1.SearchRequest{Query: text}); resp.GetNamedByDeviceId() != want {
+			t.Errorf("%q is named by %q, want %q", text, resp.GetNamedByDeviceId(), want)
 		}
 	}
 	if resp, ids := b.find(&apiv1.SearchRequest{Query: "192.0.2.3"}); ids != "a b" || resp.GetDevices() != 2 {

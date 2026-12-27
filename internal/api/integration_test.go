@@ -638,7 +638,7 @@ func TestIntegrationEveryCallNeedsItsCaller(t *testing.T) {
 	forAdmins := []string{
 		"UserService", "NetworkSignInService", "WhoseService", "LookupKeyService", "ScriptKeyService", "SettingsService", "EyeService", "NotificationService", "SignInSettingsService", "DirectoryComputersService", "AlertRuleService", "InfrastructureService", "WorkerService", "AuditService", "ProgramService",
 		"ScanService/ScanNow", "ScanService/ScanAllPorts", "ScanService/AllowAllPorts", "ScanService/CancelScan", "ScanService/UpdateScanSettings", "ScanService/AllowVncPictures", "ScanService/AllowCameraPictures", "ScanService/GetPictureSettings", "ScanService/UpdatePictureSettings",
-		"DeviceService/PreviewDeletion", "DeviceService/DeleteDevice", "DhcpLeaseService/CreateLeaseServer", "DhcpLeaseService/DeleteLeaseServer",
+		"ConnectionService/ListPersonConnections", "DeviceService/PreviewDeletion", "DeviceService/DeleteDevice", "DhcpLeaseService/CreateLeaseServer", "DhcpLeaseService/DeleteLeaseServer",
 		"TagRuleService/PreviewTagRule", "TagRuleService/CreateTagRule", "TagRuleService/UpdateTagRule", "TagRuleService/DeleteTagRule",
 	}
 	forEditors := []string{

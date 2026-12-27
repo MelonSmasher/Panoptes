@@ -1,7 +1,7 @@
 // How full the ranges are, address by address, and on which days a device was seen.
 
 import type { Named } from "./types";
-import type { NotWatched, OfflineEye } from "./watching";
+import type { NotWatched, OfflineEye, Unwatched } from "./watching";
 
 export interface Occupancy {
   /** Those with the most addresses in use come first. */
@@ -10,6 +10,8 @@ export interface Occupancy {
   more: number;
   /** Those that should be running, the longest first. */
   offline: OfflineEye[];
+  /** All ranges that nobody is looking at, also those that weren't listed, by the reason. */
+  unwatched: Unwatched[];
 }
 
 export interface RangeOccupancy {

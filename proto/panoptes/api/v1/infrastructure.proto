@@ -1055,6 +1055,8 @@ message SingleSnmpLogin {
   uint32 device_count = 7;
   // The devices that are read with it, by address.
   repeated Device devices = 8;
+  // What it is right now. Send it back with UpdateSingleSnmpLogin.
+  string revision = 9;
 }
 
 message ListSingleSnmpLoginsRequest {}
@@ -1077,6 +1079,9 @@ message UpdateSingleSnmpLoginRequest {
   // approvals with fresh generations, resetting their counts and readings. Switching between
   // SNMPv2c and SNMPv3 while approvals use this login is refused.
   SnmpAccess access = 3;
+  // The one that these settings were made from. If somebody has changed it since, nothing is saved, and it's ABORTED.
+  // Empty: whatever is there is replaced.
+  string revision = 4;
 }
 message UpdateSingleSnmpLoginResponse {
   SingleSnmpLogin login = 1;

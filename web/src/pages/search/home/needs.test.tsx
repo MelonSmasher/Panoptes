@@ -15,7 +15,7 @@ import { renderSearch } from "../testing";
 
 const calm: Partial<SearchApi> = {
   search: async () => ({ parsed: { normalized: "", alternatives: [], errors: [], warnings: [] }, devices: 0, facets: [], hits: [], lastPage: 1, exportLimit: 1 }),
-  occupancy: async () => ({ ranges: [], more: 0, offline: [] }),
+  occupancy: async () => ({ ranges: [], more: 0, offline: [], unwatched: [] }),
 };
 const quiet: Partial<MonitorApi> = { events: async () => ({ events: [], types: [] }) };
 const fails = async () => {
@@ -45,7 +45,7 @@ test.each([
 
 test("what's there is still shown, and that there may be more", async () => {
   const eye = { id: "e", name: "eye-lab" };
-  const said = await look({ search: fails, occupancy: async () => ({ ranges: [], more: 0, offline: [{ eye, site: { id: "s", name: "Lab" }, since: new Date(0) }] }) }, {});
+  const said = await look({ search: fails, occupancy: async () => ({ ranges: [], more: 0, unwatched: [], offline: [{ eye, site: { id: "s", name: "Lab" }, since: new Date(0) }] }) }, {});
   expect(said).toContain("eye-labIs offline");
   expect(said).toContain("This may not be all. There's no answer about");
 });
@@ -80,9 +80,9 @@ test("a viewer hears of that server too, from the log", async () => {
 
 test("what doesn't fit is counted, and one press away, and one of each kind comes before the second of any", async () => {
   const offline = Array.from({ length: 3 }, (_, i) => ({ eye: { id: `e${i}`, name: `eye-${i}` }, site: { id: "s", name: "Lab" }, since: new Date(0) }));
-  const ranges = offline.map(({ eye, site }) => ({ id: eye.id, cidr: "198.51.100.0/24", site, space: site, inUse: 0, isNew: 0, wrong: 0, gone: 0, parts: [], partPrefix: 32, marks: [], notWatched: { watchers: [{ who: eye, offline: true }] } }));
+  const unwatched = offline.map(({ eye, site }) => ({ count: 1, ranges: [{ id: eye.id, cidr: "198.51.100.0/24", site, notWatched: { watchers: [{ who: eye, offline: true }] } }] }));
   const servers = (n: number) => ({ eye: north, site: { id: `s${n}`, name: `Branch ${n}` }, interface: `eth${n}`, cidrs: ["192.0.2.0/24"], learning: false, more: 0, servers: [0, 1, 2].map((i) => ({ server: `192.0.2.${3 * n + i}`, allowed: false, first: new Date(), last: new Date() })) });
-  const said = await look({ occupancy: async () => ({ ranges, more: 0, offline }) }, {}, { dhcp: async () => [servers(0), servers(1), servers(2)] });
+  const said = await look({ occupancy: async () => ({ ranges: [], more: 0, offline, unwatched }) }, {}, { dhcp: async () => [servers(0), servers(1), servers(2)] });
   expect(said).toContain("4 more");
   const list = screen.getByRole("region", { name: "Needs a look" });
   const who = () => within(list).getAllByRole("listitem").map((li) => li.querySelector("strong")!.textContent);
@@ -98,7 +98,7 @@ test("without a search, more than eight affected devices are all looked at, and 
   const bad = new Set(["v38", "strip"]);
   const api: Partial<SearchApi> = {
     vulnerabilities: async (id) => (bad.has(id) ? vulnerabilities("dev_02") : { ...(await vulnerabilities("dev_02")), exploitedPorts: undefined, found: [] }),
-    occupancy: async () => ({ ranges: [{ id: "r", cidr: "192.0.2.0/24", site: { id: "s", name: "Lab" }, space: { id: "a", name: "lab" }, inUse: 1, isNew: 0, wrong: 1, gone: 0, parts: [], partPrefix: 32, marks: [{ part: 1, ip: "192.0.2.1", device: { id: "strip", name: "gw-1" }, wrong: true, isNew: false }] }], more: 0, offline: [] }),
+    occupancy: async () => ({ ranges: [{ id: "r", cidr: "192.0.2.0/24", site: { id: "s", name: "Lab" }, space: { id: "a", name: "lab" }, inUse: 1, isNew: 0, wrong: 1, gone: 0, parts: [], partPrefix: 32, marks: [{ part: 1, ip: "192.0.2.1", device: { id: "strip", name: "gw-1" }, wrong: true, isNew: false }] }], more: 0, offline: [], unwatched: [] }),
   };
   const kev: Partial<MonitorApi> = {
     async events({ types = [], atOnce = 50 }, cursor = "0") {
@@ -148,7 +148,7 @@ test("if there was more than it could look through, it never says that nothing d
   const said = await look(
     {
       vulnerabilities: async () => ({ ...(await vulnerabilities("dev_02")), exploitedPorts: undefined, found: [] }),
-      occupancy: async () => ({ ranges: [{ id: "r", cidr: "192.0.2.0/24", site: { id: "s", name: "Lab" }, space: { id: "a", name: "lab" }, inUse: 1, isNew: 0, wrong: 0, gone: 0, parts: [], partPrefix: 32, marks: [] }], more: 0, offline: [] }),
+      occupancy: async () => ({ ranges: [{ id: "r", cidr: "192.0.2.0/24", site: { id: "s", name: "Lab" }, space: { id: "a", name: "lab" }, inUse: 1, isNew: 0, wrong: 0, gone: 0, parts: [], partPrefix: 32, marks: [] }], more: 0, offline: [], unwatched: [] }),
     },
     { events: async ({ types = [] }) => ({ events: types.includes("vuln.kev") ? many : [], types: [] }) },
     {},
@@ -179,4 +179,20 @@ test("a client secret that ends soon needs a look, for whoever can enter another
     cleanup();
     expect(await look({}, {}, settings, auth)).not.toContain("client secret");
   }
+});
+
+test("27 networks behind silent routers are one line, and open to a list with where each leads", async () => {
+  const site = { id: "s", name: "Harbor" };
+  const ranges = Array.from({ length: 27 }, (_, i) => ({ id: `r${i}`, cidr: `10.0.${i}.0/24`, site, notWatched: { since: new Date(), watchers: [{ who: north, offline: false, why: "router" as const, address: `10.0.${i}.1` }] } }));
+  expect(await look({ occupancy: async () => ({ ranges: [], more: 0, offline: [], unwatched: [{ count: 27, since: new Date(), ranges }] }) }, {})).toContain("27 networksAren't watched: their routers don't answer eye-north");
+  const list = within(screen.getByRole("region", { name: "Needs a look" }));
+  expect(list.getAllByRole("listitem")).toHaveLength(1);
+  const button = list.getByRole("button", { name: "Show them" });
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(button);
+  expect(list.getAllByRole("listitem")).toHaveLength(28);
+  expect(list.getByRole("link", { name: "10.0.26.0/24" }).getAttribute("href")).toBe("/range/r26");
+  expect(list.getByText("router 10.0.26.1")).toBeTruthy();
+  fireEvent.click(list.getByRole("button", { name: "Hide them" }));
+  expect(list.getAllByRole("listitem")).toHaveLength(1);
 });

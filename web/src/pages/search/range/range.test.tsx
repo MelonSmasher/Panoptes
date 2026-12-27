@@ -348,11 +348,11 @@ test("what DHCP gives out can be said, a part in each line", async () => {
   await user.clear(screen.getByLabelText("Which ones"));
   await user.type(screen.getByLabelText("Which ones"), "192.0.2.2 to 192.0.2.4\n192.0.2.6");
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(setDhcpPart).toHaveBeenCalledWith("r1", [{ first: "192.0.2.2", last: "192.0.2.4" }, { first: "192.0.2.6", last: "192.0.2.6" }], "none"));
+  await waitFor(() => expect(setDhcpPart).toHaveBeenCalledWith("r1", [{ first: "192.0.2.2", last: "192.0.2.4" }, { first: "192.0.2.6", last: "192.0.2.6" }], undefined));
   await user.click(await screen.findByRole("button", { name: "What DHCP gives out" }));
   await user.click(screen.getByLabelText("There's none here"));
   await user.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(setDhcpPart).toHaveBeenLastCalledWith("r1", [], "none"));
+  await waitFor(() => expect(setDhcpPart).toHaveBeenLastCalledWith("r1", [], undefined));
 });
 
 test("what DHCP gives out stays while somebody writes it, even if the range is gone", async () => {
@@ -406,7 +406,7 @@ const eye = { id: "e", name: "eye-lab" };
 const occupied = (more: Partial<RangeOccupancy> = {}): RangeOccupancy => ({ id: "r1", cidr: "192.0.2.0/29", site: { id: "s", name: "Office" }, space: { id: "a", name: "LAN" }, inUse: 2, isNew: 0, wrong: 0, gone: 0, parts: [], partPrefix: 32, marks: [], ...more });
 const held = (host: number, name: string, days: number) => stretch({ first: `192.0.2.${host}`, last: `192.0.2.${host}`, state: "in_use", holder: "device", who: { id: name, name }, lastSeen: new Date(Date.now() - days * 86_400_000) });
 const with_ = (more: Partial<RangeOccupancy>, stretches = [held(4, "nas", 0), held(5, "laptop", 20)]) =>
-  renderSearch("/range/r1", { rangeAddresses: async () => range({ stretches }), occupancy: async () => ({ ranges: [occupied(more)], more: 0, offline: [] }) });
+  renderSearch("/range/r1", { rangeAddresses: async () => range({ stretches }), occupancy: async () => ({ ranges: [occupied(more)], more: 0, offline: [], unwatched: [] }) });
 
 test("only what was seen lately is solid, however long the server calls an address in use", async () => {
   with_({});

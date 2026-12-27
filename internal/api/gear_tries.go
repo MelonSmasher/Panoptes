@@ -201,7 +201,7 @@ func (t *tender) tend(ctx context.Context) error {
 		first bool
 	}{
 		{goingOn, t.goOn, false}, {"making networks for gear that was set up by hand", t.makeNetworks, true}, {"looking for gear without an eye", t.noneWithoutAnEye, false}, {"taking gear from its eyes that isn't there any more", t.leaveDisplaced, false}, {"ending tries", t.end, true}, {"finding out what has answered", t.decide, false},
-		{"finding out who has the history of a stack", t.keepParts, false}, {"pausing logins", t.pause, true}, {"starting tries", t.start, false}, {"reading gear over SNMPv2c by itself", t.sendV2C, false}, {"forgetting old tries", t.forget, false}, {"asking people", t.tellPeople, false}, {"telling people what's back", t.tellBack, false},
+		{"finding out who has the history of a stack", t.keepParts, false}, {"pausing logins", t.pause, true}, {"starting tries", t.start, false}, {"reading gear over SNMPv2c by itself", t.sendV2C, false}, {"naming gear by what it calls itself", t.nameByItself, false}, {"forgetting old tries", t.forget, false}, {"asking people", t.tellPeople, false}, {"telling people what's back", t.tellBack, false},
 	} {
 		if after && slices.Contains([]string{goingOn, "making networks for gear that was set up by hand", "starting tries", "reading gear over SNMPv2c by itself"}, step.what) {
 			continue // in an hour, then
@@ -1283,24 +1283,16 @@ func (t *tender) proven(ctx context.Context, id string, a answeredTry) error {
 }
 
 // randomPart is the end of an ID, which is made up. It begins with the time, which is the same for all that are made at once.
-func randomPart(id string) string { return id[len(id)-6:] }
+func randomPart(id string) string {
+	if len(id) > 6 {
+		return id[len(id)-6:]
+	}
+	return id
+}
 
 // freeName is what a new device is called: as it calls itself, if nothing else is called that.
 func (t *tender) freeName(ctx context.Context, a answeredTry) (string, error) {
-	base := cutTo(strings.TrimSpace(a.name), 60)
-	for _, name := range []string{base, strings.TrimSpace(base + " " + a.At.String()), base + " " + a.At.String() + " " + randomPart(db.NewID())} {
-		if name == "" {
-			continue
-		}
-		var taken bool
-		if err := t.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure_devices WHERE org_id = $1 AND name = $2 AND out_of_service_at IS NULL)`, t.org, name).Scan(&taken); err != nil {
-			return "", fmt.Errorf("looking for a free name: %w", err)
-		}
-		if !taken {
-			return name, nil
-		}
-	}
-	return "", fmt.Errorf("there's no name for the device at %s", a.At)
+	return freeGearNameExcluding(ctx, t.tx, t.org, "", a.name, a.At.String())
 }
 
 // move has a known device read where it is now, with its history.

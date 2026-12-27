@@ -202,21 +202,25 @@ const (
 	// They aren't the organization's, as in Device.not_ours: only a router knows them, at an address on the
 	// internet. That's mostly the internet provider's router, on the far side of the organization's.
 	WhatIfPulledResponse_Unknown_REASON_NOT_OURS WhatIfPulledResponse_Unknown_Reason = 9
+	// They keep their way to a switch that others are connected through, and that nobody polls. It isn't known whether that
+	// one has another way.
+	WhatIfPulledResponse_Unknown_REASON_BETWEEN WhatIfPulledResponse_Unknown_Reason = 10
 )
 
 // Enum value maps for WhatIfPulledResponse_Unknown_Reason.
 var (
 	WhatIfPulledResponse_Unknown_Reason_name = map[int32]string{
-		0: "REASON_UNSPECIFIED",
-		1: "REASON_NO_NETWORK",
-		2: "REASON_NO_GATEWAY",
-		3: "REASON_GATEWAY_NOT_PLACED",
-		4: "REASON_NO_WAY",
-		5: "REASON_BEHIND_WHICH",
-		6: "REASON_NO_PLACE",
-		7: "REASON_WHICH_VLAN",
-		8: "REASON_OTHER_SWITCH",
-		9: "REASON_NOT_OURS",
+		0:  "REASON_UNSPECIFIED",
+		1:  "REASON_NO_NETWORK",
+		2:  "REASON_NO_GATEWAY",
+		3:  "REASON_GATEWAY_NOT_PLACED",
+		4:  "REASON_NO_WAY",
+		5:  "REASON_BEHIND_WHICH",
+		6:  "REASON_NO_PLACE",
+		7:  "REASON_WHICH_VLAN",
+		8:  "REASON_OTHER_SWITCH",
+		9:  "REASON_NOT_OURS",
+		10: "REASON_BETWEEN",
 	}
 	WhatIfPulledResponse_Unknown_Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":        0,
@@ -229,6 +233,7 @@ var (
 		"REASON_WHICH_VLAN":         7,
 		"REASON_OTHER_SWITCH":       8,
 		"REASON_NOT_OURS":           9,
+		"REASON_BETWEEN":            10,
 	}
 )
 
@@ -1198,7 +1203,10 @@ type WhatIfPulledResponse struct {
 	StpBlocked bool `protobuf:"varint,25,opt,name=stp_blocked,json=stpBlocked,proto3" json:"stp_blocked,omitempty"`
 	// When that was read, if spanning tree was left out of the switch's latest reading to spare it, or if that was more than half
 	// an hour ago. It may have changed since.
-	StpReadAt     *timestamppb.Timestamp `protobuf:"bytes,26,opt,name=stp_read_at,json=stpReadAt,proto3" json:"stp_read_at,omitempty"`
+	StpReadAt *timestamppb.Timestamp `protobuf:"bytes,26,opt,name=stp_read_at,json=stpReadAt,proto3" json:"stp_read_at,omitempty"`
+	// How many sites were looked at, if cables lead to more than that. What's connected to one that wasn't looked at counts as
+	// connected to a switch that nobody polls. See REASON_BETWEEN.
+	SitesRead     uint32 `protobuf:"varint,27,opt,name=sites_read,json=sitesRead,proto3" json:"sites_read,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1413,6 +1421,13 @@ func (x *WhatIfPulledResponse) GetStpReadAt() *timestamppb.Timestamp {
 		return x.StpReadAt
 	}
 	return nil
+}
+
+func (x *WhatIfPulledResponse) GetSitesRead() uint32 {
+	if x != nil {
+		return x.SitesRead
+	}
+	return 0
 }
 
 type TopologyLink_End struct {
@@ -1818,8 +1833,10 @@ type WhatIfPulledResponse_Machine struct {
 	// It has the tag "critical". It isn't among the devices, so it isn't in that number.
 	Critical bool `protobuf:"varint,9,opt,name=critical,proto3" json:"critical,omitempty"`
 	// Set when no active way to a gateway is known for this machine even now (only a blocked link on
-	// the map), so Panoptes can't say whether pulling what was picked would cut it off.
-	WayUnknown    bool `protobuf:"varint,10,opt,name=way_unknown,json=wayUnknown,proto3" json:"way_unknown,omitempty"`
+	// the map), so Panoptes can't say whether pulling what was picked would cut it off. Also set with through.
+	WayUnknown bool `protobuf:"varint,10,opt,name=way_unknown,json=wayUnknown,proto3" json:"way_unknown,omitempty"`
+	// The name of a switch that it stays connected to, and that nobody polls. It's only cut off if that one has no other way.
+	Through       string `protobuf:"bytes,11,opt,name=through,proto3" json:"through,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1922,6 +1939,13 @@ func (x *WhatIfPulledResponse_Machine) GetWayUnknown() bool {
 		return x.WayUnknown
 	}
 	return false
+}
+
+func (x *WhatIfPulledResponse_Machine) GetThrough() string {
+	if x != nil {
+		return x.Through
+	}
+	return ""
 }
 
 type WhatIfPulledResponse_Way struct {
@@ -2093,8 +2117,10 @@ type WhatIfPulledResponse_Unknown struct {
 	state  protoimpl.MessageState              `protogen:"open.v1"`
 	Reason WhatIfPulledResponse_Unknown_Reason `protobuf:"varint,1,opt,name=reason,proto3,enum=panoptes.api.v1.WhatIfPulledResponse_Unknown_Reason" json:"reason,omitempty"`
 	// The network, if that's known.
-	Network       string `protobuf:"bytes,2,opt,name=network,proto3" json:"network,omitempty"`
-	Devices       uint32 `protobuf:"varint,3,opt,name=devices,proto3" json:"devices,omitempty"`
+	Network string `protobuf:"bytes,2,opt,name=network,proto3" json:"network,omitempty"`
+	Devices uint32 `protobuf:"varint,3,opt,name=devices,proto3" json:"devices,omitempty"`
+	// For REASON_BETWEEN, the name of that switch.
+	Through       string `protobuf:"bytes,4,opt,name=through,proto3" json:"through,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2150,6 +2176,13 @@ func (x *WhatIfPulledResponse_Unknown) GetDevices() uint32 {
 	return 0
 }
 
+func (x *WhatIfPulledResponse_Unknown) GetThrough() string {
+	if x != nil {
+		return x.Through
+	}
+	return ""
+}
+
 type WhatIfPulledResponse_Eye struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -2158,7 +2191,9 @@ type WhatIfPulledResponse_Eye struct {
 	// The networks that no other eye is known to hear.
 	Networks []string `protobuf:"bytes,3,rep,name=networks,proto3" json:"networks,omitempty"`
 	// The switches that it reads.
-	Switches      []string `protobuf:"bytes,4,rep,name=switches,proto3" json:"switches,omitempty"`
+	Switches []string `protobuf:"bytes,4,rep,name=switches,proto3" json:"switches,omitempty"`
+	// As for a machine. Then unknown is set, too.
+	Through       string `protobuf:"bytes,5,opt,name=through,proto3" json:"through,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2219,6 +2254,13 @@ func (x *WhatIfPulledResponse_Eye) GetSwitches() []string {
 		return x.Switches
 	}
 	return nil
+}
+
+func (x *WhatIfPulledResponse_Eye) GetThrough() string {
+	if x != nil {
+		return x.Through
+	}
+	return ""
 }
 
 type WhatIfPulledResponse_Lag struct {
@@ -2387,7 +2429,7 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x04port\x18\x04 \x01(\tR\x04port\x12\"\n" +
 	"\rother_node_id\x18\x05 \x01(\tR\votherNodeId\x12\x1d\n" +
 	"\n" +
-	"other_port\x18\x06 \x01(\tR\totherPort\"\xe0\x18\n" +
+	"other_port\x18\x06 \x01(\tR\totherPort\"\xe2\x19\n" +
 	"\x14WhatIfPulledResponse\x12\x18\n" +
 	"\adevices\x18\x01 \x01(\rR\adevices\x12\x19\n" +
 	"\bat_least\x18\x02 \x01(\bR\aatLeast\x12\x1a\n" +
@@ -2417,7 +2459,9 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x11only_router_knows\x18\x18 \x01(\rR\x0fonlyRouterKnows\x12\x1f\n" +
 	"\vstp_blocked\x18\x19 \x01(\bR\n" +
 	"stpBlocked\x12:\n" +
-	"\vstp_read_at\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\tstpReadAt\x1a~\n" +
+	"\vstp_read_at\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\tstpReadAt\x12\x1d\n" +
+	"\n" +
+	"sites_read\x18\x1b \x01(\rR\tsitesRead\x1a~\n" +
 	"\x06Device\x12.\n" +
 	"\x06device\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x1a\n" +
 	"\bcritical\x18\x02 \x01(\bR\bcritical\x12\x14\n" +
@@ -2447,7 +2491,7 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	" \x01(\bR\x06pulled\x12\x1a\n" +
 	"\bmeasured\x18\v \x01(\bR\bmeasured\x12\x1f\n" +
 	"\vguessed_for\x18\f \x03(\tR\n" +
-	"guessedFor\x1a\xc5\x02\n" +
+	"guessedFor\x1a\xdf\x02\n" +
 	"\aMachine\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x126\n" +
@@ -2461,7 +2505,8 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\bcritical\x18\t \x01(\bR\bcritical\x12\x1f\n" +
 	"\vway_unknown\x18\n" +
 	" \x01(\bR\n" +
-	"wayUnknown\x1a\xdc\x01\n" +
+	"wayUnknown\x12\x18\n" +
+	"\athrough\x18\v \x01(\tR\athrough\x1a\xdc\x01\n" +
 	"\x03Way\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -2477,11 +2522,12 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\vMissingVlan\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\tR\x04port\x12\x12\n" +
-	"\x04vlan\x18\x03 \x01(\rR\x04vlan\x1a\x81\x03\n" +
+	"\x04vlan\x18\x03 \x01(\rR\x04vlan\x1a\xaf\x03\n" +
 	"\aUnknown\x12L\n" +
 	"\x06reason\x18\x01 \x01(\x0e24.panoptes.api.v1.WhatIfPulledResponse.Unknown.ReasonR\x06reason\x12\x18\n" +
 	"\anetwork\x18\x02 \x01(\tR\anetwork\x12\x18\n" +
-	"\adevices\x18\x03 \x01(\rR\adevices\"\xf3\x01\n" +
+	"\adevices\x18\x03 \x01(\rR\adevices\x12\x18\n" +
+	"\athrough\x18\x04 \x01(\tR\athrough\"\x87\x02\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11REASON_NO_NETWORK\x10\x01\x12\x15\n" +
@@ -2492,12 +2538,15 @@ const file_panoptes_api_v1_topology_proto_rawDesc = "" +
 	"\x0fREASON_NO_PLACE\x10\x06\x12\x15\n" +
 	"\x11REASON_WHICH_VLAN\x10\a\x12\x17\n" +
 	"\x13REASON_OTHER_SWITCH\x10\b\x12\x13\n" +
-	"\x0fREASON_NOT_OURS\x10\t\x1ak\n" +
+	"\x0fREASON_NOT_OURS\x10\t\x12\x12\n" +
+	"\x0eREASON_BETWEEN\x10\n" +
+	"\x1a\x85\x01\n" +
 	"\x03Eye\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aunknown\x18\x02 \x01(\bR\aunknown\x12\x1a\n" +
 	"\bnetworks\x18\x03 \x03(\tR\bnetworks\x12\x1a\n" +
-	"\bswitches\x18\x04 \x03(\tR\bswitches\x1aA\n" +
+	"\bswitches\x18\x04 \x03(\tR\bswitches\x12\x18\n" +
+	"\athrough\x18\x05 \x01(\tR\athrough\x1aA\n" +
 	"\x03Lag\x12\x16\n" +
 	"\x06cables\x18\x01 \x01(\rR\x06cables\x12\x0e\n" +
 	"\x02up\x18\x02 \x01(\rR\x02up\x12\x12\n" +

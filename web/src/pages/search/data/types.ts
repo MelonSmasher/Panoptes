@@ -234,6 +234,8 @@ export interface SearchResult extends Count {
   lastPage: number;
   /** Set when the query was only an IP address, and exactly one device holds it. */
   onlyHolder?: string;
+  /** Set when it was an IP address that nobody has now, and exactly one switch has it in the name of an interface. */
+  namedBy?: string;
   /** How many devices a download has at most. */
   exportLimit: number;
   /** What's called just what somebody typed comes first, then what begins like that. Otherwise it's the last seen. */

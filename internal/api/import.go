@@ -297,6 +297,7 @@ func (i *SwitchImport) addOne(ctx context.Context, tx pgx.Tx, orgID string, p *p
 		return d, refuse(connect.CodeInvalidArgument, "there's no login for it")
 	}
 	d.id = db.NewID()
+	d.nameByHand = true
 	if err := d.placeIn(ctx, tx, orgID, p); err != nil {
 		return d, err
 	}

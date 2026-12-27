@@ -63,7 +63,7 @@ test("of a stack, it's the switch with the port, without what no cable goes into
   expect(names(frontOf(stack, "Te1/1/1"))).toEqual([["Gi1/0/1", "Gi1/0/2"], ["Te1/1/1"]]);
   expect(names(frontOf([port("1"), port("2"), port("sfp1")], "2"))).toEqual([["1", "2"], ["sfp1"]]);
   expect(frontOf([], "x")).toEqual({ ports: [], uplinks: [] });
-  expect(["Gi1/0/14", "7", "mgmt"].map(socketOf)).toEqual(["14", "7", "mgmt"]);
+  expect(["Gi1/0/14", "7", "Management"].map(socketOf)).toEqual(["14", "7", ""]);
 });
 
 test("each switch with colon-numbered ports keeps its sockets and can be chosen", () => {

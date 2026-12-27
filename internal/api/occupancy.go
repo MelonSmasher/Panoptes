@@ -68,6 +68,10 @@ func (s occupancyService) ListOccupancy(ctx context.Context, _ *connect.Request[
 		if err != nil {
 			return err
 		}
+		if err := s.unwatchedRanges(ctx, tx, orgID, all); err != nil {
+			return err
+		}
+		resp.Unwatched = unwatchedTogether(all)
 		if len(all) > maxOccupied {
 			if err := fullest(ctx, tx, orgID, all); err != nil {
 				return err
@@ -76,9 +80,6 @@ func (s occupancyService) ListOccupancy(ctx context.Context, _ *connect.Request[
 			all = all[:maxOccupied]
 		}
 		if err := s.occupy(ctx, tx, orgID, all); err != nil {
-			return err
-		}
-		if err := s.unwatchedRanges(ctx, tx, orgID, all); err != nil {
 			return err
 		}
 		if resp.OfflineEyes, err = s.offlineEyes(ctx, tx, orgID); err != nil {

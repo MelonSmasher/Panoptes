@@ -103,6 +103,8 @@
 
   /* Between things in a list, around a field, and once on each page, under what it's about. */
   --rule: var(--thin) solid var(--ink);
+  /* Between the rows of a table. The heavy one is only under the names of its columns. */
+  --line: 1px solid var(--dim);
   --frame: var(--thin) solid var(--ink);
   --rule-thick: var(--thick) solid var(--ink);
   /* Around a form that's open. */

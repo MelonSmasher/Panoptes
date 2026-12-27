@@ -20,7 +20,7 @@ import (
 )
 
 // A switch that nobody reads can stand between two sites, and belong to neither. Both hear it, and that's all that shows how one gets from the
-// one to the other. It's only for the map: what's cut off if somebody pulls a cable doesn't go by it.
+// one to the other. What else is connected to it, nobody knows: see between in pull.go for what that means if somebody pulls a cable.
 
 // peopleTalk is the LLDP-MED class of what people talk with. Many desk phones only say that they bridge.
 const peopleTalk = 3
@@ -177,7 +177,20 @@ func (m *mapMaker) groups(heard []mapTalker) [][]mapTalker {
 			others = append(others, *t)
 		}
 	}
-	groups := sameDevices(own, func(t *mapTalker) []string { return t.keys() })
+	groups := sameDevices(own, func(t *mapTalker) []string {
+		if !m.in.everywhere {
+			return t.keys()
+		}
+		// These are several sites. What goes for one at another is only what's certainly the same.
+		var keys []string
+		for _, key := range t.keys() {
+			keys = append(keys, m.devices[m.from(t)].siteID()+" "+key)
+		}
+		if key := t.everywhereKey(); key != "" && t.current {
+			keys = append(keys, key)
+		}
+		return keys
+	})
 	if len(others) == 0 {
 		return groups
 	}

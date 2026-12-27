@@ -1,10 +1,13 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
+	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,6 +24,10 @@ const (
 	notLooking = 5 * time.Minute
 	// maxOffline is how many eyes a page can name that are offline.
 	maxOffline = 100
+	// maxReasons is how many groups of ranges nobody looks at are listed, and maxUnwatched how many ranges of each.
+	maxReasons, maxUnwatched = 100, 50
+	// takesUp is how long an eye may need until it knows of a new range.
+	takesUp = 10 * time.Minute
 )
 
 // lookout is an eye or a switch whose silence is no news about a device while it isn't looking.
@@ -57,6 +64,65 @@ func scanLookout(l *lookout) []any {
 	return []any{&l.watcher.Who.Id, &l.watcher.Who.Name, &l.watcher.Offline, &l.looks, &l.last}
 }
 
+// cause is what's known of why an eye that's running can't look at a range.
+type cause struct {
+	// unguarded means that the guard of its host isn't in place, off that nothing should look there, and router that the address
+	// that has to answer first is one of a router's in that network.
+	unguarded, off, router bool
+	// said is what the eye says itself about its sweeps there, if they fail, and failed how the last one ended, as "path: ...".
+	said, failed string
+}
+
+// causeColumns are a cause's, for a range r and the last heartbeat h of its eye, if causeJoins are there too.
+const (
+	causeColumns = `coalesce(h.guard_state <> 'ok', false), r.kind = 'routed' AND r.sweep_every IS NULL,
+		EXISTS (SELECT 1 FROM infrastructure_addresses a WHERE a.org_id = r.org_id AND a.address_space_id = r.address_space_id AND a.ip = r.anchor AND set_masklen(a.ip, a.prefix_length) >>= r.cidr),
+		coalesce(t.message, ''), CASE WHEN c.last_ok THEN '' ELSE coalesce(c.last_error, '') END`
+	sweepMethod = `CASE r.kind WHEN 'attached' THEN 'arp_sweep' ELSE 'ip_sweep' END`
+	causeJoins  = `
+		LEFT JOIN collection_coverage c ON c.org_id = r.org_id AND c.eye_id = r.eye_id AND c.method = ` + sweepMethod + ` AND c.target_kind = 'range' AND c.target = r.range_id AND c.cidr = r.cidr
+		LEFT JOIN LATERAL (SELECT t.message FROM eye_collector_status t WHERE t.org_id = r.org_id AND t.eye_id = r.eye_id AND t.collector = ` + sweepMethod + `
+			AND t.state = 'error' AND t.target IN ('', r.range_id, r.interface) ORDER BY t.target = r.range_id DESC, t.target LIMIT 1) t ON true`
+)
+
+func (c *cause) scan() []any { return []any{&c.unguarded, &c.off, &c.router, &c.said, &c.failed} }
+
+// on notes why somebody can't look, for whoever is running.
+func (c cause) on(w *apiv1.NotWatched_Watcher) {
+	if w.GetOffline() {
+		return
+	}
+	// The words are those of internal/collect and internal/eye, and the codes those of SnapshotErrorCode.
+	code, message, _ := strings.Cut(c.failed, ": ")
+	first, _, _ := strings.Cut(message, " ")
+	silent, err := netip.ParseAddr(first)
+	switch {
+	case c.unguarded:
+		w.Reason = apiv1.NotWatched_REASON_GUARD
+	case strings.Contains(c.said, "isn't guarded"):
+		w.Reason = apiv1.NotWatched_REASON_NOT_ALLOWED
+	case c.off:
+		w.Reason = apiv1.NotWatched_REASON_TURNED_OFF
+	case code == "path" && err == nil && strings.Contains(message, " didn't answer "):
+		w.Reason, w.Address = apiv1.NotWatched_REASON_SILENT, silent.String()
+		if c.router {
+			w.Reason = apiv1.NotWatched_REASON_ROUTER
+		}
+	default:
+		w.Reason = map[string]apiv1.NotWatched_Reason{
+			"path": apiv1.NotWatched_REASON_FEWER, "no_route": apiv1.NotWatched_REASON_NO_ROUTE, "interface": apiv1.NotWatched_REASON_INTERFACE,
+			"guard": apiv1.NotWatched_REASON_GUARD, "timeout": apiv1.NotWatched_REASON_TIME,
+		}[code]
+	}
+}
+
+// firstLook is whether an eye is still busy with its first look at a range r, with causeJoins. One that failed can have been bad luck,
+// so it takes two, and one that the eye stopped itself for a new config is none. $4 is now, and $5 when an eye should know of a new range.
+const firstLook = `CASE WHEN c.first_ok_completed_at IS NOT NULL OR r.sweep_every IS NULL THEN false
+	WHEN c.since IS NULL THEN r.created_at BETWEEN $5 AND $4
+	ELSE c.last_started_at + 2.5 * r.sweep_every > $4 AND (SELECT count(*) FROM (SELECT FROM collection_runs x WHERE x.org_id = r.org_id AND x.target_kind = 'range' AND x.target = r.range_id
+		AND x.method = c.method AND x.eye_id = r.eye_id AND x.cidr = r.cidr AND NOT x.complete AND x.errors -> 0 ->> 'code' IS DISTINCT FROM 'canceled' LIMIT 2) f) < 2 END`
+
 // unwatchedRanges says of each range whether nobody is looking at it. A range that's behind a router is only
 // looked at by a sweep. On one that the eye is a part of, listening is enough.
 func (s *Server) unwatchedRanges(ctx context.Context, tx pgx.Tx, orgID string, all []occupied) error {
@@ -64,23 +130,25 @@ func (s *Server) unwatchedRanges(ctx context.Context, tx pgx.Tx, orgID string, a
 	by := map[place][]lookout{}
 	now := s.now()
 	rows, err := tx.Query(ctx, `
-		SELECT r.address_space_id, r.cidr::text, e.eye_id, e.name, NOT x.heard, x.heard AND coalesce(x.last > $3, false),
-			coalesce(x.last, CASE WHEN NOT x.heard THEN x.received_at END)
-		FROM ranges r JOIN eyes e USING (org_id, eye_id)
+		SELECT r.address_space_id, r.cidr::text, e.eye_id, e.name, NOT x.heard, x.heard AND (coalesce(x.last > $3, false) OR `+firstLook+`),
+			coalesce(x.last, CASE WHEN NOT x.heard THEN x.received_at END), `+causeColumns+`
+		FROM ranges r JOIN eyes e USING (org_id, eye_id) LEFT JOIN eye_heartbeats h ON h.org_id = r.org_id AND h.eye_id = r.eye_id`+causeJoins+`
 		CROSS JOIN LATERAL (SELECT coalesce(max(h.received_at) > $2, false) AS heard, max(h.received_at) AS received_at,
 			(SELECT max(w.watched_until) FROM eye_watches w WHERE w.org_id = r.org_id AND w.eye_id = r.eye_id AND w.range_id IN ('', r.range_id)
 				AND (r.kind = 'attached' OR w.method = 'ip_sweep')) AS last
 			FROM eye_heartbeats h WHERE h.org_id = r.org_id AND h.eye_id = r.eye_id) x
-		WHERE r.org_id = $1 ORDER BY lower(e.name), e.eye_id`, orgID, now.Add(-eyeSilent), now.Add(-notLooking))
+		WHERE r.org_id = $1 ORDER BY lower(e.name), e.eye_id`, orgID, now.Add(-eyeSilent), now.Add(-notLooking), now, now.Add(-takesUp))
 	if err != nil {
 		return fmt.Errorf("asking who looks at ranges: %w", err)
 	}
 	var p place
 	var l lookout
+	var why cause
 	for rows.Next() {
-		if err := rows.Scan(append([]any{&p.space, &p.cidr}, scanLookout(&l)...)...); err != nil {
+		if err := rows.Scan(slices.Concat([]any{&p.space, &p.cidr}, scanLookout(&l), why.scan())...); err != nil {
 			return fmt.Errorf("asking who looks at ranges: %w", err)
 		}
+		why.on(l.watcher)
 		by[p] = append(by[p], l)
 		l = lookout{}
 	}
@@ -91,6 +159,36 @@ func (s *Server) unwatchedRanges(ctx context.Context, tx pgx.Tx, orgID string, a
 		r.NotWatched = notWatched(by[place{r.AddressSpace.Id, r.Cidr}])
 	}
 	return nil
+}
+
+// unwatchedTogether gathers the ranges that the same eyes don't look at for the same reason. Many can have the same: a site whose
+// routers all turn an eye away.
+func unwatchedTogether(all []occupied) []*apiv1.UnwatchedRanges {
+	by, list := map[string]*apiv1.UnwatchedRanges{}, []*apiv1.UnwatchedRanges{}
+	for _, r := range all {
+		n := r.GetNotWatched()
+		if n == nil {
+			continue
+		}
+		key := ""
+		for _, w := range n.GetWatchers() {
+			key += fmt.Sprintf("%q %v %v ", w.GetWho().GetId(), w.GetOffline(), w.GetReason())
+		}
+		g := by[key]
+		if g == nil {
+			g = &apiv1.UnwatchedRanges{}
+			by[key], list = g, append(list, g)
+		}
+		g.Count++
+		if n.GetSince() != nil && (g.GetSince() == nil || n.GetSince().AsTime().Before(g.GetSince().AsTime())) {
+			g.Since = n.GetSince()
+		}
+		if len(g.GetRanges()) < maxUnwatched {
+			g.Ranges = append(g.Ranges, &apiv1.UnwatchedRanges_Range{RangeId: r.GetRangeId(), Cidr: r.GetCidr(), Site: r.GetSite(), NotWatched: n})
+		}
+	}
+	slices.SortStableFunc(list, func(a, b *apiv1.UnwatchedRanges) int { return cmp.Compare(b.GetCount(), a.GetCount()) })
+	return list[:min(len(list), maxReasons)]
 }
 
 // offlineEyes lists the eyes that should be running and haven't been heard from, the longest first.
@@ -137,8 +235,42 @@ func (s *Server) unwatchedDevice(ctx context.Context, orgID string, d *apiv1.Dev
 		}
 	}
 	looks, err := s.whoLooks(ctx, orgID, all)
+	if err != nil {
+		return err
+	}
 	d.NotWatched = unwatchedSince(looks[d.GetDeviceId()], d.GetLastSeenAt())
-	return err
+	return s.whyNot(ctx, orgID, d.GetNotWatched(), lastOnes(all))
+}
+
+// whyNot adds why eyes that are running can't look where they saw a device.
+func (s *Server) whyNot(ctx context.Context, orgID string, n *apiv1.NotWatched, at []onlooker) error {
+	stuck := map[string]*apiv1.NotWatched_Watcher{}
+	for _, w := range n.GetWatchers() {
+		if !w.GetOffline() {
+			stuck[w.GetWho().GetId()] = w
+		}
+	}
+	var eyes, spaces, ips []string
+	for _, v := range at {
+		if stuck[v.reporter] != nil {
+			eyes, spaces, ips = append(eyes, v.reporter), append(spaces, v.space), append(ips, v.ip)
+		}
+	}
+	if len(eyes) == 0 {
+		return nil
+	}
+	rows, _ := s.pool.Query(ctx, `SELECT DISTINCT ON (r.eye_id) r.eye_id, `+causeColumns+` FROM unnest($2::text[], $3::text[], $4::inet[]) v (eye, space, ip)
+		JOIN ranges r ON r.org_id = $1 AND r.eye_id = v.eye AND r.address_space_id = v.space AND r.cidr >>= v.ip
+		LEFT JOIN eye_heartbeats h ON h.org_id = r.org_id AND h.eye_id = r.eye_id`+causeJoins+` ORDER BY r.eye_id, masklen(r.cidr) DESC, r.range_id`, orgID, eyes, spaces, ips)
+	var eye string
+	var why cause
+	if _, err := pgx.ForEachRow(rows, append([]any{&eye}, why.scan()...), func() error {
+		why.on(stuck[eye])
+		return nil
+	}); err != nil {
+		return fmt.Errorf("asking why nobody looks for a device: %w", err)
+	}
+	return nil
 }
 
 // unwatchedHits says the same of what a search found.

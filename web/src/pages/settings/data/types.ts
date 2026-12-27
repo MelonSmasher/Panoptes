@@ -87,7 +87,7 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   /** Says what's common at a site, or without one, wherever there's no other list. */
   setCommonPorts(siteId: string | undefined, ports: Ports, revision?: string): Promise<void>;
   /** Makes the site go by the list for every site again, and that one by what's built in. */
-  resetCommonPorts(siteId: string | undefined): Promise<void>;
+  resetCommonPorts(siteId: string | undefined, revision?: string): Promise<void>;
 
   /** Which switches, routers and access points it stops from being read. Fails if that's no network. */
   previewExclusion(cidr: string, spaceId: string, signal?: AbortSignal): Promise<StoppedSwitches>;
@@ -220,7 +220,7 @@ export interface SettingsApi extends TagRuleApi, SignInApi {
   singleLogins(signal?: AbortSignal): Promise<SingleLogin[]>;
   createSingleLogin(name: string, access: SnmpCredentials): Promise<SingleLogin>;
   /** New credentials go to every device that takes it, and each is read anew. SNMPv2c and v3 can't be exchanged while one does. */
-  updateSingleLogin(id: string, name: string, access?: SnmpCredentials): Promise<SingleLogin>;
+  updateSingleLogin(id: string, name: string, access?: SnmpCredentials, revision?: string): Promise<SingleLogin>;
   /** Stops reading every device that takes it. */
   deleteSingleLogin(id: string): Promise<void>;
   /** How a device is read, or why it isn't any more. Neither is set if nobody has ever wanted it, or somebody has stopped it. */
@@ -1010,6 +1010,8 @@ export type SingleKind = "printer" | "ups" | "storage";
 
 /** A login for printers, battery backups and storage boxes. Switches never take one, and these never take a switch's. */
 export interface SingleLogin extends Named {
+  /** What it is right now, to send back with an update. */
+  revision?: string;
   access: ShownAccess;
   /** Who's read with it, by address. Their names can be text from the device. */
   devices: SingleLoginDevice[];
