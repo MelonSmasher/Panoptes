@@ -42,9 +42,9 @@ still_deleted() {
 }
 
 step "losing everything but the backup, its key and the eye"
-mapfile -t lost < <(compose config --services | grep -Ex 'panoptes|enrollment|nats-auth|nats|nats-volume|nats-disk|migrate|postgres|postgres-disk|opensearch|vulndata')
+mapfile -t lost < <(compose config --services | grep -Ex 'panoptes|enrollment|nats-auth|nats|nats-volume|nats-disk|migrate|postgres|postgres-disk|opensearch|vulndata|backup|backup-keys|backup-program')
 compose --profile search rm --stop --force --volumes "${lost[@]}"
-for name in postgres nats nats-auth opensearch uploads blobs; do docker volume rm "${COMPOSE_PROJECT_NAME}_$name" >/dev/null; done
+for name in postgres nats nats-auth opensearch uploads blobs backup-keys backup-program; do docker volume rm "${COMPOSE_PROJECT_NAME}_$name" >/dev/null; done
 rm -rf -- "$E2E_STACK/.env" "$E2E_STACK/secrets"
 
 step "restoring"
@@ -88,3 +88,17 @@ done
 still_deleted 0
 lifecycle excluded
 lifecycle after
+
+# The backup next to this one is newer, and has the exclusion that this one doesn't know.
+step "restoring on a new host, next to a newer backup"
+newer=$("$deploy/backup.sh" --dir "$E2E_STACK" --to "$(dirname -- "$file")")
+[[ $newer > $file ]] || { echo "$newer isn't newer than $file" >&2 && exit 1; }
+compose --profile search rm --stop --force --volumes "${lost[@]}"
+for name in postgres nats nats-auth opensearch uploads blobs backup-keys backup-program deletions; do docker volume rm "${COMPOSE_PROJECT_NAME}_$name" >/dev/null; done
+rm -rf -- "$E2E_STACK/.env" "$E2E_STACK/secrets"
+"$deploy/restore.sh" "$file" --key-file "$E2E_OUT/key" --dir "$E2E_STACK" 2>&1 | tee "$E2E_OUT/restore.log"
+owner=$(in_volume deletions 'stat -c "%u %a" /volume')
+[[ $owner == "65532 700" ]] || { echo "the new volume of deletions belongs to $owner" >&2 && exit 1; }
+[[ -z $(in_volume deletions 'ls /volume | grep "[.]backup$" || true') ]] || { echo "what came from the newer backup is still there" >&2 && exit 1; }
+grep -qF "excluded or turned off in ${newer##*/}" "$E2E_OUT/restore.log" || { echo "it doesn't say that it goes by the newer one" >&2 && exit 1; }
+lifecycle excluded

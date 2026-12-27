@@ -42,7 +42,7 @@ func TestEverySiteGetsItsTurn(t *testing.T) {
 						t.Fatalf("there are %d of them", len(list))
 					}
 					left := contract.SitesTime
-					for _, name := range list[:min(len(list), contract.MaxSites)] {
+					for _, name := range list[:min(len(list), sitesGiven)] {
 						if left <= 0 {
 							break
 						}

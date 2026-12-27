@@ -1,5 +1,6 @@
 import { Fragment, useContext, type ReactNode } from "react";
 import { Link } from "react-router";
+import { counted } from "../../../parts/words";
 import type { Service } from "../data/types";
 import { elsewhere } from "../parts/affected";
 import { isExpiring, expiry } from "../parts/expiry";
@@ -40,7 +41,8 @@ export function about(service: Service, besideProxy = false, query = ""): ReactN
   const searched = sitesIn(query, service);
   return [
     noLogin && "Answers without a password",
-    ...searched.map((name) => <Fragment key={name}>Has the site <Pivot filter="http.host" value={name} /></Fragment>),
+    ...searched.map((name) => <Fragment key={name}>Also answers to <Pivot filter="http.host" value={name} /></Fragment>),
+    !service.askedAs && (service.otherSites ?? 0) > 1 && counted(service.otherSites!, "site"),
     service.askedAs && <Fragment key="as">As <Names service={service} alone={searched.length > 0} /></Fragment>,
     service.passedOn && !(besideProxy && service.askedAs && page?.title) && "Passed on by this proxy",
     page?.title && <Pivot key="title" filter="http.title" value={page.title} />,

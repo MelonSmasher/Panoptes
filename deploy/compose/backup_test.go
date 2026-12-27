@@ -1,14 +1,20 @@
 package compose
 
 import (
+	"archive/tar"
+	"encoding/base64"
 	"errors"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
 )
 
 // host is a host with an installation, and with testdata/docker in place of Docker. The real
@@ -276,6 +282,194 @@ func keyOf(t *testing.T, h host) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// part returns what's in a part of a backup. The stand-in for Docker seals it as the key and base64.
+func part(t *testing.T, file, name string) string {
+	t.Helper()
+	raw, err := exec.CommandContext(t.Context(), "tar", "-xOf", file, name).Output() //nolint:gosec // our own file
+	if err != nil {
+		t.Fatalf("%s has no part %s: %v", file, name, err)
+	}
+	_, sealed, _ := strings.Cut(string(raw), "\n")
+	open, err := base64.StdEncoding.DecodeString(strings.TrimSuffix(strings.TrimSpace(sealed), "."))
+	if err != nil {
+		t.Fatalf("the part %s: %v", name, err)
+	}
+	return string(open)
+}
+
+// files are those in a tar, with what's in them.
+func files(t *testing.T, content string) map[string]string {
+	t.Helper()
+	all := map[string]string{}
+	for r := tar.NewReader(strings.NewReader(content)); ; {
+		h, err := r.Next()
+		if errors.Is(err, io.EOF) {
+			return all
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all[strings.TrimPrefix(h.Name, "./")] = string(raw)
+	}
+}
+
+// inDeletions puts files next to the journal of deleted devices.
+func (h host) inDeletions(t *testing.T, all map[string]string) {
+	t.Helper()
+	dir := filepath.Join(h.fake, "in-deletions")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range all {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// What people have excluded is in each backup, and which devices they've deleted isn't: on a new host, somebody can have one of those again.
+func TestBackupHasWhatIsExcluded(t *testing.T) {
+	t.Parallel()
+	h := installed(t)
+	if got := files(t, part(t, h.backup(t), "limits")); len(got) != 0 {
+		t.Errorf("before anybody has written that down, there's %q", got)
+	}
+	h.inDeletions(t, map[string]string{"acme": "dev-1", "acme.gear": "sw-1", "acme.limits": "excluded", "acme.limits.damaged": "?", "acme.limits.backup": "another one", "other.limits": "too"})
+	if diff := cmp.Diff(map[string]string{"acme.limits": "excluded", "other.limits": "too"}, files(t, part(t, h.backup(t), "limits"))); diff != "" {
+		t.Errorf("what's in the backup (-want +got):\n%s", diff)
+	}
+	// Whether a host has that volume says whether it has had an installation. A backup makes none.
+	if err := os.Remove(filepath.Join(h.fake, "volume.deletions")); err != nil {
+		t.Fatal(err)
+	}
+	h.write(t, "log", "")
+	if got := files(t, part(t, h.backup(t), "limits")); len(got) != 0 {
+		t.Errorf("without the volume, there's %q", got)
+	}
+	if log := read(t, h.fake, "log"); strings.Contains(log, "/deletions") {
+		t.Errorf("without the volume, something mounts it, and that makes one:\n%s", log)
+	}
+}
+
+// If nobody can look what's excluded, there's no backup that seems to be whole.
+func TestBackupThatCannotReadWhatIsExcluded(t *testing.T) {
+	t.Parallel()
+	h := installed(t)
+	h.inDeletions(t, map[string]string{"acme.limits": "excluded"})
+	bin, _, _ := strings.Cut(h.path(t), ":")
+	real, err := exec.LookPath("find")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "find"), []byte("#!/usr/bin/env bash\n[[ $PWD != */in-deletions ]] || { echo 'find: Input/output error' >&2; exit 1; }\nexec "+real+" \"$@\"\n"), 0o755); err != nil { //nolint:gosec // it has to run
+		t.Fatal(err)
+	}
+	if out, said, err := h.run(t, "backup.sh"); err == nil {
+		t.Errorf("it makes %s, and says\n%s", out, said)
+	}
+	if got := entries(t, filepath.Join(h.dir, "backups")); len(got) != 0 {
+		t.Errorf("there's %q", got)
+	}
+}
+
+// On a new host, somebody restores a backup that isn't the newest one.
+func TestRestoreLooksAtANewerBackup(t *testing.T) {
+	t.Parallel()
+	from, other := installed(t), installed(t)
+	dir := t.TempDir()
+	at := func(h host, name, says string) string {
+		t.Helper()
+		if says != "" {
+			h.inDeletions(t, map[string]string{"acme.limits": says})
+		}
+		file := filepath.Join(dir, name)
+		if err := os.Rename(h.backup(t), file); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	older, key := at(from, "panoptes-20200101T000000Z.backup", "older than all"), keyOf(t, from)
+	file := at(from, "the one to restore", "at the backup") // whatever somebody calls it
+	put := func(when, want string) host {
+		t.Helper()
+		to := newHost(t)
+		_, said, err := to.run(t, "restore.sh", file, "--key-file", key)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", when, err, said)
+		}
+		got := ""
+		if raw, err := os.ReadFile(filepath.Join(to.fake, "put", "acme.limits.backup")); err == nil { //nolint:gosec // it's this test's own
+			got = string(raw)
+		}
+		if got != want || strings.Contains(said, "excluded or turned off in") != (want != "") {
+			t.Errorf("%s, it goes by %q, want %q:\n%s", when, got, want, said)
+		}
+		return to
+	}
+	put("with only an older one", "")
+	at(from, "panoptes-20400101T000000Z.backup", "newer")
+	at(from, "panoptes-20410101T000000Z.backup", "the newest")
+	if err := os.WriteFile(filepath.Join(other.dir, "secrets", "backup_key"), []byte("AGE-SECRET-KEY-PQ-1OTHER\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	at(other, "panoptes-20420101T000000Z.backup", "another installation")
+	// A version from before this has no such part.
+	if out, err := exec.CommandContext(t.Context(), "tar", "--delete", "-f", at(from, "panoptes-20430101T000000Z.backup", "no part"), "limits").CombinedOutput(); err != nil { //nolint:gosec // our own file
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "panoptes-20440101T000000Z.backup"), []byte("cut off"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// with has the part of a backup be something else.
+	with := func(file, sealed string) {
+		t.Helper()
+		in := t.TempDir()
+		if err := os.WriteFile(filepath.Join(in, "limits"), []byte(sealed), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"--delete", "-f", file, "limits"}, {"-C", in, "-rf", file, "limits"}} {
+			if out, err := exec.CommandContext(t.Context(), "tar", args...).CombinedOutput(); err != nil { //nolint:gosec // our own file
+				t.Fatalf("%v: %s", err, out)
+			}
+		}
+	}
+	secret := strings.TrimSpace(read(t, key))
+	seal := func(content string) string {
+		return secret + "\n" + base64.StdEncoding.EncodeToString([]byte(content)) + "\n.\n"
+	}
+	// Whatever was unpacked before the cut mustn't be mixed with what's in the next one.
+	partly := seal(tarOf(t, map[string]string{"another.limits": "from a part that's cut off", "last.limits": strings.Repeat("x", 4096)}))
+	with(at(from, "panoptes-20450101T000000Z.backup", "x"), partly[:len(partly)*2/3/4*4])
+	// Somebody has had no file yet, on a copy, say. The one before still has one.
+	with(at(from, "panoptes-20460101T000000Z.backup", "x"), seal(tarOf(t, nil)))
+	with(at(from, "panoptes-20470101T000000Z.backup", "x"), seal(tarOf(t, map[string]string{"further/acme.limits": "in a directory", "acme.limits.damaged": "damaged", "acme": "dev-1"})))
+	at(from, "panoptes-old-20480101T000000Z.backup", "renamed")
+	to := put("with some newer ones", "the newest")
+	if got := entries(t, filepath.Join(to.fake, "put")); !slices.Equal(got, []string{"acme.limits.backup"}) {
+		t.Errorf("the volume gets %q", got)
+	}
+	for name, mode := range map[string]os.FileMode{"": 0o700, "acme.limits.backup": 0o600} {
+		if info, err := os.Stat(filepath.Join(to.fake, "put", name)); err != nil || info.Mode().Perm() != mode {
+			t.Errorf("%q in the volume: %v, %v, want the mode %o", name, info, err, mode)
+		}
+	}
+	log := read(t, to.fake, "log")
+	if there, replay := strings.Index(log, "cp --archive - migrate:"), strings.Index(log, "PANOPTES_RESTORE_FROM="); there < 0 || replay < there {
+		t.Errorf("it's there too late:\n%s", log)
+	}
+	if _, err := os.Stat(older); err != nil {
+		t.Error(err)
+	}
+	for n, more := range []int{0, 1 << 20} {
+		long, content := asLongAs64KiB(t, "a long list, the one with "+strconv.Itoa(more), more)
+		with(at(from, "panoptes-2049010"+strconv.Itoa(n+1)+"T000000Z.backup", "x"), seal(long))
+		put("with a long list, and "+strconv.Itoa(more)+" bytes after it", content)
+	}
 }
 
 func TestRestoreOnANewHost(t *testing.T) {

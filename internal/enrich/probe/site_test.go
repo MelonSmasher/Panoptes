@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,10 +64,13 @@ func TestASite(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			l := &loopback{t: t} // nothing here can look up a name
-			got, err := New(l).Site(t.Context(), to, name, true)
+			got, page, err := New(l).Site(t.Context(), to, name, true)
 			if err != nil || got.GetUnclear() != want.GetUnclear() || got.GetAnswered() != want.GetAnswered() || got.GetStatus() != want.GetStatus() || got.GetTitle() != want.GetTitle() || got.GetLeadsTo() != want.GetLeadsTo() ||
 				got.GetCertForAnother() != want.GetCertForAnother() || (got.GetCertNotAfter() != nil) != want.GetAnswered() || got.GetName() != name || !got.GetSecure() {
 				t.Errorf("got %v, %v", got, err)
+			}
+			if (page != "") != want.GetAnswered() {
+				t.Errorf("its page is %q", page)
 			}
 			if n := l.dials.Load(); n != 1 {
 				t.Errorf("it took %d connections", n)
@@ -75,19 +79,50 @@ func TestASite(t *testing.T) {
 	}
 }
 
+// A page can have the name in it that somebody asked by, and still be the same for everybody.
+func TestPagesThatOnlyDifferInTheName(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name, _, _ := net.SplitHostPort(r.Host)
+		if w.WriteHeader(http.StatusBadGateway); name != "c.example.com" {
+			_, _ = fmt.Fprintf(w, "<p>Nothing at %s</p>", strings.ToUpper(name))
+		}
+		if strings.HasSuffix(name, "long.example.com") { // more than is read of it, so it's cut off elsewhere for each
+			for i := range siteBody / 8 {
+				_, _ = fmt.Fprintf(w, "<br>%d", i)
+			}
+		}
+	}))
+	defer server.Close()
+	pages := map[string]string{}
+	for _, name := range []string{"a.example.com", "b.example.com", "c.example.com", "long.example.com", "a-longer-name.long.example.com"} {
+		_, page, err := New(&loopback{t: t}).Site(t.Context(), portOf(t, server), name, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages[name] = page
+	}
+	if pages["a.example.com"] != pages["b.example.com"] || pages["a.example.com"] == pages["c.example.com"] {
+		t.Errorf("the pages are %v", pages)
+	}
+	if pages["long.example.com"] != pages["a-longer-name.long.example.com"] || pages["long.example.com"] == pages["a.example.com"] {
+		t.Errorf("the long pages are %v", pages)
+	}
+}
+
 func TestASiteWithoutTLS(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, "<title>Plain</title>") }))
 	defer server.Close()
-	if s, err := New(&loopback{t: t}).Site(t.Context(), portOf(t, server), "a.example.com", false); err != nil || s.GetTitle() != "Plain" || s.GetSecure() || s.GetCertNotAfter() != nil {
+	if s, _, err := New(&loopback{t: t}).Site(t.Context(), portOf(t, server), "a.example.com", false); err != nil || s.GetTitle() != "Plain" || s.GetSecure() || s.GetCertNotAfter() != nil {
 		t.Errorf("got %v, %v", s, err)
 	}
 	server.Close()
-	if s, err := New(&loopback{t: t}).Site(t.Context(), portOf(t, server), "a.example.com", false); err == nil {
+	if s, _, err := New(&loopback{t: t}).Site(t.Context(), portOf(t, server), "a.example.com", false); err == nil {
 		t.Errorf("one that can't be reached: %v", s)
 	}
 	l := &loopback{t: t}
-	if s, err := New(l).Site(t.Context(), netip.MustParseAddrPort("127.0.0.1:502"), "plc.example.com", false); err == nil || s != nil || l.dials.Load() != 0 {
+	if s, _, err := New(l).Site(t.Context(), netip.MustParseAddrPort("127.0.0.1:502"), "plc.example.com", false); err == nil || s != nil || l.dials.Load() != 0 {
 		t.Errorf("a machine gets a question: %v, %v", s, err)
 	}
 }

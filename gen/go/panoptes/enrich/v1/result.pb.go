@@ -574,7 +574,10 @@ type TargetResult struct {
 	Cameras []*CameraLook `protobuf:"bytes,13,rep,name=cameras,proto3" json:"cameras,omitempty"`
 	// What the web server at the address has for each of the job's sites, each name once and all on one port. One that isn't here
 	// wasn't asked, or took too long, and nothing is known of it.
-	Sites         []*Site `protobuf:"bytes,14,rep,name=sites,proto3" json:"sites,omitempty"`
+	Sites []*Site `protobuf:"bytes,14,rep,name=sites,proto3" json:"sites,omitempty"`
+	// The web server was asked for a name that nobody has as well, and gave a clear answer. Without that, nobody knows whether the sites
+	// are like that one. Workers from before there was one don't say so.
+	AskedNobody   bool `protobuf:"varint,15,opt,name=asked_nobody,json=askedNobody,proto3" json:"asked_nobody,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -707,6 +710,13 @@ func (x *TargetResult) GetSites() []*Site {
 	return nil
 }
 
+func (x *TargetResult) GetAskedNobody() bool {
+	if x != nil {
+		return x.AskedNobody
+	}
+	return false
+}
+
 // Site is what a web server has for a name.
 type Site struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -729,7 +739,9 @@ type Site struct {
 	CertNotAfter   *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=cert_not_after,json=certNotAfter,proto3" json:"cert_not_after,omitempty"`
 	CertForAnother bool                   `protobuf:"varint,11,opt,name=cert_for_another,json=certForAnother,proto3" json:"cert_for_another,omitempty"`
 	// It took too long, or broke off halfway, so nobody knows more about it than before. Then it isn't answered either.
-	Unclear       bool `protobuf:"varint,12,opt,name=unclear,proto3" json:"unclear,omitempty"`
+	Unclear bool `protobuf:"varint,12,opt,name=unclear,proto3" json:"unclear,omitempty"`
+	// The server has the same for a name that nobody has. So it has no site for this one, or that one's server doesn't answer.
+	LikeUnknown   bool `protobuf:"varint,13,opt,name=like_unknown,json=likeUnknown,proto3" json:"like_unknown,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -844,6 +856,13 @@ func (x *Site) GetCertForAnother() bool {
 func (x *Site) GetUnclear() bool {
 	if x != nil {
 		return x.Unclear
+	}
+	return false
+}
+
+func (x *Site) GetLikeUnknown() bool {
+	if x != nil {
+		return x.LikeUnknown
 	}
 	return false
 }
@@ -1205,7 +1224,7 @@ const file_panoptes_enrich_v1_result_proto_rawDesc = "" +
 	"\x05looks\x18\x12 \x01(\v2\x19.panoptes.enrich.v1.LooksR\x05looks\";\n" +
 	"\x05Looks\x12\x18\n" +
 	"\ascreens\x18\x01 \x03(\rR\ascreens\x12\x18\n" +
-	"\acameras\x18\x02 \x03(\rR\acameras\"\xb5\x05\n" +
+	"\acameras\x18\x02 \x03(\rR\acameras\"\xd8\x05\n" +
 	"\fTargetResult\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\fR\x02ip\x12\x1e\n" +
 	"\n" +
@@ -1225,7 +1244,8 @@ const file_panoptes_enrich_v1_result_proto_rawDesc = "" +
 	"\x11stopped_answering\x18\v \x01(\bR\x10stoppedAnswering\x128\n" +
 	"\ascreens\x18\f \x03(\v2\x1e.panoptes.enrich.v1.ScreenLookR\ascreens\x128\n" +
 	"\acameras\x18\r \x03(\v2\x1e.panoptes.enrich.v1.CameraLookR\acameras\x12.\n" +
-	"\x05sites\x18\x0e \x03(\v2\x18.panoptes.enrich.v1.SiteR\x05sites\"\x91\x03\n" +
+	"\x05sites\x18\x0e \x03(\v2\x18.panoptes.enrich.v1.SiteR\x05sites\x12!\n" +
+	"\fasked_nobody\x18\x0f \x01(\bR\vaskedNobody\"\xb4\x03\n" +
 	"\x04Site\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12;\n" +
@@ -1240,7 +1260,8 @@ const file_panoptes_enrich_v1_result_proto_rawDesc = "" +
 	"\x0ecert_not_after\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\fcertNotAfter\x12(\n" +
 	"\x10cert_for_another\x18\v \x01(\bR\x0ecertForAnother\x12\x18\n" +
-	"\aunclear\x18\f \x01(\bR\aunclear\"\xac\x01\n" +
+	"\aunclear\x18\f \x01(\bR\aunclear\x12!\n" +
+	"\flike_unknown\x18\r \x01(\bR\vlikeUnknown\"\xac\x01\n" +
 	"\n" +
 	"CameraLook\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12;\n" +

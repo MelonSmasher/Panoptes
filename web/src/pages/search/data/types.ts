@@ -441,6 +441,8 @@ export interface Service {
   passedOn?: boolean;
   /** The name that a web server was asked by, if its address alone got no page. */
   askedAs?: string;
+  /** How many sites a web server has besides that one. */
+  otherSites?: number;
   /** What a web server has for each of its names. Only on the device's page, and not set if there's nothing. */
   sites?: WebSite[];
   /** Unique within the device. */
@@ -502,6 +504,8 @@ export interface WebSite {
   leadsTo?: string;
   certificateExpires?: Date;
   certificateForAnother: boolean;
+  /** The server has the same error for a name that nobody has. So it's no site, or its server doesn't answer. */
+  noSite?: boolean;
   /** The other addresses that have it, and whose they are if they aren't this device's. */
   alsoAt: { ip: string; device?: Named }[];
 }

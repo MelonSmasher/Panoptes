@@ -610,6 +610,8 @@ message Service {
   string logo = 23;
   // What its web page is made with. Only on the device's page.
   repeated WebTechnology technologies = 24;
+  // How many sites a web server has besides the one that asked_as names. Names that lead there without a site don't count.
+  uint32 other_sites = 25;
 }
 
 // WebSite is what a web server has for one name.
@@ -629,6 +631,8 @@ message WebSite {
   google.protobuf.Timestamp last_seen_at = 9;
   // The other addresses that have it.
   repeated Address also_at = 10;
+  // The server has the same error for a name that nobody has. So it's no site, or its server doesn't answer. It doesn't count as one.
+  bool no_site = 11;
 
   message Address {
     string ip = 1;

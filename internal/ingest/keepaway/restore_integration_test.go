@@ -394,6 +394,243 @@ func TestIntegrationARestoreBringsBackWhatKeepsAway(t *testing.T) {
 	}
 }
 
+// A new host has no file of its own, and there's one in a newer backup. That one can be from a copy that somebody has tried something with. So it only
+// makes things stricter, whatever else it says.
+func TestIntegrationANewerBackupOnlyMakesThingsStricter(t *testing.T) {
+	t.Parallel()
+	f := File{Dir: t.TempDir()}
+	name := filepath.Join(f.Dir, "acme.limits")
+	live, back := installed(t), installed(t)
+	live.sync(f)
+	backup := live.now()
+	for _, s := range since {
+		live.do(s.does...)
+	}
+	for action, id := range map[string]string{"exclusion.deleted": "x-gone", "range.deleted": "r-gone", "management_network.deleted": "m-gone", "owned_network.removed": "198.51.100.0/24"} {
+		live.says(action, id)
+	}
+	live.sync(f)
+	if err := os.Rename(name, name+".backup"); err != nil {
+		t.Fatal(err)
+	}
+	back.put(backup)
+	before := map[string]string{}
+	for _, s := range since {
+		before[s.what] = back.is(s.check)
+	}
+	// What isn't stricter stays as it was, and what's only stricter in part comes back in part. All the rest is as after any other restore.
+	other := map[string]string{
+		"a management network has less of everything":                                                        strings.Replace(before["a management network has less of everything"], " t ", " f ", 1), // nobody asks there any more
+		"a switch is never asked for its neighbors and how its ports are doing, and less often for the rest": "never  f",
+		"a switch was taken out of its network, so nobody makes another one because of it":                   "f f t east 10.1.7.0/24 f t",
+	}
+	for _, what := range []string{
+		"an exclusion is lifted", "two exclusions have swapped", "a public network isn't theirs any more", "a range is gone", "a range is smaller, too",
+		"reading goes on there by itself, as before", "a management network is gone", "another one isn't left alone any more", "and something else isn't any more", "a switch is back in service",
+		"a switch is back in service, with another login of its own, so nobody gets the old one", "a switch is back in service, and its shared login is another one", "another eye reads a switch",
+	} {
+		other[what] = before[what]
+	}
+	used := map[string]bool{}
+	checked := func(i installation, when string) {
+		t.Helper()
+		for _, s := range since {
+			want, is := other[s.what]
+			if used[s.what] = true; !is {
+				want = s.want
+			}
+			i.check(when+s.what, s.check, want)
+		}
+	}
+	said := back.bring(f, back.now())
+	checked(back, "")
+	for what := range other {
+		if !used[what] {
+			t.Errorf("nothing is called %q", what)
+		}
+	}
+	// Something fails after that, and somebody restores the same backup once more. By now, this host has a file of its own.
+	again := installed(t)
+	again.restore(f, backup)
+	checked(again, "after the same restore from the start, ")
+	if !strings.Contains(said, "192.0.2.64/28 (an old printer)") || strings.Contains(said, "is gone again") {
+		t.Errorf("whoever restores it reads\n%s", said)
+	}
+	if _, err := os.Stat(name + ".backup"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("what was in the backup is still there: %v", err)
+	}
+	if at, err := f.Checked("acme"); err != nil || at.IsZero() {
+		t.Errorf("this host has no file of its own after that: %v", err)
+	}
+}
+
+// Somebody has changed the file by hand, or a later version has written it. That doesn't stop a restore, and what makes sense counts.
+func TestIntegrationANewerBackupThatMakesNoSense(t *testing.T) {
+	t.Parallel()
+	at := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	one := func(kind, key, is string) string {
+		return `"` + kind + `":{"checked":"` + at + `","is":{"` + key + `":{"at":"` + at + `","is":` + is + `}}}`
+	}
+	excludes := one("exclusions", "x-new", `{"space":null,"cidr":"192.0.2.64/28","reason":""}`)
+	for name, c := range map[string]struct{ file, want string }{
+		"null": {`null`, "0"}, "nothing": {`{}`, "0"}, "cut off": {`{"exclusions":{"is"`, "0"}, "only what a later version knows": {`{"later":{"checked":"` + at + `"}}`, "0"},
+		"a range that's nothing":    {`{` + excludes + `,` + one("ranges", "r-x", `null`) + `}`, "1"},
+		"a range that's a word":     {`{` + excludes + `,` + one("ranges", "r-x", `"no"`) + `}`, "1"},
+		"a range that's nowhere":    {`{` + excludes + `,` + one("ranges", "r-x", `{"site_id":"hq","address_space_id":"lan","eye_id":"east","kind":"attached","interface":"eth0","cidr":"here","port_scan":false}`) + `}`, "1"},
+		"an eye that sends nothing": {`{` + excludes + `,` + one("eyes", "west", `{"packets":0}`) + `}`, "1"},
+		"a time that's none":        {`{` + excludes + `,` + one("management networks", "m-less", `{"alone":"always"}`) + `}`, "1"},
+		"an eye that isn't there":   {`{` + excludes + `,` + one("eyes", "nobody", `{"packets":"many"}`) + `}`, "1"},
+		"a key that's shut out":     {`{` + excludes + `,` + one("eyes that were shut out", "U"+strings.Repeat("A", 55), `{"name":"East","again":"maybe"}`) + `}`, "1"},
+		"an ID that isn't one":      {`{` + one("exclusions", "x new", `{"space":null,"cidr":"192.0.2.96/29","reason":""}`) + `}`, "0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, back := File{Dir: t.TempDir()}, installed(t)
+			if err := os.WriteFile(filepath.Join(f.Dir, "acme.limits.backup"), []byte(c.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			back.restore(f, back.now())
+			back.check("what's excluded", excluded, c.want)
+			back.check("nothing else is there", `SELECT concat((SELECT count(*) FROM ranges WHERE range_id = 'r-x'), ' ', (SELECT routed_packets_per_second FROM eyes WHERE eye_id = 'west'), ' ', (SELECT count(*) FROM management_networks WHERE left_alone_at IS NOT NULL))`, "0 1000 1")
+			// By now, this host has a file of its own. If what makes no sense were in there, each restore from then on would stop, also of a backup that has
+			// that eye.
+			again := installed(t)
+			again.do(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme', 'nobody', 'hq', 'Nobody', 'lan')`)
+			again.restore(f, again.now().Add(-24*time.Hour))
+			again.check("what's excluded after another restore", excluded, c.want)
+		})
+	}
+}
+
+// A new range in the newer backup says that nobody scans there. Nobody sweeps it either, also if it doesn't say so.
+func TestIntegrationANewRangeOnlySaysNo(t *testing.T) {
+	t.Parallel()
+	f, back := File{Dir: t.TempDir()}, installed(t)
+	at := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	if err := os.WriteFile(filepath.Join(f.Dir, "acme.limits.backup"), []byte(`{"ranges":{"checked":"`+at+`","is":{"r-x":{"at":"`+at+`","is":{"site_id":"hq","address_space_id":"lan","eye_id":"west","kind":"attached",
+		"interface":"eth0","cidr":"172.16.9.0/24","port_scan":false,"whole_blocks_override":true}}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	back.restore(f, back.now())
+	back.check("a range from the newer backup", `SELECT coalesce(string_agg(concat(eye_id, ' ', num_nonnulls(sweep_every, arp_refresh_every, ipv6_probe_every, neighbor_table_every, ask_every), ' ', listen, ' ', reverse_dns, ' ', port_scan, ' ', whole_blocks_override), ','), '') FROM ranges WHERE range_id = 'r-x'`,
+		"west 0 {} f f f")
+}
+
+// Each field that the file has needs a rule for which value is the stricter one, so that nobody has to remember that.
+func TestIntegrationEveryFieldHasARule(t *testing.T) {
+	t.Parallel()
+	f := File{Dir: t.TempDir()}
+	live := installed(t)
+	for _, s := range since {
+		live.do(s.does...)
+	}
+	live.sync(f)
+	_, is, _, err := f.read("acme", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range kinds {
+		has := map[string]bool{}
+		for _, e := range is.kinds[k.name].Is {
+			for name := range fields(e.Is) {
+				has[name] = true
+			}
+		}
+		for name := range has {
+			if r, ok := k.rules[name]; !ok {
+				t.Errorf("%s: which value of %s is the stricter one? See the rules in stricter.go", k.name, name)
+			} else if (r.pick == nil) == (r.why == "") {
+				t.Errorf("%s: the rule for %s needs either a way to pick a value, or a reason why the database's stays", k.name, name)
+			}
+		}
+		for name := range k.rules {
+			if !has[name] {
+				t.Errorf("%s: there's a rule for %s, and the file doesn't have that", k.name, name)
+			}
+		}
+	}
+}
+
+// notInTheFile are the columns that the file doesn't have, by why it doesn't.
+var notInTheFile = map[string]map[string]string{
+	"which one it is, and since when": {
+		"exclusions": "org_id exclusion_id created_at", "owned_networks": "org_id created_at", "eyes": "org_id eye_id site_id routed_address_space_id created_at", "ranges": "org_id range_id created_at routed_address_space_id",
+		"management_networks": "org_id management_network_id created_at", "management_network_eyes": "org_id management_network_id", "gear_choices": "org_id management_network_id about",
+		"infrastructure_devices": "org_id infrastructure_device_id site_id device_id created_at", "infrastructure_snmp": "org_id infrastructure_device_id", "eye_keys": "org_id eye_id nkey curve_key enrolled_at", "worker_keys": "org_id worker_id nkey enrolled_at",
+	},
+	"it only says something about that":                     {"owned_networks": "note", "infrastructure_devices": "name_by_hand"},
+	"whether an eye has its newest config":                  {"eyes": "config_reconciled_at config_incomplete_since config_above"},
+	"nobody lets a key in with that that was shut out":      {"eye_keys": "approved"},
+	"an older version goes by it, or it's worked out":       {"management_networks": "v2c_by_itself outdated"},
+	"it follows from the exclusions, which are in the file": {"management_network_eyes": "left_alone"},
+	"Panoptes has found that out by itself, and does so again": {
+		"infrastructure_devices": "last_poller_eye_id same_as displaced_at other_at moved_after hand_over_at split_into retired_after retirement_question retirement_waiting_since partner_id followed_id way_back way_back_since unheard_since",
+		"infrastructure_snmp":    "withheld withheld_since withheld_told engine_id engine_after told_engine told_mac told_macs contest_held_at sent_by_itself first_look stopped_by_itself next_withheld told_maker own_macs told_own_macs told_tied",
+	},
+	"how a login is sent, and there are none in the file": {
+		"infrastructure_snmp": "port profile credentials version username auth_protocol priv_protocol login_copy login_change_id login_changed_at old_credentials old_version old_priv_protocol",
+	},
+	"somebody has pressed for whoever has the address, and restore.sh ends that": {"infrastructure_snmp": "pressed_address_at pressed_attached address_approved_at"},
+}
+
+// inTheFile are the others, by what they're called there if that's something else.
+var inTheFile = map[string]string{
+	"exclusions": "address_space_id cidr reason", "owned_networks": "cidr", "eyes": "name routed_packets_per_second", "ranges": strings.Join(rangeColumns, " "), "gear_choices": strings.Join(choiceColumns, " "),
+	"management_networks":     "address_space_id cidr site_id asks asked_once_a_day reads_since widened_at v2c_sent_by_itself_since goes_on by_itself left_alone_at sends_v2c outdated_logins outdated_eyes",
+	"management_network_eyes": "eye_id", "infrastructure_devices": "name address address_space_id poller_eye_id out_of_service_at by_network was_by_hand network_withdrawn",
+	"infrastructure_snmp": "topology_every fdb_every neighbors_every login_id approved_macs careful_neighbors port_health login_since login_outdated", "eye_keys": "revoked_at enrolled_again", "worker_keys": "revoked_at enrolled_again",
+}
+
+// Somebody adds a column to one of these tables, and it can keep eyes or workers away. Then a restore has to bring it back.
+func TestIntegrationEveryColumnIsThoughtOf(t *testing.T) {
+	t.Parallel()
+	i := installed(t)
+	for table, there := range inTheFile {
+		known := map[string]int{}
+		for _, name := range strings.Fields(there) {
+			known[name]++
+		}
+		for _, tables := range notInTheFile {
+			for _, name := range strings.Fields(tables[table]) {
+				known[name]++
+			}
+		}
+		for _, name := range strings.Fields(i.is(`SELECT string_agg(column_name, ' ') FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '` + table + `'`)) {
+			switch known[name] {
+			case 0:
+				t.Errorf("%s.%s: does it keep eyes or workers away from something? Then the file needs it, see kinds, and a rule in stricter.go. Otherwise, notInTheFile says why not", table, name)
+			case 1:
+			default:
+				t.Errorf("%s.%s is there twice", table, name)
+			}
+			delete(known, name)
+		}
+		for name := range known {
+			t.Errorf("%s has no column %s any more", table, name)
+		}
+	}
+}
+
+// Whoever has a file of their own needs none from a backup.
+func TestIntegrationItsOwnFileCounts(t *testing.T) {
+	t.Parallel()
+	f := File{Dir: t.TempDir()}
+	name := filepath.Join(f.Dir, "acme.limits")
+	copied, live, back := installed(t), installed(t), installed(t)
+	backup := live.now()
+	copied.do(`INSERT INTO exclusions (org_id, exclusion_id, cidr) VALUES ('acme', 'x-new', '192.0.2.64/28')`)
+	copied.sync(f)
+	if err := os.Rename(name, name+".backup"); err != nil {
+		t.Fatal(err)
+	}
+	live.sync(f)
+	back.restore(f, backup)
+	back.check("what somebody has excluded on a copy", excluded, "0")
+	if _, err := os.Stat(name + ".backup"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("what was in the backup is still there: %v", err)
+	}
+}
+
 // Somebody has restored the wrong backup, and then the right one. The first one didn't have all that people had said something about, so it could only
 // take a part of that. The right one takes all of it.
 func TestIntegrationTheWrongBackupAndThenTheRightOne(t *testing.T) {

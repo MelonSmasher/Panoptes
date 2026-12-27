@@ -61,6 +61,7 @@ case "$*" in
 "inspect --format {{.Image}} c1") echo sha256:1 ;;
 "inspect --format {{.Image}} "*) printf '%s\n' "sha256:1 registry.example.com/panoptes:dev" "sha256:2 postgres:18" ;;
 *" config --images panoptes") echo registry.example.com/panoptes:dev ;;
+*" config --images postgres") echo postgres:18 ;;
 *" config --images") printf '%s\n' registry.example.com/panoptes:dev registry.example.com/panoptes-worker:dev postgres:18 ;;
 *" config") echo "name: fake" ;;
 *" ps --status running --quiet postgres" | *" ps --all --quiet nats-auth") [[ ! -e $FAKE/down ]] && echo c1 || true ;;
@@ -82,10 +83,15 @@ case "$*" in
 	read -r key
 	[[ $key == "$PANOPTES_BACKUP_KEY" ]] || { echo "sealed with another key" >&2 && exit 1; }
 	data=$(cat)
-	[[ $data == *. ]] || { echo "cut short" >&2 && exit 1; }
-	base64 -d <<<"${data%.}"
+	# As with the real one, whatever came before the cut is out by then.
+	[[ $data == *. ]] || { base64 -d <<<"$data" 2>/dev/null || true; echo "cut short" >&2 && exit 1; }
+	# The real one gives it out in pieces of 64 KiB, and the next one comes a little later.
+	if ((${#data} < 87000)); then base64 -d <<<"${data%.}"; else base64 -d <<<"${data%.}" | { head -c 65536 && sleep 0.3 && cat; }; fi
 	;;
 *" cp nats-auth:"*) echo "the bus's keys" ;;
+# in-deletions has the files that are in the volume of deletions, and put what somebody has copied there.
+"run "*":/deletions:ro "*) mkdir -p "$FAKE/in-deletions" && bash -c "${!#//\/deletions/$FAKE/in-deletions}" ;;
+*" cp --archive - migrate:/var/lib/panoptes/deletions") mkdir -p "$FAKE/put" && tar -C "$FAKE/put" --preserve-permissions -xf - ;;
 *" cp --archive - nats-auth:"*) cat >"$FAKE/volume.nats-auth" ;;
 *" ps --quiet nats nats-auth") echo c1 ;;
 "inspect --format {{.State.Running}} {{.State.FinishedAt}} "*) printf '%s\n' "false 2026-01-02T03:04:05.678Z" "false 0001-01-01T00:00:00Z" ;;
@@ -97,6 +103,7 @@ case "$*" in
 *" pg_dump "*) echo "the devices" ;;
 *" PANOPTES_RESTORE_FROM="*" migrate")
 	touch "$FAKE/volume.deletions"
+	[[ ! -e $FAKE/put ]] || echo "level=INFO msg=\"this host has no file of its own, so what's stricter in a newer backup counts\"" >&2
 	[[ ! -e $FAKE/damaged ]] || echo 'level=ERROR msg="the file with what keeps eyes and workers away was damaged"' >&2
 	;;
 *" pg_restore "*) cat >"$FAKE/volume.postgres" ;;

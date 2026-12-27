@@ -447,7 +447,9 @@ function build(plan: Blueprint, index: number, now: number): SampleDevice {
       site("status", "All systems", { certificateExpires: new Date(now - 3 * day) }),
       site("cameras", undefined, { status: 401 }),
       site("old-intranet", "Intranet", { certificateForAnother: true }),
+      ...["chat", "forms", "print", "surveys"].map((name) => site(name, undefined, { status: 502, noSite: true })),
     ];
+    page.otherSites = page.sites.filter((s) => !s.noSite).length - 1;
     page.fields.push(...page.sites.map(({ name }) => ({ filter: "http.host", value: name })));
   }
   const services = [...heard, ...answers];

@@ -44,6 +44,15 @@ clean() { sed 's|^\./||' "$1" | grep -v '^$' | sort; }
 diff <(clean "$E2E_OUT/bus.txt") <(clean "$E2E_OUT/bus-by-hand.txt") || { echo "it has other keys of the bus than one by hand" >&2 && exit 1; }
 [[ $(head -c 5 "$E2E_OUT/database.dump") == PGDMP ]] || { echo "the database isn't a dump" >&2 && exit 1; }
 
+step "what's excluded is in it"
+# A new installation makes its first backup before anybody has written that down. By hand and at night, it's the same.
+in_volume() { docker run --rm --network none --user 65532:65532 --volume "${COMPOSE_PROJECT_NAME}_deletions:/volume" --entrypoint sh "$(compose config --images postgres | head -n 1)" -c "$1"; }
+for ((n = 0; n < 60; n++)); do
+	[[ -z $(in_volume "find /volume -name '*.limits'") ]] || break
+	sleep 5
+done
+in_volume "ls /volume" >"$E2E_OUT/deletions.txt"
+
 step "the next one"
 last=$(newest)
 sleep 65
@@ -52,6 +61,12 @@ sleep 65
 mv -- "$last" "$to/panoptes-$(date -u -d '2 days ago' +%Y%m%dT%H%M%SZ).backup"
 after "$(newest)"
 healthy nightly
+file=$(newest) && open limits | tar -tf - | sed 's|^\./||' >"$E2E_OUT/limits.txt"
+"$deploy/backup.sh" --dir "$E2E_STACK" --to "$E2E_OUT/limits-by-hand" >/dev/null 2>&1
+file=$(find "$E2E_OUT/limits-by-hand" -name '*.backup') && open limits | tar -tf - | sed 's|^\./||' >"$E2E_OUT/limits-by-hand.txt"
+for one in limits limits-by-hand; do
+	diff <(grep '\.limits$' "$E2E_OUT/deletions.txt") "$E2E_OUT/$one.txt" && [[ -s $E2E_OUT/$one.txt ]] || { echo "what's excluded isn't in the backup, or there's more ($one)" >&2 && exit 1; }
+done
 
 step "going back to it"
 printf '%s\n' "$key" >"$E2E_OUT/key"

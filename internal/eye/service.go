@@ -115,6 +115,7 @@ type service struct {
 	gateways    []*eyev1.DefaultGateway
 	macs        [][]byte
 	own         []*eyev1.HostAddress
+	toServer    string    // the interface that the connection goes through
 	gatewaysAt  time.Time // when all three were read
 	wroteAt     time.Time
 	healthy     bool
@@ -546,7 +547,11 @@ func (s *service) report(ctx context.Context) {
 		if err != nil && (s.own != nil || s.gatewaysAt.IsZero()) {
 			s.log.WarnContext(ctx, "couldn't look up the host's own addresses", "error", err)
 		}
-		s.gateways, s.macs, s.own, s.gatewaysAt = gateways, macs, own, time.Now()
+		toServer, err := s.wayToServer()
+		if err != nil {
+			s.log.DebugContext(ctx, "couldn't look up the way to the server", "error", err)
+		}
+		s.gateways, s.macs, s.own, s.toServer, s.gatewaysAt = gateways, macs, own, toServer, time.Now()
 	}
 	h := s.heartbeat()
 	since, news := time.Since(s.saidAt), gist(h) != s.said
@@ -578,6 +583,20 @@ func (s *service) report(ctx context.Context) {
 	s.wroteAt, s.healthy, s.problems = time.Now(), ok, message
 }
 
+// wayToServer returns the interface that the connection to the central services goes through, or "" without one.
+func (s *service) wayToServer() (string, error) {
+	addr := s.nc.ConnectedAddr()
+	if addr == "" || s.host.WayTo == nil {
+		return "", nil
+	}
+	to, err := netip.ParseAddrPort(addr)
+	if err != nil {
+		return "", err
+	}
+	way, err := s.host.WayTo(to.Addr().Unmap())
+	return way.Interface, err
+}
+
 // heartbeat says how the eye is doing.
 func (s *service) heartbeat() *eyev1.Heartbeat {
 	s.mu.Lock()
@@ -587,7 +606,7 @@ func (s *service) heartbeat() *eyev1.Heartbeat {
 		BusNames: bus.Names,
 		Version:  s.o.Version, StartedAt: timestamppb.New(s.started),
 		AppliedConfig: s.eye.Applied(), Activity: now.activity, ConfigProblems: configProblems(now.plan.problems),
-		DefaultGateways: s.gateways, OwnMacs: s.macs, HostAddresses: s.own, AsksForOwnMacs: true,
+		DefaultGateways: s.gateways, OwnMacs: s.macs, HostAddresses: s.own, AsksForOwnMacs: true, ServerInterface: s.toServer,
 		SingleDevices:        true,
 		SingleDeviceProblems: s.singleDeviceProblems(now),
 		Guard: &eyev1.GuardStatus{

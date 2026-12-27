@@ -51,8 +51,9 @@ type Prober interface {
 	// Named asks a web server by a name, with TLS or without. It doesn't look the name up, and connects to that port alone. The
 	// service is nil if that isn't what the port speaks. With an error, it wasn't asked.
 	Named(ctx context.Context, to netip.AddrPort, name string, secure bool) (*enrichv1.Service, error)
-	// Site asks a web server for one page by a name, with one connection. With an error, nothing is known of the site.
-	Site(ctx context.Context, to netip.AddrPort, name string, secure bool) (*enrichv1.Site, error)
+	// Site asks a web server for one page by a name, with one connection. The text is the same for pages that only differ in the
+	// name. With an error, nothing is known of the site.
+	Site(ctx context.Context, to netip.AddrPort, name string, secure bool) (*enrichv1.Site, string, error)
 	// UDP sends a probe. It returns dial.ErrClosed or dial.ErrSilent if that's what the port
 	// is. With any other error, the port wasn't really tried.
 	UDP(ctx context.Context, ip netip.Addr, probe enrichv1.UdpProbe) (*enrichv1.Service, error)
@@ -717,7 +718,7 @@ func split(r *enrichv1.TargetResult) []*enrichv1.TargetResult {
 				StandIns: r.GetStandIns(), Screens: r.GetScreens(), Cameras: r.GetCameras(), // each part is applied by itself, and has to know
 			}
 			if slices.ContainsFunc(rest.GetServices(), theirs) {
-				rest.Sites, r.Sites = r.GetSites(), nil
+				rest.Sites, rest.AskedNobody, r.Sites, r.AskedNobody = r.GetSites(), r.GetAskedNobody(), nil, false
 			}
 			r.Services = r.GetServices()[:i]
 			rest.Tcp, r.Tcp = divide(r.GetTcp(), rest.GetServices(), enrichv1.Transport_TRANSPORT_TCP)

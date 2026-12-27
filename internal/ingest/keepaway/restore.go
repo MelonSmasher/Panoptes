@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/melonsmasher/panoptes/internal/db"
@@ -66,12 +68,29 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 	if aside {
 		log.ErrorContext(ctx, "the file with what keeps eyes and workers away was damaged, so what people have said since the backup isn't there; it's put aside", "org", org, "file", name+damaged)
 	}
+	other := false
 	if !ok {
-		return false, false, nil // the first one who writes it down sees that the database was restored
+		var broken bool
+		if name, was, other, broken, err = f.next().readOrPutAside(org, cmp.Or(f.patience, patience)); err != nil {
+			return true, false, err
+		} else if broken {
+			log.ErrorContext(ctx, "the file with what keeps eyes and workers away was damaged in the newer backup; it's put aside", "org", org, "file", name+damaged)
+		}
+		if !other || len(was.kinds) == 0 { // or a later version has written that, and nothing in it means anything to this one
+			return false, false, nil // the first one who writes it down sees that the database was restored
+		}
 	}
-	r := &report{}
+	defer func() {
+		if err == nil && (ok || behind) { // from now on, there's one of this host's own
+			if err := f.next().remove(org); err != nil {
+				log.WarnContext(ctx, "what keeps eyes and workers away in a newer backup is still there; nobody needs it any more", "org", org, "error", err)
+			}
+		}
+	}()
+	r, counts := &report{}, map[string]*section{}
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		r, behind = &report{}, false
+		clear(counts)
 		last, err := lastRestore(ctx, tx, org)
 		if err != nil || last.at.IsZero() {
 			return err
@@ -80,7 +99,10 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 		for _, k := range kinds {
 			// One that isn't in there is from after that file. Nobody has written it down yet.
 			if s := was.kinds[k.name]; s != nil && last.unknownTo(s) {
-				todo = append(todo, k)
+				if other {
+					k.tolerant = r
+				}
+				todo, counts[k.name] = append(todo, k), s
 			}
 		}
 		if behind = len(todo) > 0; !behind {
@@ -97,13 +119,22 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 		}
 		lost := map[string][]string{}
 		for _, k := range todo {
-			if lost[k.name], err = k.bringBack(ctx, tx, org, was.kinds[k.name], last, r); err != nil {
+			if other {
+				had, err := k.all(ctx, tx, org)
+				if err != nil {
+					return err
+				}
+				if counts[k.name], err = k.onlyStricter(was.kinds[k.name], had); err != nil {
+					return err
+				}
+			}
+			if lost[k.name], err = k.bringBack(ctx, tx, org, counts[k.name], last, r); err != nil {
 				return err
 			}
 		}
 		for _, k := range todo { // after all of them, or one of those would undo it
 			for _, key := range lost[k.name] {
-				is := was.kinds[k.name].Is[key].Is
+				is := counts[k.name].Is[key].Is
 				if k.loses != nil && !k.loses(key, fields(is), was) {
 					continue
 				}
@@ -115,8 +146,25 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 			}
 		}
 		for _, k := range todo {
+			if other {
+				break // that isn't stricter
+			}
 			if err := k.goOn(ctx, tx, org, was.kinds[k.name], last, stopped); err != nil {
 				return err
+			}
+		}
+		if other {
+			// This host's own file gets what's left of it. That one has to make sense, or it would stop each restore from then on.
+			for _, k := range todo {
+				now, err := k.all(ctx, tx, org)
+				if err != nil {
+					return err
+				}
+				maps.DeleteFunc(counts[k.name].Is, func(key string, _ entry) bool {
+					_, there := now[key]
+					// If there's no way to bring one back that isn't there, the database hasn't seen it at all.
+					return slices.Contains(r.refused[k.name], key) || !there && len(k.add) == 0
+				})
 			}
 		}
 		return newConfigs(ctx, tx, org)
@@ -124,7 +172,12 @@ func (f File) bringBack(ctx context.Context, pool *pgxpool.Pool, org string, sto
 		return true, behind, err
 	}
 	r.log(ctx, log.With("org", org))
-	return true, true, f.sync(ctx, pool, org, true)
+	if !other {
+		return true, true, f.sync(ctx, pool, org, true, nil)
+	}
+	log.InfoContext(ctx, "this host has no file of its own, so what's stricter in a newer backup counts", "org", org)
+	// From now on, this host has one of its own. It has the times from the other one: if this is restored once more, that's still newer than the backup.
+	return true, true, f.sync(ctx, pool, org, true, counts)
 }
 
 // bringBack does that for one kind. It returns what's newer in the file than the backup, and still isn't there.
@@ -225,8 +278,25 @@ func (k kind) goOn(ctx context.Context, tx pgx.Tx, org string, was *section, las
 
 var parameter = regexp.MustCompile(`\$([1-4])`)
 
-// run executes statements about one of them, each with as many arguments as it takes. It returns whether that has changed anything.
+// run executes statements about one of them. It returns whether that has changed anything.
 func (k kind) run(ctx context.Context, tx pgx.Tx, statements []string, org, key string, is json.RawMessage, before bool) (changed bool, err error) {
+	if k.tolerant == nil || len(statements) == 0 {
+		return k.exec(ctx, tx, statements, org, key, is, before)
+	}
+	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+		changed, err = k.exec(ctx, tx, statements, org, key, is, before)
+		return err
+	})
+	// 22 is a value that makes no sense, and 23 one that isn't allowed there.
+	if pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && (strings.HasPrefix(pe.Code, "22") || strings.HasPrefix(pe.Code, "23")) {
+		k.tolerant.refuse(k, key, is)
+		return false, nil
+	}
+	return changed, err
+}
+
+// exec executes them, each with as many arguments as it takes.
+func (k kind) exec(ctx context.Context, tx pgx.Tx, statements []string, org, key string, is json.RawMessage, before bool) (changed bool, err error) {
 	args := []any{org, key, string(is), before}
 	for _, sql := range statements {
 		if is != nil {
@@ -321,7 +391,22 @@ func (k kind) lacks(is, wanted json.RawMessage) bool {
 func (k kind) misses(is json.RawMessage) bool { return k.missed != nil && k.missed(fields(is)) }
 
 // report is what whoever restores the database hears of.
-type report struct{ back, gone, not names }
+type report struct {
+	back, gone, not, bad names
+	// refused are the keys of what the database hasn't taken from a newer backup, by the kind.
+	refused map[string][]string
+}
+
+func (r *report) refuse(k kind, key string, is json.RawMessage) {
+	if slices.Contains(r.refused[k.name], key) {
+		return
+	}
+	if r.refused == nil {
+		r.refused = map[string][]string{}
+	}
+	r.refused[k.name] = append(r.refused[k.name], key)
+	r.bad.add(k, key, is, nil)
+}
 
 // names are what's called something, by its kind.
 type names map[string][]string
@@ -361,6 +446,9 @@ func (r *report) log(ctx context.Context, log *slog.Logger) {
 	}
 	if len(r.gone) > 0 {
 		log.InfoContext(ctx, "this is gone again, because people have taken it away since the backup", r.gone.attributes()...)
+	}
+	if len(r.bad) > 0 {
+		log.WarnContext(ctx, "this makes no sense in the newer backup, so it doesn't count", r.bad.attributes()...)
 	}
 	if len(r.not) > 0 {
 		log.WarnContext(ctx, "people have changed this since the backup, and it couldn't be brought back, because the backup doesn't know all that it's about", r.not.attributes()...)

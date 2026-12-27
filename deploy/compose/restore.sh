@@ -286,6 +286,36 @@ in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\
 # What's read already goes on. If the volume "deletions" has all that people have said since, the replay below brings that back.
 in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('public.gear_tries') IS NOT NULL THEN UPDATE gear_tries SET state = 'dropped', ended_at = statement_timestamp(), put_away = false, why = 'the database was restored from a backup' WHERE state = 'trying'; UPDATE management_networks SET reads_since = NULL, widened_at = statement_timestamp() WHERE reads_since IS NOT NULL; END IF; END \$\$"
 
+# limits_in DIRECTORY: the files that a part "limits" has. Anything else in there is nobody's.
+limits_in() { find "$1" -mindepth 1 -maxdepth 1 -type f -regextype posix-extended -regex '.*/[A-Za-z0-9_-]+\.limits' -print0; }
+# newer_limits: the newest backup next to this one that has what people had excluded, turned off or left alone. If it's newer than this one, and has
+# the same key, it's of this installation, or of a copy. The names of backups sort by time. Each is unpacked into a directory of its own: one that's
+# cut off can leave something behind. tar has its -i for the same reason as in backup.sh.
+newer_limits() {
+	local one into LC_ALL=C
+	while IFS= read -r one; do
+		[[ $one > panoptes-$made.backup ]] || return 1
+		grep -qx limits <<<"$(tar -tf "$(dirname -- "$file")/$one" 2>/dev/null)" || continue
+		into=$stage/limits-$one
+		mkdir -m 0700 -- "$into"
+		tar -xOf "$(dirname -- "$file")/$one" limits 2>/dev/null | program "$key" unseal 2>/dev/null | tar -C "$into" -xif - 2>/dev/null || continue
+		[[ -n $(limits_in "$into" | tr '\0' ' ') ]] || continue
+		echo "$one" && return
+	done < <(find "$(dirname -- "$file")" -maxdepth 1 -type f -regextype posix-extended -regex '.*/panoptes-[0-9]{8}T[0-9]{6}Z\.backup' -printf '%f\n' | LC_ALL=C sort -r)
+	return 1
+}
+# The replay only takes it if this host has none of its own, and never to lift anything.
+if newer=$(newer_limits); then
+	mkdir -m 0700 -- "$stage/put"
+	while IFS= read -rd '' one; do
+		mv -- "$one" "$stage/put/${one##*/}.backup"
+		chmod 0600 -- "$stage/put/${one##*/}.backup"
+	done < <(limits_in "$stage/limits-$newer")
+	compose up --no-start --no-deps --quiet-pull migrate
+	# With the directory itself: nobody else may look into the volume, also if it's new.
+	tar -C "$stage/put" --owner 65532 --group 65532 --numeric-owner -cf - . | compose cp --archive - migrate:/var/lib/panoptes/deletions
+fi
+
 # Only Postgres is running. No listeners, workers or search rebuild until
 # migrations, the restore marker and deletion replay have all succeeded.
 say "updating the database and replaying deletions"
@@ -336,4 +366,5 @@ if [[ -n $rest ]]; then
 	done
 fi
 # Once more, because by now nobody sees any more what the replay has said.
+! grep -q "stricter in a newer backup counts" "$stage/replay" || say "What's excluded or turned off in ${newer:-a newer backup} is so here, too."
 ! grep -q "was damaged" "$stage/replay" || say "What people had excluded or turned off since the backup is lost, because the file with that was damaged. Look under Settings whether something is missing."

@@ -1,13 +1,21 @@
 package compose
 
 import (
+	"archive/tar"
+	"context"
+	"errors"
+	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 )
 
 // tools puts programs into a directory that comes first in the PATH, and returns the environment for that.
@@ -328,15 +336,107 @@ func TestNightlyBackup(t *testing.T) {
 func TestBackupInItsService(t *testing.T) {
 	t.Parallel()
 	h := installed(t)
+	out, said, err := backupInside(t, h, tarOf(t, map[string]string{"acme.limits": "excluded"}))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, said)
+	}
+	if want := "backing up the settings, secrets and keys\nbacking up the database\nchecking it\ndone: "; !strings.HasPrefix(said, want) {
+		t.Errorf("its log has something else than %q:\n%s", want, said)
+	}
+	// On the host, the key is there for whoever has the installation.
+	if key, said, err := h.run(t, "backup.sh", "--show-key"); err != nil || key != "AGE-SECRET-KEY-PQ-1INSIDE" {
+		t.Errorf("--show-key says %q, %v\n%s", key, err, said)
+	}
+	key := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(key, []byte("AGE-SECRET-KEY-PQ-1INSIDE\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(map[string]string{"acme.limits": "excluded"}, files(t, part(t, out, "limits"))); diff != "" {
+		t.Errorf("of what's excluded, the backup has (-want +got):\n%s", diff)
+	}
+	other := newHost(t)
+	if _, said, err := other.run(t, "restore.sh", out, "--key-file", key); err != nil {
+		t.Fatalf("restore.sh: %v\n%s", err, said)
+	}
+	if got := read(t, other.fake, "volume.postgres"); got != "the devices\n" {
+		t.Errorf("the database is %q", got)
+	}
+}
+
+// asLongAs64KiB is a tar whose two empty blocks end at 64 KiB, and that's filled up to a multiple of 10 KiB, as GNU tar does, or by so much more. age
+// gives out what it opens in pieces of 64 KiB, so what fills it up comes later. tar waits for its 10 KiB, and only with -i for more than that.
+func asLongAs64KiB(t *testing.T, says string, more int) (whole, content string) {
+	t.Helper()
+	content = says + strings.Repeat(" ", 64000-len(says))
+	whole = tarOf(t, map[string]string{"acme.limits": content})
+	if len(whole) != 64<<10 {
+		t.Fatalf("it has %d bytes, so this shows nothing", len(whole))
+	}
+	return whole + strings.Repeat("\x00", 71680-len(whole)+more), content
+}
+
+// A list of any length is a good one.
+func TestBackupWithALongListOfWhatIsExcluded(t *testing.T) {
+	t.Parallel()
+	for _, more := range []int{0, 1 << 20} {
+		limits, _ := asLongAs64KiB(t, "excluded", more)
+		out, said, err := backupInside(t, installed(t), limits)
+		if err != nil {
+			t.Errorf("with %d bytes after it: %v\n%s", more, err, said)
+		} else if got := part(t, out, "limits"); got != limits {
+			t.Errorf("the backup has %d bytes of it, want %d", len(got), len(limits))
+		}
+	}
+}
+
+// Whoever hands over what's excluded can't read it, or is stopped in the middle. That's no backup, and nobody may take it for one.
+func TestBackupWithoutWhatIsExcluded(t *testing.T) {
+	t.Parallel()
+	whole := tarOf(t, map[string]string{"acme.limits": strings.Repeat("excluded ", 200)})
+	for name, limits := range map[string]string{"nothing at all": "", "stopped in a file": whole[:1024], "stopped after a file": whole[:512*5], "something else": "what's that?\n"} {
+		h := installed(t)
+		if out, said, err := backupInside(t, h, limits); err == nil || !strings.Contains(said, "excluded or turned off can't be read") {
+			t.Errorf("%s: it makes %q (%v), and says\n%s", name, out, err, said)
+		}
+		if got := entries(t, filepath.Join(h.dir, "backups")); len(got) != 0 {
+			t.Errorf("%s: there's %q", name, got)
+		}
+	}
+}
+
+// tarOf is a tar with these files, as the service "backup-keys" hands it over.
+func tarOf(t *testing.T, all map[string]string) string {
+	t.Helper()
+	var b strings.Builder
+	w := tar.NewWriter(&b)
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		if err := errors.Join(w.WriteHeader(&tar.Header{Name: "./" + name, Mode: 0o600, Size: int64(len(all[name])), Typeflag: tar.TypeReg}), writeAll(w, all[name])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func writeAll(w io.Writer, content string) error {
+	_, err := io.WriteString(w, content)
+	return err
+}
+
+// backupInside runs backup.sh as the service "backup" does. limits is what comes out of the pipe with what's excluded.
+func backupInside(t *testing.T, h host, limits string) (file, log string, err error) {
+	t.Helper()
 	inside := t.TempDir()
 	for dir, files := range map[string]map[string]string{
-		"keys": {"bus": "the bus's keys\n"},
+		"keys": {"bus": "the bus's keys\n", "limits": limits},
 		"program": {"app": `#!/usr/bin/env bash
 case $1 in
 version) echo 0123456789abcdef ;;
 backup-key) echo AGE-SECRET-KEY-PQ-1INSIDE ;;
 seal) echo "$PANOPTES_BACKUP_KEY"; base64 -w0; echo . ;;
-unseal) read -r key; [[ $key == "$PANOPTES_BACKUP_KEY" ]] || exit 1; data=$(cat); base64 -d <<<"${data%.}" ;;
+unseal) read -r key; [[ $key == "$PANOPTES_BACKUP_KEY" ]] || exit 1; data=$(cat); base64 -d <<<"${data%.}" | { head -c 65536 && sleep 0.3 && cat; } ;;
 esac`},
 	} {
 		if err := os.Mkdir(filepath.Join(inside, dir), 0o700); err != nil {
@@ -362,27 +462,97 @@ esac`},
 	var said strings.Builder
 	cmd.Stderr = &said
 	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("%v\n%s", err, said.String())
+	return strings.TrimSpace(string(out)), said.String(), err
+}
+
+// The service that hands things over starts long before anybody has excluded anything, and it's read once a night.
+func TestThePipesLookWhenSomebodyReads(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	at := func(name string) string { return filepath.Join(dir, name) }
+	script := strings.NewReplacer("/keys", at("keys"), "/deletions", at("deletions"), "/nats-auth", at("nats-auth"), "$$", "$").Replace(services(t)["backup-keys"].Entrypoint[2])
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(at(name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if want := "backing up the settings, secrets and keys\nbacking up the database\nchecking it\ndone: "; !strings.HasPrefix(said.String(), want) {
-		t.Errorf("its log has something else than %q:\n%s", want, said.String())
+	for _, name := range []string{"keys", "deletions", "nats-auth"} {
+		if err := os.Mkdir(at(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
-	// On the host, the key is there for whoever has the installation.
-	if key, said, err := h.run(t, "backup.sh", "--show-key"); err != nil || key != "AGE-SECRET-KEY-PQ-1INSIDE" {
-		t.Errorf("--show-key says %q, %v\n%s", key, err, said)
-	}
-	key := filepath.Join(t.TempDir(), "key")
-	if err := os.WriteFile(key, []byte("AGE-SECRET-KEY-PQ-1INSIDE\n"), 0o600); err != nil {
+	write("nats-auth/seed", "the bus's key")
+	ctx, stop := context.WithCancel(t.Context())
+	cmd := exec.CommandContext(ctx, "setsid", "bash", "-c", script) //nolint:gosec // our own script
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	other := newHost(t)
-	if _, said, err := other.run(t, "restore.sh", strings.TrimSpace(string(out)), "--key-file", key); err != nil {
-		t.Fatalf("restore.sh: %v\n%s", err, said)
+	defer func() { stop(); _ = cmd.Wait() }()
+	for start := time.Now(); ; time.Sleep(20 * time.Millisecond) {
+		if info, err := os.Stat(at("keys/limits")); err == nil && info.Mode()&os.ModeNamedPipe != 0 {
+			break
+		}
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("there's no pipe")
+		}
 	}
-	if got := read(t, other.fake, "volume.postgres"); got != "the devices\n" {
-		t.Errorf("the database is %q", got)
+	time.Sleep(200 * time.Millisecond) // so that it waits for somebody by now
+	// If the machine is busy, whoever reads right after somebody else can get what was packed for that one a moment ago. Nobody does that but this test,
+	// so it reads once more then.
+	read := func(name string, right func(raw string) bool) (raw string) {
+		t.Helper()
+		for range 3 {
+			out, err := exec.CommandContext(ctx, "timeout", "10", "cat", at("keys/"+name)).Output() //nolint:gosec // our own file
+			if err != nil {
+				t.Fatalf("reading %s: %v", name, err)
+			}
+			if raw = string(out); right(raw) {
+				break
+			}
+		}
+		return raw
 	}
+	look := func(name string, want map[string]string) {
+		t.Helper()
+		if diff := cmp.Diff(want, files(t, read(name, func(raw string) bool { return cmp.Equal(want, files(t, raw)) }))); diff != "" {
+			t.Errorf("%s has (-want +got):\n%s", name, diff)
+		}
+	}
+	nothing := func(when string) {
+		t.Helper()
+		if raw := read("limits", func(raw string) bool { return raw == "" }); raw != "" {
+			t.Errorf("%s, there are %d bytes", when, len(raw))
+		}
+	}
+	write("deletions/acme", "dev-1")
+	write("deletions/acme.limits", "excluded")
+	look("limits", map[string]string{"acme.limits": "excluded"})
+	write("deletions/acme.limits", "more")
+	look("limits", map[string]string{"acme.limits": "more"})
+	look("bus", map[string]string{"": "", "seed": "the bus's key"})
+	// One that can't be read isn't left out without a word.
+	if err := os.Chmod(at("deletions/acme.limits"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(at("deletions/acme.limits")); err == nil {
+		t.Log("root can read it all the same, so this shows nothing")
+	} else {
+		nothing("with a file that can't be read")
+	}
+	if err := os.Chmod(at("deletions/acme.limits"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// If the volume can't be read, it hands over nothing, and not a list without anything on it.
+	if err := os.Rename(at("deletions"), at("away")); err != nil {
+		t.Fatal(err)
+	}
+	nothing("without the volume")
+	if err := os.Rename(at("away"), at("deletions")); err != nil {
+		t.Fatal(err)
+	}
+	look("limits", map[string]string{"acme.limits": "more"})
 }
 
 // Whoever wants to write the key down before the first night gets one.

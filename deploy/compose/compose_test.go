@@ -53,6 +53,7 @@ type service struct {
 	Profiles         []string
 	Environment      map[string]string
 	Command          []string
+	Entrypoint       []string
 	Healthcheck      struct{ Test []string }
 	Devices, Extends yaml.Node
 	Pid, Ipc         string
@@ -514,6 +515,18 @@ func TestBusKeysGoWhereTheyreNeeded(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, whoMounts(t, "nats-auth")); diff != "" {
 		t.Errorf("who mounts what of the volume nats-auth (-want +got):\n%s", diff)
+	}
+}
+
+// Which devices people have deleted, and what they've excluded, is for Panoptes itself. What hands the latter to the backup can't change it.
+func TestWhoSeesWhatPeopleHaveDeleted(t *testing.T) {
+	t.Parallel()
+	got := slices.Sorted(maps.Keys(whoMounts(t, "deletions")))
+	if want := []string{"backup-keys", "migrate", "panoptes"}; !slices.Equal(got, want) {
+		t.Errorf("the volume deletions is for %q, want %q", got, want)
+	}
+	if !slices.ContainsFunc(services(t)["backup-keys"].Volumes, func(node yaml.Node) bool { return node.Value == "deletions:/deletions:ro" }) {
+		t.Error("the service backup-keys can change what people have excluded")
 	}
 }
 

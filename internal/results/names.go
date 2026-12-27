@@ -83,11 +83,20 @@ func addNames(ctx context.Context, q db.Querier, job *enrichv1.Job, now time.Tim
 		return fmt.Errorf("results: looking for the names of addresses: %w", err)
 	}
 	all := map[netip.Addr][]string{}
-	for ip, t := range targets {
+	for ip := range targets {
 		all[ip] = siteNames(worked[ip], told[ip], shown[ip])
-		t.Names = slices.Clone(all[ip][:min(len(all[ip]), namesGiven)])
 	}
-	return addSites(ctx, q, job, targets, addresses, all, now)
+	without, err := addSites(ctx, q, job, targets, addresses, all, now)
+	if err != nil {
+		return err
+	}
+	for ip, t := range targets {
+		// What a port is known by should be one of its sites, if it has any.
+		none := func(name string) bool { return slices.Contains(without[ip], name) }
+		names := slices.Concat(slices.DeleteFunc(slices.Clone(all[ip]), none), slices.DeleteFunc(slices.Clone(all[ip]), func(name string) bool { return !none(name) }))
+		t.Names = names[:min(len(names), namesGiven)]
+	}
+	return nil
 }
 
 // foundByName reports whether a site has been found by its name on a port that had nothing for whoever named none. It was there

@@ -22,6 +22,9 @@ program() {
 	PANOPTES_BACKUP_KEY=$key "$PANOPTES_INSIDE/program/app" "$@"
 }
 
+# The same service is at the other end of this one.
+limits() { timeout 60 cat "$PANOPTES_INSIDE/keys/limits"; }
+
 runs_now() { "$PANOPTES_INSIDE/program/app" version; }
 
 in_database() { PGPASSWORD=$(<"$secrets/postgres_owner_password") "$@"; }

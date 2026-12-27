@@ -132,24 +132,27 @@ func TestSitesInAResult(t *testing.T) {
 		edit func([]*enrichv1.Site)
 		ok   bool
 	}{
-		"as it should be":      {func([]*enrichv1.Site) {}, true},
-		"nobody asked for it":  {func(s []*enrichv1.Site) { s[1].Name = "c.example.com" }, false},
-		"twice":                {func(s []*enrichv1.Site) { s[1].Name = "a.example.com" }, false},
-		"no name":              {func(s []*enrichv1.Site) { s[1].Name = "192.0.2.1" }, false},
-		"another port":         {func(s []*enrichv1.Site) { s[1].Port = 80 }, false},
-		"a closed port":        {func(s []*enrichv1.Site) { s[0].Port, s[1].Port = 80, 80 }, false},
-		"nothing, with a page": {func(s []*enrichv1.Site) { s[1].Title = "B" }, false},
-		"a date without TLS":   {func(s []*enrichv1.Site) { s[0].Secure = false }, false},
-		"no status":            {func(s []*enrichv1.Site) { s[0].Status = 0 }, false},
-		"a slow one":           {func(s []*enrichv1.Site) { s[1].Unclear = true }, true},
-		"slow, and answered":   {func(s []*enrichv1.Site) { s[0].Unclear = true }, false},
-		"no time":              {func(s []*enrichv1.Site) { s[0].ObservedAt = nil }, false},
-		"control characters":   {func(s []*enrichv1.Site) { s[0].Title = "a\x00b" }, false},
+		"as it should be":       {func([]*enrichv1.Site) {}, true},
+		"nobody asked for it":   {func(s []*enrichv1.Site) { s[1].Name = "c.example.com" }, false},
+		"twice":                 {func(s []*enrichv1.Site) { s[1].Name = "a.example.com" }, false},
+		"no name":               {func(s []*enrichv1.Site) { s[1].Name = "192.0.2.1" }, false},
+		"another port":          {func(s []*enrichv1.Site) { s[1].Port = 80 }, false},
+		"a closed port":         {func(s []*enrichv1.Site) { s[0].Port, s[1].Port = 80, 80 }, false},
+		"nothing, with a page":  {func(s []*enrichv1.Site) { s[1].Title = "B" }, false},
+		"a date without TLS":    {func(s []*enrichv1.Site) { s[0].Secure = false }, false},
+		"like all others twice": {func(s []*enrichv1.Site) { s[0].LikeAddress, s[0].LikeUnknown = true, true }, false},
+		"like others twice":     {func(s []*enrichv1.Site) { s[0].LikeAddress, s[0].LikeUnknown = true, true }, false},
+		"like nobody's":         {func(s []*enrichv1.Site) { s[0].LikeUnknown = true }, true},
+		"no status":             {func(s []*enrichv1.Site) { s[0].Status = 0 }, false},
+		"a slow one":            {func(s []*enrichv1.Site) { s[1].Unclear = true }, true},
+		"slow, and answered":    {func(s []*enrichv1.Site) { s[0].Unclear = true }, false},
+		"no time":               {func(s []*enrichv1.Site) { s[0].ObservedAt = nil }, false},
+		"control characters":    {func(s []*enrichv1.Site) { s[0].Title = "a\x00b" }, false},
 	} {
 		sites := good()
 		tc.edit(sites)
 		r := &enrichv1.Result{JobId: j.GetJobId(), DeviceId: j.GetDeviceId(), Targets: []*enrichv1.TargetResult{{
-			Ip: j.GetTargets()[0].GetIp(), Generation: j.GetTargets()[0].GetGeneration(), Responded: true, StartedAt: now, FinishedAt: now, Sites: sites,
+			Ip: j.GetTargets()[0].GetIp(), Generation: j.GetTargets()[0].GetGeneration(), Responded: true, StartedAt: now, FinishedAt: now, Sites: sites, AskedNobody: true,
 			Tcp: &enrichv1.Attempts{Attempted: []*enrichv1.PortRange{{First: 443, Last: 443}}}, Udp: &enrichv1.Attempts{},
 			Services: []*enrichv1.Service{{Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP, ObservedAt: now, Protocol: "http", Http: &enrichv1.Http{Status: 200}}},
 		}}}
@@ -160,5 +163,19 @@ func TestSitesInAResult(t *testing.T) {
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: %v", what, err)
 		}
+	}
+}
+
+func TestLikeNobodysOnlyIfSomebodyAsked(t *testing.T) {
+	t.Parallel()
+	r := &enrichv1.TargetResult{
+		Services: []*enrichv1.Service{{Port: 443, Transport: enrichv1.Transport_TRANSPORT_TCP}},
+		Sites:    []*enrichv1.Site{{Port: 443, Name: "a.example.com", ObservedAt: timestamppb.Now(), Answered: true, Status: 502, LikeUnknown: true}},
+	}
+	if checkSites(r) == nil {
+		t.Error("it's like a name that nobody asked for")
+	}
+	if r.AskedNobody = true; checkSites(r) != nil {
+		t.Error(checkSites(r))
 	}
 }

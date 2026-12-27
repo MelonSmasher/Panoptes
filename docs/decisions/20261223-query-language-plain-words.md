@@ -37,3 +37,6 @@ too and a stored one is written as `version:"1.18"`, so one that's saved in thos
 `NOT`, a bare range of addresses and single quotes were words before 4. A second step of 4 writes such stored searches so that the pages
 read them as an alert does (`NOT ssh` becomes `not ssh`), and does nothing to what has 4 already. A word that
 loses a quote in front, as `'cafe`, can be a part of a MAC address then, and one that gets quotes no longer finds what goes on after it.
+
+**Left out, with the sites of web servers (2026-12-27).** A word that somebody types also looks at the names of sites, and so does one that's left out. Where a breakdown or a click has to say that such a word is only about services by now, it says
+the sites as well: `-staging -port:22` becomes `-(service.text:staging) -(http.host:staging) -(port:22)`. A row only has its text, and whoever opens it has to find as many devices as it says.

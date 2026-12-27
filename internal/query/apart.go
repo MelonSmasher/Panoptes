@@ -1,6 +1,10 @@
 package query
 
-import "slices"
+import (
+	"slices"
+	"strings"
+	"unicode"
+)
 
 // A minus before a filter can be about the service that the rest of the query describes: "port:80 -product:nginx" finds devices
 // with something else than nginx on port 80, wherever else they have it. A minus before parentheses never is:
@@ -103,12 +107,36 @@ func (q *Query) ToNarrow() string {
 	if len(p.errors) > 0 || tree.alternatives() > MaxAlternatives {
 		return q.Text
 	}
+	texts := []string{q.toNarrow(tree, nil), q.Text}
+	if host := q.Registry.Lookup("http.host"); q.Sites && host != nil && host.Phase <= q.Phase {
+		texts = append([]string{q.toNarrow(tree, host)}, texts...)
+	}
+	for _, text := range texts {
+		if Parse(text, Options{Registry: q.Registry, Phase: q.Phase}).Err() == nil { // or else it's too long, written like that
+			return text
+		}
+	}
+	return q.Text
+}
+
+// toNarrow is ToNarrow for a tree. If a word that's left out is only about services by now, it doesn't look among the names of sites any
+// more, as it does for whoever types it. So they're left out by themselves if host is their field.
+func (q *Query) toNarrow(tree *node, host *Field) string {
+	sites := func(was, now Term) (Term, bool) {
+		if host == nil || was.Field != q.Registry.freeText || now.Field == was.Field || strings.ContainsFunc(was.Values[0].Str, unicode.IsSpace) {
+			return Term{}, false
+		}
+		now.Field = host
+		return now, true
+	}
 	same := true // whether each term is the same thing in all alternatives
 	became := map[Span]Term{}
 	var ways []*node
 	for _, terms := range tree.expand() {
 		now := q.Registry.apart(terms, q.Registry.AlwaysFields(q.Phase))
+		var all []Term
 		for i, t := range now {
+			all = append(all, t)
 			if terms[i].Apart {
 				continue
 			}
@@ -116,26 +144,29 @@ func (q *Query) ToNarrow() string {
 				same = false
 			}
 			became[t.Span] = t
-		}
-		ways = append(ways, allOf(now))
-	}
-	text := q.Text
-	if same {
-		// Whatever else is in it stays as it was typed.
-		var edits []edit
-		for _, t := range tree.leaves() {
-			if now, ok := became[t.Span]; ok && !t.Apart && !t.is(now) {
-				edits = append(edits, edit{t.Span, now.String()})
+			if one, ok := sites(terms[i], t); ok {
+				all = append(all, one)
 			}
 		}
-		text = rewrite(text, edits)
-	} else {
-		text = join(or, ways...).String()
+		ways = append(ways, allOf(all))
 	}
-	if Parse(text, Options{Registry: q.Registry, Phase: q.Phase}).Err() != nil {
-		return q.Text // written like that, it's too long
+	if !same {
+		return join(or, ways...).String()
 	}
-	return text
+	// Whatever else is in it stays as it was typed.
+	var edits []edit
+	for _, t := range tree.leaves() {
+		now, ok := became[t.Span]
+		if !ok || t.Apart || t.is(now) {
+			continue
+		}
+		text := now.String()
+		if one, ok := sites(t, now); ok {
+			text += " " + one.String()
+		}
+		edits = append(edits, edit{t.Span, text})
+	}
+	return rewrite(q.Text, edits)
 }
 
 // apart sets the terms of an alternative apart that are about the whole device now, but wouldn't be with others added.

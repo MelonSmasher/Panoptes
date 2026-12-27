@@ -3,10 +3,15 @@ package keepaway
 import (
 	"encoding/json"
 	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 )
 
 func TestWhatIsWrittenDown(t *testing.T) {
@@ -162,6 +167,137 @@ func TestWhichLoginWasEnteredAgain(t *testing.T) {
 		if got, again := enteredAgain(json.RawMessage(tt.is), json.RawMessage(as), json.RawMessage(tt.now)); string(got) != tt.want || again != tt.again {
 			t.Errorf("%s: %s, %v, want %s, %v", name, got, again, tt.want, tt.again)
 		}
+	}
+}
+
+// kindOf returns one by its name.
+func kindOf(t *testing.T, name string) kind {
+	t.Helper()
+	i := slices.IndexFunc(kinds, func(k kind) bool { return k.name == name })
+	if i < 0 {
+		t.Fatalf("there's no kind %s", name)
+	}
+	return kinds[i]
+}
+
+// A file from a newer backup can be from a copy that somebody has tried something with. Whatever it says, it can only make things stricter. Each value
+// is tried in both directions: one of them counts, and the other one doesn't.
+func TestOnlyTheStricterValueCounts(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ kind, less, more string }{
+		{"exclusions", `{"space":"lan","cidr":"192.0.2.0/28","reason":"A"}`, `{"space":"lan","cidr":"192.0.2.0/27","reason":"A"}`},
+		{"exclusions", `{"space":"lan","cidr":"192.0.2.0/28","reason":"A"}`, `{"space":null,"cidr":"192.0.2.0/28","reason":"A"}`},
+		{"eyes", `{"packets":1000,"name":"E"}`, `{"packets":50,"name":"E"}`},
+		{"ranges", `{"port_scan":true}`, `{"port_scan":false}`},
+		{"ranges", `{"every_port_off":false}`, `{"every_port_off":true}`},
+		// With this, every port is scanned next to a controller or a medical device.
+		{"ranges", `{"whole_blocks_override":true}`, `{"whole_blocks_override":false}`},
+		{"ranges", `{"sweep_every":"00:30:00"}`, `{"sweep_every":null}`},
+		{"ranges", `{"sweep_every":"00:30:00"}`, `{"sweep_every":"1 day"}`},
+		{"ranges", `{"arp_refresh_every":"00:05:00"}`, `{"arp_refresh_every":"1 day 01:00:00"}`},
+		{"ranges", `{"ipv6_probe_every":"00:30:00"}`, `{"ipv6_probe_every":null}`},
+		{"ranges", `{"neighbor_table_every":"00:05:00"}`, `{"neighbor_table_every":null}`},
+		{"ranges", `{"ask_every":"00:15:00"}`, `{"ask_every":null}`},
+		{"ranges", `{"listen":["arp","mdns"]}`, `{"listen":["arp"]}`},
+		{"ranges", `{"listen":["arp"]}`, `{"listen":[]}`},
+		{"ranges", `{"tcp_ports":[22,80]}`, `{"tcp_ports":[22]}`},
+		{"ranges", `{"reverse_dns":true}`, `{"reverse_dns":false}`},
+		{"ranges", `{"packets_per_second":null}`, `{"packets_per_second":5}`},
+		{"ranges", `{"packets_per_second":10}`, `{"packets_per_second":5}`},
+		{"management networks", `{"alone":null,"asks":true}`, `{"alone":"2026-12-26T12:00:00+00:00","asks":false}`},
+		{"management networks", `{"asks":true}`, `{"asks":false}`},
+		{"management networks", `{"goes_on":true}`, `{"goes_on":false}`},
+		{"management networks", `{"sends_v2c":true}`, `{"sends_v2c":false}`},
+		{"management networks", `{"old_logins":{}}`, `{"old_logins":{"l":"2026-01-01T00:00:00+00:00"}}`},
+		{"management networks", `{"old_eyes":[]}`, `{"old_eyes":["e"]}`},
+		{"gear to read or to leave alone", `{"wanted":"read","as_new":false,"despite":[],"chosen_at":"1","chosen_by":"u"}`, `{"wanted":"leave","as_new":false,"despite":[],"chosen_at":"1","chosen_by":"u"}`},
+		{"switches", `{"away":false,"since":null}`, `{"away":true,"since":"2026-12-26T12:00:00+00:00"}`},
+		{"switches", `{"away":false,"eye":"e","network":false}`, `{"away":false,"eye":null,"network":false}`},
+		{"switches", `{"network":true,"by_hand":true,"withdrawn":false}`, `{"network":false,"by_hand":false,"withdrawn":true}`},
+		{"switches", `{"careful_neighbors":"anyway"}`, `{"careful_neighbors":""}`},
+		{"switches", `{"careful_neighbors":""}`, `{"careful_neighbors":"never"}`},
+		{"switches", `{"port_health":true}`, `{"port_health":false}`},
+		{"switches", `{"fdb_every":"00:15:00"}`, `{"fdb_every":"01:00:00"}`},
+	} {
+		k := kindOf(t, tt.kind)
+		less, more := fields(json.RawMessage(tt.less)), fields(json.RawMessage(tt.more))
+		if got := k.stricter(less, more); !reflect.DeepEqual(got, more) {
+			t.Errorf("%s: %s counts as %v instead of %s", tt.kind, tt.more, got, tt.less)
+		}
+		if got := k.stricter(more, less); got != nil {
+			t.Errorf("%s: %s, which is less strict, makes %v of %s", tt.kind, tt.less, got, tt.more)
+		}
+	}
+	// Neither of these is stricter, or makes sense.
+	for _, tt := range []struct{ kind, has, is string }{
+		{"exclusions", `{"space":"lan","cidr":"192.0.2.0/28"}`, `{"space":"lan","cidr":"192.0.2.16/28"}`}, {"exclusions", `{"space":"lan","cidr":"192.0.2.0/28"}`, `{"space":"lab","cidr":"192.0.2.0/24"}`},
+		{"exclusions", `{"space":"lan","cidr":"192.0.2.0/28"}`, `{"space":"lan","cidr":"192.0.2.9/24"}`}, {"exclusions", `{"space":"lan","cidr":"192.0.2.0/28"}`, `{"cidr":1}`},
+		{"eyes", `{"packets":50}`, `{"packets":0}`}, {"eyes", `{"packets":50}`, `{"packets":"1"}`}, {"eyes", `{"packets":50}`, `{"packets":1.5}`},
+		{"ranges", `{"cidr":"192.0.2.0/24","eye_id":"e","resolvers":[]}`, `{"cidr":"198.51.100.0/24","eye_id":"f","resolvers":["192.0.2.53"]}`}, {"ranges", `{"tcp_ports":[22]}`, `{"tcp_ports":[80]}`},
+		{"ranges", `{"sweep_every":"00:30:00"}`, `{"sweep_every":"soon"}`}, {"ranges", `{"port_scan":true,"sweep_every":"00:30:00"}`, `{}`},
+		{"management networks", `{"eyes":["e"],"logins":["l"]}`, `{"eyes":["f"],"logins":["m"]}`}, {"switches", `{"eye":"e","fdb_every":null}`, `{"eye":"f","fdb_every":"00:01:00"}`},
+		{"reading by itself", `{"eyes":["e"],"logins":{},"reads":null}`, `{"reads":"2026-12-26T12:00:00+00:00"}`},
+	} {
+		if got := kindOf(t, tt.kind).stricter(fields(json.RawMessage(tt.has)), fields(json.RawMessage(tt.is))); got != nil {
+			t.Errorf("%s: %s makes %v of %s", tt.kind, tt.is, got, tt.has)
+		}
+	}
+	for _, k := range kinds {
+		if got := k.stricter(nil, fields(json.RawMessage(`null`))); got != nil {
+			t.Errorf("%s: nothing counts as %v", k.name, got)
+		}
+	}
+}
+
+// A range that's only in the newer backup says no, and nothing else. If it doesn't say something, that mustn't be what the database takes by itself.
+func TestANewRangeOnlySaysNo(t *testing.T) {
+	t.Parallel()
+	for _, is := range []string{
+		`{"cidr":"192.0.2.0/24","port_scan":false}`,
+		`{"cidr":"192.0.2.0/24","port_scan":false,"every_port_off":true,"whole_blocks_override":true,"sweep_every":"00:01:00","listen":["arp"],"reverse_dns":true,"resolvers":["192.0.2.53"],"tcp_ports":[80]}`,
+	} {
+		got := kindOf(t, "ranges").stricter(nil, fields(json.RawMessage(is)))
+		want := map[string]any{"cidr": "192.0.2.0/24", "port_scan": false, "every_port_off": true, "whole_blocks_override": false, "listen": []any{}, "reverse_dns": false, "resolvers": []any{}, "tcp_ports": []any{}}
+		for _, every := range []string{"sweep_every", "arp_refresh_every", "ipv6_probe_every", "neighbor_table_every", "ask_every"} {
+			want[every] = nil
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("%s (-want +got):\n%s", is, diff)
+		}
+	}
+}
+
+// A switch can be out of service, and out of its network as well.
+func TestASwitchThatIsAwayAndWithdrawn(t *testing.T) {
+	t.Parallel()
+	got := kindOf(t, "switches").stricter(fields(json.RawMessage(`{"away":false,"since":null,"eye":"e","network":true,"by_hand":true,"withdrawn":false,"login":"l","entered":"2026-01-01T00:00:00+00:00"}`)),
+		fields(json.RawMessage(`{"away":true,"since":"2026-12-26T12:00:00+00:00","eye":null,"network":false,"by_hand":false,"withdrawn":true,"login":"l","entered":"2026-02-01T00:00:00+00:00"}`)))
+	want := map[string]any{"away": true, "since": "2026-12-26T12:00:00+00:00", "eye": "e", "network": false, "by_hand": false, "withdrawn": true, "login": "l", "entered": "2026-02-01T00:00:00+00:00"}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("-want +got:\n%s", diff)
+	}
+}
+
+// What's left of other organizations goes once a restore is through, and nothing else.
+func TestForgetBackups(t *testing.T) {
+	t.Parallel()
+	f := File{Dir: t.TempDir()}
+	for _, name := range []string{"acme", "acme.gear", "acme.limits", "acme.limits.backup", "other.limits.backup"} {
+		if err := os.WriteFile(filepath.Join(f.Dir, name), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := f.ForgetBackups(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, err := filepath.Glob(filepath.Join(f.Dir, "*"))
+	for i := range left {
+		left[i] = filepath.Base(left[i])
+	}
+	if want := []string{"acme", "acme.gear", "acme.limits"}; err != nil || !slices.Equal(left, want) {
+		t.Errorf("left are %q (%v), want %q", left, err, want)
 	}
 }
 

@@ -129,7 +129,15 @@ func (w *twin) cover(t testing.TB, id string, c identity.Coverage) {
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, org, id, c.From, timeOrNull(c.Until), c.Space, c.Prefix, append([]netip.Prefix{}, c.Skipped...), c.Interval)
 }
 
-var equate = []cmp.Option{cmpopts.EquateEmpty(), cmp.Comparer(func(a, b netip.Addr) bool { return a == b }), cmp.Comparer(func(a, b netip.Prefix) bool { return a == b })}
+var equate = []cmp.Option{
+	// It only applies to slices and maps. Asked about every field, it takes half of the comparison's time.
+	cmp.FilterPath(func(p cmp.Path) bool {
+		k := p.Last().Type().Kind()
+		return k == reflect.Slice || k == reflect.Map
+	}, cmpopts.EquateEmpty()),
+	cmp.Comparer(func(a, b netip.Addr) bool { return a == b }),
+	cmp.Comparer(func(a, b netip.Prefix) bool { return a == b }),
+}
 
 // touch does in memory what a transaction does for the search index: a device whose address is in dispute gets a
 // new version, though nothing in its own rows has changed.

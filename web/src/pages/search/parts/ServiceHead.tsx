@@ -29,9 +29,9 @@ export function Speaks({ service }: { service: Service }) {
 /** The names of a web server's sites. */
 const namesOf = ({ fields }: Service): string[] => fields.filter((f) => f.filter === "http.host").map((f) => f.value);
 
-/** The name that a web server was asked by, if it has no answer for its address alone, and how many more it has, unless another one is named already. */
+/** The name that a web server was asked by, if it has no answer for its address alone, and how many more sites it has, unless another one is named already. */
 export function Names({ service, alone }: { service: Service; alone: boolean }) {
-  const more = alone ? 0 : namesOf(service).filter((name) => name !== service.askedAs).length;
+  const more = alone ? 0 : (service.otherSites ?? 0);
   return (
     <>
       <Pivot filter="http.host" value={service.askedAs!} />
@@ -40,7 +40,7 @@ export function Names({ service, alone }: { service: Service; alone: boolean }) 
   );
 }
 
-/** The sites of a web server that a search names, apart from the one whose page is known. */
+/** The names of a web server that a search has, apart from the one whose page is known. Not each of them has a site. */
 export function sitesIn(query: string, service: Service): string[] {
   const words = new Set(query.toLowerCase().split(/[^a-z0-9._-]+/));
   return namesOf(service).filter((name) => name !== service.askedAs && (words.has(name.toLowerCase()) || words.has(name.toLowerCase().split(".")[0]!)));

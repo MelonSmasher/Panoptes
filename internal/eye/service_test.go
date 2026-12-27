@@ -17,6 +17,7 @@ import (
 
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
+	"github.com/melonsmasher/panoptes/internal/collect"
 	"github.com/melonsmasher/panoptes/internal/enroll/client"
 	"github.com/melonsmasher/panoptes/internal/eye/bus"
 	"github.com/melonsmasher/panoptes/internal/hostguard/status"
@@ -159,6 +160,12 @@ func TestAnEyeAtWork(t *testing.T) {
 	s.addresses = func() ([]*eyev1.HostAddress, error) {
 		return []*eyev1.HostAddress{{Interface: "eth0", Ip: []byte{192, 0, 2, 5}, PrefixLength: 24, Up: true}}, nil
 	}
+	s.host.WayTo = func(ip netip.Addr) (collect.Way, error) {
+		if !ip.IsLoopback() { // where this server is
+			return collect.Way{}, fmt.Errorf("it asks for the way to %v", ip)
+		}
+		return collect.Way{Interface: "wg0"}, nil
+	}
 
 	var mu sync.Mutex
 	var latest *eyev1.Heartbeat
@@ -210,6 +217,7 @@ func TestAnEyeAtWork(t *testing.T) {
 		a := h.GetHostAddresses()
 		return len(a) == 1 && a[0].GetInterface() == "eth0" && a[0].GetIp()[3] == 5 && a[0].GetPrefixLength() == 24 && a[0].GetUp()
 	})
+	says("through which interface it reaches the server", func(h *eyev1.Heartbeat) bool { return h.GetServerInterface() == "wg0" })
 	says("that it has no config", func(h *eyev1.Heartbeat) bool {
 		return h.GetActivity() == eyev1.Activity_ACTIVITY_WAITING_FOR_CONFIG && h.GetVersion() == "1.2.3" && h.GetAppliedConfig() == nil
 	})

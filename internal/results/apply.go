@@ -200,7 +200,13 @@ func (r *Results) apply(ctx context.Context, res *contract.Result, received time
 			}
 		}
 		// Whoever writes the sites of web servers locks their devices first, all at once.
-		if len(ips) > 0 && slices.ContainsFunc(res.GetTargets(), func(t *enrichv1.TargetResult) bool { return len(t.GetSites()) > 0 }) {
+		sites := slices.ContainsFunc(res.GetTargets(), func(t *enrichv1.TargetResult) bool { return len(t.GetSites()) > 0 })
+		if !sites && slices.ContainsFunc(ips, a.tooFewNames) {
+			if err := a.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM web_sites WHERE org_id = $1 AND address_space_id = $2 AND ip = ANY ($3) AND (like_address OR like_unknown) AND gone_at IS NULL)`, a.org, a.space, ips).Scan(&sites); err != nil {
+				return fmt.Errorf("results: looking for names without a site: %w", err)
+			}
+		}
+		if a.names = sites; len(ips) > 0 && sites {
 			if _, err := a.Exec(ctx, `SELECT FROM devices WHERE org_id = $1 AND device_id IN (SELECT device_id FROM bindings WHERE org_id = $1 AND address_space_id = $2 AND ip = ANY ($3) AND closed_at IS NULL)
 				ORDER BY device_id COLLATE "C" FOR NO KEY UPDATE`, a.org, a.space, ips); err != nil {
 				return fmt.Errorf("results: locking the devices with sites: %w", err)
@@ -675,6 +681,8 @@ type applier struct {
 	cancelled bool
 	// vouched are the ports of the device in question that people have said are its own.
 	vouched []OwnPort
+	// names says that there are names of web servers to keep or to forget, and that their devices are locked.
+	names bool
 	// used says that one of the addresses so far still is whose it was when the job was issued.
 	used bool
 	// sent are the events about services so far.
@@ -969,6 +977,10 @@ func (a *applier) target(ctx context.Context, t *enrichv1.TargetResult, run *run
 			if err := a.sites(ctx, ip, device, t); err != nil {
 				return err
 			}
+		}
+	} else if a.names && a.tooFewNames(ip) {
+		if err := a.forgetNames(ctx, ip, device, a.at(ip).GetNames()); err != nil {
+			return err
 		}
 	}
 

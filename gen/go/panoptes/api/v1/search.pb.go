@@ -3077,7 +3077,9 @@ type Service struct {
 	// The name of its software's logo, at /api/v1/logos/. Empty if there's none.
 	Logo string `protobuf:"bytes,23,opt,name=logo,proto3" json:"logo,omitempty"`
 	// What its web page is made with. Only on the device's page.
-	Technologies  []*WebTechnology `protobuf:"bytes,24,rep,name=technologies,proto3" json:"technologies,omitempty"`
+	Technologies []*WebTechnology `protobuf:"bytes,24,rep,name=technologies,proto3" json:"technologies,omitempty"`
+	// How many sites a web server has besides the one that asked_as names. Names that lead there without a site don't count.
+	OtherSites    uint32 `protobuf:"varint,25,opt,name=other_sites,json=otherSites,proto3" json:"other_sites,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3287,6 +3289,13 @@ func (x *Service) GetTechnologies() []*WebTechnology {
 	return nil
 }
 
+func (x *Service) GetOtherSites() uint32 {
+	if x != nil {
+		return x.OtherSites
+	}
+	return 0
+}
+
 // WebSite is what a web server has for one name.
 type WebSite struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
@@ -3304,7 +3313,9 @@ type WebSite struct {
 	FirstSeenAt           *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=first_seen_at,json=firstSeenAt,proto3" json:"first_seen_at,omitempty"`
 	LastSeenAt            *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`
 	// The other addresses that have it.
-	AlsoAt        []*WebSite_Address `protobuf:"bytes,10,rep,name=also_at,json=alsoAt,proto3" json:"also_at,omitempty"`
+	AlsoAt []*WebSite_Address `protobuf:"bytes,10,rep,name=also_at,json=alsoAt,proto3" json:"also_at,omitempty"`
+	// The server has the same error for a name that nobody has. So it's no site, or its server doesn't answer. It doesn't count as one.
+	NoSite        bool `protobuf:"varint,11,opt,name=no_site,json=noSite,proto3" json:"no_site,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3407,6 +3418,13 @@ func (x *WebSite) GetAlsoAt() []*WebSite_Address {
 		return x.AlsoAt
 	}
 	return nil
+}
+
+func (x *WebSite) GetNoSite() bool {
+	if x != nil {
+		return x.NoSite
+	}
+	return false
 }
 
 // Reading is a number that a device keeps itself. It's the device's own word.
@@ -4374,7 +4392,7 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"HitService\x122\n" +
 	"\aservice\x18\x01 \x01(\v2\x18.panoptes.api.v1.ServiceR\aservice\x12\x18\n" +
 	"\amatched\x18\x02 \x01(\bR\amatched\x120\n" +
-	"\x05marks\x18\x03 \x03(\v2\x1a.panoptes.api.v1.TextRangeR\x05marks\"\x8a\b\n" +
+	"\x05marks\x18\x03 \x03(\v2\x1a.panoptes.api.v1.TextRangeR\x05marks\"\xab\b\n" +
 	"\aService\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12\x1c\n" +
@@ -4406,7 +4424,9 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"screenshot\x18\x1e \x01(\v2\x1b.panoptes.api.v1.ScreenshotR\n" +
 	"screenshot\x12\x12\n" +
 	"\x04logo\x18\x17 \x01(\tR\x04logo\x12B\n" +
-	"\ftechnologies\x18\x18 \x03(\v2\x1e.panoptes.api.v1.WebTechnologyR\ftechnologies\"\x8c\x04\n" +
+	"\ftechnologies\x18\x18 \x03(\v2\x1e.panoptes.api.v1.WebTechnologyR\ftechnologies\x12\x1f\n" +
+	"\vother_sites\x18\x19 \x01(\rR\n" +
+	"otherSites\"\xa5\x04\n" +
 	"\aWebSite\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06secure\x18\x02 \x01(\bR\x06secure\x12\x16\n" +
@@ -4419,7 +4439,8 @@ const file_panoptes_api_v1_search_proto_rawDesc = "" +
 	"\flast_seen_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"lastSeenAt\x129\n" +
 	"\aalso_at\x18\n" +
-	" \x03(\v2 .panoptes.api.v1.WebSite.AddressR\x06alsoAt\x1aI\n" +
+	" \x03(\v2 .panoptes.api.v1.WebSite.AddressR\x06alsoAt\x12\x17\n" +
+	"\ano_site\x18\v \x01(\bR\x06noSite\x1aI\n" +
 	"\aAddress\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\tR\x02ip\x12.\n" +
 	"\x06device\x18\x02 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\"\xf3\x01\n" +

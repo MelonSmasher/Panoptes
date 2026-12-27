@@ -49,7 +49,10 @@ names of eyes, workers and switches, the reasons that people gave for exclusions
 
 **What it doesn't have:**
 
-- On a new host, the volume isn't there, so that's as in the backup.
+- On a new host, the volume isn't there, so that's as in the backup. Every backup has the file as well. If there's a newer one next to the one that's
+  restored, and the same key opens it, its file counts, and only for what's stricter: it can be from a copy that somebody has tried something with.
+  `stricter.go` says of each field which value is the stricter one, and a test wants every column of these tables to be there, or a reason why not.
+  It doesn't have which devices were deleted, because a new host is the way to get one back.
 - Devices that aren't scanned, pictures that aren't taken, networks for visitors, and the sites of workers are as in the backup, for now.
 - People, keys and channels for messages that were removed since are back. `docs/operations.md` says so.
 - If somebody puts the volume of the database back by themselves, without `restore.sh`, only the log of changes tells. What gear to leave alone counts as

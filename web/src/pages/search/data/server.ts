@@ -475,6 +475,7 @@ function service(from: ApiService): t.Service {
     noLogin: from.access === "open",
     passedOn: from.passedOn || undefined,
     askedAs: from.askedAs || undefined,
+    otherSites: from.otherSites || undefined,
     sites: from.sites.length > 0 ? from.sites.map(site) : undefined,
     otherTlsUntried: from.otherTlsVersionsUntried || undefined,
     sameKey: from.sshKeyOthers || undefined,
@@ -496,6 +497,7 @@ const site = (from: ApiSite): t.WebSite => ({
   leadsTo: from.leadsTo || undefined,
   certificateExpires: maybeDate(from.certificateExpiresAt),
   certificateForAnother: from.certificateForAnother,
+  noSite: from.noSite || undefined,
   alsoAt: from.alsoAt.map(({ ip, device }) => ({ ip, device: device && named(device) })),
 });
 

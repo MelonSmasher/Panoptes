@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes a backup of a running installation into one encrypted file: the database, the settings,
-# the secrets, and the keys of the message bus. restore.sh brings it back, on this host or on a
+# the secrets, the keys of the message bus, and what people have excluded. restore.sh brings it back, on this host or on a
 # new one. Nothing has to stop for it.
 #
 # Not in it: the search index, which is rebuilt from the database, and what's on its way through
@@ -113,6 +113,7 @@ version=$version
 EOT
 tar -C "$stage" -cf - about -C "$dir" --exclude='secrets/.*' .env secrets | part settings
 compose cp nats-auth:/var/lib/panoptes/. - | part bus
+limits | part limits
 say "backing up the database"
 in_database pg_dumpall -U panoptes_owner --roles-only --no-role-passwords | part roles
 # What names were tried in the last two hours is nobody's business later, and says nothing without the program that has counted them.
@@ -120,15 +121,19 @@ in_database pg_dump -U panoptes_owner -d panoptes --format=custom --exclude-tabl
 
 # A backup that can't be opened is worse than none.
 say "checking it"
-for name in settings bus roles database; do
+for name in settings bus limits roles database; do
 	program "$key" unseal <"$stage/$name" >/dev/null || die "the part $name can't be read back"
 done
+# Whoever reads these can have failed without a word, as in the service "backup-keys". A tar ends in two empty blocks. Without them, somebody has
+# stopped in the middle, or never begun. With -i, tar reads to the end, however much comes after them. It would only wait for the rest of its 10 KiB.
+{ program "$key" unseal <"$stage/limits" | tar -tif - >/dev/null 2>&1 && program "$key" unseal <"$stage/limits" | tail -c 1024 | cmp -s - <(head -c 1024 /dev/zero); } ||
+	die "what people have excluded or turned off can't be read. Look at the volume deletions."
 cat >"$stage/README" <<EOT
 This is a backup of Panoptes, made at $stamp. deploy/compose/restore.sh restores it, and asks for
 the key. Each part is encrypted with age (https://age-encryption.org).
 EOT
 file=$to/panoptes-$stamp.backup
-tar -C "$stage" -cf "$stage/whole" README settings bus roles database
+tar -C "$stage" -cf "$stage/whole" README settings bus limits roles database
 mv -- "$stage/whole" "$file"
 
 if [[ -n $keep ]]; then

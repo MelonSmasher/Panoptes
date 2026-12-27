@@ -1,6 +1,6 @@
 // Package keepaway writes down, outside of the database, what keeps eyes and workers away from something: exclusions, ranges whose ports aren't
-// scanned, gear that's to be left alone, eyes that were shut out, and so on. No backup of the database has that file in it. So a restore can take
-// from it what somebody has said since the backup, before any eye gets a config or any worker a job.
+// scanned, gear that's to be left alone, eyes that were shut out, and so on. A restore leaves that file alone, and takes from it what somebody has
+// said since the backup, before any eye gets a config or any worker a job. On a new host, it can come from a newer backup.
 //
 // It has the state as it is, and not a list of changes: whatever isn't written once is there the next time. Whether somebody has taken something
 // away is what the log of changes says. That it's missing says nothing: the database can be an older one. There are no logins in the file.
@@ -8,12 +8,14 @@ package keepaway
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"reflect"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -27,6 +29,8 @@ type File struct {
 	Dir string
 	// patience is how long Restore waits for the disk. Default 10 seconds.
 	patience time.Duration
+	// ending is what comes after the organization in its name. Default ".limits".
+	ending string
 }
 
 // contents is what's in it, by the names of the kinds.
@@ -84,7 +88,19 @@ var (
 const damaged = ".damaged"
 
 func (f File) name(org string) (string, error) {
-	return (deletion.Journal{Dir: f.Dir}).Beside(org, ".limits")
+	return (deletion.Journal{Dir: f.Dir}).Beside(org, cmp.Or(f.ending, ".limits"))
+}
+
+// remove deletes it, if it's there.
+func (f File) remove(org string) error {
+	name, err := f.name(org)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("keepaway: %w", err)
+	}
+	return nil
 }
 
 // read returns what's in the file. ok is false if there's none. If it can't be read, that's an error, and nobody may write a new one: the next time,
@@ -104,6 +120,9 @@ func (f File) read(org string, limit time.Duration) (name string, is contents, o
 	}
 	if err := json.Unmarshal(raw, &is.others); err != nil {
 		return name, is, false, fmt.Errorf("%w: %s: %w", errDamaged, name, err)
+	}
+	if len(is.others) == 0 { // null, or nothing at all: nobody writes that
+		return name, is, false, fmt.Errorf("%w: %s: there's nothing in it", errDamaged, name)
 	}
 	for _, k := range kinds {
 		part, there := is.others[k.name]
@@ -200,11 +219,12 @@ func (f File) Damaged(org string) (time.Time, error) {
 // Sync writes down how it is now. Whoever changes any of it calls this once that's committed, and so does ingest every few minutes, in case that
 // failed.
 func (f File) Sync(ctx context.Context, pool *pgxpool.Pool, org string) error {
-	return f.sync(ctx, pool, org, false)
+	return f.sync(ctx, pool, org, false, nil)
 }
 
-// sync is Sync, and replayed says that whatever a restore has lost was just brought back.
-func (f File) sync(ctx context.Context, pool *pgxpool.Pool, org string, replayed bool) error {
+// sync is Sync, and replayed says that whatever a restore has lost was just brought back. other is what that has come from, if it was no file of this
+// host's own, and there's none yet.
+func (f File) sync(ctx context.Context, pool *pgxpool.Pool, org string, replayed bool, other map[string]*section) error {
 	if f.Dir == "" {
 		return nil
 	}
@@ -227,6 +247,9 @@ func (f File) sync(ctx context.Context, pool *pgxpool.Pool, org string, replayed
 		var checked time.Time
 		if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&checked); err != nil {
 			return fmt.Errorf("keepaway: %w", err)
+		}
+		if !ok && other != nil {
+			was.kinds = other
 		}
 		is, changed := contents{kinds: map[string]*section{}, others: was.others}, !ok
 		for _, k := range kinds {
@@ -389,8 +412,8 @@ func (k kind) merge(was *section, now map[string]json.RawMessage, h how) *sectio
 		e, known := was.Is[key]
 		_, said := h.said[key]
 		switch {
-		case known && bytes.Equal(e.Is, value):
-			e.As, e.Lost = nil, false
+		case known && sameAs(e.Is, value):
+			e.Is, e.As, e.Lost = value, nil, false
 		case known && !restored && e.As != nil && !said:
 			// Nobody has said anything about it since the restore. If it's different all the same, we've done that ourselves, unless somebody has entered
 			// a login again. Then a backup from before that is an older one.
@@ -430,6 +453,11 @@ func (k kind) merge(was *section, now map[string]json.RawMessage, h how) *sectio
 		}
 	}
 	return is
+}
+
+// sameAs says whether two values are the same, in whatever order they're written.
+func sameAs(a, b json.RawMessage) bool {
+	return bytes.Equal(a, b) || len(a) == len(b) && reflect.DeepEqual(fields(a), fields(b)) && fields(a) != nil
 }
 
 // another says whether something else has taken the place of what was lost. If somebody takes that away, the lost one mustn't come back.

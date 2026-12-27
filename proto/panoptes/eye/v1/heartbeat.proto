@@ -84,6 +84,10 @@ message Heartbeat {
   // Whether the eye is in the networks that its config describes, one for each of EyeConfig.networks. An eye that has some in its config and
   // says nothing about them is too old to look.
   repeated NetworkCheck networks = 19;
+
+  // The interface of its host through which the eye reaches the central services now. That of a VPN if it's one, and "lo" if they're on the same
+  // host. Empty: it doesn't know, or is too old to say.
+  string server_interface = 20;
 }
 
 // NetworkCheck is whether a network is the one that it was.

@@ -413,7 +413,7 @@ test("a card says by which name a web server was asked", async () => {
   const proxy = { reverseProxy: { key: "caddy", value: "Caddy", several: [], probably: false } };
   const of = (service: object, facts = {}) => ({ facts, services: [{ ...tank.services[0]!, service: { ...tank.services[0]!.service, ...service } }] });
   renderSearch("/?q=http.host:example.com", only(
-    of(service), of({ ...service, fields: ["gitlab", "wiki", "files"].map((name) => host(`${name}.example.com`)) }),
+    of(service), of({ ...service, otherSites: 2, fields: ["gitlab", "wiki", "files", "gone"].map((name) => host(`${name}.example.com`)) }),
     // Beside a device that's called a reverse proxy, a site needs no word about that. Without its title, or that fact, it does.
     of(site, proxy), of({ ...site, page: undefined }, proxy), of(site), of(site, { reverseProxy: { ...proxy.reverseProxy, key: "no" } }),
   ));
@@ -426,10 +426,18 @@ test("a card says by which name a web server was asked", async () => {
   ]);
 });
 
+test("a card counts the sites of a server that has no name of its own", async () => {
+  const of = (otherSites: number) => ({ facts: {}, services: [{ ...tank.services[0]!, service: { ...tank.services[0]!.service, source: "active" as const, port: 443, protocol: "http", product: "nginx", version: "", page: undefined, certificate: undefined, askedAs: undefined, otherSites, fields: [] } }] });
+  renderSearch("/?q=nginx", only(of(2), of(1)));
+  await screen.findByRole("link", { name: "device-0" });
+  expect(screen.getAllByText("2 sites")).toHaveLength(1);
+  expect(screen.queryByText(/1 site/)).toBeNull();
+});
+
 test("a card says which of a server's sites was searched for", async () => {
   const fields = ["gitlab", "wiki", "files"].map((name) => ({ filter: "http.host", value: `${name}.example.com` }));
   const service = { ...tank.services[0]!.service, source: "active" as const, port: 443, protocol: "http", product: "nginx", version: "", page: { status: 200, title: "GitLab" }, certificate: undefined, askedAs: "gitlab.example.com", fields };
   renderSearch("/?q=wiki.example.com", only({ facts: {}, services: [{ ...tank.services[0]!, service }] }));
   const row = (await screen.findByRole("link", { name: "wiki.example.com" })).closest("tr")!;
-  expect(row.querySelectorAll("td")[1]!.textContent).toBe("Has the site wiki.example.com. As gitlab.example.com. GitLab");
+  expect(row.querySelectorAll("td")[1]!.textContent).toBe("Also answers to wiki.example.com. As gitlab.example.com. GitLab");
 });

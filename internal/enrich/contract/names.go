@@ -51,6 +51,9 @@ func checkSites(t *enrichv1.TargetResult) error {
 		if (!s.GetAnswered() || s.GetUnclear()) && !proto.Equal(s, only) {
 			return malformed("the site %q has no answer, and yet there's something about it", s.GetName())
 		}
+		if s.GetLikeUnknown() && (s.GetLikeAddress() || !t.GetAskedNobody()) {
+			return malformed("the site %q is twice what others get, or nobody asked for that", s.GetName())
+		}
 		if at := s.GetCertNotAfter(); at != nil && at.CheckValid() != nil || !s.GetSecure() && (at != nil || s.GetCertForAnother()) {
 			return malformed("the certificate of the site %q", s.GetName())
 		}

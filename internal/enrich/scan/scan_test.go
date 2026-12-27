@@ -110,6 +110,10 @@ type host struct {
 	named map[string]*enrichv1.Service
 	// sites are what it has for a name. A nil one can't be reached.
 	sites map[string]*enrichv1.Site
+	// nobody is what it has for a name that nobody has, one time after the other. The last one stays.
+	nobody []*enrichv1.Site
+	// pages tell the pages of names apart. Without one, it's the same as that of a name that nobody has.
+	pages map[string]string
 	mu    sync.Mutex
 	got   []string
 	// faked are the ports answered by instead (not a sign of life).
@@ -261,18 +265,29 @@ func (p prober) Named(_ context.Context, to netip.AddrPort, name string, secure 
 }
 
 // Site has nothing for a name that the host doesn't know.
-func (p prober) Site(_ context.Context, to netip.AddrPort, name string, secure bool) (*enrichv1.Site, error) {
+func (p prober) Site(_ context.Context, to netip.AddrPort, name string, secure bool) (*enrichv1.Site, string, error) {
 	h := p.hosts[to.Addr()]
-	h.notes(to.Port(), fmt.Sprintf("site %s %t", name, secure))
 	s, ok := h.sites[name]
+	if !ok && len(name) > 50 { // it's made up
+		h.notes(to.Port(), "nobody")
+		if len(h.nobody) > 0 {
+			if s = h.nobody[0]; s == nil {
+				ok = true // it can't be reached
+			}
+			h.nobody = h.nobody[min(1, len(h.nobody)-1):]
+		}
+	} else {
+		h.notes(to.Port(), fmt.Sprintf("site %s %t", name, secure))
+	}
 	if ok && s == nil {
-		return nil, errLocal
+		return nil, "", errLocal
 	}
 	if s = proto.CloneOf(s); s == nil {
 		s = &enrichv1.Site{}
 	}
+	s.LeadsTo, s.Title = strings.ReplaceAll(s.LeadsTo, "\x00", name), strings.ReplaceAll(s.Title, "\x00", name)
 	s.Port, s.Name, s.Secure, s.ObservedAt = uint32(to.Port()), name, secure, timestamppb.Now()
-	return s, nil
+	return s, h.pages[name], nil
 }
 
 func (p prober) UDP(_ context.Context, ip netip.Addr, probe enrichv1.UdpProbe) (*enrichv1.Service, error) {

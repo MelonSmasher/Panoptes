@@ -268,7 +268,13 @@ func (a *activeRow) describe(found []byte, expired, expiring bool, others int) {
 	} else if len(a.sites) > 0 {
 		a.HTTP = &HTTP{} // it has nothing for the address alone
 	}
-	if a.AskedAs = s.GetAskedAs(); a.HTTP != nil {
+	a.OtherSites = a.real
+	if a.AskedAs = s.GetAskedAs(); slices.Contains(a.sites[:min(a.real, len(a.sites))], a.AskedAs) {
+		a.OtherSites--
+	} else if a.real > 0 && slices.Contains(a.sites, a.AskedAs) {
+		a.AskedAs = "" // it's known to be only a name, and there are sites. The next scan asks by one of them.
+	}
+	if a.HTTP != nil {
 		if a.AskedAs != "" {
 			a.HTTP.Host = Names{a.AskedAs}
 		}

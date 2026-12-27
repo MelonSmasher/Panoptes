@@ -107,6 +107,7 @@ func found() Service {
 		panic(err)
 	}
 	row := activeRow{Service: Service{Port: 443, Transport: "tcp", Source: "active", IP: "192.0.2.5", SpaceID: "a-1", Hash: n, Access: "open", FirstSeen: noon, LastSeen: noon}}
+	row.sites, row.real = []string{"files.example.com", "wiki.example.com"}, 2
 	row.describe(service, true, true, 2)
 	score := func(v float64) *float64 { return &v }
 	row.Vulns = []Vulnerability{
@@ -165,7 +166,7 @@ func TestDocumentHasEveryField(t *testing.T) {
 		"device_id": true, "version": true, "known": true, "arrived_at": true, "names.name": true, "names.source": true, "names.last_seen": true,
 		"facts.fact": true, "facts.value": true, "facts.probably": true,
 		"bindings.contested": true, "bindings.first_seen": true, "bindings.last_seen": true,
-		"services.first_seen": true, "services.last_seen": true, "services.ip": true, "services.aspace_id": true, "services.access": true, "services.asked_as": true, "services.unchecked": true,
+		"services.first_seen": true, "services.last_seen": true, "services.ip": true, "services.aspace_id": true, "services.access": true, "services.asked_as": true, "services.other_sites": true, "services.unchecked": true,
 		"services.screenshot.id": true, "services.screenshot.taken_at": true,
 		"worst_vuln.id": true, "worst_vuln.kev": true, "worst_vuln.severity": true,
 		"services.http.server": true, "services.http.location": true, "services.http.redirects": true, "services.http.favicon.location": true,
@@ -283,7 +284,7 @@ func TestProject(t *testing.T) {
    "app": {"name": "Nextcloud", "version": "35.0.4"},
    "self": {"maker": "Signify", "model": "BSB002", "serial": "00005EFFFE005301", "firmware": "1978827000", "read_at": "2026-12-10T12:00:00Z",
     "reading": [{"kind": "pages_printed", "value": 12408}, {"kind": "supply_left", "name": "Black toner", "value": 0}, {"kind": "supply_left", "name": "Drum", "some": true}]},
-   "asked_as": "files.example.com", "http": {"host": ["files.example.com"], "status": 200, "title": "Log in", "title_hash": -5, "html": "<title>Log in</title>", "html_hash": -5, "headers_hash": -5, "server_hash": -5,
+   "asked_as": "files.example.com", "other_sites": 1, "http": {"host": ["files.example.com", "wiki.example.com"], "status": 200, "title": "Log in", "title_hash": -5, "html": "<title>Log in</title>", "html_hash": -5, "headers_hash": -5, "server_hash": -5,
     "favicon": {"hash": 7, "location": "/favicon.ico"}, "component": ["PHP", "jQuery"], "component_version": ["jQuery 3.6.0"], "component_category": ["JavaScript libraries", "Programming languages"],
     "server": "nginx/1.24.0", "location": "https://192.0.2.5/", "redirects": ["/login"]},
    "has_ssl": true,
@@ -607,18 +608,33 @@ func TestThePagesName(t *testing.T) {
 		if row.describe(raw, false, false, 0); row.HTTP == nil || strings.Join(row.HTTP.Host, " ") != name || row.AskedAs != name {
 			t.Errorf("as %q: %+v", name, row.HTTP)
 		}
-		row = activeRow{sites: []string{"a.example.com", "gitlab.example.com"}}
+		row = activeRow{sites: []string{"a.example.com", "gitlab.example.com"}, real: 2}
 		want := []string{"a.example.com", "gitlab.example.com"}
 		if name != "" {
 			want = []string{"gitlab.example.com", "a.example.com"}
 		}
-		if row.describe(raw, false, false, 0); row.HTTP == nil || !slices.Equal(row.HTTP.Host, want) {
+		if row.describe(raw, false, false, 0); row.HTTP == nil || !slices.Equal(row.HTTP.Host, want) || row.OtherSites != map[bool]int{true: 1, false: 2}[name != ""] {
 			t.Errorf("as %q, with its sites: %+v", name, row.HTTP)
 		}
 	}
 	raw, err := proto.Marshal(&enrichv1.Service{Protocol: "ssl", Ssl: &enrichv1.Ssl{}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		as    string
+		real  int
+		want  string
+		other int
+	}{{"b.example.com", 2, "b.example.com", 1}, {"c.example.com", 2, "", 2}, {"c.example.com", 0, "c.example.com", 0}, {"", 2, "", 2}, {"late.example.com", 2, "late.example.com", 2}} {
+		raw, err := proto.Marshal(&enrichv1.Service{Protocol: "http", Http: &enrichv1.Http{Status: 502}, AskedAs: tc.as})
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := activeRow{sites: []string{"a.example.com", "b.example.com", "c.example.com"}, real: tc.real} // the last one has no site, and nobody has got to a late one yet
+		if row.describe(raw, false, false, 0); row.AskedAs != tc.want || row.OtherSites != tc.other || len(row.HTTP.Host) != 3 && tc.as != "late.example.com" || tc.want != "" && row.HTTP.Host[0] != tc.want {
+			t.Errorf("asked as %q with %d sites, it's %q and %d more: %q", tc.as, tc.real, row.AskedAs, row.OtherSites, row.HTTP.Host)
+		}
 	}
 	row := activeRow{sites: []string{"a.example.com"}}
 	if row.describe(raw, false, false, 0); row.HTTP == nil || !slices.Equal(row.HTTP.Host, []string{"a.example.com"}) {

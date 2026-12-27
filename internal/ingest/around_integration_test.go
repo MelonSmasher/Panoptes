@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -115,10 +116,10 @@ func TestIntegrationWhoIsAroundAnEye(t *testing.T) {
 	w.want(t, "the range is gone", `SELECT eye_id AS a FROM eye_networks`, "east")
 }
 
-// What it costs, for each sweep. It's only measured if it's asked for with -v.
+// What it costs, for each sweep.
 func TestIntegrationWhatLearningCosts(t *testing.T) {
-	if !testing.Verbose() {
-		t.Skip("it only measures")
+	if os.Getenv("PANOPTES_MEASURE") == "" {
+		t.Skip("it takes a while, and only measures")
 	}
 	d := dbtest.NewBeside(t, dbtest.IfAsked)
 	w := newWorldOn(t, d)

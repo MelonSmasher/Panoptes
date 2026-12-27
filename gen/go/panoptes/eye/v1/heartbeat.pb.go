@@ -325,9 +325,12 @@ type Heartbeat struct {
 	LoginChanges []*LoginChange `protobuf:"bytes,18,rep,name=login_changes,json=loginChanges,proto3" json:"login_changes,omitempty"`
 	// Whether the eye is in the networks that its config describes, one for each of EyeConfig.networks. An eye that has some in its config and
 	// says nothing about them is too old to look.
-	Networks      []*NetworkCheck `protobuf:"bytes,19,rep,name=networks,proto3" json:"networks,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Networks []*NetworkCheck `protobuf:"bytes,19,rep,name=networks,proto3" json:"networks,omitempty"`
+	// The interface of its host through which the eye reaches the central services now. That of a VPN if it's one, and "lo" if they're on the same
+	// host. Empty: it doesn't know, or is too old to say.
+	ServerInterface string `protobuf:"bytes,20,opt,name=server_interface,json=serverInterface,proto3" json:"server_interface,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Heartbeat) Reset() {
@@ -484,6 +487,13 @@ func (x *Heartbeat) GetNetworks() []*NetworkCheck {
 		return x.Networks
 	}
 	return nil
+}
+
+func (x *Heartbeat) GetServerInterface() string {
+	if x != nil {
+		return x.ServerInterface
+	}
+	return ""
 }
 
 // NetworkCheck is whether a network is the one that it was.
@@ -1385,7 +1395,7 @@ var File_panoptes_eye_v1_heartbeat_proto protoreflect.FileDescriptor
 
 const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	"\n" +
-	"\x1fpanoptes/eye/v1/heartbeat.proto\x12\x0fpanoptes.eye.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1fpanoptes/enroll/v1/config.proto\x1a\"panoptes/envelope/v1/passive.proto\x1a#panoptes/envelope/v1/snapshot.proto\"\x8f\b\n" +
+	"\x1fpanoptes/eye/v1/heartbeat.proto\x12\x0fpanoptes.eye.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1fpanoptes/enroll/v1/config.proto\x1a\"panoptes/envelope/v1/passive.proto\x1a#panoptes/envelope/v1/snapshot.proto\"\xba\b\n" +
 	"\tHeartbeat\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -1408,7 +1418,8 @@ const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	"\x0esingle_devices\x18\x0e \x01(\bR\rsingleDevices\x12Z\n" +
 	"\x16single_device_problems\x18\x0f \x03(\v2$.panoptes.eye.v1.SingleDeviceProblemR\x14singleDeviceProblems\x12A\n" +
 	"\rlogin_changes\x18\x12 \x03(\v2\x1c.panoptes.eye.v1.LoginChangeR\floginChanges\x129\n" +
-	"\bnetworks\x18\x13 \x03(\v2\x1d.panoptes.eye.v1.NetworkCheckR\bnetworks\"\xa3\x02\n" +
+	"\bnetworks\x18\x13 \x03(\v2\x1d.panoptes.eye.v1.NetworkCheckR\bnetworks\x12)\n" +
+	"\x10server_interface\x18\x14 \x01(\tR\x0fserverInterface\"\xa3\x02\n" +
 	"\fNetworkCheck\x12\x1d\n" +
 	"\n" +
 	"network_id\x18\x01 \x01(\tR\tnetworkId\x12\x1c\n" +

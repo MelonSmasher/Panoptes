@@ -48,6 +48,11 @@ type kind struct {
 	// saidIn is the field with the time at which somebody has said it. The log of changes doesn't tell everywhere which one it was about.
 	saidIn string
 
+	// rules say what counts of each field if the file is from another backup, see File.next. whole looks at all of them together after that.
+	rules map[string]rule
+	whole func(has, is, counts map[string]any) map[string]any
+	// tolerant leaves out what the database doesn't take, and notes it there. Without it, that stops a restore.
+	tolerant *report
 	// again returns what the file has about one of them, with what somebody has entered again since a restore, if there's anything: as is what a restore
 	// has made of it, and now what it's like by now. It's for what the log of changes has under something else.
 	again func(is, as, now json.RawMessage) (json.RawMessage, bool)
@@ -114,7 +119,7 @@ var networkActions = []string{"management_network.added", "management_network.ch
 // kinds are all of them, in the order in which they come back. TestEveryChangeIsThoughtOf has what isn't in here, and why.
 var kinds = []kind{
 	{
-		name: "exclusions", place: []string{"space", "cidr"}, says: []string{"exclusion.created", "exclusion.changed"}, takes: []string{"exclusion.deleted"},
+		name: "exclusions", rules: exclusionRules, whole: wholeExclusion, place: []string{"space", "cidr"}, says: []string{"exclusion.created", "exclusion.changed"}, takes: []string{"exclusion.deleted"},
 		called: func(_ string, is map[string]any) string { return calledBy(is["cidr"], is["reason"]) },
 		read:   `SELECT exclusion_id, jsonb_build_object('space', address_space_id, 'cidr', cidr, 'reason', reason) FROM exclusions WHERE org_id = $1`,
 		remove: []string{`DELETE FROM exclusions WHERE org_id = $1 AND exclusion_id = $2`},
@@ -136,13 +141,13 @@ var kinds = []kind{
 		remove: []string{`DELETE FROM owned_networks WHERE org_id = $1 AND cidr = $2::text::cidr`},
 	},
 	{
-		name: "eyes", says: []string{"eye.changed"}, matters: []string{"packets"},
+		name: "eyes", rules: eyeRules, says: []string{"eye.changed"}, matters: []string{"packets"},
 		called: func(_ string, is map[string]any) string { return calledBy(is["name"], nil) },
 		read:   `SELECT eye_id, jsonb_build_object('packets', routed_packets_per_second, 'name', name) FROM eyes WHERE org_id = $1`,
 		change: []string{`UPDATE eyes SET routed_packets_per_second = ($3::jsonb ->> 'packets')::integer WHERE org_id = $1 AND eye_id = $2`},
 	},
 	{
-		name: "ranges", place: []string{"eye_id", "address_space_id", "cidr"}, columns: rangeColumns, where: 7,
+		name: "ranges", rules: rangeRules, place: []string{"eye_id", "address_space_id", "cidr"}, columns: rangeColumns, where: 7,
 		says: []string{"range.created", "range.changed", "range.every_port_off", "range.every_port_on"}, takes: []string{"range.deleted"},
 		called:  func(_ string, is map[string]any) string { return calledBy(is["cidr"], nil) },
 		matters: append([]string{"cidr"}, rangeColumns[7:]...),
@@ -179,7 +184,7 @@ var kinds = []kind{
 		},
 	},
 	{
-		name: "management networks", place: []string{"space", "cidr"}, saidIn: "alone", says: networkActions, takes: []string{"management_network.deleted"},
+		name: "management networks", rules: networkRules, whole: wholeNetwork, place: []string{"space", "cidr"}, saidIn: "alone", says: networkActions, takes: []string{"management_network.deleted"},
 		called: func(_ string, is map[string]any) string { return calledBy(is["cidr"], nil) },
 		// One that's left alone has its eyes and its logins somewhere else, until somebody has it looked at again.
 		read: `SELECT management_network_id, jsonb_build_object('space', address_space_id, 'cidr', cidr, 'site', site_id, 'asks', asks, 'once', asked_once_a_day,
@@ -247,7 +252,7 @@ var kinds = []kind{
 			AND NOT EXISTS (SELECT 1 FROM management_networks m WHERE m.org_id = $1 AND m.address_space_id = x.space AND m.cidr >>= d.address AND NOT m.cidr && x.cidr)`},
 	},
 	{
-		name: "gear to read or to leave alone", columns: choiceColumns, saidIn: "chosen_at",
+		name: "gear to read or to leave alone", rules: gearRules, whole: wholeGear, columns: choiceColumns, saidIn: "chosen_at",
 		called: func(key string, is map[string]any) string { return calledBy(is["ip"], is["wanted"]) },
 		read:   `SELECT management_network_id || ' ' || about, to_jsonb(g) - '{org_id,management_network_id,about}'::text[] FROM gear_choices g WHERE org_id = $1`,
 		remove: []string{`DELETE FROM gear_choices WHERE org_id = $1 AND management_network_id = split_part($2, ' ', 1) AND about = split_part($2, ' ', 2)`},
@@ -257,7 +262,7 @@ var kinds = []kind{
 	},
 	{
 		// Those that somebody has deleted are in another file, see deletion.Journal.RestoreGear.
-		name: "switches", place: []string{"space", "ip"}, columns: []string{"careful_neighbors", "topology_every", "fdb_every", "neighbors_every", "port_health"},
+		name: "switches", rules: switchRules, whole: wholeSwitch, place: []string{"space", "ip"}, columns: []string{"careful_neighbors", "topology_every", "fdb_every", "neighbors_every", "port_health"},
 		says:    []string{"switch.added", "switch.changed", "switch.out_of_service", "switch.brought_back", "switch.read_by_press", "switch.mac_approved", "switch.replaced", "switch.mac_removed"},
 		called:  func(_ string, is map[string]any) string { return calledBy(is["name"], is["ip"]) },
 		matters: []string{"away", "ip", "outdated", "withdrawn", "careful_neighbors", "topology_every", "fdb_every", "neighbors_every", "port_health"},
@@ -320,7 +325,7 @@ var kinds = []kind{
 	{
 		// Only those that were shut out are in here, and nobody lets a key in again. An eye that has enrolled again since has another one. If that one
 		// was shut out as well, the eye is.
-		name: "eyes that were shut out", stays: true, matters: []string{"again"},
+		name: "eyes that were shut out", rules: keyRules, stays: true, matters: []string{"again"},
 		called: func(_ string, is map[string]any) string { return calledBy(is["name"], nil) },
 		change: []string{`UPDATE eye_keys SET enrolled_again = coalesce(($3::jsonb ->> 'again')::boolean, false) WHERE org_id = $1 AND nkey = $2 AND revoked_at IS NOT NULL`},
 		read: `SELECT k.nkey, jsonb_build_object('name', y.name, 'again', coalesce((SELECT n.revoked_at IS NULL FROM eye_keys n WHERE n.org_id = k.org_id AND n.eye_id = k.eye_id AND n.enrolled_at > k.enrolled_at ORDER BY n.enrolled_at DESC LIMIT 1), k.enrolled_again))
@@ -335,7 +340,7 @@ var kinds = []kind{
 		},
 	},
 	{
-		name: "workers that were shut out", stays: true, matters: []string{"again"},
+		name: "workers that were shut out", rules: keyRules, stays: true, matters: []string{"again"},
 		called: func(_ string, is map[string]any) string { return calledBy(is["name"], nil) },
 		change: []string{`UPDATE worker_keys SET enrolled_again = coalesce(($3::jsonb ->> 'again')::boolean, false) WHERE org_id = $1 AND nkey = $2 AND revoked_at IS NOT NULL`},
 		read: `SELECT k.nkey, jsonb_build_object('name', w.name, 'again', coalesce((SELECT n.revoked_at IS NULL FROM worker_keys n WHERE n.org_id = k.org_id AND n.worker_id = k.worker_id AND n.enrolled_at > k.enrolled_at ORDER BY n.enrolled_at DESC LIMIT 1), k.enrolled_again))
@@ -350,7 +355,7 @@ var kinds = []kind{
 		// restore.sh stops this, because it can't know what's in the file. It only goes on where nothing is different from how it was: a login that the
 		// backup doesn't know, or an eye, would leave the one before it to go to new gear. The api has every network go on an hour later, so that has to
 		// be noted there.
-		name: "reading by itself", says: networkActions, matters: []string{"eyes", "logins"}, again: enteredAgain,
+		name: "reading by itself", rules: readingRules, whole: wholeReading, says: networkActions, matters: []string{"eyes", "logins"}, again: enteredAgain,
 		called: func(_ string, is map[string]any) string { return calledBy(is["cidr"], nil) },
 		why: func(is, as map[string]any) string {
 			if !reflect.DeepEqual(is["logins"], as["logins"]) {

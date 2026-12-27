@@ -79,7 +79,8 @@ network gear gets no login for an hour. Two things stay off until you turn them 
 battery backups and storage boxes over SNMP.
 
 On the same host, these are as they were last: exclusions, what isn't scanned or read in ranges, management networks and switches, and which eyes and
-workers are shut out. On a new host, they're as in the backup, so change them again within that hour.
+workers are shut out. On a new host, they're as in the backup, so change them again within that hour. What's excluded or turned off in a newer backup in
+the same directory stays so there, too.
 
 ## Upgrading
 

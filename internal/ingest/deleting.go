@@ -254,6 +254,9 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time
 			return errors.New("restore marker disappeared")
 		}
 	}
+	if err := (keepaway.File{Dir: dir}).ForgetBackups(); err != nil {
+		log.Warn("what keeps eyes and workers away in a newer backup is still there; nobody needs it any more", "error", err)
+	}
 	if len(i.restoreKept) > 0 {
 		log.Warn("Restore finished with devices kept. Review them before deleting them again.", "devices", i.restoreKept)
 	}

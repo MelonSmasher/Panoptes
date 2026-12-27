@@ -454,6 +454,7 @@ type activeRow struct {
 	expired, expiring bool
 	others            int
 	sites             []string // the names that a web server has something for
+	real              int      // how many of them, from the first on, are sites
 }
 
 type dhcpRow struct{ class, fingerprint *string }
@@ -654,18 +655,20 @@ var parts = []part{
 				-- Whoever may only see some address spaces isn't told of devices in the others.
 				CASE WHEN s.protocol = 'ssh' AND $3::text[] IS NULL THEN (SELECT x.others FROM shared_host_keys x WHERE x.org_id = h.org_id AND x.device_id = h.device_id AND x.fingerprint = ` + tables.HostKey("s") + `) END AS others,
 				ARRAY(SELECT w.name FROM web_sites w
-					WHERE s.transport = 'tcp' AND (w.org_id, w.address_space_id, w.ip) = (s.org_id, s.address_space_id, s.ip) AND w.port = s.port AND w.generation = s.generation AND w.gone_at IS NULL ORDER BY w.like_address, w.name) AS sites
+					WHERE s.transport = 'tcp' AND (w.org_id, w.address_space_id, w.ip) = (s.org_id, s.address_space_id, s.ip) AND w.port = s.port AND w.generation = s.generation AND w.gone_at IS NULL ORDER BY w.like_address OR w.like_unknown, w.name) AS sites,
+				(SELECT count(*) FROM web_sites w
+					WHERE s.transport = 'tcp' AND (w.org_id, w.address_space_id, w.ip) = (s.org_id, s.address_space_id, s.ip) AND w.port = s.port AND w.generation = s.generation AND w.gone_at IS NULL AND NOT w.like_address AND NOT w.like_unknown) AS real_sites
 			FROM service_holders h JOIN k USING (org_id, device_id)
 			JOIN active_services s ON s.org_id = h.org_id AND s.address_space_id = h.address_space_id AND s.ip = h.ip AND s.generation = h.generation
 			WHERE ` + within("h.address_space_id") + `
 			ORDER BY s.org_id, s.address_space_id, s.ip, s.transport, s.port, h.closed_at DESC NULLS FIRST, h.device_id)
 			SELECT org_id, device_id, transport, port, ip, address_space_id,
 				CASE WHEN sum(octet_length(service)) OVER (PARTITION BY org_id, device_id ORDER BY last_seen DESC, address_space_id, ip, transport, port) <= ` + strconv.Itoa(maxFound) + ` THEN service END,
-				hash, access, cert_expired, cert_expiring, first_seen, last_seen, vulns, protocol, product, version, coalesce(others, 0), sites
+				hash, access, cert_expired, cert_expiring, first_seen, last_seen, vulns, protocol, product, version, coalesce(others, 0), sites, real_sites
 			FROM found ORDER BY address_space_id, ip, transport, port`,
 		scan: of(
 			func(a *activeRow) []any {
-				return []any{&a.Transport, &a.Port, &a.IP, &a.SpaceID, &a.found, &a.Hash, &a.Access, &a.expired, &a.expiring, &a.FirstSeen, &a.LastSeen, &a.Vulns, &a.Protocol, &a.Product, &a.Version, &a.others, &a.sites}
+				return []any{&a.Transport, &a.Port, &a.IP, &a.SpaceID, &a.found, &a.Hash, &a.Access, &a.expired, &a.expiring, &a.FirstSeen, &a.LastSeen, &a.Vulns, &a.Protocol, &a.Product, &a.Version, &a.others, &a.sites, &a.real}
 			},
 			func(d *Device, a activeRow) {
 				a.Source = "active"

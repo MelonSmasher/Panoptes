@@ -36,6 +36,19 @@ test("a web server has its sites below its port, what's wrong first", async () =
   expect(screen.getByRole("link", { name: "second" }).getAttribute("href")).toBe("/device/dev_9");
 });
 
+test("names without a site are below the sites, and nobody counts them", async () => {
+  const none = (name: string) => site(name, { status: 502, title: undefined, noSite: true });
+  const { line, list, rows } = await show([none("y"), site("a"), none("x"), site("b")]);
+  expect(rows()).toEqual([["a.example.com", "A"], ["b.example.com", "B"]]);
+  expect(list.lastElementChild!.textContent).toBe("The proxy has no site for these, or their server doesn't answer: y.example.com, x.example.com");
+  expect(list.querySelector(".entry__alarm")).toBeNull();
+  expect(line).toContain("2 sites");
+  cleanup();
+  const only = await show([none("x")]);
+  expect(only.list.textContent).toBe("SitesThe proxy has no site for this one, or its server doesn't answer: x.example.com");
+  expect(only.line).not.toContain("site");
+});
+
 test("with many sites, the rest is behind a button", async () => {
   const { line, rows } = await show(Array.from({ length: 32 }, (_, i) => site(`n${String(i).padStart(2, "0")}`, { secure: false, certificateExpires: undefined })), 8080);
   expect(rows()).toHaveLength(12);

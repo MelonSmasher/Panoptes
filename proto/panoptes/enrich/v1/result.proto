@@ -117,6 +117,9 @@ message TargetResult {
   // What the web server at the address has for each of the job's sites, each name once and all on one port. One that isn't here
   // wasn't asked, or took too long, and nothing is known of it.
   repeated Site sites = 14;
+  // The web server was asked for a name that nobody has as well, and gave a clear answer. Without that, nobody knows whether the sites
+  // are like that one. Workers from before there was one don't say so.
+  bool asked_nobody = 15;
 }
 
 // Site is what a web server has for a name.
@@ -141,6 +144,8 @@ message Site {
   bool cert_for_another = 11;
   // It took too long, or broke off halfway, so nobody knows more about it than before. Then it isn't answered either.
   bool unclear = 12;
+  // The server has the same for a name that nobody has. So it has no site for this one, or that one's server doesn't answer.
+  bool like_unknown = 13;
 }
 
 // CameraLook is what came of asking a camera for a picture.

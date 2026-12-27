@@ -21,7 +21,11 @@ import (
 	"github.com/melonsmasher/panoptes/internal/outbox"
 )
 
-// What a web server has for a name. Nothing is that it turns it away, and address that it has what everybody gets.
+// sitesGiven is how many names of a web server go with a job. The worker adds one that nobody has.
+const sitesGiven = contract.MaxSites - 1
+
+// What a web server has for a name. Nothing is that it turns it away, and address that it has what everybody gets, also whoever asks for
+// a name that nobody has.
 const (
 	gotNothing = "nothing"
 	gotSite    = "site"
@@ -53,36 +57,45 @@ func inTurn(known, others []string, now time.Time) []string {
 }
 
 // addSites says which sites a job's web servers are asked for, from the names that addNames has found: a server with only one name has
-// no list of them.
-func addSites(ctx context.Context, q db.Querier, job *enrichv1.Job, targets map[netip.Addr]*enrichv1.Target, addresses []netip.Addr, names map[netip.Addr][]string, now time.Time) error {
-	known, sites := map[netip.Addr][]string{}, map[netip.Addr]bool{}
+// no list of them. A site is asked for even if nobody knows its name any more, but a name without one isn't. It returns those.
+func addSites(ctx context.Context, q db.Querier, job *enrichv1.Job, targets map[netip.Addr]*enrichv1.Target, addresses []netip.Addr, names map[netip.Addr][]string, now time.Time) (without map[netip.Addr][]string, err error) {
+	known, sites, without := map[netip.Addr][]string{}, map[netip.Addr]bool{}, map[netip.Addr][]string{}
 	var ip netip.Addr
 	var generation int64
 	var name string
 	var like bool
-	rows, _ := q.Query(ctx, `SELECT ip, generation, name, like_address FROM web_sites WHERE org_id = $1 AND address_space_id = $2 AND ip = ANY ($3::inet[]) AND gone_at IS NULL
+	rows, _ := q.Query(ctx, `SELECT ip, generation, name, like_address OR like_unknown FROM web_sites WHERE org_id = $1 AND address_space_id = $2 AND ip = ANY ($3::inet[]) AND gone_at IS NULL
 		ORDER BY ip, asked_at, name`, job.GetOrgId(), job.GetAddressSpaceId(), addresses)
 	if _, err := pgx.ForEachRow(rows, []any{&ip, &generation, &name, &like}, func() error {
-		if ip := ip.Unmap(); targets[ip].GetGeneration() == generation { // or else they were somebody else's
-			known[ip], sites[ip] = append(known[ip], name), sites[ip] || !like
+		ip := ip.Unmap()
+		if targets[ip].GetGeneration() != generation {
+			return nil // they were somebody else's
+		}
+		if sites[ip] = sites[ip] || !like; like {
+			without[ip] = append(without[ip], name)
+		}
+		if !like || slices.Contains(names[ip], name) {
+			known[ip] = append(known[ip], name)
 		}
 		return nil
 	}); err != nil {
-		return fmt.Errorf("results: looking for the sites of web servers: %w", err)
+		return nil, fmt.Errorf("results: looking for the sites of web servers: %w", err)
 	}
 	for ip, t := range targets {
 		if all := inTurn(known[ip], names[ip], now); len(all) > 1 || sites[ip] {
-			t.Sites = all[:min(len(all), contract.MaxSites)]
+			t.Sites = all[:min(len(all), sitesGiven)]
 		}
 	}
-	return nil
+	return without, nil
 }
 
 // storedSite is what's known of one site.
 type storedSite struct {
 	status   int
 	title    string
+	leadsTo  string
 	like     bool
+	unknown  bool // like is because of what a name gets that nobody has
 	seen     time.Time
 	other    *string
 	otherJob *string
@@ -106,10 +119,10 @@ func (a *applier) sites(ctx context.Context, ip netip.Addr, device identity.Devi
 		return fail(err)
 	}
 	known := map[string]storedSite{}
-	rows, _ := a.Query(ctx, `SELECT name, status, title, like_address, last_seen, other, other_job_id, other_at, gone_at FROM web_sites`+here+` ORDER BY name FOR UPDATE`, a.org, a.space, ip)
+	rows, _ := a.Query(ctx, `SELECT name, status, title, leads_to, like_address OR like_unknown, like_unknown, last_seen, other, other_job_id, other_at, gone_at FROM web_sites`+here+` ORDER BY name FOR UPDATE`, a.org, a.space, ip)
 	var name string
 	var s storedSite
-	if _, err := pgx.ForEachRow(rows, []any{&name, &s.status, &s.title, &s.like, &s.seen, &s.other, &s.otherJob, &s.otherAt, &s.goneAt}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&name, &s.status, &s.title, &s.leadsTo, &s.like, &s.unknown, &s.seen, &s.other, &s.otherJob, &s.otherAt, &s.goneAt}, func() error {
 		known[name] = s
 		return nil
 	}); err != nil {
@@ -120,10 +133,17 @@ func (a *applier) sites(ctx context.Context, ip netip.Addr, device identity.Devi
 		return fail(err)
 	}
 	// With as many names as a job takes, there can be more, and what nobody has asked for yet isn't new.
-	full := slices.ContainsFunc(contract.Targets(a.job), func(j *enrichv1.Target) bool {
-		at, _ := contract.Addr(j.GetIp())
-		return at == ip && len(j.GetSites()) == contract.MaxSites
-	})
+	full := len(a.askedFor(ip)) >= sitesGiven
+	if !full { // so every name was in the job
+		if err := a.forgetNames(ctx, ip, device, a.askedFor(ip)); err != nil {
+			return err
+		}
+	}
+	// The server has something for any name. Then a worker that didn't ask for one that nobody has can't tell what an error means.
+	catches := false
+	for _, s := range known {
+		catches = catches || s.unknown && s.goneAt == nil
+	}
 	for _, site := range t.GetSites() {
 		at, name := a.when(site.GetObservedAt().AsTime()), site.GetName()
 		old, there := known[name]
@@ -135,12 +155,12 @@ func (a *applier) sites(ctx context.Context, ip netip.Addr, device identity.Devi
 				return fail(err)
 			}
 		}
-		if site.GetUnclear() {
+		if site.GetUnclear() || catches && site.GetStatus() >= 300 && !site.GetLikeAddress() && !t.GetAskedNobody() {
 			continue
 		}
 		got, was := gotNothing, gotNothing
 		if site.GetAnswered() {
-			if got = gotSite; site.GetLikeAddress() {
+			if got = gotSite; site.GetLikeAddress() || site.GetLikeUnknown() {
 				got = gotAddress
 			}
 		}
@@ -149,6 +169,8 @@ func (a *applier) sites(ctx context.Context, ip netip.Addr, device identity.Devi
 				was = gotAddress
 			}
 		}
+		// Then only what's known of the server has changed, and not the site, so it's no news.
+		same := was != gotNothing && got != gotNothing && old.status == int(site.GetStatus()) && old.title == site.GetTitle() && old.leadsTo == site.GetLeadsTo()
 		switch {
 		case got == was && got == gotNothing:
 			if there && old.status == 0 { // now it's known, so what comes after this is news
@@ -175,23 +197,23 @@ func (a *applier) sites(ctx context.Context, ip netip.Addr, device identity.Devi
 				end := c.AsTime()
 				ends = &end
 			}
-			if _, err := a.Exec(ctx, `INSERT INTO web_sites AS s (org_id, address_space_id, ip, name, port, device_id, generation, secure, status, title, leads_to, cert_not_after, cert_for_another, like_address, first_seen, last_seen, asked_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, $15)
+			if _, err := a.Exec(ctx, `INSERT INTO web_sites AS s (org_id, address_space_id, ip, name, port, device_id, generation, secure, status, title, leads_to, cert_not_after, cert_for_another, like_address, like_unknown, first_seen, last_seen, asked_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16, $16)
 				ON CONFLICT (org_id, address_space_id, ip, name) DO UPDATE SET first_seen = CASE WHEN s.status = 0 THEN EXCLUDED.first_seen ELSE s.first_seen END, port = EXCLUDED.port, device_id = EXCLUDED.device_id, secure = EXCLUDED.secure, status = EXCLUDED.status, title = EXCLUDED.title, leads_to = EXCLUDED.leads_to,
-					cert_not_after = EXCLUDED.cert_not_after, cert_for_another = EXCLUDED.cert_for_another, like_address = EXCLUDED.like_address, last_seen = EXCLUDED.last_seen, other = NULL, other_job_id = NULL, other_at = NULL, gone_at = NULL`,
-				a.org, a.space, ip, name, site.GetPort(), device, t.GetGeneration(), site.GetSecure(), site.GetStatus(), site.GetTitle(), site.GetLeadsTo(), ends, site.GetCertForAnother(), got == gotAddress, at); err != nil {
+					cert_not_after = EXCLUDED.cert_not_after, cert_for_another = EXCLUDED.cert_for_another, like_address = EXCLUDED.like_address, like_unknown = EXCLUDED.like_unknown, last_seen = EXCLUDED.last_seen, other = NULL, other_job_id = NULL, other_at = NULL, gone_at = NULL`,
+				a.org, a.space, ip, name, site.GetPort(), device, t.GetGeneration(), site.GetSecure(), site.GetStatus(), site.GetTitle(), site.GetLeadsTo(), ends, site.GetCertForAnother(), site.GetLikeAddress(), site.GetLikeUnknown(), at); err != nil {
 				return fail(err)
 			}
 		}
 		a.Touch(device)
-		isNew, isGone := got == gotSite && was != gotSite, was == gotSite && got != gotSite
+		isNew, isGone := got == gotSite && was != gotSite && !same, was == gotSite && got != gotSite && !same
 		if len(known) == 0 || !isNew && !isGone || isNew && (there && old.status == 0 || !there && full) {
 			continue
 		}
 		// A site that another address of the device has as well was there before, or is still there.
 		var elsewhere bool
 		if err := a.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM web_sites s JOIN bindings b USING (org_id, address_space_id, ip, generation)
-			WHERE s.org_id = $1 AND s.name = $4 AND NOT s.like_address AND s.gone_at IS NULL AND (s.address_space_id, s.ip) <> ($2, $3) AND b.closed_at IS NULL AND NOT b.contested AND `+isDevice("b.device_id", "$5")+`)`,
+			WHERE s.org_id = $1 AND s.name = $4 AND NOT s.like_address AND NOT s.like_unknown AND s.gone_at IS NULL AND (s.address_space_id, s.ip) <> ($2, $3) AND b.closed_at IS NULL AND NOT b.contested AND `+isDevice("b.device_id", "$5")+`)`,
 			a.org, a.space, ip, name, device).Scan(&elsewhere); err != nil {
 			return fail(err)
 		}
@@ -212,17 +234,44 @@ func (a *applier) sites(ctx context.Context, ip netip.Addr, device identity.Devi
 	return nil
 }
 
+// askedFor returns the sites that the job has for an address. It's never nil.
+func (a *applier) askedFor(ip netip.Addr) []string { return append([]string{}, a.at(ip).GetSites()...) }
+
+// at returns what the job has for an address.
+func (a *applier) at(ip netip.Addr) *enrichv1.Target {
+	for _, j := range contract.Targets(a.job) {
+		if at, _ := contract.Addr(j.GetIp()); at == ip {
+			return j
+		}
+	}
+	return nil
+}
+
+// tooFewNames reports whether an address has a name but none to compare it with, so that it's asked for no sites. A job without any name says
+// nothing: the device may not be asked at all right now.
+func (a *applier) tooFewNames(ip netip.Addr) bool {
+	return len(a.at(ip).GetSites()) == 0 && len(a.at(ip).GetNames()) > 0
+}
+
+// forgetNames takes out the names without a site that nobody knows any more. They're of no use. Whoever calls it has locked the device.
+func (a *applier) forgetNames(ctx context.Context, ip netip.Addr, device identity.DeviceID, still []string) error {
+	done, err := a.Exec(ctx, `DELETE FROM web_sites WHERE org_id = $1 AND address_space_id = $2 AND ip = $3 AND (like_address OR like_unknown) AND gone_at IS NULL AND name <> ALL ($4)`,
+		a.org, a.space, ip, still)
+	if err != nil {
+		return fmt.Errorf("results: forgetting names without a site: %w", err)
+	}
+	if done.RowsAffected() > 0 {
+		a.Touch(device)
+	}
+	return nil
+}
+
 // notTold keeps which names a job had without anybody getting to know what they get, because there was no time or the site took too
 // long. If there turns out to be a site, it's most likely no new one.
 func (a *applier) notTold(ctx context.Context, ip netip.Addr, device identity.DeviceID, t *enrichv1.TargetResult) error {
-	var names []string
-	for _, j := range contract.Targets(a.job) {
-		if at, _ := contract.Addr(j.GetIp()); at == ip {
-			names = slices.DeleteFunc(slices.Clone(j.GetSites()), func(name string) bool {
-				return slices.ContainsFunc(t.GetSites(), func(s *enrichv1.Site) bool { return s.GetName() == name && !s.GetUnclear() })
-			})
-		}
-	}
+	names := slices.DeleteFunc(slices.Clone(a.askedFor(ip)), func(name string) bool {
+		return slices.ContainsFunc(t.GetSites(), func(s *enrichv1.Site) bool { return s.GetName() == name && !s.GetUnclear() })
+	})
 	_, err := a.Exec(ctx, `INSERT INTO web_sites (org_id, address_space_id, ip, name, port, device_id, generation, secure, status, title, leads_to, cert_for_another, like_address, first_seen, last_seen, asked_at, gone_at)
 		SELECT $1::text, $2::text, $3::inet, name, $4::integer, $5::text, $6::bigint, false, 0, '', '', false, false, $7::timestamptz, $7, $7, $7 FROM unnest($8::text[]) name ORDER BY name ON CONFLICT DO NOTHING`,
 		a.org, a.space, ip, t.GetSites()[0].GetPort(), device, t.GetGeneration(), a.when(t.GetFinishedAt().AsTime()), names)

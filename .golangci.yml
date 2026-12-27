@@ -13,6 +13,11 @@ linters:
     - rowserrcheck
     - sqlclosecheck
     - unconvert
+  settings:
+    staticcheck:
+      # The first six are off by default too. QF are ideas for another way to write the same, and pieces came back for them after a long wait.
+      # QF1009 is more than that: two equal times can differ with ==.
+      checks: [all, -ST1000, -ST1003, -ST1016, -ST1020, -ST1021, -ST1022, -QF*, QF1009]
   exclusions:
     paths:
       - gen/

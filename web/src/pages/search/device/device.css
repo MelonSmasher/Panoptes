@@ -757,6 +757,13 @@ p + .answer__said {
   color: var(--quiet);
 }
 
+.sites__none {
+  max-width: 60rem;
+  margin: var(--space-2) 0 0;
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+
 .sites__count {
   margin-right: var(--space-2);
   color: var(--quiet);

@@ -47,14 +47,14 @@ func TestIntegrationSitesAreAskedFor(t *testing.T) {
 			t.Errorf("%s has %v more", device, more)
 		}
 	}
-	if got := w.ask("crowded", "lan").GetTargets()[0].GetSites(); len(got) != contract.MaxSites {
+	if got := w.ask("crowded", "lan").GetTargets()[0].GetSites(); len(got) != sitesGiven {
 		t.Errorf("one with %d names is asked for %d", len(many), len(got))
 	}
 	if got := usual.GetTargets()[0]; len(got.GetSites()) > 0 || len(got.GetNames()) != 1 {
 		t.Errorf("a server with one name gets %v", got)
 	}
 
-	// What was there starts with what nobody has asked for the longest, and is asked for when DNS has forgotten it.
+	// What was there starts with what nobody has asked for the longest. A site is asked for when DNS has forgotten it, and a name without one isn't.
 	add := func(ip, name string, days int, like bool, gone any) {
 		w.exec(`INSERT INTO web_sites (org_id, address_space_id, ip, name, port, device_id, generation, secure, status, title, leads_to, cert_for_another, like_address, first_seen, last_seen, asked_at, gone_at)
 			SELECT 'acme', 'lan', ip, $2, 443, device_id, generation, true, 200, '', '', false, $4, $3, $3, $3, $5 FROM bindings WHERE ip = $1::inet`, ip, name, w.now.Add(-time.Duration(days)*24*time.Hour), like, gone)
@@ -67,7 +67,7 @@ func TestIntegrationSitesAreAskedFor(t *testing.T) {
 	w.lookedUp("192.0.2.11", w.now)
 	next := w.ask("proxy", "lan").GetTargets()[0].GetSites()
 	known := slices.DeleteFunc(slices.Clone(next), func(name string) bool { return len(name) == len("a.example.com") && name != "d.example.com" })
-	if len(next) != 6 || strings.Join(known, " ") != "nas.example.com old.example.com d.example.com" {
+	if len(next) != 5 || strings.Join(known, " ") != "old.example.com d.example.com" {
 		t.Errorf("the next time, it's asked for %q", next)
 	}
 	if got := w.ask("one", "lan").GetTargets()[0].GetSites(); !slices.Contains(got, "was.example.com") {
