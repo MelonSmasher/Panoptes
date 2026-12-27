@@ -269,7 +269,7 @@ func gist(h *eyev1.Heartbeat) string {
 		fmt.Fprintln(&b, p.GetDeviceId(), p.GetMessage())
 	}
 	for _, c := range h.GetCollectors() {
-		fmt.Fprintln(&b, c.GetMethod(), c.GetProtocol(), c.GetTarget(), c.GetState(), c.GetEgressInterface())
+		fmt.Fprintln(&b, c.GetMethod(), c.GetProtocol(), c.GetTarget(), c.GetState(), c.GetEgressInterface(), c.GetMacMismatch(), c.GetAnsweringMacs())
 	}
 	for _, c := range h.GetLoginChanges() {
 		fmt.Fprintln(&b, c.GetInfrastructureDeviceId(), c.GetChangeId(), c.GetWorked())

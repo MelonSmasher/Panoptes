@@ -38,6 +38,17 @@ const (
 	ingestCost = 1 << 10
 )
 
+// The load test measures delivery with its own second eye. Keep the switch
+// test's request and reply checks out of that load. Both still run alongside
+// the other tests, after the shared installation is ready.
+var busLoad sync.Mutex
+
+func apartFromBusLoad(t *testing.T) {
+	t.Helper()
+	busLoad.Lock()
+	t.Cleanup(busLoad.Unlock)
+}
+
 // Somebody has stolen an eye, and floods the bus. They're shut out, and people are told. Meanwhile, an
 // honest eye goes on as if nothing was the matter. Once the time is up, the JWT from before is still no
 // good, and the eye gets in again with a new one.
@@ -47,6 +58,7 @@ func TestStolenEyeFloodsTheBus(t *testing.T) {
 	if !slow {
 		t.Skip("it takes a minute")
 	}
+	apartFromBusLoad(t)
 	alerts := i.hear(t, alert.EyeOffline, i.site)
 	honest, thief := i.newEye(t, "probe"), i.newEye(t, "thief")
 	if err := thief.before(); err != nil {

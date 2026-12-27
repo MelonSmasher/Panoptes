@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Untrusted } from "../../../text/Untrusted";
 import type { Service, Technology } from "../data/types";
 import { Logo } from "./Logo";
@@ -10,14 +11,22 @@ const parts = [
   "Caching", "Authentication", "Security", "Analytics", "CDN", "Font scripts", "",
 ];
 
+type Listed = Pick<Technology, "name" | "kind" | "logo"> & { versions: string[] };
+
 /**
  * What the web pages of some services are made with, by kind and each once, without what the service's own line says already. Nothing if nobody
  * knows. With most, the other kinds only come once somebody asks.
  */
 export function Technologies({ of, most = Infinity }: { of: Service[]; most?: number }) {
-  const each = new Map(of.flatMap((s) => (s.technologies ?? []).filter((t) => !isIt(s, t))).map((t) => [t.name, t]));
+  const each = Map.groupBy(of.flatMap((s) => (s.technologies ?? []).filter((t) => !isIt(s, t))), (t) => t.name);
   if (each.size === 0) return null;
-  const inOrder = [...each.values()].toSorted((a, b) => a.name.localeCompare(b.name, "en"));
+  // One service may only name the technology. Others can report different versions of it.
+  const inOrder = Array.from(each, ([name, reports]): Listed => ({
+    name,
+    kind: reports.find((t) => t.kind)?.kind,
+    logo: reports.find((t) => t.logo)?.logo,
+    versions: [...new Set(reports.flatMap((t) => (t.version ? [t.version] : [])))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })),
+  })).sort((a, b) => a.name.localeCompare(b.name, "en"));
   const kinds = [...Map.groupBy(inOrder, (t) => t.kind ?? "")].toSorted(([a], [b]) => parts.indexOf(a) - parts.indexOf(b) || a.localeCompare(b, "en"));
   // One more takes no more room than saying so.
   const shown = kinds.length > most + 1 ? most : kinds.length;
@@ -36,22 +45,22 @@ export function Technologies({ of, most = Infinity }: { of: Service[]; most?: nu
   );
 }
 
-const Kinds = ({ of }: { of: [kind: string, list: Technology[]][] }) => (
+const Kinds = ({ of }: { of: [kind: string, list: Listed[]][] }) => (
   <dl className="technologies">
     {of.map(([kind, list]) => (
       <div key={kind}>
         <dt>{kind ? <Untrusted text={kind} /> : "Others"}</dt>
         <dd>
-          {list.map(({ name, version, logo }) => (
+          {list.map(({ name, versions, logo }) => (
             <span key={name}>
               <Logo of={{ logo }} boxed />
               <Pivot filter="http.component" value={name} />
-              {version && (
-                <>
-                  {" "}
+              {versions.map((version, i) => (
+                <Fragment key={version}>
+                  {i === 0 ? " " : ", "}
                   <Pivot filter="http.component_version" value={`${name} ${version}`} label={version} />
-                </>
-              )}
+                </Fragment>
+              ))}
             </span>
           ))}
         </dd>

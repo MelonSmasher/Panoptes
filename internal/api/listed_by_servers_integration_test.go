@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -401,5 +402,75 @@ func TestIntegrationRangeHistorySources(t *testing.T) {
 		if s.Hours != 12 || len(s.Sample) != 1 || int(s.Sample[0]) != 3*i || len(s.Places) != 1 || s.Places[0] != "east" {
 			t.Errorf("wrong sweep %d: %v", i, s)
 		}
+	}
+}
+
+// Days that look alike can be delivered together. A different day between them and other observations
+// on the same day must keep their own evidence and their place in both histories.
+func TestIntegrationRangeHistoryDays(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	f.ranged("acme", "one", "lan", "192.0.2.0/24", "eth0")
+	f.exec(`INSERT INTO range_days (org_id, address_space_id, cidr, eye_id, method, day, hours, named, answered, skipped, places, gateways, sample)
+		SELECT 'acme', 'lan', net::cidr, 'east', method, ($1::timestamptz AT TIME ZONE 'UTC')::date - ago,
+			hours, hours, others, ARRAY[('192.0.2.' || skip || '/32')::cidr], '{hq}', '{02:00:00:00:00:01}', sample
+		FROM (VALUES
+			('192.0.2.0/24', 'arp_sweep', 3, 15, 2, 8, ARRAY[1,2]),
+			('192.0.2.0/24', 'arp_sweep', 1,  7, 3, 8, ARRAY[2,3]),
+			('192.0.2.0/24', 'arp_sweep', 0, 15, 2, 8, ARRAY[1,2]),
+			('192.0.2.0/24', 'ip_sweep',  0,  1, 1, 9, ARRAY[5]),
+			('192.0.2.0/25', 'arp_sweep', 0,  3, 0,10, '{}'::int[]),
+			('192.0.2.0/24', 'arp_sweep', 2,  1, 1, 8, ARRAY[4]),
+			('192.0.2.0/24', 'arp_sweep', 4,  1, 0, 8, '{}'::int[]),
+			('192.0.2.0/24', 'arp_sweep', 5, 15, 2, 8, ARRAY[1,2])
+		) x(net, method, ago, hours, others, skip, sample)`, noon)
+	f.exec(`UPDATE range_days SET places = '{branch}', gateways = '{02:00:00:00:00:02}', spoken_for = 4
+		WHERE org_id = 'acme' AND day = ($1::timestamptz AT TIME ZONE 'UTC')::date - 5`, noon)
+	r, err := f.srv.readRange(t.Context(), "acme", "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.looks) != 8 || len(r.free.Eyes) != 1 || len(r.free.Eyes[0].Sweeps) != 7 {
+		t.Fatalf("got %v and %v", r.looks, r.free.Eyes)
+	}
+	for i, want := range []struct{ ago, skip int }{{0, 8}, {0, 9}, {0, 10}, {1, 8}, {2, 8}, {3, 8}, {4, 8}, {5, 8}} {
+		l := r.looks[i]
+		if l.on != dayOf(daysAgo(float64(want.ago))) || len(l.skipped) != 1 || l.skipped[0].String() != fmt.Sprintf("192.0.2.%d/32", want.skip) {
+			t.Errorf("history row %d: %v", i, l)
+		}
+	}
+	for i, want := range []struct {
+		ago    int
+		bits   int
+		hours  uint32
+		others int
+		sample []int32
+	}{
+		{0, 24, 15, 2, []int32{1, 2}},
+		{0, 25, 3, 0, nil},
+		{1, 24, 7, 3, []int32{2, 3}},
+		{2, 24, 1, 1, []int32{4}},
+		{3, 24, 15, 2, []int32{1, 2}},
+		{4, 24, 1, 0, nil},
+		{5, 24, 11, 2, []int32{1, 2}},
+	} {
+		s := r.free.Eyes[0].Sweeps[i]
+		place, gateway := "hq", "02:00:00:00:00:01"
+		if want.ago == 5 {
+			place, gateway = "branch", "02:00:00:00:00:02"
+		}
+		if !slices.Equal(s.Places, []string{place}) || !slices.Equal(s.Gateways, []string{gateway}) {
+			t.Errorf("day %d has the wrong network: %v, %v", want.ago, s.Places, s.Gateways)
+		}
+		if int(s.On) != int(dayOf(daysAgo(float64(want.ago)))) || s.Net.Bits() != want.bits || s.Hours != want.hours || s.Others != want.others || !slices.Equal(s.Sample, want.sample) {
+			t.Errorf("sweep %d: %v, want %v", i, s, want)
+		}
+	}
+	// A caller growing an older sample must not overwrite another day's evidence.
+	sweeps := r.free.Eyes[0].Sweeps
+	sweeps[4].Sample = append(sweeps[4].Sample, 99)
+	if !slices.Equal(sweeps[2].Sample, []int32{2, 3}) {
+		t.Errorf("growing the sample from three days ago changed yesterday's: %v", sweeps[2].Sample)
 	}
 }

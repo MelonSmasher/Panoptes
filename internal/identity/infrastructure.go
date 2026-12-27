@@ -242,6 +242,12 @@ func (p Poll) goesBy(st *State, name string) bool {
 // ErrNotInfrastructure means that a device isn't one that's polled.
 var ErrNotInfrastructure = errors.New("identity: the device isn't a polled one")
 
+// A row-locking loader can look up all MAC owners in a stable order
+// without taking device locks before their addresses are known.
+type pollPlanner interface {
+	PlanPollOwners(ctx context.Context, org OrgID, macs []MAC) ([]DeviceID, error)
+}
+
 // LoadPoll reads what ApplyPoll needs.
 func (e *Engine) LoadPoll(ctx context.Context, l Loader, p Poll) (*State, error) {
 	var ids []DeviceID
@@ -251,6 +257,26 @@ func (e *Engine) LoadPoll(ctx context.Context, l Loader, p Poll) (*State, error)
 	macs := p.MACs
 	if answers := p.answers(); !answers.IsZero() {
 		macs = append(slices.Clone(macs), answers)
+	}
+	if plan, ok := l.(pollPlanner); ok && len(macs) > 0 {
+		owners, err := plan.PlanPollOwners(ctx, p.Org, macs)
+		if err != nil {
+			return nil, err
+		}
+		st, err := e.LoadDevices(ctx, l, p.Org, append(ids, owners...)...)
+		if err != nil {
+			return nil, err
+		}
+		// A MAC may have moved while we waited. Even a new owner with
+		// no bindings must be loaded, so restart with the new set.
+		current, err := plan.PlanPollOwners(ctx, p.Org, macs)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Equal(owners, current) {
+			return nil, ErrBindingsChanged
+		}
+		return st, nil
 	}
 	if len(macs) > 0 {
 		owners, err := l.Devices(ctx, p.Org, macs, nil)

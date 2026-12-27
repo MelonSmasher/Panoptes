@@ -516,3 +516,50 @@ func TestLeftOutDisksKeepTheirChoice(t *testing.T) {
 		t.Errorf("left-out hidden disk lost its choice across restart + row reuse: %+v", s.Disks)
 	}
 }
+
+func TestStorageAtTheCounterLimit(t *testing.T) {
+	disk := func(index uint32, typ string, size, used, unit int64) []*pb.Cell {
+		n := func(column string, v int64) *pb.Cell {
+			return &pb.Cell{Index: []uint32{index}, Column: column, Value: &pb.Cell_Number{Number: v}}
+		}
+		return []*pb.Cell{
+			{Index: []uint32{index}, Column: "hrStorageType", Value: &pb.Cell_Oid{Oid: ".1.3.6.1.2.1.25.2.1." + typ}},
+			{Index: []uint32{index}, Column: "hrStorageDescr", Value: &pb.Cell_Text{Text: "Volume"}},
+			n("hrStorageSize", size), n("hrStorageUsed", used), n("hrStorageAllocationUnits", unit),
+		}
+	}
+	const limit = math.MaxInt32
+	const name = "hrStorageTable"
+	for _, tt := range []struct {
+		what           string
+		cells          []*pb.Cell
+		complete, want bool
+	}{
+		{"fixed disk", disk(1, "4", limit, 100, 4096), true, true},
+		{"both counters at the limit", disk(1, "4", limit, limit, 16384), true, true},
+		{"incomplete table", disk(1, "4", limit, 100, 4096), false, false},
+		{"memory with the same label", disk(1, "2", limit, 100, 4096), true, false},
+		{"wrapped size", disk(1, "4", -1, 100, 4096), true, false},
+		{"out of range size", disk(1, "4", limit+1, 100, 4096), true, false},
+		{"out of range use", disk(1, "4", limit, limit+1, 4096), true, false},
+		{"out of range unit", disk(1, "4", limit, 100, limit+1), true, false},
+		{"overflow", disk(1, "4", 2, 1, math.MaxInt64), true, false},
+		{"missing use", disk(1, "4", limit, 100, 4096)[:3], true, false},
+	} {
+		g := &pb.Group{MibObject: name, Complete: tt.complete, Cells: tt.cells}
+		if got := answersAs(cfg.SingleDevice_KIND_STORAGE, map[string]*pb.Group{name: g}); got != tt.want {
+			t.Errorf("%s: answers as storage = %t, want %t", tt.what, got, tt.want)
+		}
+		for _, l := range Measure(g) {
+			if l.Percent != nil || l.Number != nil || l.Field != "" {
+				t.Errorf("%s: unexpected measurement %+v", tt.what, l)
+			}
+		}
+	}
+	// A larger allocation unit can represent a 16 TiB volume exactly.
+	g := &pb.Group{MibObject: name, Complete: true, Cells: append(disk(1, "4", limit, 100, 4096), disk(2, "4", 1<<30, 1<<29, 16384)...)}
+	lines := Measure(g)
+	if len(lines) != 2 || lines[0].Percent != nil || lines[1].Percent == nil || *lines[1].Percent != 50 || lines[1].Field != "volume" {
+		t.Errorf("disk next to a saturated counter: %+v", lines)
+	}
+}

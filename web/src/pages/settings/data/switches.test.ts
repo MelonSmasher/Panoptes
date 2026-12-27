@@ -181,3 +181,21 @@ test("the press for SNMPv2c sends exactly what was shown, and what was left out"
   expect(await api.readGearOverV2c("m", "r", "l", [{ address: "192.0.2.9", mac: "m", eyeId: "e", routed: true }], [{ address: "192.0.2.11", mac: "", eyeId: "e", routed: false }])).toEqual({ reading: 1, notRead: [{ address: "192.0.2.10", why: "w", help: "h" }] });
   expect(seen).toEqual([["m", "r", "l", [["192.0.2.9", "m", "e", true]], [["192.0.2.11", "", "e", false]]]]);
 });
+
+test("the address warning survives both older message formats and a shortened report", async () => {
+  const api = switchesApi(
+    createRouterTransport(({ service }) => {
+      service(InfrastructureService, {
+        listInfrastructureDevices: () => ({
+          devices: [
+            { macMismatch: true, message: "Two devices are answering for this address at once." },
+            { macMismatch: true, message: "the device's address belongs to another device now, or to two at once (00:00:5e" },
+            { macMismatch: true, message: "the device's address belongs to another device now (00:00:5e" },
+            { macMismatch: true, multipleAnswers: true, message: "Shortened." },
+          ],
+        }),
+      });
+    }),
+  );
+  expect((await api.switches()).map((s) => s.multipleAnswers)).toEqual([true, true, false, true]);
+});

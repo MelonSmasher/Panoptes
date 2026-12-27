@@ -201,6 +201,58 @@ func (GuardState) EnumDescriptor() ([]byte, []int) {
 	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{2}
 }
 
+// MacMismatch says why an eye withheld SNMPv2c because of who answered for the device's address.
+type MacMismatch int32
+
+const (
+	MacMismatch_MAC_MISMATCH_UNSPECIFIED MacMismatch = 0
+	// One device with an unapproved MAC address answered for the address.
+	MacMismatch_MAC_MISMATCH_OTHER MacMismatch = 1
+	// Two or more devices answered for the address at once, at least one of them unapproved.
+	MacMismatch_MAC_MISMATCH_MULTIPLE MacMismatch = 2
+)
+
+// Enum value maps for MacMismatch.
+var (
+	MacMismatch_name = map[int32]string{
+		0: "MAC_MISMATCH_UNSPECIFIED",
+		1: "MAC_MISMATCH_OTHER",
+		2: "MAC_MISMATCH_MULTIPLE",
+	}
+	MacMismatch_value = map[string]int32{
+		"MAC_MISMATCH_UNSPECIFIED": 0,
+		"MAC_MISMATCH_OTHER":       1,
+		"MAC_MISMATCH_MULTIPLE":    2,
+	}
+)
+
+func (x MacMismatch) Enum() *MacMismatch {
+	p := new(MacMismatch)
+	*p = x
+	return p
+}
+
+func (x MacMismatch) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MacMismatch) Descriptor() protoreflect.EnumDescriptor {
+	return file_panoptes_eye_v1_heartbeat_proto_enumTypes[3].Descriptor()
+}
+
+func (MacMismatch) Type() protoreflect.EnumType {
+	return &file_panoptes_eye_v1_heartbeat_proto_enumTypes[3]
+}
+
+func (x MacMismatch) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MacMismatch.Descriptor instead.
+func (MacMismatch) EnumDescriptor() ([]byte, []int) {
+	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{3}
+}
+
 type CollectorState int32
 
 const (
@@ -244,11 +296,11 @@ func (x CollectorState) String() string {
 }
 
 func (CollectorState) Descriptor() protoreflect.EnumDescriptor {
-	return file_panoptes_eye_v1_heartbeat_proto_enumTypes[3].Descriptor()
+	return file_panoptes_eye_v1_heartbeat_proto_enumTypes[4].Descriptor()
 }
 
 func (CollectorState) Type() protoreflect.EnumType {
-	return &file_panoptes_eye_v1_heartbeat_proto_enumTypes[3]
+	return &file_panoptes_eye_v1_heartbeat_proto_enumTypes[4]
 }
 
 func (x CollectorState) Number() protoreflect.EnumNumber {
@@ -257,7 +309,7 @@ func (x CollectorState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CollectorState.Descriptor instead.
 func (CollectorState) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{3}
+	return file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP(), []int{4}
 }
 
 // Heartbeat is how an eye is doing. It's sent on hb.<org>.<eye> every 30 seconds, and right
@@ -1096,7 +1148,11 @@ type CollectorStatus struct {
 	// The interface that the host reaches a routed range through.
 	EgressInterface *string `protobuf:"bytes,12,opt,name=egress_interface,json=egressInterface,proto3,oneof" json:"egress_interface,omitempty"`
 	// Whether target is an infrastructure device.
-	OnDevice      bool `protobuf:"varint,13,opt,name=on_device,json=onDevice,proto3" json:"on_device,omitempty"`
+	OnDevice bool `protobuf:"varint,13,opt,name=on_device,json=onDevice,proto3" json:"on_device,omitempty"`
+	// When SNMPv2c was withheld because of who answered for the device's address, what kind of
+	// mismatch it was, and the MAC addresses that answered (raw 6-byte addresses, in order).
+	MacMismatch   MacMismatch `protobuf:"varint,14,opt,name=mac_mismatch,json=macMismatch,proto3,enum=panoptes.eye.v1.MacMismatch" json:"mac_mismatch,omitempty"`
+	AnsweringMacs [][]byte    `protobuf:"bytes,15,rep,name=answering_macs,json=answeringMacs,proto3" json:"answering_macs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1231,6 +1287,20 @@ func (x *CollectorStatus) GetOnDevice() bool {
 		return x.OnDevice
 	}
 	return false
+}
+
+func (x *CollectorStatus) GetMacMismatch() MacMismatch {
+	if x != nil {
+		return x.MacMismatch
+	}
+	return MacMismatch_MAC_MISMATCH_UNSPECIFIED
+}
+
+func (x *CollectorStatus) GetAnsweringMacs() [][]byte {
+	if x != nil {
+		return x.AnsweringMacs
+	}
+	return nil
 }
 
 type isCollectorStatus_Collector interface {
@@ -1471,7 +1541,7 @@ const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	"\x0fvlan_interfaces\x18\x05 \x03(\tR\x0evlanInterfaces\x123\n" +
 	"\x15management_interfaces\x18\x06 \x03(\tR\x14managementInterfaces\x12\x1b\n" +
 	"\tcan_allow\x18\a \x01(\bR\bcanAllow\x12\x16\n" +
-	"\x06unused\x18\b \x01(\tR\x06unused\"\x8e\x05\n" +
+	"\x06unused\x18\b \x01(\tR\x06unused\"\xf6\x05\n" +
 	"\x0fCollectorStatus\x126\n" +
 	"\x06method\x18\x01 \x01(\x0e2\x1c.panoptes.envelope.v1.MethodH\x00R\x06method\x12C\n" +
 	"\bprotocol\x18\x02 \x01(\x0e2%.panoptes.envelope.v1.PassiveProtocolH\x00R\bprotocol\x12\x16\n" +
@@ -1486,7 +1556,9 @@ const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	" \x01(\bR\arunning\x125\n" +
 	"\binterval\x18\v \x01(\v2\x19.google.protobuf.DurationR\binterval\x12.\n" +
 	"\x10egress_interface\x18\f \x01(\tH\x01R\x0fegressInterface\x88\x01\x01\x12\x1b\n" +
-	"\ton_device\x18\r \x01(\bR\bonDeviceB\v\n" +
+	"\ton_device\x18\r \x01(\bR\bonDevice\x12?\n" +
+	"\fmac_mismatch\x18\x0e \x01(\x0e2\x1c.panoptes.eye.v1.MacMismatchR\vmacMismatch\x12%\n" +
+	"\x0eanswering_macs\x18\x0f \x03(\fR\ransweringMacsB\v\n" +
 	"\tcollectorB\x13\n" +
 	"\x11_egress_interface\"\xca\x01\n" +
 	"\fOutboxStatus\x12\x1a\n" +
@@ -1516,7 +1588,11 @@ const file_panoptes_eye_v1_heartbeat_proto_rawDesc = "" +
 	"\x0eGUARD_STATE_OK\x10\x01\x12\x17\n" +
 	"\x13GUARD_STATE_MISSING\x10\x02\x12\x15\n" +
 	"\x11GUARD_STATE_STALE\x10\x03\x12\x16\n" +
-	"\x12GUARD_STATE_FAILED\x10\x04*\x9f\x01\n" +
+	"\x12GUARD_STATE_FAILED\x10\x04*^\n" +
+	"\vMacMismatch\x12\x1c\n" +
+	"\x18MAC_MISMATCH_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12MAC_MISMATCH_OTHER\x10\x01\x12\x19\n" +
+	"\x15MAC_MISMATCH_MULTIPLE\x10\x02*\x9f\x01\n" +
 	"\x0eCollectorState\x12\x1f\n" +
 	"\x1bCOLLECTOR_STATE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12COLLECTOR_STATE_OK\x10\x01\x12\x1b\n" +
@@ -1537,66 +1613,68 @@ func file_panoptes_eye_v1_heartbeat_proto_rawDescGZIP() []byte {
 	return file_panoptes_eye_v1_heartbeat_proto_rawDescData
 }
 
-var file_panoptes_eye_v1_heartbeat_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_panoptes_eye_v1_heartbeat_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_panoptes_eye_v1_heartbeat_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_panoptes_eye_v1_heartbeat_proto_goTypes = []any{
 	(NetworkCheckState)(0),           // 0: panoptes.eye.v1.NetworkCheckState
 	(Activity)(0),                    // 1: panoptes.eye.v1.Activity
 	(GuardState)(0),                  // 2: panoptes.eye.v1.GuardState
-	(CollectorState)(0),              // 3: panoptes.eye.v1.CollectorState
-	(*Heartbeat)(nil),                // 4: panoptes.eye.v1.Heartbeat
-	(*NetworkCheck)(nil),             // 5: panoptes.eye.v1.NetworkCheck
-	(*SingleDeviceProblem)(nil),      // 6: panoptes.eye.v1.SingleDeviceProblem
-	(*LoginChange)(nil),              // 7: panoptes.eye.v1.LoginChange
-	(*HostAddress)(nil),              // 8: panoptes.eye.v1.HostAddress
-	(*DefaultGateway)(nil),           // 9: panoptes.eye.v1.DefaultGateway
-	(*ConfigProblem)(nil),            // 10: panoptes.eye.v1.ConfigProblem
-	(*GuardStatus)(nil),              // 11: panoptes.eye.v1.GuardStatus
-	(*CollectorStatus)(nil),          // 12: panoptes.eye.v1.CollectorStatus
-	(*OutboxStatus)(nil),             // 13: panoptes.eye.v1.OutboxStatus
-	(*ConntrackStatus)(nil),          // 14: panoptes.eye.v1.ConntrackStatus
-	(*timestamppb.Timestamp)(nil),    // 15: google.protobuf.Timestamp
-	(*v1.AppliedEyeConfig)(nil),      // 16: panoptes.enroll.v1.AppliedEyeConfig
-	(*v1.KnownNetwork_Neighbor)(nil), // 17: panoptes.enroll.v1.KnownNetwork.Neighbor
-	(*v11.SnapshotError)(nil),        // 18: panoptes.envelope.v1.SnapshotError
-	(v11.Method)(0),                  // 19: panoptes.envelope.v1.Method
-	(v11.PassiveProtocol)(0),         // 20: panoptes.envelope.v1.PassiveProtocol
-	(*durationpb.Duration)(nil),      // 21: google.protobuf.Duration
+	(MacMismatch)(0),                 // 3: panoptes.eye.v1.MacMismatch
+	(CollectorState)(0),              // 4: panoptes.eye.v1.CollectorState
+	(*Heartbeat)(nil),                // 5: panoptes.eye.v1.Heartbeat
+	(*NetworkCheck)(nil),             // 6: panoptes.eye.v1.NetworkCheck
+	(*SingleDeviceProblem)(nil),      // 7: panoptes.eye.v1.SingleDeviceProblem
+	(*LoginChange)(nil),              // 8: panoptes.eye.v1.LoginChange
+	(*HostAddress)(nil),              // 9: panoptes.eye.v1.HostAddress
+	(*DefaultGateway)(nil),           // 10: panoptes.eye.v1.DefaultGateway
+	(*ConfigProblem)(nil),            // 11: panoptes.eye.v1.ConfigProblem
+	(*GuardStatus)(nil),              // 12: panoptes.eye.v1.GuardStatus
+	(*CollectorStatus)(nil),          // 13: panoptes.eye.v1.CollectorStatus
+	(*OutboxStatus)(nil),             // 14: panoptes.eye.v1.OutboxStatus
+	(*ConntrackStatus)(nil),          // 15: panoptes.eye.v1.ConntrackStatus
+	(*timestamppb.Timestamp)(nil),    // 16: google.protobuf.Timestamp
+	(*v1.AppliedEyeConfig)(nil),      // 17: panoptes.enroll.v1.AppliedEyeConfig
+	(*v1.KnownNetwork_Neighbor)(nil), // 18: panoptes.enroll.v1.KnownNetwork.Neighbor
+	(*v11.SnapshotError)(nil),        // 19: panoptes.envelope.v1.SnapshotError
+	(v11.Method)(0),                  // 20: panoptes.envelope.v1.Method
+	(v11.PassiveProtocol)(0),         // 21: panoptes.envelope.v1.PassiveProtocol
+	(*durationpb.Duration)(nil),      // 22: google.protobuf.Duration
 }
 var file_panoptes_eye_v1_heartbeat_proto_depIdxs = []int32{
-	15, // 0: panoptes.eye.v1.Heartbeat.started_at:type_name -> google.protobuf.Timestamp
-	16, // 1: panoptes.eye.v1.Heartbeat.applied_config:type_name -> panoptes.enroll.v1.AppliedEyeConfig
-	10, // 2: panoptes.eye.v1.Heartbeat.config_problems:type_name -> panoptes.eye.v1.ConfigProblem
+	16, // 0: panoptes.eye.v1.Heartbeat.started_at:type_name -> google.protobuf.Timestamp
+	17, // 1: panoptes.eye.v1.Heartbeat.applied_config:type_name -> panoptes.enroll.v1.AppliedEyeConfig
+	11, // 2: panoptes.eye.v1.Heartbeat.config_problems:type_name -> panoptes.eye.v1.ConfigProblem
 	1,  // 3: panoptes.eye.v1.Heartbeat.activity:type_name -> panoptes.eye.v1.Activity
-	11, // 4: panoptes.eye.v1.Heartbeat.guard:type_name -> panoptes.eye.v1.GuardStatus
-	12, // 5: panoptes.eye.v1.Heartbeat.collectors:type_name -> panoptes.eye.v1.CollectorStatus
-	13, // 6: panoptes.eye.v1.Heartbeat.outbox:type_name -> panoptes.eye.v1.OutboxStatus
-	14, // 7: panoptes.eye.v1.Heartbeat.conntrack:type_name -> panoptes.eye.v1.ConntrackStatus
-	9,  // 8: panoptes.eye.v1.Heartbeat.default_gateways:type_name -> panoptes.eye.v1.DefaultGateway
-	8,  // 9: panoptes.eye.v1.Heartbeat.host_addresses:type_name -> panoptes.eye.v1.HostAddress
-	6,  // 10: panoptes.eye.v1.Heartbeat.single_device_problems:type_name -> panoptes.eye.v1.SingleDeviceProblem
-	7,  // 11: panoptes.eye.v1.Heartbeat.login_changes:type_name -> panoptes.eye.v1.LoginChange
-	5,  // 12: panoptes.eye.v1.Heartbeat.networks:type_name -> panoptes.eye.v1.NetworkCheck
+	12, // 4: panoptes.eye.v1.Heartbeat.guard:type_name -> panoptes.eye.v1.GuardStatus
+	13, // 5: panoptes.eye.v1.Heartbeat.collectors:type_name -> panoptes.eye.v1.CollectorStatus
+	14, // 6: panoptes.eye.v1.Heartbeat.outbox:type_name -> panoptes.eye.v1.OutboxStatus
+	15, // 7: panoptes.eye.v1.Heartbeat.conntrack:type_name -> panoptes.eye.v1.ConntrackStatus
+	10, // 8: panoptes.eye.v1.Heartbeat.default_gateways:type_name -> panoptes.eye.v1.DefaultGateway
+	9,  // 9: panoptes.eye.v1.Heartbeat.host_addresses:type_name -> panoptes.eye.v1.HostAddress
+	7,  // 10: panoptes.eye.v1.Heartbeat.single_device_problems:type_name -> panoptes.eye.v1.SingleDeviceProblem
+	8,  // 11: panoptes.eye.v1.Heartbeat.login_changes:type_name -> panoptes.eye.v1.LoginChange
+	6,  // 12: panoptes.eye.v1.Heartbeat.networks:type_name -> panoptes.eye.v1.NetworkCheck
 	0,  // 13: panoptes.eye.v1.NetworkCheck.state:type_name -> panoptes.eye.v1.NetworkCheckState
-	15, // 14: panoptes.eye.v1.NetworkCheck.since:type_name -> google.protobuf.Timestamp
-	17, // 15: panoptes.eye.v1.NetworkCheck.gateways:type_name -> panoptes.enroll.v1.KnownNetwork.Neighbor
-	15, // 16: panoptes.eye.v1.LoginChange.tried_at:type_name -> google.protobuf.Timestamp
-	18, // 17: panoptes.eye.v1.LoginChange.problem:type_name -> panoptes.envelope.v1.SnapshotError
+	16, // 14: panoptes.eye.v1.NetworkCheck.since:type_name -> google.protobuf.Timestamp
+	18, // 15: panoptes.eye.v1.NetworkCheck.gateways:type_name -> panoptes.enroll.v1.KnownNetwork.Neighbor
+	16, // 16: panoptes.eye.v1.LoginChange.tried_at:type_name -> google.protobuf.Timestamp
+	19, // 17: panoptes.eye.v1.LoginChange.problem:type_name -> panoptes.envelope.v1.SnapshotError
 	2,  // 18: panoptes.eye.v1.GuardStatus.state:type_name -> panoptes.eye.v1.GuardState
-	15, // 19: panoptes.eye.v1.GuardStatus.checked_at:type_name -> google.protobuf.Timestamp
-	19, // 20: panoptes.eye.v1.CollectorStatus.method:type_name -> panoptes.envelope.v1.Method
-	20, // 21: panoptes.eye.v1.CollectorStatus.protocol:type_name -> panoptes.envelope.v1.PassiveProtocol
-	3,  // 22: panoptes.eye.v1.CollectorStatus.state:type_name -> panoptes.eye.v1.CollectorState
-	15, // 23: panoptes.eye.v1.CollectorStatus.since:type_name -> google.protobuf.Timestamp
-	15, // 24: panoptes.eye.v1.CollectorStatus.last_started_at:type_name -> google.protobuf.Timestamp
-	15, // 25: panoptes.eye.v1.CollectorStatus.last_finished_at:type_name -> google.protobuf.Timestamp
-	21, // 26: panoptes.eye.v1.CollectorStatus.interval:type_name -> google.protobuf.Duration
-	15, // 27: panoptes.eye.v1.OutboxStatus.oldest_at:type_name -> google.protobuf.Timestamp
-	28, // [28:28] is the sub-list for method output_type
-	28, // [28:28] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	16, // 19: panoptes.eye.v1.GuardStatus.checked_at:type_name -> google.protobuf.Timestamp
+	20, // 20: panoptes.eye.v1.CollectorStatus.method:type_name -> panoptes.envelope.v1.Method
+	21, // 21: panoptes.eye.v1.CollectorStatus.protocol:type_name -> panoptes.envelope.v1.PassiveProtocol
+	4,  // 22: panoptes.eye.v1.CollectorStatus.state:type_name -> panoptes.eye.v1.CollectorState
+	16, // 23: panoptes.eye.v1.CollectorStatus.since:type_name -> google.protobuf.Timestamp
+	16, // 24: panoptes.eye.v1.CollectorStatus.last_started_at:type_name -> google.protobuf.Timestamp
+	16, // 25: panoptes.eye.v1.CollectorStatus.last_finished_at:type_name -> google.protobuf.Timestamp
+	22, // 26: panoptes.eye.v1.CollectorStatus.interval:type_name -> google.protobuf.Duration
+	3,  // 27: panoptes.eye.v1.CollectorStatus.mac_mismatch:type_name -> panoptes.eye.v1.MacMismatch
+	16, // 28: panoptes.eye.v1.OutboxStatus.oldest_at:type_name -> google.protobuf.Timestamp
+	29, // [29:29] is the sub-list for method output_type
+	29, // [29:29] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_eye_v1_heartbeat_proto_init() }
@@ -1616,7 +1694,7 @@ func file_panoptes_eye_v1_heartbeat_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_eye_v1_heartbeat_proto_rawDesc), len(file_panoptes_eye_v1_heartbeat_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      5,
 			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,

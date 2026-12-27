@@ -9,6 +9,11 @@
   gap: 0 var(--space-4);
 }
 
+/* Leave room for the keyboard outline between the two groups of technologies. */
+.technologies__more > summary {
+  margin-block: var(--space-2);
+}
+
 .technologies dt {
   color: var(--quiet);
 }

@@ -418,6 +418,14 @@ func (t *Tx) Answers(ctx context.Context, addrs []identity.AddrSince) ([]identit
 	})
 }
 
+// PlanPollOwners returns the same owner IDs as Devices for these MACs, in
+// every address space. LoadPoll checks again after locking the devices.
+func (t *Tx) PlanPollOwners(ctx context.Context, org identity.OrgID, macs []identity.MAC) ([]identity.DeviceID, error) {
+	rows, err := t.Query(ctx, `SELECT DISTINCT device_id COLLATE "C" FROM device_macs
+		WHERE org_id = $1 AND mac = ANY($2::macaddr[]) ORDER BY 1`, org, each(macs, identity.MAC.String))
+	return collect(rows, err, "the MACs' owners", pgx.RowTo[identity.DeviceID])
+}
+
 // Devices implements identity.Loader, and locks them.
 func (t *Tx) Devices(ctx context.Context, org identity.OrgID, macs []identity.MAC, ids []identity.DeviceID) ([]identity.Device, error) {
 	want := texts(ids)

@@ -250,6 +250,19 @@ message CollectorStatus {
   optional string egress_interface = 12;
   // Whether target is an infrastructure device.
   bool on_device = 13;
+  // When SNMPv2c was withheld because of who answered for the device's address, what kind of
+  // mismatch it was, and the MAC addresses that answered (raw 6-byte addresses, in order).
+  MacMismatch mac_mismatch = 14;
+  repeated bytes answering_macs = 15;
+}
+
+// MacMismatch says why an eye withheld SNMPv2c because of who answered for the device's address.
+enum MacMismatch {
+  MAC_MISMATCH_UNSPECIFIED = 0;
+  // One device with an unapproved MAC address answered for the address.
+  MAC_MISMATCH_OTHER = 1;
+  // Two or more devices answered for the address at once, at least one of them unapproved.
+  MAC_MISMATCH_MULTIPLE = 2;
 }
 
 enum CollectorState {

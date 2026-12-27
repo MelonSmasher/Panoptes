@@ -3,7 +3,10 @@ package dbtest
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestLockOrder(t *testing.T) {
@@ -67,9 +70,14 @@ func TestLockExceptionNeedsCaller(t *testing.T) {
 		knownOrder("devices", leaf+" <- ingest/inventory.absenceLoader.Devices:1", "addresses", "ingest/inventory.(*Tx).Addresses:1 <- identity.(*Engine).LoadAbsence:1") {
 		t.Fatal("absence must lock addresses before devices and bindings")
 	}
-	const pollDev = leaf + " <- identity.(*Engine).LoadPoll:241 <- ingest.(*switches).enroll:1081"
+	const poll = " <- identity.(*Engine).LoadPoll:241 <- ingest.(*switches).enroll:1081"
+	const pollDev = leaf + " <- identity.(*State).fetchDevices:509 <- identity.(*Engine).loadDevices:70 <- identity.(*Engine).LoadDevices:48" + poll
+	const pollAddr = "ingest/inventory.(*Tx).Addresses:97 <- identity.(*State).fetchAddresses:278" + poll
 	const corrAddr = "ingest/inventory.(*Tx).Addresses:97 <- identity.(*Engine).Load:240 <- ingest.(*Ingest).correlate:391"
-	if !knownOrder("devices", pollDev, "addresses", corrAddr) ||
+	if knownOrder("devices", leaf+poll, "addresses", pollAddr) ||
+		knownOrder("devices", leaf+poll, "addresses", corrAddr) ||
+		!knownOrder("devices", pollDev, "addresses", pollAddr) ||
+		!knownOrder("devices", pollDev, "addresses", corrAddr) ||
 		knownOrder("devices", leaf+" <- ingest.other:1", "addresses", corrAddr) ||
 		knownOrder("devices", pollDev, "addresses", "ingest/inventory.(*Tx).Addresses:97 <- ingest.other:1") {
 		t.Fatal("wrong LoadPoll -> correlate exemption")
@@ -80,5 +88,64 @@ func TestLockExceptionNeedsCaller(t *testing.T) {
 		knownOrder("devices", leaf+" <- ingest.other:1", "addresses", pass2Addr) ||
 		knownOrder("devices", loadDev, "addresses", "ingest/inventory.(*Tx).Addresses:97 <- ingest.other:1") {
 		t.Fatal("late address locks must fail even on the second pass")
+	}
+}
+
+func TestLockNamesAlreadyHeld(t *testing.T) {
+	l := &lockTracer{strict: true}
+	c := new(pgx.Conn)
+	tx := &transactionLocks{locks: lockSet{"devices": "first"}}
+	l.held.Store(c, tx)
+	names := l.parse("WITH x AS (UPDATE devices SET n=1 RETURNING *) DELETE FROM bindings", nil).names
+	if len(names) != 2 || l.alreadyHeld(c, names) {
+		t.Fatal("a second table still needs its first lock")
+	}
+	tx.savepoint("savepoint", "s")
+	tx.locks["bindings"] = "second"
+	if !l.alreadyHeld(c, names) || l.alreadyHeld(new(pgx.Conn), names) {
+		t.Fatal("only this transaction holds both locks")
+	}
+	tx.savepoint("rollback to", "s")
+	if l.alreadyHeld(c, names) || !l.alreadyHeld(c, []string{"devices"}) {
+		t.Fatal("a rollback must forget only the locks since the savepoint")
+	}
+	tx.locks["bindings"] = "again"
+	tx.savepoint("release", "s")
+	if !l.alreadyHeld(c, names) {
+		t.Fatal("release must retain both locks")
+	}
+	l.held.Delete(c)
+	if l.alreadyHeld(c, names) {
+		t.Fatal("a later transaction on the same connection inherited locks")
+	}
+}
+
+// The outer calls choose a different stack for each path. The first test
+// frame still ends every trace, so the correct location is always empty.
+func testLockSite(l *lockTracer, path int) string {
+	if path == 0 {
+		return l.lockSite()
+	}
+	if path%2 == 0 {
+		return testLockSite(l, path/2)
+	}
+	return testLockSite(l, (path-1)/2)
+}
+
+func TestLockSitesBounded(t *testing.T) {
+	var l lockTracer
+	var wg sync.WaitGroup
+	for worker := range 4 {
+		wg.Go(func() {
+			for i := range maxLockSites * 2 {
+				if got := testLockSite(&l, i+worker); got != "" {
+					t.Errorf("test-only stack produced %q", got)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if len(l.sites) != maxLockSites {
+		t.Fatalf("got %d distinct cached stacks, want %d", len(l.sites), maxLockSites)
 	}
 }

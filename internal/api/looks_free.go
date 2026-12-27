@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/api/looksfree"
@@ -108,26 +110,67 @@ type sweepSource struct {
 	attached bool
 }
 
-// Read the daily history once, newest first. Every row counts toward silence, even for an eye that no longer
-// covers the range. Only a current eye's matching method can support a judgment that an address looks free.
+// Read days with the same network, source, location and exclusions together. For a large range this avoids
+// sending and decoding the same columns tens of thousands of times. Hours, replies and samples
+// can change every day. PostgreSQL can stack nonempty samples of the same shape in a single array.
 func (r *listedRange) readSweeps(ctx context.Context, tx pgx.Tx, orgID string, sources map[sweepSource]*looksfree.Eye) error {
-	rows, _ := tx.Query(ctx, `SELECT day, cidr, eye_id, method = 'arp_sweep', (hours & named & ~spoken_for), skipped, places, gateways::text[], sample, answered
-		FROM range_days WHERE org_id = $1 AND address_space_id = $2 AND cidr && $3::cidr ORDER BY day DESC, cidr, eye_id, method`,
-		orgID, r.space.id, r.net)
+	rows, _ := tx.Query(ctx, `SELECT cidr, eye_id, method = 'arp_sweep', skipped, places, gateways::text[],
+			array_agg(day ORDER BY day), array_agg((hours & named & ~spoken_for) ORDER BY day),
+			array_agg(answered ORDER BY day), array_agg(sample ORDER BY day) FILTER (WHERE cardinality(sample) > 0)
+		FROM range_days WHERE org_id = $1 AND address_space_id = $2 AND cidr && $3::cidr
+		GROUP BY cidr, eye_id, method, skipped, places, gateways, array_dims(sample)
+		ORDER BY cidr, eye_id, method`, orgID, r.space.id, r.net)
+	type observation struct {
+		eye   *looksfree.Eye
+		swept looksfree.Swept
+	}
+	byDay := make(map[day][]*observation)
+	counts := make(map[*looksfree.Eye]int)
+	var total int
 	var s looksfree.Swept
 	var source sweepSource
-	var on time.Time
-	var hours int32
-	_, err := pgx.ForEachRow(rows, []any{&on, &s.Net, &source.eye, &source.attached, &hours, &s.Skipped, &s.Places, &s.Gateways, &s.Sample, &s.Others}, func() error {
-		r.looks = append(r.looks, goneThrough{on: dayOf(on), net: s.Net, skipped: s.Skipped})
-		if e := sources[source]; e != nil {
-			s.On, s.Hours = looksfree.DayOf(on), uint32(hours) //nolint:gosec // 24 bits
-			e.Sweeps = append(e.Sweeps, s)
+	var dates []time.Time
+	var hours, replies []int32
+	var samples pgtype.FlatArray[int32]
+	_, err := pgx.ForEachRow(rows, []any{&s.Net, &source.eye, &source.attached, &s.Skipped, &s.Places, &s.Gateways, &dates, &hours, &replies, &samples}, func() error {
+		eye := sources[source]
+		if eye != nil {
+			counts[eye] += len(dates)
+		}
+		total += len(dates)
+		// The four aggregates share the same unique day order. FlatArray keeps the samples
+		// contiguous. A group of empty samples has width zero.
+		width := len(samples) / len(dates)
+		group := make([]observation, len(dates))
+		for i, date := range dates {
+			d := dayOf(date)
+			s.On = looksfree.Day(d)
+			s.Hours = uint32(hours[i]) //nolint:gosec // 24 bits
+			s.Others = int(replies[i])
+			s.Sample = samples[i*width : (i+1)*width : (i+1)*width]
+			group[i] = observation{eye, s}
+			byDay[d] = append(byDay[d], &group[i])
 		}
 		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("reading when a range was looked at: %w", err)
+	}
+	// Each (network, eye, method) occurs at most once on a given day. The query supplies this
+	// order within a day. Restore the days newest first for both kinds of history.
+	// All days count toward silence. Only a current eye's matching method can support a free address.
+	r.looks = make([]goneThrough, 0, total)
+	for e, n := range counts {
+		e.Sweeps = make([]looksfree.Swept, 0, n)
+	}
+	for _, d := range slices.Backward(slices.Sorted(maps.Keys(byDay))) {
+		for _, o := range byDay[d] {
+			s := o.swept
+			r.looks = append(r.looks, goneThrough{on: d, net: s.Net, skipped: s.Skipped})
+			if e := o.eye; e != nil {
+				e.Sweeps = append(e.Sweeps, s)
+			}
+		}
 	}
 	return nil
 }

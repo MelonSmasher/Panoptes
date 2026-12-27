@@ -755,7 +755,8 @@ test("when two devices answer for the address at once, the page says so and not 
       ? {
           ...s,
           state: "error" as const,
-          message: "Two devices are answering for this address at once (00:00:5e:00:53:01, 00:00:5e:00:53:02), so nothing was sent. Check why two devices share this address before approving another MAC address.",
+          message: "The status message was shortened.",
+          multipleAnswers: true,
           approvedMacs: ["00:00:5e:00:53:01"],
           currentMac: undefined,
           macMismatch: true,
@@ -765,7 +766,7 @@ test("when two devices answer for the address at once, the page says so and not 
   renderSettings("/settings/switches", { api: { ...sample, switches: async () => dual } });
   const warehouse = await row("sw-warehouse");
   await user.click(within(warehouse).getByRole("button", { name: "Approve new MAC address sw-warehouse" }));
-  expect(warehouse.textContent).toContain("Two devices are answering");
+  expect(warehouse.textContent).toContain("Multiple devices are answering");
   expect(warehouse.textContent?.toLowerCase()).not.toContain("replaced");
 });
 

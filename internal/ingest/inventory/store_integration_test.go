@@ -689,7 +689,18 @@ func TestIntegrationEveryFieldIsStored(t *testing.T) {
 		Sightings: []identity.Sighting{sighting}, Sweeps: []identity.Sweep{sweep},
 		PollTimes: []identity.PollTime{polled}, Listings: []identity.Listing{listing, running}, Unsettled: []identity.Unsettled{unsettled},
 	}
-	if err := store.Update(t.Context(), org, func(ctx context.Context, tx *Tx) error { return tx.Write(ctx, ch) }); err != nil {
+	if err := store.Update(t.Context(), org, func(ctx context.Context, tx *Tx) error {
+		// We built the changes by hand. Lock both addresses as Engine.Load
+		// would before writing any devices or MACs.
+		locked, err := tx.Addresses(ctx, identity.Keys{Org: org, Addrs: []identity.AddrKey{key, claimed.Key}})
+		if err != nil {
+			return err
+		}
+		if len(locked) != len(ch.Addresses) {
+			return fmt.Errorf("locked %d addresses, want %d", len(locked), len(ch.Addresses))
+		}
+		return tx.Write(ctx, ch)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	must(t, pool, `UPDATE devices SET notes = 'by the window' WHERE device_id = 'dev'`) // which makes it curated

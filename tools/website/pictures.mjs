@@ -24,7 +24,7 @@ const pictures = {
   results: { path: "/?q=port%3A3389", from: main, to: { 1440: [".result:nth-child(3)", "bottom", 0], 900: [".result:nth-child(2)", "bottom", 0], 390: [".result:nth-child(2)", "bottom", 0] } },
   map: { path: "/map/site_office", from: main, to: { 1440: ["=New or wrong, in that port", "bottom", 8], 900: ["=22 more ports", "bottom", 8], 390: ["=22 more ports", "bottom", 8] } },
   device: { path: "/device/dev_02", from: main, to: { 1440: ["=Everything it said", "bottom", 12], 900: ["=VLAN 10 clients", "bottom", 24], 390: ["=VLAN 10 clients", "bottom", 24] } },
-  pull: { path: "/map/site_office", act: pull, from: [".chosen", "top", 0], to: ["=prn-labels", "bottom", 12] },
+  pull: { path: "/map/site_office", act: pull, from: [".chosen", "top", 0], to: ["table[aria-label='On sw-warehouse']", "bottom", 4] },
   events: { path: "/monitor/events", from: ["=33", "top", -6], to: ["=Were recognized", "bottom", 14] },
 };
 

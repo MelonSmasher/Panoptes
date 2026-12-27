@@ -959,6 +959,7 @@ export interface Switch {
   currentMac?: string;
   /** True when the MAC address is why the switch isn't read right now. */
   macMismatch: boolean;
+  multipleAnswers?: boolean;
   /** It isn't read because another device answers at its address, and its eye can't see whether it's the same one. */
   maybeReplaced: boolean;
   /** When somebody added it. */

@@ -302,6 +302,17 @@ func deviceStatus(p plan, health []snmp.DeviceHealth, add func(collector, eyev1.
 				state, message = stateError, h.Failure.GetMessage()
 			}
 			s := add(collector{method: m.Method, device: h.Device}, state, message)
+			if m.Method == snmpSystem && h.Failure != nil && h.MACMismatch != snmp.MACMismatchNone {
+				switch h.MACMismatch {
+				case snmp.MACMismatchOther:
+					s.MacMismatch = eyev1.MacMismatch_MAC_MISMATCH_OTHER
+				case snmp.MACMismatchMultiple:
+					s.MacMismatch = eyev1.MacMismatch_MAC_MISMATCH_MULTIPLE
+				}
+				for _, mac := range h.AnsweringMACs {
+					s.AnsweringMacs = append(s.AnsweringMacs, slices.Clone(mac))
+				}
+			}
 			s.Running = h.Running
 			every, ok := device.Intervals[m.Method]
 			if !ok {

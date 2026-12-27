@@ -30,10 +30,12 @@ func lockChecks(t testing.TB) pgx.QueryTracer {
 }
 
 type lockTracer struct {
-	report func(string, ...any)
-	strict bool
-	held   sync.Map // *pgx.Conn -> *transactionLocks, used by one goroutine at a time
-	parsed sync.Map // raw SQL -> parsedQuery (when not dependent on Args)
+	report  func(string, ...any)
+	strict  bool
+	held    sync.Map // *pgx.Conn -> *transactionLocks, used by one goroutine at a time
+	parsed  sync.Map // raw SQL -> parsedQuery (when not dependent on Args)
+	sitesMu sync.Mutex
+	sites   map[lockStack]string
 }
 
 type parsedQuery struct {
@@ -142,10 +144,11 @@ func knownOrder(held, where, name, site string) bool {
 	if held != "devices" || name != "addresses" {
 		return false
 	}
-	// Polled switch settlement (LoadPoll) locks MAC owners' devices before LoadPoll or correlate
-	// (Engine.Load) locks addresses in the same ingest.apply transaction; both sides retry
-	// (Store.Update / writeLockedAgain).
-	if strings.Contains(where, " <- identity.(*Engine).LoadPoll:") &&
+	// A later poll or correlate can still discover addresses after the first
+	// poll has loaded its devices. Looking up owners at the start of a poll
+	// must never take device locks.
+	if strings.Contains(where, " <- identity.(*State).fetchDevices:") &&
+		strings.Contains(where, " <- identity.(*Engine).LoadPoll:") &&
 		(strings.Contains(site, " <- identity.(*Engine).LoadPoll:") ||
 			strings.Contains(site, " <- identity.(*Engine).Load:") && strings.Contains(site, " <- ingest.(*Ingest).correlate:")) {
 		return true
@@ -201,9 +204,38 @@ type pendingLocks struct {
 	save  []string
 }
 
-func lockSite() string {
-	var callers [32]uintptr
-	frames := runtime.CallersFrames(callers[:runtime.Callers(3, callers[:])])
+// The same statements can be called from different parts of the program.
+// Reuse a location only for the entire stack we would have decoded.
+type lockStack struct {
+	pcs [32]uintptr
+	n   int
+}
+
+const maxLockSites = 128
+
+func (l *lockTracer) lockSite() string {
+	var stack lockStack
+	stack.n = runtime.Callers(3, stack.pcs[:])
+	l.sitesMu.Lock()
+	site, ok := l.sites[stack]
+	l.sitesMu.Unlock()
+	if ok {
+		return site
+	}
+	site = stack.location()
+	l.sitesMu.Lock()
+	if len(l.sites) < maxLockSites {
+		if l.sites == nil {
+			l.sites = make(map[lockStack]string)
+		}
+		l.sites[stack] = site
+	}
+	l.sitesMu.Unlock()
+	return site
+}
+
+func (stack lockStack) location() string {
+	frames := runtime.CallersFrames(stack.pcs[:stack.n])
 	var sites []string
 	for {
 		f, more := frames.Next()
@@ -260,10 +292,10 @@ func (l *lockTracer) TraceQueryStart(ctx context.Context, c *pgx.Conn, d pgx.Tra
 	pq := l.parse(d.SQL, d.Args)
 	p := pendingLocks{names: pq.names, waits: pq.waits, save: pq.save}
 	if p.save == nil {
-		if len(p.names) == 0 {
+		if len(p.names) == 0 || l.alreadyHeld(c, p.names) && ctx.Value(pendingKey{}) == nil {
 			return ctx
 		}
-		p.site = lockSite()
+		p.site = l.lockSite()
 		if p.site == "" {
 			return ctx
 		}
@@ -295,4 +327,21 @@ func (l *lockTracer) TraceQueryEnd(ctx context.Context, c *pgx.Conn, d pgx.Trace
 	for _, name := range p.names {
 		tx.locks.take(name, p.site, p.waits, l.strict, l.report)
 	}
+}
+
+// alreadyHeld avoids walking the stack when every call to lockSet.take
+// would return immediately. Savepoints can replace this transaction's lock
+// set, so consult it anew for each statement.
+func (l *lockTracer) alreadyHeld(c *pgx.Conn, names []string) bool {
+	state, ok := l.held.Load(c)
+	if !ok {
+		return false
+	}
+	held := state.(*transactionLocks).locks
+	for _, name := range names {
+		if held[name] == "" {
+			return false
+		}
+	}
+	return true
 }

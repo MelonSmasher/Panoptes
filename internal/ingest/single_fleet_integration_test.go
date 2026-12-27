@@ -84,6 +84,15 @@ func TestIntegrationSingleFleet(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
+			if tt.kind == 3 {
+				var identified bool
+				if err := w.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM single_kinds WHERE org_id='acme' AND device_id=$1 AND kind=3)`, id).Scan(&identified); err != nil {
+					t.Fatal(err)
+				}
+				if want := tt.name != "Linux"; identified != want {
+					t.Errorf("identified as storage = %t, want %t", identified, want)
+				}
+			}
 			lines, err := single.Current(ctx, w.pool, "acme", id, at.Add(time.Minute))
 			if err != nil {
 				t.Fatal(err)

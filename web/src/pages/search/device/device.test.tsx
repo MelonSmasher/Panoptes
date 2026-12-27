@@ -420,6 +420,25 @@ test("what a page is comes first, then what it's built with, and what it only fe
   expect(more.open).toBe(true);
 });
 
+test("web technologies keep every reported version once across services", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const web = device.services.find((s) => s.technologies)!;
+  const services = ["3.10.0", "3.6.0", "3.6.0", undefined].map((version, i) => ({
+    ...web,
+    key: `web-${i}`,
+    port: 443 + i,
+    technologies: [{ name: "jQuery", kind: "JavaScript libraries", version }],
+  }));
+  renderSearch(tank, { device: async () => ({ ...device, services }) });
+  const section = await screen.findByRole("region", { name: "Web technologies" });
+  expect(within(section).getAllByRole("link").map((a) => a.textContent)).toEqual(["jQuery", "3.6.0", "3.10.0"]);
+  expect(within(section).getByRole("link", { name: "jQuery" }).parentElement!.textContent).toBe("jQuery 3.6.0, 3.10.0");
+  for (const version of ["3.6.0", "3.10.0"]) {
+    const link = within(section).getByRole("link", { name: version });
+    expect(link.getAttribute("href")).toBe(`/?${new URLSearchParams({ q: `http.component_version:"jQuery ${version}"` })}`);
+  }
+});
+
 test("a technology that the software's own name says isn't there again", async () => {
   const device = await createSampleApi().device("dev_02");
   const web = device.services.find((s) => s.technologies)!;

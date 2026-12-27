@@ -2502,6 +2502,8 @@ type InfrastructureDevice struct {
 	CurrentMac string `protobuf:"bytes,18,opt,name=current_mac,json=currentMac,proto3" json:"current_mac,omitempty"`
 	// True only when an unapproved or different MAC address is why the device isn't read right now.
 	MacMismatch bool `protobuf:"varint,19,opt,name=mac_mismatch,json=macMismatch,proto3" json:"mac_mismatch,omitempty"`
+	// More than one device answered at this address. A single replacement cannot be inferred.
+	MultipleAnswers bool `protobuf:"varint,49,opt,name=multiple_answers,json=multipleAnswers,proto3" json:"multiple_answers,omitempty"`
 	// Since when it's read by nobody, because other hardware answers at its address, or it isn't clear whether it's still the
 	// same. message says which. It goes on by itself once it's found, so there's no eye to choose. An update that names one is
 	// FAILED_PRECONDITION, unless it also says at which address the device is now.
@@ -2685,6 +2687,13 @@ func (x *InfrastructureDevice) GetCurrentMac() string {
 func (x *InfrastructureDevice) GetMacMismatch() bool {
 	if x != nil {
 		return x.MacMismatch
+	}
+	return false
+}
+
+func (x *InfrastructureDevice) GetMultipleAnswers() bool {
+	if x != nil {
+		return x.MultipleAnswers
 	}
 	return false
 }
@@ -7935,7 +7944,7 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"ByVrfEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x06\n" +
-	"\x04kind\"\xc2\r\n" +
+	"\x04kind\"\xed\r\n" +
 	"\x14InfrastructureDevice\x128\n" +
 	"\x18infrastructure_device_id\x18\x01 \x01(\tR\x16infrastructureDeviceId\x12C\n" +
 	"\bsettings\x18\x02 \x01(\v2'.panoptes.api.v1.InfrastructureSettingsR\bsettings\x12*\n" +
@@ -7961,7 +7970,8 @@ const file_panoptes_api_v1_infrastructure_proto_rawDesc = "" +
 	"\rapproved_macs\x18\x11 \x03(\tR\fapprovedMacs\x12\x1f\n" +
 	"\vcurrent_mac\x18\x12 \x01(\tR\n" +
 	"currentMac\x12!\n" +
-	"\fmac_mismatch\x18\x13 \x01(\bR\vmacMismatch\x12=\n" +
+	"\fmac_mismatch\x18\x13 \x01(\bR\vmacMismatch\x12)\n" +
+	"\x10multiple_answers\x181 \x01(\bR\x0fmultipleAnswers\x12=\n" +
 	"\fdisplaced_at\x18\x19 \x01(\v2\x1a.google.protobuf.TimestampR\vdisplacedAt\x12\x14\n" +
 	"\x05found\x18\x1a \x01(\bR\x05found\x12,\n" +
 	"\x12retired_after_days\x18, \x01(\rR\x10retiredAfterDays\x12!\n" +

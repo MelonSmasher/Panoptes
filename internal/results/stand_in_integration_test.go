@@ -501,6 +501,10 @@ func TestIntegrationTwoRunsOfAJob(t *testing.T) {
 						closed = nil
 					}
 					second := w.found(j, 0, complete, open, closed, nil)
+					// These runs have no delivery numbers, so their IDs must sort by the worker's clock.
+					// The fixture advances a minute between them even if the test runs in one millisecond.
+					first.RunId = ulid.MustNew(ulid.Timestamp(first.SentAt.Add(ahead)), nil).String()
+					second.RunId = ulid.MustNew(ulid.Timestamp(second.SentAt.Add(ahead)), nil).String()
 					runs := []*contract.Result{first, second}
 					if late {
 						slices.Reverse(runs)

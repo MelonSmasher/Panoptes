@@ -661,6 +661,8 @@ message InfrastructureDevice {
   string current_mac = 18;
   // True only when an unapproved or different MAC address is why the device isn't read right now.
   bool mac_mismatch = 19;
+  // More than one device answered at this address. A single replacement cannot be inferred.
+  bool multiple_answers = 49;
   // Since when it's read by nobody, because other hardware answers at its address, or it isn't clear whether it's still the
   // same. message says which. It goes on by itself once it's found, so there's no eye to choose. An update that names one is
   // FAILED_PRECONDITION, unless it also says at which address the device is now.

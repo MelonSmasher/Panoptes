@@ -36,6 +36,8 @@ type failure struct {
 	wholeDevice bool
 	// subject is what it's about, if that's narrower than the device.
 	subject string
+	// Only for the health display, when the same addresses are in msg.
+	answeringMACs []net.HardwareAddr
 }
 
 func (f *failure) Error() string { return f.msg }

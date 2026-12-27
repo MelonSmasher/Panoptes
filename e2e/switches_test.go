@@ -152,6 +152,7 @@ func (i *installation) fromNetDisco(t *testing.T) {
 func TestSwitches(t *testing.T) {
 	t.Parallel()
 	i := installed(t)
+	apartFromBusLoad(t)
 
 	s := i.suggested(t, "core-1")
 	if set := s.GetSettings(); set.GetAddress() != "192.0.2.3" || set.GetPollerEyeId() != i.eye || set.GetSiteId() != i.site || s.GetHeard()[0].GetEye().GetId() != i.eye {

@@ -19,6 +19,9 @@ type Line struct {
 	Percent      *float64
 	Label, Value string
 	Other        bool
+	// A fixed disk at the signed 32-bit limit identifies storage even
+	// though its true size and utilization are unknown.
+	diskAtLimit bool
 }
 
 type row map[string]*pb.Cell
@@ -102,9 +105,6 @@ func storage(r row) Line {
 	if size <= 0 || used < 0 || unit <= 0 || (used > size && used-size > size/5) {
 		return Line{}
 	}
-	if used > size {
-		used = size
-	}
 	l := Line{Label: r.label("hrStorageDescr", "Volume")}
 	ram := typ == prefix+"2"
 	if ram {
@@ -114,8 +114,12 @@ func storage(r row) Line {
 		}
 	}
 	if size >= math.MaxInt32 || unit > math.MaxInt64/size {
+		l.diskAtLimit = !ram && size == math.MaxInt32 && used <= size && unit <= math.MaxInt32
 		l.Value = "Too large for this device to report"
 		return l
+	}
+	if used > size {
+		used = size
 	}
 	if ram {
 		l.Value = percent(used, size) + " used"

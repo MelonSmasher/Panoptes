@@ -301,6 +301,10 @@ function device(from?: InfrastructureDevice): t.Switch {
     approvedMacs: from.approvedMacs,
     currentMac: from.currentMac || undefined,
     macMismatch: from.macMismatch,
+    // An older API may return the eye's shortened message without the closing parenthesis.
+    multipleAnswers:
+      from.multipleAnswers ||
+      (from.macMismatch && (from.message.includes("answering for this address at once") || from.message.includes("belongs to another device now, or to two at once"))),
     maybeReplaced: from.maybeReplaced,
     added: from.createdAt ? timestampDate(from.createdAt) : new Date(0),
     found: from.found,

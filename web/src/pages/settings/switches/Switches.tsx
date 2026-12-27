@@ -482,7 +482,7 @@ function ApprovedMacs({ one }: { one: Switch }) {
 function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
   const approve = useChange((api, mac: string) => api.approveSwitchMac(one.id, mac));
   const done = useDone();
-  const dualAnswer = one.message.includes("answering for this address at once");
+  const dualAnswer = one.multipleAnswers;
   const knownNew = !dualAnswer && Boolean(one.currentMac && !one.approvedMacs.includes(one.currentMac));
   const hasApproved = one.approvedMacs.length > 0;
   const v2c = readOver(one) === "v2c";
@@ -505,13 +505,13 @@ function ApproveMac({ one, close }: { one: Switch; close: () => void }) {
       {dualAnswer ? (
         <>
           <p>
-            Two devices are answering for <Pivot filter="ip" value={one.settings.address} /> at once
+            Multiple devices are answering for <Pivot filter="ip" value={one.settings.address} /> at once
             {hasApproved && (
               <>
                 {" "}(approved: <span className="mono">{one.approvedMacs.join(", ")}</span>)
               </>
             )}
-            . Approve the second one only if both belong to one stack or pair.
+            . Only approve addresses you have confirmed belong to the same stack or pair.
             {" "}{then("that MAC address")}
           </p>
           <TextField label="MAC address" name="mac" required placeholder="00:00:5e:00:53:02" />

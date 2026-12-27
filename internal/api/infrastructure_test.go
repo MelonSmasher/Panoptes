@@ -254,6 +254,138 @@ func TestApprovingHelpsTheLoginInUse(t *testing.T) {
 	}
 }
 
+func TestJudgeInfrastructureMacMismatch(t *testing.T) {
+	t.Parallel()
+	const online, good = apiv1.EyeState_EYE_STATE_ONLINE, eyev1.GuardState_GUARD_STATE_OK
+	eyeWith := func(c *eyev1.CollectorStatus) *eyeRow {
+		return &eyeRow{
+			eye:      &apiv1.Eye{Name: "East", State: online},
+			reported: &eyev1.Heartbeat{Guard: &eyev1.GuardStatus{State: good}, Collectors: []*eyev1.CollectorStatus{c}},
+		}
+	}
+	mac1 := []byte{0x00, 0x00, 0x5e, 0x00, 0x53, 0x01}
+	mac2 := []byte{0x00, 0x00, 0x5e, 0x00, 0x53, 0x99}
+
+	t.Run("structured other-device mismatch works even when sentence is reworded", func(t *testing.T) {
+		c := onDevice(snmpSystem, "core", colError, "reworded status text with no MAC inside")
+		c.MacMismatch = eyev1.MacMismatch_MAC_MISMATCH_OTHER
+		c.AnsweringMacs = [][]byte{mac2}
+		d := &apiv1.InfrastructureDevice{
+			InfrastructureDeviceId: "core",
+			Access:                 &apiv1.InfrastructureDevice_Access{Version: "v2c"},
+			ApprovedMacs:           []string{"00:00:5e:00:53:01"},
+			CurrentMac:             "00:00:5e:00:53:01",
+		}
+		judgeInfrastructure(d, eyeWith(c), "", false, true)
+		if !d.GetMacMismatch() {
+			t.Errorf("MacMismatch = false, want true")
+		}
+		if d.GetCurrentMac() != "00:00:5e:00:53:99" {
+			t.Errorf("CurrentMac = %q, want 00:00:5e:00:53:99", d.GetCurrentMac())
+		}
+		if d.GetMessage() != "reworded status text with no MAC inside" {
+			t.Errorf("Message = %q, want original sentence preserved for people", d.GetMessage())
+		}
+	})
+
+	t.Run("structured multiple-devices mismatch clears CurrentMac even when sentence is reworded", func(t *testing.T) {
+		c := onDevice(snmpSystem, "core", colError, "completely different wording")
+		c.MacMismatch = eyev1.MacMismatch_MAC_MISMATCH_MULTIPLE
+		c.AnsweringMacs = [][]byte{mac1, mac2}
+		d := &apiv1.InfrastructureDevice{
+			InfrastructureDeviceId: "core",
+			Access:                 &apiv1.InfrastructureDevice_Access{Version: "v2c"},
+			ApprovedMacs:           []string{"00:00:5e:00:53:01"},
+			CurrentMac:             "00:00:5e:00:53:99",
+		}
+		judgeInfrastructure(d, eyeWith(c), "", false, true)
+		if !d.GetMacMismatch() {
+			t.Errorf("MacMismatch = false, want true")
+		}
+		if d.GetCurrentMac() != "" {
+			t.Errorf("CurrentMac = %q, want empty when multiple devices answer at once", d.GetCurrentMac())
+		}
+		if !strings.Contains(d.GetMessage(), "Two devices are answering for this address at once (00:00:5e:00:53:01, 00:00:5e:00:53:99)") {
+			t.Errorf("Message = %q, want two-at-once explanation with both MACs", d.GetMessage())
+		}
+	})
+
+	t.Run("previous eye version falls back to parsing the English sentence (single MAC)", func(t *testing.T) {
+		c := onDevice(snmpSystem, "core", colError, "the device's address belongs to another device now (00:00:5e:00:53:99), so nothing was sent")
+		d := &apiv1.InfrastructureDevice{
+			InfrastructureDeviceId: "core",
+			Access:                 &apiv1.InfrastructureDevice_Access{Version: "v2c"},
+			ApprovedMacs:           []string{"00:00:5e:00:53:01"},
+		}
+		judgeInfrastructure(d, eyeWith(c), "", false, true)
+		if !d.GetMacMismatch() || d.GetCurrentMac() != "00:00:5e:00:53:99" {
+			t.Errorf("legacy single-MAC fallback: MacMismatch=%v CurrentMac=%q, want true and 00:00:5e:00:53:99", d.GetMacMismatch(), d.GetCurrentMac())
+		}
+	})
+
+	t.Run("previous eye version falls back to parsing the English sentence (two at once)", func(t *testing.T) {
+		c := onDevice(snmpSystem, "core", colError, "the device's address belongs to another device now, or to two at once (00:00:5e:00:53:01, 00:00:5e:00:53:99), so nothing was sent")
+		d := &apiv1.InfrastructureDevice{
+			InfrastructureDeviceId: "core",
+			Access:                 &apiv1.InfrastructureDevice_Access{Version: "v2c"},
+			ApprovedMacs:           []string{"00:00:5e:00:53:01"},
+			CurrentMac:             "00:00:5e:00:53:99",
+		}
+		judgeInfrastructure(d, eyeWith(c), "", false, true)
+		if !d.GetMacMismatch() || d.GetCurrentMac() != "" || !strings.Contains(d.GetMessage(), "Two devices are answering for this address at once (00:00:5e:00:53:01, 00:00:5e:00:53:99)") {
+			t.Errorf("legacy two-at-once fallback: MacMismatch=%v CurrentMac=%q Message=%q", d.GetMacMismatch(), d.GetCurrentMac(), d.GetMessage())
+		}
+	})
+
+	t.Run("a partial list of addresses never implies a single replacement", func(t *testing.T) {
+		c := onDevice(snmpSystem, "core", colError, "shortened")
+		c.MacMismatch = eyev1.MacMismatch_MAC_MISMATCH_MULTIPLE
+		c.AnsweringMacs = [][]byte{mac2, mac2, {1, 2}, {0, 0, 0, 0, 0, 0}}
+		d := &apiv1.InfrastructureDevice{InfrastructureDeviceId: "core", CurrentMac: "00:00:5e:00:53:01", Access: &apiv1.InfrastructureDevice_Access{Version: "v2c"}}
+		judgeInfrastructure(d, eyeWith(c), "", false, true)
+		if !d.GetMultipleAnswers() || !d.GetMacMismatch() || d.GetCurrentMac() != "" || !strings.Contains(d.GetMessage(), "answering for this address at once") {
+			t.Errorf("wrong conflict status %v, %v, %q, %q", d.GetMultipleAnswers(), d.GetMacMismatch(), d.GetCurrentMac(), d.GetMessage())
+		}
+	})
+
+	t.Run("structured multiple-devices mismatch sorts and caps at 8 answering MACs", func(t *testing.T) {
+		c := onDevice(snmpSystem, "core", colError, "reworded")
+		c.MacMismatch = eyev1.MacMismatch_MAC_MISMATCH_MULTIPLE
+		for i := 48; i >= 1; i-- {
+			c.AnsweringMacs = append(c.AnsweringMacs, []byte{0x00, 0x00, 0x5e, 0x00, 0x53, byte(i)})
+		}
+		d := &apiv1.InfrastructureDevice{
+			InfrastructureDeviceId: "core",
+			Access:                 &apiv1.InfrastructureDevice_Access{Version: "v2c"},
+			ApprovedMacs:           []string{"00:00:5e:00:53:01"},
+			CurrentMac:             "00:00:5e:00:53:02",
+		}
+		judgeInfrastructure(d, eyeWith(c), "", false, true)
+		if !d.GetMacMismatch() || d.GetCurrentMac() != "" {
+			t.Fatalf("MacMismatch=%v CurrentMac=%q, want true and empty", d.GetMacMismatch(), d.GetCurrentMac())
+		}
+		if !d.GetMultipleAnswers() || !strings.HasPrefix(d.GetMessage(), "Multiple devices") || !strings.Contains(d.GetMessage(), "00:00:5e:00:53:01") || !strings.Contains(d.GetMessage(), "00:00:5e:00:53:08 and 40 more") || strings.Contains(d.GetMessage(), "00:00:5e:00:53:09") {
+			t.Errorf("Message = %q, want 01..08 and 40 more", d.GetMessage())
+		}
+	})
+
+	t.Run("pre-existing collectors on device do not break collector pairing", func(t *testing.T) {
+		c := onDevice(snmpSystem, "core", colError, "reworded")
+		c.MacMismatch = eyev1.MacMismatch_MAC_MISMATCH_OTHER
+		c.AnsweringMacs = [][]byte{mac2}
+		d := &apiv1.InfrastructureDevice{
+			InfrastructureDeviceId: "core",
+			Access:                 &apiv1.InfrastructureDevice_Access{Version: "v2c"},
+			ApprovedMacs:           []string{"00:00:5e:00:53:01"},
+			Collectors:             []*apiv1.EyeStatus_Collector{{Method: "snmp_fdb", State: "ok"}},
+		}
+		judgeInfrastructure(d, eyeWith(c), "", false, true)
+		if !d.GetMacMismatch() || d.GetCurrentMac() != "00:00:5e:00:53:99" {
+			t.Errorf("with pre-existing collector: MacMismatch=%v CurrentMac=%q, want true and 00:00:5e:00:53:99", d.GetMacMismatch(), d.GetCurrentMac())
+		}
+	})
+}
+
 // A switch that's gone is one problem of its eye, and not one for each of its tables.
 func TestProblemsWithDevices(t *testing.T) {
 	t.Parallel()

@@ -480,7 +480,7 @@ func answersAs(kind cfg.SingleDevice_Kind, groups map[string]*pb.Group) bool {
 			}
 		case cfg.SingleDevice_KIND_STORAGE:
 			// Everything has a memory.
-			if name == "hrStorageTable" && slices.ContainsFunc(Measure(g), func(l Line) bool { return l.Percent != nil }) {
+			if name == "hrStorageTable" && slices.ContainsFunc(Measure(g), func(l Line) bool { return l.Percent != nil || l.diskAtLimit }) {
 				return true
 			}
 		}

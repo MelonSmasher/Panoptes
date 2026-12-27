@@ -32,8 +32,8 @@ var (
 	ErrLastMAC = errors.New("identity: can't split off a device's only MAC")
 )
 
-// ErrBindingsChanged asks the caller to restart the transaction. A binding appeared
-// outside the set of addresses locked before the first device.
+// ErrBindingsChanged asks the caller to restart the transaction. A binding or
+// MAC owner appeared outside the set planned before the first device lock.
 var ErrBindingsChanged = errors.New("identity: the devices' addresses changed while locking them")
 
 // A loader with row locks discovers aliases and other owners of the same

@@ -417,9 +417,11 @@ type DeviceHealth struct {
 	Running bool
 	// Failure is why the device can't be read at all, if that's so, since when, and when it's
 	// tried again.
-	Failure      *envelopev1.SnapshotError
-	FailingSince time.Time
-	NextTry      time.Time
+	Failure       *envelopev1.SnapshotError
+	MACMismatch   MACMismatch
+	AnsweringMACs []net.HardwareAddr
+	FailingSince  time.Time
+	NextTry       time.Time
 	// Change is how far the change of its login is, if there's one.
 	Change *ChangeHealth
 	// Methods are the ones that have run, in order.
@@ -493,6 +495,7 @@ type polled struct {
 	jobs          map[envelopev1.Method]*job
 	failures      int // in a row
 	failure       *envelopev1.SnapshotError
+	display       addressReport
 	since         time.Time
 	unread        time.Time // since when it has failed though it was asked. Zero if nothing could be sent to it the last time
 	retry         time.Time // nothing is sent before
@@ -718,6 +721,12 @@ func (d *polled) healthNow() DeviceHealth {
 	h := DeviceHealth{Device: d.device.ID, Profile: d.profile, Running: d.running, Failure: d.failure, FailingSince: d.since}
 	if d.failure != nil {
 		h.NextTry = d.retry
+		if d.display.failure == d.failure {
+			h.MACMismatch = d.display.kind
+			for _, mac := range d.display.macs {
+				h.AnsweringMACs = append(h.AnsweringMACs, slices.Clone(mac))
+			}
+		}
 	}
 	if c := d.device.Change; c != nil {
 		h.Change = d.poller.ledger.health(d.device.ID, c.ID)
@@ -1213,8 +1222,8 @@ func listed(macs []net.HardwareAddr) string {
 
 // itsStillThere returns an error unless the device's address is that of the approved device, and of nobody else.
 func (d *polled) itsStillThere(ctx context.Context) error {
-	no := func(code envelopev1.SnapshotErrorCode, msg string) error {
-		return &failure{code: code, msg: msg + ", so nothing was sent", wholeDevice: true}
+	no := func(code envelopev1.SnapshotErrorCode, msg string, reported ...net.HardwareAddr) error {
+		return &failure{code: code, msg: msg + ", so nothing was sent", wholeDevice: true, answeringMACs: reported}
 	}
 	if d.poller.opts.WhoHas == nil {
 		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_INTERNAL, "the eye can't see who has the address")
@@ -1238,9 +1247,9 @@ func (d *polled) itsStillThere(ctx context.Context) error {
 	case len(all) == 0:
 		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_TIMEOUT, "nobody has the device's address right now")
 	case len(other) > 0 && len(all) > 1:
-		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, fmt.Sprintf("the device's address belongs to another device now, or to two at once (%s)", listed(all)))
+		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, fmt.Sprintf("the device's address belongs to another device now, or to two at once (%s)", listed(all)), all...)
 	case len(other) > 0:
-		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, fmt.Sprintf("the device's address belongs to another device now (%s)", strings.Join(other, ", ")))
+		return no(envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, fmt.Sprintf("the device's address belongs to another device now (%s)", strings.Join(other, ", ")), all...)
 	}
 	return nil
 }
@@ -1588,6 +1597,7 @@ func (d *polled) asked(now time.Time) {
 // failed gives a device that can't be read some time.
 func (d *polled) failed(err error, now time.Time) {
 	d.failure = snapshotError(err)
+	d.display = reportAddresses(d.failure, err)
 	d.anewRound() // everything is due once it's back
 	if d.failures == 0 {
 		d.since = now

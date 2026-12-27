@@ -865,9 +865,19 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 		say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "%s", notSent(withheld.Because(about), withheld.Help(about)))
 		return
 	}
+	// Only collectors belonging to this device can explain an address conflict.
+	// Older eyes send only a sentence, which is still handled below.
+	var conflict *eyev1.CollectorStatus
 	for _, c := range eye.reported.GetCollectors() {
 		if name := collectorName(c); c.GetOnDevice() && c.GetTarget() == d.GetInfrastructureDeviceId() && name != "" {
-			d.Collectors = append(d.Collectors, statusOf(name, c))
+			status := statusOf(name, c)
+			d.Collectors = append(d.Collectors, status)
+			kind := c.GetMacMismatch()
+			if v2c && status.GetState() == "error" && (kind == eyev1.MacMismatch_MAC_MISMATCH_OTHER || kind == eyev1.MacMismatch_MAC_MISMATCH_MULTIPLE) {
+				if conflict == nil || c.GetMacMismatch() == eyev1.MacMismatch_MAC_MISMATCH_MULTIPLE {
+					conflict = c
+				}
+			}
 		}
 	}
 	name := eye.eye.GetName()
@@ -926,7 +936,7 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 			_, after, unknown := strings.Cut(c.GetMessage(), "two devices have its address (")
 			switch raw, _, _ := strings.Cut(after, ")"); {
 			case unknown:
-				d.MacMismatch, d.CurrentMac = true, ""
+				d.MacMismatch, d.CurrentMac, d.MultipleAnswers = true, "", true
 				say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, twoAnswer, raw)
 			case strings.Contains(c.GetMessage(), "two devices have its address"):
 				say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, "two devices have its address")
@@ -935,10 +945,10 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 			}
 			d.MaybeReplaced = d.GetMaybeReplaced() || strings.Contains(c.GetMessage(), "If it was replaced, say so on its page")
 		}
-		if v2c && c.GetState() == "error" && strings.Contains(c.GetMessage(), "belongs to another device now") {
+		if v2c && conflict == nil && c.GetState() == "error" && strings.Contains(c.GetMessage(), "belongs to another device now") {
 			d.MacMismatch = true
 			if strings.Contains(c.GetMessage(), "two at once") {
-				d.CurrentMac = ""
+				d.CurrentMac, d.MultipleAnswers = "", true
 				if _, after, ok := strings.Cut(c.GetMessage(), "("); ok {
 					if raw, _, ok := strings.Cut(after, ")"); ok {
 						say(apiv1.InfrastructureState_INFRASTRUCTURE_STATE_ERROR, twoAnswer, raw)
@@ -954,6 +964,55 @@ func judgeInfrastructure(d *apiv1.InfrastructureDevice, eye *eyeRow, withheld ma
 				}
 			}
 		}
+	}
+	if conflict != nil {
+		showAddressConflict(d, conflict)
+	}
+}
+
+// showAddressConflict changes only the status displayed on the device page.
+// Never present one address for approval when the report was ambiguous.
+func showAddressConflict(d *apiv1.InfrastructureDevice, c *eyev1.CollectorStatus) {
+	const limit = 8
+	switch c.GetMacMismatch() {
+	case eyev1.MacMismatch_MAC_MISMATCH_OTHER:
+		if len(c.GetAnsweringMacs()) != 1 || len(c.GetAnsweringMacs()[0]) != 6 {
+			return
+		}
+		mac, err := parseUnicastMAC(net.HardwareAddr(c.GetAnsweringMacs()[0]).String())
+		if err != nil || slices.Contains(d.GetApprovedMacs(), mac) {
+			return
+		}
+		d.MacMismatch = true
+		if d.CurrentMac == "" || slices.Contains(d.GetApprovedMacs(), d.CurrentMac) {
+			d.CurrentMac = mac
+		}
+	case eyev1.MacMismatch_MAC_MISMATCH_MULTIPLE:
+		d.MacMismatch, d.CurrentMac, d.MultipleAnswers = true, "", true
+		var macs []string
+		for _, raw := range c.GetAnsweringMacs() {
+			if len(raw) != 6 {
+				continue
+			}
+			if mac, err := parseUnicastMAC(net.HardwareAddr(raw).String()); err == nil {
+				macs = append(macs, mac)
+			}
+		}
+		slices.Sort(macs)
+		macs = slices.Compact(macs)
+		if len(macs) < 2 {
+			d.Message = "Multiple devices are answering for this address at once. Check which one should use it."
+			return
+		}
+		names := strings.Join(macs[:min(limit, len(macs))], ", ")
+		if len(macs) > limit {
+			names += fmt.Sprintf(" and %d more", len(macs)-limit)
+		}
+		if len(macs) == 2 {
+			d.Message = fmt.Sprintf(twoAnswer, names)
+			return
+		}
+		d.Message = fmt.Sprintf("Multiple devices are answering for this address at once (%s). Check which device should use it.", names)
 	}
 }
 

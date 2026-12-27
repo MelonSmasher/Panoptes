@@ -489,7 +489,7 @@ func TestLeavingIsNoFlood(t *testing.T) {
 // However long the names are that clients give themselves, and however many there are, the guard still
 // gets to see everybody.
 func TestManyConnectionsWithLongNames(t *testing.T) {
-	t.Parallel()
+	// Run this load test separately from the other tests in this package.
 	g := startGuarded(t, keeper.Limits{Every: time.Second, Eyes: keeper.Second{Messages: 2000}, Connections: 2000})
 	crowd, last := g.host(t, "crowd"), g.host(t, "last")
 	token := crowd.token(t)

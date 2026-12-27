@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -804,5 +805,58 @@ func TestHowGentlySwitchesAreRead(t *testing.T) {
 	off := &enrollv1.Schedule{Method: snmpNeighbors, Off: true}
 	if both, rows, cache := read(Options{SwitchRows: 10, SwitchesAtOnce: 1}, time.Second, off); both || rows != 10 || cache {
 		t.Errorf("with one at a time, 10 rows and no neighbor cache: both at once %v, %d rows, neighbor cache %v", both, rows, cache)
+	}
+}
+
+func TestDeviceStatusCarriesMacMismatch(t *testing.T) {
+	t.Parallel()
+	m1 := net.HardwareAddr{0x00, 0x00, 0x5e, 0x00, 0x53, 0x01}
+	m2 := net.HardwareAddr{0x00, 0x00, 0x5e, 0x00, 0x53, 0x99}
+	p := plan{snmp: snmp.Config{Devices: []snmp.Device{{ID: "sw1"}, {ID: "sw2"}}}}
+	var got []*eyev1.CollectorStatus
+	add := func(c collector, state eyev1.CollectorState, message string) *eyev1.CollectorStatus {
+		s := &eyev1.CollectorStatus{
+			Collector: &eyev1.CollectorStatus_Method{Method: c.method},
+			Target:    c.device,
+			OnDevice:  true,
+			State:     state,
+			Message:   message,
+		}
+		got = append(got, s)
+		return s
+	}
+	deviceStatus(p, []snmp.DeviceHealth{
+		{
+			Device:        "sw1",
+			Failure:       &envelopev1.SnapshotError{Code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, Message: "belongs to another device"},
+			MACMismatch:   snmp.MACMismatchOther,
+			AnsweringMACs: []net.HardwareAddr{m2},
+		},
+		{
+			Device:        "sw2",
+			Failure:       &envelopev1.SnapshotError{Code: envelopev1.SnapshotErrorCode_SNAPSHOT_ERROR_CODE_OTHER_DEVICE, Message: "two at once"},
+			MACMismatch:   snmp.MACMismatchMultiple,
+			AnsweringMACs: []net.HardwareAddr{m1, m2},
+		},
+	}, add)
+	if len(got) != 2 {
+		t.Fatalf("got %d collector statuses, want 2", len(got))
+	}
+	if got[0].GetMacMismatch() != eyev1.MacMismatch_MAC_MISMATCH_OTHER || len(got[0].GetAnsweringMacs()) != 1 || !bytes.Equal(got[0].GetAnsweringMacs()[0], m2) {
+		t.Errorf("sw1 = (%v, %x), want (OTHER, [%x])", got[0].GetMacMismatch(), got[0].GetAnsweringMacs(), m2)
+	}
+	if got[1].GetMacMismatch() != eyev1.MacMismatch_MAC_MISMATCH_MULTIPLE || len(got[1].GetAnsweringMacs()) != 2 || !bytes.Equal(got[1].GetAnsweringMacs()[0], m1) || !bytes.Equal(got[1].GetAnsweringMacs()[1], m2) {
+		t.Errorf("sw2 = (%v, %x), want (MULTIPLE, [%x, %x])", got[1].GetMacMismatch(), got[1].GetAnsweringMacs(), m1, m2)
+	}
+	// gist changes when the answering MAC changes, and stays equal for identical canonical lists.
+	h1 := &eyev1.Heartbeat{Collectors: []*eyev1.CollectorStatus{got[0]}}
+	h2 := &eyev1.Heartbeat{Collectors: []*eyev1.CollectorStatus{proto.CloneOf(got[0])}}
+	h3 := proto.CloneOf(h1)
+	h3.Collectors[0].AnsweringMacs[0] = m1
+	if gist(h1) != gist(h2) {
+		t.Errorf("identical collector status produced different gists")
+	}
+	if gist(h1) == gist(h3) {
+		t.Errorf("different mismatch/answering MACs produced the same gist")
 	}
 }
