@@ -1376,16 +1376,77 @@ func (p *polled) baseline(at time.Time) bool {
 	return p.baselineUntil.IsZero() || !at.After(p.baselineUntil)
 }
 
+// reservePolls protects the second and later polls from waiting for
+// addresses after a device has been locked. Include the first poll with
+// interface MACs, then stop. It can split an owner or join another host,
+// changing which historical bindings the following polls will load.
+func (s *switches) reservePolls(ctx context.Context, ids []string, claims ...identity.AddrKey) (*inventory.Polls, *polled, error) {
+	if len(ids) < 2 {
+		return nil, nil, nil
+	}
+	var owners []identity.DeviceID
+	var last *polled
+	count := 0
+	for _, id := range ids {
+		p := s.devices[id]
+		if p.answered.IsZero() || !p.canEnroll() {
+			continue
+		}
+		count++
+		last = p
+		if p.Device != "" {
+			owners = append(owners, identity.DeviceID(p.Device))
+		}
+		if len(p.macs) != 0 {
+			break
+		}
+	}
+	if count < 2 {
+		return nil, nil, nil
+	}
+	poll := identity.Poll{MACs: last.macs}
+	if last.Device != "" && len(last.macs) > 0 {
+		// judged also considers a former interface that answered.
+		// Its other owners can have split MACs of their own.
+		seen, _, err := s.seen(ctx, last)
+		if err != nil {
+			return nil, nil, err
+		}
+		poll.Seen = seen
+	}
+	plan, err := s.PlanPolls(ctx, owners, poll.OwnerMACs(), claims...)
+	return plan, last, err
+}
+
 // settle writes down what was learned about each device, and gives it its place in the
 // inventory.
 func (s *switches) settle(ctx context.Context) error {
-	for _, id := range slices.Sorted(maps.Keys(s.devices)) {
+	ids := slices.Sorted(maps.Keys(s.devices))
+	claims, err := s.previewClaims(ctx)
+	if err != nil {
+		return err
+	}
+	plan, last, err := s.reservePolls(ctx, ids, claims.keys()...)
+	if err != nil {
+		return err
+	}
+	var loader identity.Loader = s.Tx
+	if plan != nil {
+		loader = plan
+	}
+	for _, id := range ids {
 		p := s.devices[id]
 		if p.answered.IsZero() {
 			continue
 		}
-		if err := s.enroll(ctx, p); err != nil {
+		if err := s.enroll(ctx, p, loader, claims != nil); err != nil {
 			return err
+		}
+		if p == last && claims == nil {
+			if err := plan.Check(); err != nil {
+				return err
+			}
+			loader = s.Tx
 		}
 		if err := s.storeState(ctx, p); err != nil {
 			return err
@@ -1397,21 +1458,30 @@ func (s *switches) settle(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := claimAddresses(ctx, s.Tx, s.org, s.evidence.batch.Now); err != nil {
+	if claims != nil {
+		if err := claims.write(ctx, s); err != nil {
+			return err
+		}
+		if err := plan.Check(claims.assign.keys...); err != nil {
+			return err
+		}
+	} else if err := claimAddresses(ctx, s.Tx, s.org, s.evidence.batch.Now); err != nil {
 		return err
 	}
 	return s.sayWhereTheyAre(ctx)
 }
 
-// enroll gives a device its place in the inventory. The first time, that takes its interfaces and
+// canEnroll says when to give a device its place in the inventory. The first time, that takes its interfaces and
 // its addresses: it may be there already, as whoever has one of their MACs. If its addresses can't be
 // read, the second look at its interfaces has to do.
-func (s *switches) enroll(ctx context.Context, p *polled) error {
-	if p.Device == "" && (p.ports == nil || p.readAt["addresses_at"].IsZero() && !p.again) {
+func (p *polled) canEnroll() bool {
+	// A first look can be a device already read at another address.
+	return p.Device != "" || !p.FirstLook && p.ports != nil && (!p.readAt["addresses_at"].IsZero() || p.again)
+}
+
+func (s *switches) enroll(ctx context.Context, p *polled, loader identity.Loader, claimsPlanned bool) error {
+	if !p.canEnroll() {
 		return nil
-	}
-	if p.Device == "" && p.FirstLook {
-		return nil // it can be one that's read at another address, and a second device would stay in the inventory
 	}
 	poll := identity.Poll{
 		Address: identity.AddrKey{Space: identity.SpaceID(p.Space), IP: p.Address}, Org: identity.OrgID(s.org), Device: identity.DeviceID(p.Device), MACs: p.macs,
@@ -1421,13 +1491,18 @@ func (s *switches) enroll(ctx context.Context, p *polled) error {
 	if err != nil {
 		return err
 	}
-	st, err := s.engine.LoadPoll(ctx, s.Tx, poll)
+	st, err := s.engine.LoadPoll(ctx, loader, poll)
 	if err != nil {
 		return err
 	}
 	device, ch, err := s.engine.ApplyPoll(st, poll, s.evidence.batch.Now)
 	if err != nil {
 		return err
+	}
+	// A concurrent merge or split can change another device as well.
+	// Replan before letGo could touch an unreserved address.
+	if claimsPlanned && (string(device) != p.Device || len(ch.Devices) > 1) {
+		return identity.ErrBindingsChanged
 	}
 	if err := s.Write(ctx, ch); err != nil {
 		return err

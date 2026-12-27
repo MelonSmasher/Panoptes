@@ -427,7 +427,7 @@ func TestALongListAndTheRules(t *testing.T) {
 
 // The most that there can be, and nothing that anybody has to wait for.
 func TestLargeLists(t *testing.T) {
-	t.Parallel()
+	// Run this timed test separately from the other tests in this package.
 	var configuration, list strings.Builder
 	configuration.WriteString("community: [")
 	for i := range maxCredentials {
@@ -635,7 +635,7 @@ func TestFiles(t *testing.T) {
 }
 
 func TestHostileConfig(t *testing.T) {
-	t.Parallel()
+	// Run this timed test separately from the other tests in this package.
 	var laughs, groups strings.Builder
 	laughs.WriteString("a0: &a0 [x,x,x,x,x,x,x,x,x,x]\n")
 	groups.WriteString("community: a\ndiscover_no: 'group:g0'\nhost_groups:\n")

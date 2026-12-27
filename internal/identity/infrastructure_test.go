@@ -1618,3 +1618,25 @@ func TestAPolledDeviceThatNobodyAsks(t *testing.T) {
 		l.want("who has it after that", l.holder(ip1).Device, l.device(macA).ID)
 	})
 }
+
+func TestPollOwnerMACsKeepsTheFirstAnswer(t *testing.T) {
+	t.Parallel()
+	a, b, c := mac(macA), mac(macB), mac(macC)
+	// The interface list may share storage with another slice.
+	list := []identity.MAC{c, b}
+	p := identity.Poll{MACs: list[:1], Seen: map[identity.MAC]identity.Seen{
+		b: {Answering: at(4)},
+		a: {Answering: at(4)},
+	}}
+	if got := p.OwnerMACs(); !slices.Equal(got, []identity.MAC{c, a}) || list[1] != b {
+		t.Fatalf("owners %v, backing slice %v", got, list)
+	}
+	p.Seen[b] = identity.Seen{Answering: at(3)}
+	if got := p.OwnerMACs(); !slices.Equal(got, []identity.MAC{c, b}) {
+		t.Fatalf("owners with an earlier answer: %v", got)
+	}
+	p.Seen = nil
+	if got := p.OwnerMACs(); !slices.Equal(got, []identity.MAC{c}) {
+		t.Fatalf("owners without an answer: %v", got)
+	}
+}

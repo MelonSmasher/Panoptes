@@ -248,16 +248,23 @@ type pollPlanner interface {
 	PlanPollOwners(ctx context.Context, org OrgID, macs []MAC) ([]DeviceID, error)
 }
 
+// OwnerMACs lists the MACs whose owners LoadPoll needs. The MAC that
+// answered may belong to an older reading of the interfaces.
+func (p Poll) OwnerMACs() []MAC {
+	macs := p.MACs
+	if answers := p.answers(); !answers.IsZero() {
+		macs = append(slices.Clone(macs), answers)
+	}
+	return macs
+}
+
 // LoadPoll reads what ApplyPoll needs.
 func (e *Engine) LoadPoll(ctx context.Context, l Loader, p Poll) (*State, error) {
 	var ids []DeviceID
 	if p.Device != "" {
 		ids = append(ids, p.Device)
 	}
-	macs := p.MACs
-	if answers := p.answers(); !answers.IsZero() {
-		macs = append(slices.Clone(macs), answers)
-	}
+	macs := p.OwnerMACs()
 	if plan, ok := l.(pollPlanner); ok && len(macs) > 0 {
 		owners, err := plan.PlanPollOwners(ctx, p.Org, macs)
 		if err != nil {

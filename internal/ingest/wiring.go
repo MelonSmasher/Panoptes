@@ -1443,7 +1443,7 @@ func (s *switches) loadCarried(ctx context.Context, index map[string]int, switch
 			read = append(read, device)
 		}
 	}
-	runs, err := s.loadRuns(ctx, `r.infrastructure_device_id = ANY($2) AND r.mac IN (SELECT mac FROM infrastructure_interfaces i WHERE org_id = $1 AND mac IS NOT NULL AND NOT `+notItsOwn+`)`, read)
+	runs, err := s.carriedRuns(ctx, read)
 	if err != nil {
 		return err
 	}
@@ -1480,6 +1480,17 @@ func (s *switches) loadCarried(ctx context.Context, index map[string]int, switch
 		switches[index[device]].Carries = is
 	}
 	return nil
+}
+
+// Keep the interface MACs out of the join between runs and devices. With
+// a large batch Postgres can otherwise pair every MAC with every device,
+// reading the same MAC's entire history once per device.
+func (s *switches) carriedRuns(ctx context.Context, read []string) ([]topology.Run, error) {
+	if len(read) == 0 {
+		return nil, nil
+	}
+	return s.loadRuns(ctx, `r.infrastructure_device_id = ANY($2) AND r.mac = ANY(ARRAY(
+		SELECT DISTINCT mac FROM infrastructure_interfaces i WHERE org_id = $1 AND mac IS NOT NULL AND NOT `+notItsOwn+`))`, read)
 }
 
 // loadRuns returns the forwarding runs that a condition selects. $1 is the organization.

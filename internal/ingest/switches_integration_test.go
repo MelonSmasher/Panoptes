@@ -813,3 +813,49 @@ func TestIntegrationEntriesLastUntilTheirOwnReading(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Each run counts once, even if two interfaces list the same MAC. A MAC
+// owned by another device is excluded, but an unassigned one still counts.
+func TestIntegrationCarriedRuns(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	i := w.ingest(t, Config{})
+	w.exec(t, `INSERT INTO devices (org_id,device_id,version,kind,status,status_at,randomized,site_id,first_seen,last_seen,indexed_last_seen)
+		VALUES ('acme','switch',1,'infrastructure','active',$1,false,'hq',$1,$1,$1), ('acme','other',1,'mac','active',$1,false,'hq',$1,$1,$1)`, w.at(0))
+	w.exec(t, `INSERT INTO infrastructure_devices (org_id,infrastructure_device_id,name,site_id,address_space_id,address,poller_eye_id,device_id)
+		VALUES ('acme','sw1','Core','hq','lan','192.0.2.250','east',NULL),
+		       ('acme','sw2','Attic','hq','lan','192.0.2.251','east','switch'),
+		       ('acme','sw3','Old','hq','lan','192.0.2.252','east',NULL)`)
+	w.exec(t, `UPDATE infrastructure_devices SET displaced_at=$1 WHERE org_id='acme' AND infrastructure_device_id='sw3'`, w.at(1))
+	w.exec(t, `INSERT INTO infrastructure_interfaces (org_id,infrastructure_device_id,name,if_index,if_type,physical,mac)
+		VALUES ('acme','sw2','p1',1,6,true,$1), ('acme','sw2','p2',2,6,true,$1),
+		       ('acme','sw2','p3',3,6,true,$2), ('acme','sw2','p4',4,6,true,$3), ('acme','sw2','p5',5,6,true,NULL)`, macA, macB, macC)
+	w.exec(t, `INSERT INTO device_macs (org_id,mac,address_space_id,device_id)
+		VALUES ('acme',$1,'','switch'), ('acme',$1,'lab','other'), ('acme',$2,'','other')`, macA, macC)
+	w.exec(t, `INSERT INTO forwarding_polls (org_id,infrastructure_device_id,context,polled_at,received_at)
+		SELECT 'acme',id,'main',$1,$1 FROM unnest(ARRAY['sw1','sw2','sw3']) id`, w.at(10))
+	w.exec(t, `INSERT INTO forwarding_runs (org_id,infrastructure_device_id,context,mac,vlan,port,first_at,last_at)
+		SELECT 'acme',id,'main',mac,10,'p1',$2,NULL FROM unnest(ARRAY['sw1','sw2','sw3']) id CROSS JOIN unnest($1::macaddr[]) mac`,
+		[]string{macA, macB, macC, macR}, w.at(0))
+	w.exec(t, `INSERT INTO forwarding_runs (org_id,infrastructure_device_id,context,mac,vlan,port,first_at,last_at)
+		VALUES ('acme','sw1','main',$1,10,'p2',$2,$3), ('acme','sw1','unread',$1,20,'p3',$2,NULL)`, macA, w.at(0), w.at(4))
+	if err := i.store.Try(t.Context(), "acme", func(ctx context.Context, tx *inventory.Tx) error {
+		s := newSwitches(tx, "acme", &network{}, i.engine, nil)
+		if list, err := s.carriedRuns(ctx, nil); err != nil || len(list) != 0 {
+			t.Fatalf("empty selection got %v, %v", list, err)
+		}
+		list, err := s.carriedRuns(ctx, []string{"sw1", "sw3", "sw1"})
+		if err != nil {
+			return err
+		}
+		var got []string
+		for _, r := range list {
+			got = append(got, fmt.Sprintf("%s %v %s %v %v", r.Device, r.MAC, r.Port, r.Last.Sub(w.at(0)), r.Current))
+		}
+		slices.Sort(got)
+		sameFacts(t, "carried entries", []string{"sw1 " + macA + " p1 10m0s true", "sw1 " + macA + " p2 4m0s false", "sw1 " + macB + " p1 10m0s true"}, got)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
