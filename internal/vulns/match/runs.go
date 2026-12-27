@@ -12,6 +12,8 @@ type Machine struct {
 	Type string
 	// ModelIsSure says that the model isn't only probable. A probable one can't rule anything out.
 	ModelIsSure bool
+	// Units are the models of a stack, if they aren't all the same. Then Model is empty, and ModelIsSure is about these.
+	Units []string
 }
 
 // Itself is what a device runs itself, for comparing it.
@@ -24,6 +26,10 @@ type Itself struct {
 	Models []string
 	// OnlyNamed says that a CVE only counts if it says which machines it's about.
 	OnlyNamed bool
+	// MaybeModels says that Models are only probable, or not all of them. Then another machine is only a doubt.
+	MaybeModels bool
+	// Stack says that it's all of Models at once, and not one of them.
+	Stack bool
 	// AnyMachine says that it's the same on every machine, whichever a CVE names.
 	AnyMachine bool
 	// Doubt is why nothing about it can be sure, if there's a reason.
@@ -34,7 +40,7 @@ type Itself struct {
 
 // Service is how it's compared.
 func (it Itself) Service() Service {
-	return Service{CPEs: []string{it.CPE}, Models: it.Models, OnlyNamed: it.OnlyNamed, AnyMachine: it.AnyMachine, Doubt: it.Doubt}
+	return Service{CPEs: []string{it.CPE}, Models: it.Models, OnlyNamed: it.OnlyNamed, MaybeModels: it.MaybeModels, Stack: it.Stack, AnyMachine: it.AnyMachine, Doubt: it.Doubt}
 }
 
 // runs are the ways to find out what a device runs itself. The first one that knows counts. Whoever adds one reads its CVEs

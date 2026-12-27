@@ -37,7 +37,11 @@ func TestSystemsRepairedByRelease(t *testing.T) {
 		match.Criterion{Criteria: junos + "21.4:*" + rest}, match.Criterion{Criteria: junos + "15.1x49:d10" + rest})
 	branch := nvd(match.Criterion{Criteria: junos + "*:*" + rest, EndIncluding: "20.3"})
 	release := nvd(match.Criterion{Criteria: junos + "*:*" + rest, StartIncluding: "22.4", EndIncluding: "22.4r3-s1"})
+	// Lines beside the others: all of 25.2, and up to 25.2X100.
+	any252, to252, toX100 := nvd(match.Criterion{Criteria: junos + "25.2:*" + rest}), nvd(match.Criterion{Criteria: junos + "*:*" + rest, StartIncluding: "24.4", EndIncluding: "25.2"}),
+		nvd(match.Criterion{Criteria: junos + "*:*" + rest, StartIncluding: "24.4", EndIncluding: "25.2X100"})
 	before := vendor.Read([]vendor.Statement{{Vendor: "Juniper Networks", Product: "Junos OS", DefaultStatus: "unaffected", Versions: []vendor.Version{{Version: "22.4", LessThan: "22.4R3-S1", Status: "affected"}}}})
+	fixed := vendor.Read([]vendor.Statement{{Vendor: "Juniper Networks", Product: "Junos OS", Versions: []vendor.Version{{Version: "21.4", LessThan: "21.4R3-8S", Status: "affected"}, {Version: "21.4R3-S5", Status: "unaffected"}}}})
 	ofEOS := nvd(match.Criterion{Criteria: eos + "*:*" + rest, StartIncluding: "4.23", EndIncluding: "4.23.9"}, match.Criterion{Criteria: eos + "*:*" + rest, StartIncluding: "4.26.0", EndExcluding: "4.26.10m"},
 		match.Criterion{Criteria: eos + "4.21.0f:*" + rest})
 	firewall := func(version string) match.Machine {
@@ -81,6 +85,17 @@ func TestSystemsRepairedByRelease(t *testing.T) {
 		{juniper("22.4R3"), "Junos OS", nil, before, true},
 		{juniper("22.4R3.25"), "Junos OS", nil, before, true},
 		{juniper("22.4R3-S1.5"), "Junos OS", nil, before, false},
+		{juniper("25.2X100-D30.2"), "Junos OS", any252, nil, true},
+		{juniper("25.2X100-D30.2"), "Junos OS", to252, nil, true},
+		{juniper("25.2X100-D30.2"), "Junos OS", toX100, nil, true},
+		{juniper("25.2X100-D30-S1.2"), "Junos OS", toX100, nil, true},
+		{juniper("25.2X200-D10"), "Junos OS", toX100, nil, false},
+		{juniper("25.4X300-D30"), "Junos OS", any252, nil, false},
+		{juniper("25.4X300-D30"), "Junos OS", to252, nil, false},
+		// Nobody can read where 21.4 is repaired, but this one is fine, whichever build it is.
+		{juniper("21.4R3-S4.9"), "Junos OS", nil, fixed, true},
+		{juniper("21.4R3-S5.4"), "Junos OS", nil, fixed, false},
+		{juniper("21.4R3-S6.1"), "Junos OS", nil, fixed, true},
 		// The last number is only the build.
 		{juniper("22.4R3-S1.5"), "Junos OS", release, nil, true},
 		{juniper("22.4R3-S2.1"), "Junos OS", release, nil, false},
@@ -113,6 +128,51 @@ func TestSystemsRepairedByRelease(t *testing.T) {
 		{System: "linux", Firmware: "11.1.2-h16"}, {System: "ios", Version: "15.2"}} {
 		if it, ok := match.Runs(m); ok {
 			t.Errorf("%+v is compared as %+v", m, it)
+		}
+	}
+}
+
+// If the NVD names no version, or all of them, and the maker has an exact range, the maker's counts. What only the NVD knows stays.
+func TestTheVaguerOneDoesNotCount(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join("..", "vendor", "testdata", "releases.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records map[string][]vendor.Statement
+	if err := json.Unmarshal(raw, &records); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		m         match.Machine
+		cve, name string
+	}{
+		{match.Machine{System: "pan-os", Firmware: "11.1.4-h6"}, "CVE-2024-3393", "paloaltonetworks:pan-os"},
+		{match.Machine{System: "junos", Version: "23.2R1.14"}, "CVE-2024-30395", "juniper:junos"},
+		{match.Machine{System: "junos", Version: "23.2R1-S1.5-EVO"}, "CVE-2024-30395", "juniper:junos_os_evolved"},
+		{match.Machine{System: "eos", Version: "4.33.1F"}, "CVE-2025-1260", "arista:eos"},
+	} {
+		it, ok := match.Runs(tt.m)
+		if !ok {
+			t.Fatalf("%+v runs nothing", tt.m)
+		}
+		s := match.New(it.Service())
+		by := vendor.Read(records[tt.cve])
+		for which, want := range map[string][]match.Caveat{"-:*:*:*:*:*:*:*": nil, "*:*:*:*:*:*:*:*": nil, "*:*:*:*:fips:*:*:*": {match.Edition}} {
+			nvd := []match.Configuration{{Nodes: []match.Node{{Operator: "OR", Criteria: []match.Criterion{{Vulnerable: true, Criteria: "cpe:2.3:o:" + tt.name + ":" + which}}}}}}
+			m, ok := s.Weigh(nvd, by)
+			if !ok || m.Source != match.Both || m.Confidence != match.Possible {
+				t.Errorf("%s %s with %s: %t, %+v", it.Product, it.Version, which, ok, m)
+			}
+			var more []match.Caveat
+			for _, c := range m.Caveats {
+				if c == match.Edition || c != match.Conditional && len(want) == 0 {
+					more = append(more, c)
+				}
+			}
+			if !slices.Equal(more, want) {
+				t.Errorf("%s %s with %s: the doubts are %v", it.Product, it.Version, which, m.Caveats)
+			}
 		}
 	}
 }

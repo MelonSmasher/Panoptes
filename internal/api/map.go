@@ -72,6 +72,10 @@ type mapTalker struct {
 	protocol     string
 	// remote is the polled device that it is, and remotePort that one's interface, as far as known.
 	remote, remotePort string
+	// known is the device that it is by an address that it announces, if nobody polls it and its MAC address isn't in the inventory.
+	known *apiv1.Named
+	// medClass is what it says over LLDP-MED that it is, or 0.
+	medClass uint32
 	neighbor
 	first   time.Time
 	current bool
@@ -96,6 +100,8 @@ type mapInput struct {
 	vlans   map[string]map[int]string // names, by device
 	// inventory has the devices of MAC addresses, each in an address space.
 	inventory map[mapMAC]*apiv1.Named
+	// placed are strangers that are a device of this site, though only others hear them. See foundAt.
+	placed map[string]*apiv1.Named
 	// everywhere says that this isn't about one site, but about all that are in here.
 	everywhere bool
 }
@@ -282,9 +288,7 @@ func (m *mapMaker) hear() {
 		from := m.from(&t)
 		to := "d-" + t.remote
 		if t.remote == "" || m.devices[to] == nil {
-			if m.here[from] {
-				strangers = append(strangers, t)
-			}
+			strangers = append(strangers, t)
 			continue
 		}
 		if !m.here[from] && !m.here[to] || from == to {
@@ -363,19 +367,20 @@ func (m *mapMaker) between(t *mapTalker, from string, to place) {
 // strangers makes nodes of the switches, routers and access points that nobody polls, and links to
 // them. Whoever else is heard is only named on the port.
 func (m *mapMaker) strangers(heard []mapTalker) {
-	for _, g := range sameDevices(heard, func(t *mapTalker) []string { return t.keys() }) {
+	for _, g := range m.groups(heard) {
 		best, last := g[0], g[0].lastSeen
-		n := &apiv1.TopologyNode{Stale: true}
+		n := &apiv1.TopologyNode{Stale: true, Device: m.deviceOf(g)}
 		var keys []string
 		for _, t := range g {
-			keys = append(keys, t.keys()...)
+			if m.ours(&t) {
+				keys = append(keys, t.keys()...) // whoever else hears it, it stays the same node
+			}
 			if t.lastSeen.After(last) {
 				last = t.lastSeen
 			}
 			n.Name, n.Description = or(n.GetName(), t.name), or(n.GetDescription(), t.says)
 			if n.GetMac() == "" && t.mac != nil {
 				n.Mac = t.mac.String()
-				n.Device = m.in.inventory[mapMAC{t.space, n.GetMac()}]
 			}
 			n.Capabilities = append(n.Capabilities, t.capabilities...)
 			for _, ip := range t.addresses {

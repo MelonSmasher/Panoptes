@@ -272,6 +272,8 @@ func quietly(ev *eventsv1.Event) string {
 		return alert.NewRules
 	case eventsv1.QuietReason_QUIET_REASON_OTHER_SITE:
 		return alert.OtherSite
+	case eventsv1.QuietReason_QUIET_REASON_ONLY_POSSIBLE:
+		return alert.OnlyPossible
 	}
 	return alert.Baseline
 }

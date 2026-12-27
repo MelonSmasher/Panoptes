@@ -41,6 +41,8 @@ func TestMay(t *testing.T) {
 		"excluded, though somebody has added it":     {with(byHand(), func(a *Asked) { a.Excluded = true }), Excluded},
 		"somebody has deleted it":                    {with(found(), func(a *Asked) { a.Deleted, a.Pressed, a.Proven = true, true, true }), Deleted},
 		"somebody has added it by hand since":        {with(byHand(), func(a *Asked) { a.Deleted = true }), Yes},
+		"its login is from before the backup":        {with(found(), func(a *Asked) { a.OldLogin, a.Proven = true, true }), OldLogin},
+		"the same login, for one that was added":     {with(byHand(), func(a *Asked) { a.OldLogin = true }), OldLogin},
 		"an eye's own address":                       {with(found(), func(a *Asked) { a.OurOwn = true }), OurOwn},
 		"a virtual gateway's":                        {with(found(), func(a *Asked) { a.Virtual = true }), Virtual},
 		"nobody knows who's there":                   {with(found(), func(a *Asked) { a.Unsettled = true }), Unsettled},
@@ -129,7 +131,7 @@ func TestNever(t *testing.T) {
 		if !is() {
 			a.Unreachable = "it can't"
 		}
-		a.Restored = r.IntN(16) == 0
+		a.Restored, a.OldLogin = r.IntN(16) == 0, r.IntN(16) == 0
 		got := May(a)
 		seen[got] = true
 		named := a.Network != nil && a.Network.HasLogin && a.Network.HasEye
@@ -137,6 +139,7 @@ func TestNever(t *testing.T) {
 			"it goes to an address that's excluded, ours or virtual":                   a.Excluded || !a.ByHand && (a.Virtual || (a.OurOwn || a.Unsettled) && (!a.Proven || a.Login != V3)),
 			"an eye has it that nobody has let in, or that can't get there":            !a.EyeLetIn || a.Unreachable != "",
 			"it goes where it went before a backup was restored":                       a.Restored,
+			"an old one goes to whoever has the address by now":                        a.OldLogin,
 			"it goes where nobody has said that it may":                                !a.ByHand && !named,
 			"it goes to what was only found where somebody has the network left alone": a.LeftAlone && !a.ByHand,
 			"a community string goes out without anybody having said so":               a.Login == V2C && !a.ByHand && !a.Pressed,
@@ -155,7 +158,7 @@ func TestNever(t *testing.T) {
 			}
 		}
 		for i, worse := range []func(*Asked){
-			func(a *Asked) { a.EyeLetIn = false }, func(a *Asked) { a.Restored = true }, func(a *Asked) { a.Unreachable = "x" }, func(a *Asked) { a.Excluded = true }, func(a *Asked) { a.ExcludedOther = true }, func(a *Asked) { a.Deleted = true }, func(a *Asked) { a.OurOwn = true },
+			func(a *Asked) { a.EyeLetIn = false }, func(a *Asked) { a.Restored = true }, func(a *Asked) { a.OldLogin = true }, func(a *Asked) { a.Unreachable = "x" }, func(a *Asked) { a.Excluded = true }, func(a *Asked) { a.ExcludedOther = true }, func(a *Asked) { a.Deleted = true }, func(a *Asked) { a.OurOwn = true },
 			func(a *Asked) { a.Virtual = true }, func(a *Asked) { a.Contested = true }, func(a *Asked) { a.ContestedSilent = true }, func(a *Asked) { a.ApprovedPair = false }, func(a *Asked) { a.NoApprovedMAC = true }, func(a *Asked) { a.OtherMAC = true }, func(a *Asked) { a.NotSeenNow = true }, func(a *Asked) { a.Unsettled = true }, func(a *Asked) { a.TookV3 = true },
 			func(a *Asked) { a.ByHand = false }, func(a *Asked) { a.Network = nil }, func(a *Asked) { a.EyeSaysWhere = false }, func(a *Asked) { a.Marked = false },
 			func(a *Asked) { a.Pressed = false }, func(a *Asked) { a.Proven = false }, func(a *Asked) { a.AddressOver = true }, func(a *Asked) { a.OtherHardware = true }, func(a *Asked) { a.NoGear = true }, func(a *Asked) { a.LeftAlone = true },

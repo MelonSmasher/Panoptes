@@ -552,7 +552,8 @@ type TopologyNode struct {
 	Polled bool `protobuf:"varint,4,opt,name=polled,proto3" json:"polled,omitempty"`
 	// Its page in the inventory. Unset if it's not known which device it is.
 	Device *Named `protobuf:"bytes,5,opt,name=device,proto3" json:"device,omitempty"`
-	// Set if it's at another site, and only here because of a link. Then it has no ports.
+	// Set if it's at another site, and only here because of a link. Then it has no ports. The link can be to a switch that
+	// nobody polls and that both sites hear. That one is at neither, and has none of this.
 	OtherSite *Named `protobuf:"bytes,6,opt,name=other_site,json=otherSite,proto3" json:"other_site,omitempty"`
 	// When it last answered, or was last heard from.
 	LastSeenAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`

@@ -80,6 +80,8 @@ enum EventReason {
   EVENT_REASON_ONLY_SIGNED_IN = 7;
   // A web server answers to another name than the one that it was asked by before.
   EVENT_REASON_OTHER_SITE = 8;
+  // Attackers use a vulnerability that the device may have.
+  EVENT_REASON_ONLY_POSSIBLE = 9;
 }
 
 message Event {

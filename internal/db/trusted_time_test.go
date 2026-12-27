@@ -87,6 +87,7 @@ var byTheClockAlone = map[string]string{
 	"internal/ingest/looks.go engine_looks":                     "which addresses an eye has just asked at once. The list is made again every minute",
 
 	// Only observations are compared to each other.
+	"internal/ingest/keepaway/kinds.go infrastructure_devices":      "whether a switch has got another login since a backup. That compares two times that are written down, and the switch stays",
 	"internal/enroll/silence/silence.go infrastructure_silent_days": "a sign of the device ends its silence. Only the times of the observations are compared",
 	"internal/ingest/nps/store.go signin_waiting":                   "of two refused tries on one device that nobody knows, the newer one waits",
 	"internal/ingest/poll.go port_states":                           "a returning port always gives up its saved role. The time between two readings decides whether to restore it",

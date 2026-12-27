@@ -447,6 +447,9 @@ func TestIntegrationSupportOfServersAfterAnUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.want("who's written again", w.lines(`SELECT device_id, rematch, reindex, baseline FROM vuln_queue`), "server false true false")
+	if _, err := p.Up(w.ctx); err != nil { // the engine is today's, and needs what came later
+		t.Fatal(err)
+	}
 	w.want("nobody hears of it", w.drain())
 }
 

@@ -23,7 +23,6 @@ export function SignIn() {
   return (
     <Section
       title="Signing in"
-      intro="How people sign in, besides with a password of their own here."
     >
       <Loaded query={partQuery(useSettingsApi(), "signIn")} what="the ways to sign in">
         {({ fromFiles, ...all }) => {

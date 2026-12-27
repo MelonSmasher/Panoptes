@@ -62,6 +62,7 @@ func (r Reason) Because(a About) string {
 		V2CWaits:        "SNMPv2c isn't encrypted, so somebody has to say that it may be read",
 		ExcludedOther:   "another of its addresses is excluded, and that means the whole device",
 		Deleted:         "it looks like one that somebody has deleted",
+		OldLogin:        "its login has changed since the backup that was restored",
 	}[r]
 }
 
@@ -172,6 +173,8 @@ func (r Reason) help(a About) string {
 		return "take the exclusion back " + exclusions + ", or have it read at " + at + " all the same " + gear
 	case Deleted:
 		return "have it read after all " + gear
+	case OldLogin:
+		return "enter its login again " + device
 	}
 	return ""
 }

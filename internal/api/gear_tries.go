@@ -1338,7 +1338,7 @@ func (t *tender) move(ctx context.Context, a answeredTry, k *knownGear) error {
 		return err
 	}
 	if err := t.exec(ctx, "noting how a device is read", `UPDATE infrastructure_snmp SET port = $3, credentials = $4, login_copy = $4, login_id = $5, version = $6, username = $7, auth_protocol = $8, priv_protocol = $9,
-		login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL, next_withheld = NULL, -- this one has just worked
+		login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL, next_withheld = NULL, login_outdated = false, -- this one has just worked
 		engine_id = $10, contest_held_at = NULL, approved_macs = CASE WHEN $11 THEN approved_macs ELSE '{}' END, own_macs = CASE WHEN $11 THEN own_macs ELSE '{}' END
 		WHERE org_id = $1 AND infrastructure_device_id = $2`, k.ID, mayuse.Port, sealed, a.login, x.version, x.username, x.auth, x.priv, a.engine, k.At == a.At && k.Space == a.Space); err != nil {
 		return err

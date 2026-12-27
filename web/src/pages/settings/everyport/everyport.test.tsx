@@ -72,6 +72,9 @@ test("who's left out, why, and a range that somebody leaves out", async () => {
   expect(text).toMatch(/1 device that no scan gets through.*relay-shed/);
   const ranges = screen.getByRole("region", { name: "Your ranges" });
   const entry = () => within(ranges).getAllByRole("heading", { name: "192.0.2.0/24" })[0]!.closest("li")!;
+  // The address space only tells two apart that have the same addresses.
+  expect(entry().textContent).toContain("address space");
+  expect(within(ranges).getByRole("heading", { name: "198.51.100.0/24" }).closest("li")!.textContent).not.toContain("address space");
   expect(entry().textContent).toContain("Takes part.");
   await user.click(within(entry()).getByRole("button", { name: /^Leave it out/ }));
   await waitFor(() => expect(entry().textContent).toContain("Somebody has left it out."));

@@ -25,6 +25,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
+	"github.com/melonsmasher/panoptes/internal/ingest/keepaway"
 	"github.com/melonsmasher/panoptes/internal/natsauth"
 	"github.com/melonsmasher/panoptes/internal/relay"
 	"github.com/melonsmasher/panoptes/internal/roles"
@@ -808,6 +809,52 @@ func judgeBackups(last *time.Time, since, now time.Time) Finding {
 		return Finding{Warning, about, "the last one was made " + ago(now.Sub(*last)) + " ago", todo}
 	}
 	return good(about, "the last one was made %s ago", ago(now.Sub(*last)))
+}
+
+// kept says whether what keeps eyes and workers away from something is written down outside of the database. Without that, a restore loses what's newer
+// than the backup.
+func kept(ctx context.Context, p *patient) (found []Finding) {
+	dir := p.settings.String("DELETIONS_DIR", "")
+	if dir == "" {
+		return nil
+	}
+	rows, _ := p.pool.Query(ctx, `SELECT org_id, created_at FROM organizations ORDER BY 1`)
+	var org string
+	var since time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&org, &since}, func() error {
+		f := keepaway.File{Dir: dir}
+		last, err := f.Checked(org)
+		damaged, derr := f.Damaged(org)
+		found = append(found, judgeKept(last, damaged, errors.Join(err, derr), since, p.now))
+		return nil
+	}); err != nil {
+		return nil // the database has a finding of its own
+	}
+	return found
+}
+
+func judgeKept(last, damaged time.Time, err error, since, now time.Time) Finding {
+	const (
+		about = "exclusions"
+		// Ingest looks every few minutes.
+		most = 20 * time.Minute
+		// A file was put aside then, because nobody could make sense of it. That's worth knowing for a while.
+		worth = 7 * 24 * time.Hour
+	)
+	todo := "The volume deletions may be full or away. This says what's wrong: " + logs("panoptes")
+	switch {
+	case err != nil:
+		return Finding{Warning, about, "a restore would lose the newest ones: " + err.Error(), todo}
+	case last.IsZero() && now.Sub(since) < most:
+		return good(about, "they aren't written down for a restore yet")
+	case last.IsZero():
+		return Finding{Warning, about, "a restore would lose the newest ones, because they were never written down outside of the database", todo}
+	case now.Sub(last) > most:
+		return Finding{Warning, about, "a restore would lose those of the last " + ago(now.Sub(last)) + ", because they aren't written down outside of the database", todo}
+	case !damaged.IsZero() && now.Sub(damaged) < worth:
+		return Finding{Warning, about, "the file that a restore takes the newest ones from was damaged " + ago(now.Sub(damaged)) + " ago, and is written anew", "See whether the disk with the volume deletions is all right."}
+	}
+	return good(about, "written down for a restore %s ago", ago(now.Sub(last)))
 }
 
 // asked is a directory that people sign in with, and how asking it goes.

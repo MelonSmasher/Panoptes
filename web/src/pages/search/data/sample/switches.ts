@@ -181,7 +181,13 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
         topologyChanged: ago(4 * day),
         multipleTrees: false,
       },
-      vlans: [{ id: 10, name: "clients" }, { id: 30, name: "warehouse" }, { id: 50, name: "guests" }],
+      vlans: [
+        { id: 10, name: "clients", addresses: plan.site === "Office" ? [{ address: "192.0.2.1/24", down: false }] : [] },
+        { id: 30, name: "warehouse", addresses: plan.site === "Office" ? [] : [{ address: "198.51.100.1/28", down: false }] },
+        { id: 50, name: "guests", addresses: plan.site === "Office" ? [{ address: "203.0.113.1/25", down: true }] : [] },
+        // Each has a cable of its own to somebody else, and the same number for it.
+        plan.site === "Office" ? { id: 4001, name: "xlink", addresses: [{ address: "198.51.100.18/29", down: false }] } : { id: 4001, name: "dock-link", addresses: [{ address: "203.0.113.250/30", down: false }] },
+      ],
       powerUnits: Array.from({ length: Math.ceil(plan.ports / 48) }, (_, i) => ({ unit: i + 1, used: 210 - i * 130, capacity: 740 })),
       ports: [...all, link, port(uplink(plan.ports).replace(/.$/, (n) => (n === "1" ? "2" : "1"))), port(`Vlan${plan.vlan}`, { physical: false, status: "up", role: undefined })],
     });

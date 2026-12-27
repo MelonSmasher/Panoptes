@@ -22,6 +22,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 var now = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
@@ -674,4 +676,34 @@ func TestConfig(t *testing.T) {
 			t.Errorf("Looks(%q) = %v", state, !want)
 		}
 	}
+}
+
+func FuzzSignonInputs(f *testing.F) {
+	f.Add("alice@example.com", "true", strings.Repeat("A", 43))
+	f.Add("bad\x00\x1b[31m\xffname", `"true"`, "not-a-state")
+	f.Add(strings.Repeat("x", 500), "false", "")
+	f.Fuzz(func(t *testing.T, text, rawBool, state string) {
+		if len(text) > 16<<10 || len(rawBool) > 4096 || len(state) > 4096 {
+			return
+		}
+		got := line(text, maxName)
+		if !fits(got, maxName) {
+			t.Fatalf("line(%q) = %q fails fits", text, got)
+		}
+		if line(got, maxName) != got {
+			t.Fatalf("line not idempotent: %q -> %q", got, line(got, maxName))
+		}
+		if !utf8.ValidString(got) || strings.ContainsFunc(got, unicode.IsControl) {
+			t.Fatalf("unclean line: %q", got)
+		}
+		var y1, y2 yesOrNo
+		e1 := json.Unmarshal([]byte(rawBool), &y1)
+		e2 := json.Unmarshal([]byte(rawBool), &y2)
+		if (e1 == nil) != (e2 == nil) || y1 != y2 {
+			t.Fatalf("nondeterministic yesOrNo: (%v,%v) vs (%v,%v)", y1, e1, y2, e2)
+		}
+		if first, second := Looks(state), Looks(state); first != second {
+			t.Fatalf("nondeterministic Looks(%q)", state)
+		}
+	})
 }

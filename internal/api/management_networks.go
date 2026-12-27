@@ -196,9 +196,11 @@ func (m *managementNetwork) save(ctx context.Context, tx pgx.Tx, orgID, id strin
 			-- If a login can go somewhere new, and it's one that waits for a press, somebody has to look at the list again before
 			-- anything new is read. That holds for what somebody has pressed for before, too.
 			ON CONFLICT (org_id, management_network_id) DO UPDATE SET address_space_id = EXCLUDED.address_space_id, cidr = EXCLUDED.cidr, site_id = EXCLUDED.site_id, v2c_by_itself = false, sends_v2c = $8,
-				v2c_sent_by_itself_since = CASE WHEN $8 THEN coalesce(management_networks.v2c_sent_by_itself_since, $7::timestamptz) END,
+				-- What a restore has marked as old only counts for as long as the network has it.
+				outdated_logins = ARRAY(SELECT o FROM unnest(management_networks.outdated_logins) o WHERE o = ANY ($9::text[])), outdated_eyes = ARRAY(SELECT o FROM unnest(management_networks.outdated_eyes) o WHERE o = ANY ($10::text[])),
+				v2c_sent_by_itself_since = CASE WHEN $8 AND NOT (management_networks.outdated_logins && $9 OR management_networks.outdated_eyes && $10) THEN coalesce(management_networks.v2c_sent_by_itself_since, $7::timestamptz) END,
 				reads_since = CASE WHEN $6 AND NOT management_networks.goes_on THEN NULL ELSE management_networks.reads_since END, widened_at = CASE WHEN $6 THEN $7::timestamptz ELSE management_networks.widened_at END`,
-			[]any{orgID, id, m.space, m.cidr, m.site, opens, now, m.sendsV2C}},
+			[]any{orgID, id, m.space, m.cidr, m.site, opens, now, m.sendsV2C, m.logins, m.eyes}},
 		{`DELETE FROM management_network_logins WHERE org_id = $1 AND management_network_id = $2`, []any{orgID, id}},
 		{`INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) SELECT $1, $2, l.id, l.n - 1 FROM unnest($3::text[]) WITH ORDINALITY AS l (id, n)`, []any{orgID, id, m.logins}},
 		{`DELETE FROM management_network_eyes WHERE org_id = $1 AND management_network_id = $2`, []any{orgID, id}},
@@ -216,7 +218,7 @@ func listManagementNetworks(ctx context.Context, q db.Querier, orgID, id string)
 	rows, _ := q.Query(ctx, `
 		WITH all_logins AS (SELECT * FROM management_network_logins UNION ALL SELECT * FROM paused_network_logins),
              all_eyes AS (SELECT * FROM management_network_eyes UNION ALL SELECT * FROM paused_network_eyes)
-        SELECT m.management_network_id, m.cidr, a.address_space_id, a.name, s.site_id, s.name, m.asks, m.created_at, m.reads_since, m.asked_once_a_day, m.v2c_sent_by_itself_since IS NOT NULL, m.left_alone_at, m.goes_on, m.sends_v2c,
+        SELECT m.management_network_id, m.cidr, a.address_space_id, a.name, s.site_id, s.name, m.asks, m.created_at, m.reads_since, m.asked_once_a_day, m.v2c_sent_by_itself_since IS NOT NULL, m.left_alone_at, m.goes_on AND m.outdated = '', m.sends_v2c, m.outdated,
 			ARRAY(SELECT d.infrastructure_device_id FROM infrastructure_devices d WHERE m.by_itself AND `+setUpIn("m")+` ORDER BY lower(d.name), d.infrastructure_device_id),
 			ARRAY(SELECT d.name FROM infrastructure_devices d WHERE m.by_itself AND `+setUpIn("m")+` ORDER BY lower(d.name), d.infrastructure_device_id),
 			ARRAY(SELECT l.login_id FROM all_logins l WHERE l.org_id = $1 AND l.management_network_id = m.management_network_id ORDER BY l.place),
@@ -232,8 +234,9 @@ func listManagementNetworks(ctx context.Context, q db.Querier, orgID, id string)
 		var created time.Time
 		var reads *time.Time
 		var alone *time.Time
+		var outdated string
 		var logins, eyes, reasons, names []string
-		if err := row.Scan(&m.ManagementNetworkId, &cidr, &m.AddressSpace.Id, &m.AddressSpace.Name, &m.Site.Id, &m.Site.Name, &m.Asks, &created, &reads, &m.AskedOnceADay, &set.ReadV2CByItself, &alone, &m.GoesOn, &m.SendsV2C, &reasons, &names, &set.LoginIds, &logins, &set.EyeIds, &eyes); err != nil {
+		if err := row.Scan(&m.ManagementNetworkId, &cidr, &m.AddressSpace.Id, &m.AddressSpace.Name, &m.Site.Id, &m.Site.Name, &m.Asks, &created, &reads, &m.AskedOnceADay, &set.ReadV2CByItself, &alone, &m.GoesOn, &m.SendsV2C, &outdated, &reasons, &names, &set.LoginIds, &logins, &set.EyeIds, &eyes); err != nil {
 			return nil, err
 		}
 		set.Cidr, set.AddressSpaceId, set.SiteId, m.CreatedAt = cidr.String(), m.GetAddressSpace().GetId(), m.GetSite().GetId(), timestamp(&created)
@@ -242,6 +245,7 @@ func listManagementNetworks(ctx context.Context, q db.Querier, orgID, id string)
 		as.ReadV2CByItself = m.GetSendsV2C()
 		m.Revision = revisionOf(as)
 		m.ReadsByItselfSince, m.LeftAloneAt = timestamp(reads), timestamp(alone)
+		m.Outdated = map[string]apiv1.ManagementNetwork_Outdated{"login": apiv1.ManagementNetwork_OUTDATED_LOGIN, "eye": apiv1.ManagementNetwork_OUTDATED_EYE}[outdated]
 		for i, name := range names {
 			m.Because = append(m.Because, &apiv1.Named{Id: reasons[i], Name: name})
 		}
@@ -341,14 +345,15 @@ func (s infrastructureService) saveManagementNetwork(ctx context.Context, id, re
 		}
 		// Panoptes made it because of gear that's set up by hand, and it goes by that. Whoever edits it makes it one like any other, also if
 		// nothing of that is read any more. Then its login goes to all new gear there.
-		var byItself bool
+		// After a restore, it can also have a login from before the backup, or an eye that was replaced since. Whoever saves it means these.
+		var byItself, outdated bool
 		if !isNew {
-			if err := tx.QueryRow(ctx, `UPDATE management_networks m SET by_itself = false FROM management_networks o WHERE m.org_id = $1 AND m.management_network_id = $2 AND o.org_id = m.org_id AND o.management_network_id = m.management_network_id RETURNING o.by_itself`, who.orgID, id).Scan(&byItself); err != nil {
+			if err := tx.QueryRow(ctx, `UPDATE management_networks m SET by_itself = false, outdated_logins = '{}', outdated_eyes = '{}' FROM management_networks o WHERE m.org_id = $1 AND m.management_network_id = $2 AND o.org_id = m.org_id AND o.management_network_id = m.management_network_id RETURNING o.by_itself, o.outdated <> ''`, who.orgID, id).Scan(&byItself, &outdated); err != nil {
 				return fmt.Errorf("reading who made a management network: %w", err)
 			}
 		}
 		sends := m.sendsV2C && !old.GetSettings().GetReadV2CByItself()
-		if err := s.asksIf(ctx, m.opens(old) || sends || byItself, openingManagement); err != nil {
+		if err := s.asksIf(ctx, m.opens(old) || sends || byItself || outdated, openingManagement); err != nil {
 			return err
 		}
 		if !isNew {

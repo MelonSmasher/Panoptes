@@ -905,3 +905,56 @@ func TestTheSearchKeepsNobodyWaiting(t *testing.T) {
 		})
 	})
 }
+
+// The eye knows two networks, and one of them is silent. Whoever reads through the other one doesn't wait for the answers that don't come.
+func TestASilentNetworkKeepsNobodyWaiting(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		c := newComputer()
+		c.plug("eth1", 2, at(1, 101))
+		b := newBench(t, c, "", own(), Known{ID: "n2", Interface: "eth1", Gateways: []collect.Neighbor{at(1, 101)}})
+		vpn := netip.MustParseAddr("198.51.100.77")
+		c.change(func() {
+			c.ways[far] = collect.Way{Interface: "eth1", Index: 2, Router: ip(1), Host: true}
+			c.links["tun0"] = &collect.Attachment{Name: "tun0", Index: 7, Ready: true}
+			c.ways[vpn] = collect.Way{Interface: "tun0", Index: 7, Host: true}
+		})
+		b.may("at first", "always-there", vpn, true)
+		b.may("at first", "sw", ip(20), true)
+		b.may("at first", "far", far, true)
+		c.change(func() {
+			c.there["eth0"] = nil
+			c.slow = map[string]time.Duration{"eth0": 1200 * time.Millisecond}
+			c.through = nil
+		})
+		// waits reads again and again for three minutes, and returns each time that it took longer than it may.
+		waits := func(what, device string, to netip.Addr) (long []time.Duration) {
+			for end := time.Now().Add(3 * time.Minute); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+				began := time.Now()
+				b.may(what, device, to, true)
+				if took := time.Since(began); took > 100*time.Millisecond {
+					long = append(long, took)
+				}
+			}
+			return long
+		}
+		var other, through []time.Duration
+		var readers sync.WaitGroup
+		readers.Go(func() { other = waits("through the other network", "far", far) })
+		readers.Go(func() { through = waits("through a VPN", "always-there", vpn) })
+		readers.Wait()
+		if len(other) > 0 {
+			t.Errorf("whoever reads through the other network has waited for %v", other)
+		}
+		// Nothing is known of the VPN, so the eye has to find out once that nobody answers at home, and that no strangers do.
+		if len(through) > 1 {
+			t.Errorf("whoever reads through the VPN has waited for %v, want once at most", through)
+		}
+		c.change(func() {
+			if c.through["eth0"] < 5 {
+				t.Errorf("it asked through the silent one only %d times", c.through["eth0"])
+			}
+		})
+		b.may("through the silent one", "sw", ip(20), false)
+	})
+}

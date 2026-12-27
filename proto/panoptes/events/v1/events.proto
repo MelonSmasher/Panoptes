@@ -28,6 +28,8 @@ enum QuietReason {
   QUIET_REASON_ONLY_SIGNED_IN = 7;
   // A web server has nothing any more for the name that it was asked by, and answers to another one.
   QUIET_REASON_OTHER_SITE = 8;
+  // Attackers use a vulnerability whose maker names this version, and something else about it is open. It's only possible.
+  QUIET_REASON_ONLY_POSSIBLE = 9;
 }
 
 // Event is something that happened to a device or on a network. It's published on

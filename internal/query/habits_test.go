@@ -3,6 +3,7 @@ package query
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -167,14 +168,107 @@ func TestOldTLSIsNotLookedFor(t *testing.T) {
 	}
 }
 
+// The pages run what's stored as if it had been typed. So it has to be read as an alert reads it, or a number on the home page and the
+// alert for the same search go different ways.
+func TestStoredReadsAsTyped(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"NOT ssh":                                           "not ssh",
+		"port:22 (NOT OR x)":                                "port:22 (not OR x)",
+		"192.0.2.10-31 192.0.2.* -192.0.2.10-31":            `"192.0.2.10-31" "192.0.2.*" -"192.0.2.10-31"`,
+		"'default password'":                                "default password'",
+		"'-ssh -'nas '192.0.2.10":                           `"-ssh" -nas "192.0.2.10"`,
+		"title:'Staff Login'":                               `http.title:"'Staff" Login'`,
+		"title:“Staff Login”":                               `http.title:"“Staff" Login`,
+		"name:'a b' note:x":                                 "name:a b' note:x",
+		"mac:00:00:5e:00:53:1":                              "mac:00005e00531",
+		"x OR -(NOT OR 'a)":                                 "x OR (-(not) -(a))",
+		"-(port:22 NOT)":                                    "-(port:22 not)",
+		"service.text:NOT o'brien boss' -NOT":               "service.text:NOT o'brien boss' -NOT",
+		`"NOT" "'a" tag:"'x y"`:                             `"NOT" "'a" tag:"'x y"`,
+		"port:22 -product:nginx vuln:CVE-2014-0160 a,b <x>": "port:22 -product:nginx vuln:CVE-2014-0160 a,b <x>",
+	} {
+		got := Update(text, 3)
+		if got != want {
+			t.Errorf("%s becomes %s, want %s", text, got, want)
+		}
+		stored, typed := ParseStored(got, lastPhase), Parse(got, Options{Phase: lastPhase})
+		if stored.Err() != nil || typed.Err() != nil || !slices.EqualFunc(stored.Alternatives, typed.Alternatives, sameAlternative) {
+			t.Errorf("%s, as %s, is %s for an alert and %s on a page; %v %v", text, got, stored.Normalized, typed.Normalized, stored.Err(), typed.Err())
+		}
+		// Whoever has typed this since then means it.
+		if again := Update(text, Meaning); again != text {
+			t.Errorf("%s, typed today, becomes %s", text, again)
+		}
+	}
+	// These are the reader's.
+	for text, want := range map[string]string{
+		// Two values become the same.
+		"name:“a,a": "name:a", "name:'a,a b'": "name:a b'", "name:'NOT,not": "name:not", `name:"<a",'<a`: `name:"<a"`,
+		// Only one of them needs quotes.
+		"-(nas OR 192.0.2.10-31)":      `(-(nas) -("192.0.2.10-31"))`,
+		"-(name:nas OR 192.0.2.10-31)": `(-name:nas -("192.0.2.10-31"))`,
+		"-(port:22 nas 192.0.2.10-31)": `-(port:22 nas "192.0.2.10-31")`,
+		"name:nas,'<foo":               `name:nas,"<foo"`,
+		"name:nas,“foo”":               "name:nas,foo",
+		// Quotes go at the end, too.
+		"“nas”": "nas", "-“nas”": "-nas", "a“b": `"a“b"`,
+		"'OR x": `"OR" x`, "'cafe": "cafe", "-(tag:'a OR port:22)": `(-tag:"'a" -(port:22))`,
+		// There's no room for more parentheses.
+		strings.Repeat("(", MaxDepth-1) + "-(NOT OR a)" + strings.Repeat(")", MaxDepth-1): strings.Repeat("(", MaxDepth-1) + "-(NOT OR a)" + strings.Repeat(")", MaxDepth-1),
+	} {
+		got := Update(text, 3)
+		if got != want {
+			t.Errorf("%s becomes %s, want %s", text, got, want)
+		}
+		if q := ParseStored(got, lastPhase); q.Err() != nil {
+			t.Errorf("%s, as %s: %v", text, got, q.Err())
+		}
+	}
+	// These have never found anything, and can't be written so that they don't. They stay as they are.
+	for _, text := range []string{"vuln:log4shell", "ssl.version:TLS1.2", "hostname:192.0.2.1"} {
+		if got := Update(text, 3); got != text {
+			t.Errorf("%s becomes %s", text, got)
+		}
+	}
+}
+
+func sameAlternative(a, b Alternative) bool { return outline(a) == outline(b) }
+
+// Whatever was stored, the pages read it as an alert does afterwards.
+func TestPropertyStoredReadsAsTyped(t *testing.T) {
+	t.Parallel()
+	pieces := []string{"'", "‘", "’", "“", " ", " ", " ", "-", "NOT ", "OR ", "(", ")", ",", "ssh", "a", "192.0.2.1", "192.0.2.1-9", "192.0.2.*", "name:", "tag:", "port:22", "title:", "note:", "version:", "1.18", "”", "NOT,", "cafe", "“nas”"}
+	good := 0
+	property(t, 20_000, func(t *testing.T, r *rand.Rand) {
+		var b strings.Builder
+		for range 1 + r.IntN(9) {
+			b.WriteString(pieces[r.IntN(len(pieces))])
+		}
+		before := ParseStored(b.String(), lastPhase)
+		if before.Err() != nil {
+			return
+		}
+		good++
+		now := Update(before.Normalized, 3)
+		stored, typed := ParseStored(now, lastPhase), Parse(now, Options{Phase: lastPhase})
+		if stored.Err() != nil || typed.Err() != nil || !slices.EqualFunc(stored.Alternatives, typed.Alternatives, sameAlternative) {
+			t.Errorf("%s, as %s, is %s for an alert and %s on a page; %v %v", before.Normalized, now, stored.Normalized, typed.Normalized, stored.Err(), typed.Err())
+		}
+	})
+	if good < 1000 {
+		t.Errorf("only %d of them were any good", good)
+	}
+}
+
 // What was stored before these came goes on finding the same.
 func TestHabitsLeaveStoredQueriesAlone(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
 		"version:1.18,1.20 -app.version:2":     `version:"1.18","1.20" -app.version:"2"`,
-		"NOT ssh 192.0.2.10-31 vuln:log4shell": "NOT ssh 192.0.2.10-31 vuln:log4shell",
+		"NOT ssh 192.0.2.10-31 vuln:log4shell": `not ssh "192.0.2.10-31" vuln:log4shell`,
 		"hostname:*.example.com,nas":           `hostname:"*.example.com",nas`,
-		"'default password' ssl.version:TLS1":  "'default password' ssl.version:TLS1",
+		"'default password' ssl.version:TLS1":  "default password' ssl.version:TLS1",
 	} {
 		got := Update(text, 3)
 		if got != want || Update(got, Meaning) != got {

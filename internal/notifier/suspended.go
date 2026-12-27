@@ -3,6 +3,7 @@ package notifier
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"net/url"
 
 	"github.com/jackc/pgx/v5"
@@ -133,13 +134,34 @@ var gearTitles = map[string]string{
 	"paused":    "A login isn't tried on new network gear for now, in ",
 }
 
+// ours is an address or a network that Panoptes knows itself, such as the one where gear is read. It's written as it is. Anything else in its place is
+// somebody else's text.
+func ours(s string) alert.Part {
+	if a, err := netip.ParseAddr(s); err == nil && a.Zone() == "" {
+		return value(a.Unmap().String())
+	}
+	if p, err := netip.ParsePrefix(s); err == nil {
+		return value(p.String())
+	}
+	return alert.From(s)
+}
+
+// whyOf is why people are asked about gear. That can name a device. Only the reason why gear has moved never does: it's our own words, with the address
+// where it was read.
+func whyOf(cause, why string) alert.Text {
+	if cause == "moved" {
+		return alert.Say(why)
+	}
+	return alert.Say(alert.From(why))
+}
+
 // aboutGear describes a question about gear in a management network.
 func (n *Notifier) aboutGear(ev *eventsv1.GearQuestion, what *alert.Event) {
 	title := gearTitles[ev.GetCause()]
 	if title == "" {
 		title = gearTitles["waits"]
 	}
-	what.Title = alert.Say(title+"the network ", alert.From(ev.GetNetwork()))
+	what.Title = alert.Say(title+"the network ", ours(ev.GetNetwork()))
 	if ev.GetCause() == "returned" {
 		what.Site = &alert.Ref{ID: ev.GetSiteId(), Name: ev.GetNetwork()}
 		what.Title = alert.Say("Network gear has come back at ", alert.From(ev.GetNetwork()))
@@ -154,21 +176,21 @@ func (n *Notifier) aboutGear(ev *eventsv1.GearQuestion, what *alert.Event) {
 	}
 	gear := []map[string]any{}
 	for _, g := range ev.GetGear() {
-		value := []any{alert.From(g.GetAddress())}
+		device := alert.Say(ours(g.GetAddress()))
 		if g.GetName() != "" {
-			value = append(value, ", ", alert.From(g.GetName()))
+			device = join(device, ", ", alert.From(g.GetName()))
 		}
 		if ev.GetWhy() == "" && g.GetWhy() != "" {
-			value = append(value, ": ", alert.From(g.GetWhy()))
+			device = join(device, ": ", whyOf(ev.GetCause(), g.GetWhy()))
 		}
-		what.Facts = append(what.Facts, alert.Fact{Label: "Device", Value: alert.Say(value...)})
+		what.Facts = append(what.Facts, alert.Fact{Label: "Device", Value: device})
 		gear = append(gear, map[string]any{"address": g.GetAddress(), "name": g.GetName(), "why": g.GetWhy()})
 	}
 	if more := int(ev.GetTotal()) - len(ev.GetGear()); more > 0 && len(ev.GetGear()) > 0 {
 		what.Facts = append(what.Facts, alert.Fact{Label: "And", Value: alert.Say(fmt.Sprintf("%d more", more))})
 	}
 	if ev.GetWhy() != "" && ev.GetCause() != "retired" {
-		what.Facts = append(what.Facts, alert.Fact{Label: "Why", Value: alert.Say(alert.From(ev.GetWhy()))}) // it can name a device
+		what.Facts = append(what.Facts, alert.Fact{Label: "Why", Value: whyOf(ev.GetCause(), ev.GetWhy())})
 	}
 	if ev.GetCause() != "retired" && ev.GetCause() != "returned" {
 		what.Facts = append(what.Facts, alert.Fact{Label: "What to do", Value: alert.Say(ev.GetHelp())})

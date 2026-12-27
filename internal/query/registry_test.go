@@ -1,6 +1,7 @@
 package query
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -116,6 +117,28 @@ func TestEachFilterIsDescribedInOneSentence(t *testing.T) {
 		if strings.Contains(f.Doc, ". ") || len(f.Doc) > 160 {
 			t.Errorf("%s takes more than a sentence: %q", f.Name, f.Doc)
 		}
+	}
+}
+
+// Where the pages show people's words for a filter's values, its description doesn't explain the stored names.
+func TestFilterDocsUsePeoplesWords(t *testing.T) {
+	t.Parallel()
+	for _, f := range Default().Fields(99) {
+		if f.Spellings == nil {
+			continue
+		}
+		for _, v := range f.Values {
+			words := f.Spellings(v)
+			if len(words) == 0 || words[0] == v {
+				continue
+			}
+			if regexp.MustCompile(`\b` + regexp.QuoteMeta(v) + `\b`).MatchString(f.Doc) {
+				t.Errorf("%s doc names stored value %q instead of %q: %q", f.Name, v, words[0], f.Doc)
+			}
+		}
+	}
+	if doc := Default().Lookup("ip").Doc; strings.Contains(doc, "stale") {
+		t.Errorf("ip doc still says stale: %q", doc)
 	}
 }
 

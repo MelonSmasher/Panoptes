@@ -243,7 +243,7 @@ test("says what's wrong with a directory once, with what Panoptes does about it"
   const second = await entry("Partly read AD");
   expect(second).toContain("Read 37 computers 2 hours ago. The list has 40 (37 enabled, 0 disabled, 3 without a state).");
   expect(second).not.toContain("It's been like this");
-  expect(await entry("Never worked AD")).toContain("Nothing answers there within two seconds. Press Edit and fix it.");
+  expect(await entry("Never worked AD")).toContain("Nothing answers there within two seconds.");
   expect(await entry("Off AD")).not.toContain("Old news.");
   const fifth = await entry("Fewer AD");
   expect(fifth).toContain("The last read, 1 hour ago, found only 6 of the 24 computers. If the others are still missing in two days, they count as gone.");

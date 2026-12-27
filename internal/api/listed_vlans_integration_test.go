@@ -90,6 +90,40 @@ func TestIntegrationListVlans(t *testing.T) {
 	wantCode(t, err, connect.CodeUnauthenticated, "without signing in")
 }
 
+// Four switches use one number for three networks, each with its own name for it. Whoever looks for a name finds its network.
+func TestIntegrationNetworksOfAVlan(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, device_id, name, address, site_id, address_space_id, out_of_service_at) VALUES
+		('acme', 'c1', NULL, 'core 1', '192.0.2.1', 'hq', 'lan', NULL), ('acme', 'c2', NULL, 'core 2', '192.0.2.2', 'hq', 'lan', NULL), ('acme', 'c3', NULL, 'core 3', '192.0.2.3', 'hq', 'lan', NULL),
+		('acme', 'c4', NULL, 'core 4', '192.0.2.4', 'hq', 'lan', NULL), ('acme', 'c5', NULL, 'core 5', '192.0.2.5', 'hq', 'lan', $1)`, noon)
+	f.exec(`INSERT INTO infrastructure_vlans (org_id, infrastructure_device_id, vlan, name) VALUES ('acme', 'c1', 4001, 'xlink'), ('acme', 'c2', 4001, 'xlink'), ('acme', 'c3', 4001, 'ylink'), ('acme', 'c4', 4001, ''),
+		('acme', 'c5', 4001, 'zlink'), ('acme', 'c1', 5, 'plain')`)
+	f.exec(`INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, admin_status, oper_status) VALUES
+		('acme', 'c1', 'xlink rtif(198.51.100.18/29)', 1, 136, false, 'up', 'up'), ('acme', 'c1', 'gone rtif(203.0.113.200/30)', 2, 136, false, 'up', 'up'), ('acme', 'c2', 'xlink rtif(198.51.100.19/29)', 1, 136, false, 'up', 'down'),
+		('acme', 'c3', 'ylink rtif(203.0.113.1/25)', 1, 136, false, 'up', 'up'), ('acme', 'c4', 'Vlan4001', 1, 53, false, 'up', 'up'), ('acme', 'c5', 'zlink rtif(203.0.113.129/25)', 1, 136, false, 'up', 'up')`)
+	f.exec(`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES
+		('acme', 'c2', 'lan', '198.51.100.19', 1, 29), ('acme', 'c4', 'lan', '10.20.0.1', 1, 16), ('acme', 'c4', 'lan', 'fe80::1', 1, 64), ('acme', 'c4', 'lan', '10.30.0.1', 1, NULL), ('acme', 'c4', 'lan', '2001:db8::1', 1, 64)`)
+	f.exec(`INSERT INTO infrastructure_named_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES
+		('acme', 'c1', 'lan', '198.51.100.18', 1, 29), ('acme', 'c1', 'lan', '203.0.113.200', 2, 30), ('acme', 'c3', 'lan', '203.0.113.1', 1, 25), ('acme', 'c5', 'lan', '203.0.113.129', 1, 25)`)
+	got := f.as("acme-member").vlans("hq")
+	want := []*apiv1.Vlan{
+		{Id: 5, Names: []string{"plain"}, Switches: 1},
+		{Id: 4001, Names: []string{"xlink", "ylink"}, Switches: 4, Networks: []*apiv1.Vlan_Network{
+			{Cidr: "198.51.100.16/29", Name: "xlink"}, {Cidr: "203.0.113.0/25", Name: "ylink"}, {Cidr: "10.20.0.0/16"}, {Cidr: "2001:db8::/64"},
+		}},
+	}
+	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
+		t.Errorf("the VLANs' networks (-want +got):\n%s", diff)
+	}
+	// Only so many are sent.
+	f.exec(`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) SELECT 'acme', 'c4', 'lan', '10.40.0.1'::inet + 256 * n, 1, 24 FROM generate_series(1, $1::integer) n`, maxVLANNetworks)
+	if v := f.as("acme-member").vlans("")[1]; len(v.GetNetworks()) != maxVLANNetworks || v.GetMoreNetworks() != 4 || v.GetNetworks()[0].GetName() != "xlink" {
+		t.Errorf("of many networks, %d are sent, and %d more: %v", len(v.GetNetworks()), v.GetMoreNetworks(), v.GetNetworks()[0])
+	}
+}
+
 // Each of many switches can call a VLAN something else.
 func TestIntegrationVlanOfManyNames(t *testing.T) {
 	t.Parallel()

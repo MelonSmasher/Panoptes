@@ -10,7 +10,6 @@ test("it's off until somebody allows it, and can be stopped again", async () => 
   const user = userEvent.setup();
   renderSettings("/settings/workers");
   const here = await part();
-  expect(here.textContent).toContain("Off.");
   const button = within(here).getByRole("button", { name: "Allow pictures of cameras" });
   expect(here.textContent).toContain("One picture a day of each camera that shows its video without a login.");
   await user.click(button);

@@ -243,6 +243,7 @@ const quiet: Record<QuietReason, string> = {
   update: "It had been so before, and an update of Panoptes noticed it",
   only_signed_in: "It has only signed in so far",
   other_site: "Another of its sites answers now",
+  only_possible: "It isn't certain that the device has it",
 };
 
 interface RowProps {

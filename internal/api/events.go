@@ -264,6 +264,7 @@ var eventReasons = map[eventsv1.QuietReason]apiv1.EventReason{
 	eventsv1.QuietReason_QUIET_REASON_UPDATE:         apiv1.EventReason_EVENT_REASON_UPDATE,
 	eventsv1.QuietReason_QUIET_REASON_ONLY_SIGNED_IN: apiv1.EventReason_EVENT_REASON_ONLY_SIGNED_IN,
 	eventsv1.QuietReason_QUIET_REASON_OTHER_SITE:     apiv1.EventReason_EVENT_REASON_OTHER_SITE,
+	eventsv1.QuietReason_QUIET_REASON_ONLY_POSSIBLE:  apiv1.EventReason_EVENT_REASON_ONLY_POSSIBLE,
 }
 
 // whyQuiet returns why nobody was told of an event at once.

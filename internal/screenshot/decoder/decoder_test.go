@@ -170,3 +170,75 @@ func TestCleanEmptiesDir(t *testing.T) {
 		t.Errorf("Clean touched symlink target: %q, %v", b, err)
 	}
 }
+
+func FuzzPixels(f *testing.F) {
+	f.Add([]byte("P6\n1 1\n255\nabc"))
+	f.Add([]byte("P6\n2 1\n255\nabcdef"))
+	f.Add([]byte("P6\n0 0\n255\n"))
+	f.Add([]byte("P6\n1281 800\n255\n"))
+	f.Add([]byte("P6\n999999 999999\n255\n"))
+	f.Add([]byte("P6\n+1 1\n255\nabc"))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if len(b) > maxOut+1024 {
+			return
+		}
+		img, err := pixels(b)
+		if (err == nil) != (img != nil) {
+			t.Fatalf("got %v and %v", img, err)
+		}
+		img2, err2 := pixels(b)
+		if (err == nil) != (err2 == nil) {
+			t.Fatalf("nondeterministic error: %v vs %v", err, err2)
+		}
+		if err != nil {
+			return
+		}
+		w, h := img.Rect.Dx(), img.Rect.Dy()
+		if w < 1 || h < 1 || w > 1280 || h > 800 {
+			t.Fatalf("dimensions out of bounds: %dx%d", w, h)
+		}
+		if !bytes.Equal(img.Pix, img2.Pix) {
+			t.Fatal("nondeterministic pixels")
+		}
+	})
+}
+
+func FuzzOpen(f *testing.F) {
+	if b, err := encode(&rtsp.Picture{Codec: rtsp.H264, Data: harmless}, 42); err == nil {
+		f.Add(b)
+	}
+	f.Add([]byte("7 hevc\nabc"))
+	f.Add([]byte("7 mov\nabc"))
+	f.Add([]byte("07 h264\nabc"))
+	f.Add([]byte("-1 h264\n"))
+	f.Add([]byte("99999999999999999999999 h264\nx"))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		cmd := func(name string) []string { return []string{name} }
+		task, err := open(b, cmd)
+		if (err == nil) != (task != nil) {
+			t.Fatalf("got %v and %v", task, err)
+		}
+		task2, err2 := open(b, cmd)
+		if (err == nil) != (err2 == nil) {
+			t.Fatalf("nondeterministic error: %v vs %v", err, err2)
+		}
+		if err != nil {
+			return
+		}
+		if task.Number != task2.Number || !bytes.Equal(task.Input, task2.Input) {
+			t.Fatal("nondeterministic open")
+		}
+		codec := rtsp.H264
+		if task.Command[0] == "hevc" {
+			codec = rtsp.H265
+		} else if task.Command[0] != "h264" {
+			t.Fatalf("unexpected codec %q", task.Command[0])
+		}
+		if len(b) <= maxPicture {
+			re, err := encode(&rtsp.Picture{Codec: codec, Data: task.Input}, task.Number)
+			if err != nil || !bytes.Equal(re, b) {
+				t.Fatalf("round-trip failed: err=%v, equal=%v", err, bytes.Equal(re, b))
+			}
+		}
+	})
+}

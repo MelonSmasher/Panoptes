@@ -21,7 +21,7 @@ const mostFirst: Record<Role, number> = { admin: 0, member: 1, viewer: 2 };
 export function SecretLost({ what, on }: { what: string; on: boolean }) {
   return (
     <p className="entry__alarm">
-      Its {what} can't be read any more{on && ", so nobody can sign in through it"}. Press Edit, and enter it again.
+      Its {what} can't be read any more{on && ", so nobody can sign in through it"}. Enter it again.
     </p>
   );
 }

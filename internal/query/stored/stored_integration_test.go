@@ -48,10 +48,24 @@ func TestIntegrationUpdate(t *testing.T) {
 		exec(`INSERT INTO tag_rules (org_id, rule_id, tag, query, normalized, enabled, meaning) VALUES ($1, 't', 'nas', 'nas ', 'nas', true, 1)`, org)
 	}
 	exec(`INSERT INTO saved_searches (org_id, search_id, name, query, normalized, shared, meaning) VALUES ('acme', 'today', 't', 'nas', 'nas', true, $1)`, query.Meaning)
+	// Rewriting old words came to a meaning that was there already. Who has it by then has typed these the new way, or was upgraded
+	// without that, and nothing happens to either.
+	exec(`INSERT INTO saved_searches (org_id, search_id, name, query, normalized, shared, meaning) VALUES
+		('acme', 'typed-since', 'ts', 'NOT ssh 192.0.2.10-31', '-ssh net:192.0.2.10/31,192.0.2.12/30,192.0.2.16/28', true, $1),
+		('acme', 'upgraded-without', 'uw', 'NOT ssh', 'NOT ssh', true, $1)`, query.Meaning)
+	// These are from before.
+	exec(`INSERT INTO saved_searches (org_id, search_id, name, query, normalized, shared, meaning) VALUES ('acme', 'old-words', 'ow', 'NOT  -192.0.2.10-31', 'NOT -192.0.2.10-31', true, 3)`)
+	exec(`INSERT INTO alert_rules (org_id, rule_id, name, search_id, mode, enabled, checked_query, checked_meaning) VALUES ('acme', 'old-rule', 'or', 'old-words', 'new', true, 'NOT -192.0.2.10-31', 3)`)
 	exec(`UPDATE saved_searches SET updated_at = '2026-01-01'`)
 
 	now := fmt.Sprint(" ", query.Meaning)
-	want := []string{"acme today: nas | nas" + now} // it was stored with the new meaning, and stays
+	want := []string{
+		"acme today: nas | nas" + now, // it was stored with the new meaning, and stays
+		"acme typed-since: NOT ssh 192.0.2.10-31 | -ssh net:192.0.2.10/31,192.0.2.12/30,192.0.2.16/28" + now,
+		"acme upgraded-without: NOT ssh | NOT ssh" + now,
+		`acme old-words: not  -"192.0.2.10-31" | not -"192.0.2.10-31"` + now,
+		`acme old-rule: not -"192.0.2.10-31"` + now,
+	}
 	for _, org := range []string{"acme", "other"} {
 		want = append(want,
 			org+" never: -"+now,
@@ -63,7 +77,7 @@ func TestIntegrationUpdate(t *testing.T) {
 			org+" s:   service.text:nas  -port:22 | service.text:nas -port:22 last_seen:<30d"+now,
 		)
 	}
-	for i, updated := range []int{18, 0} {
+	for i, updated := range []int{21, 0} {
 		if n, err := Update(t.Context(), d.App); err != nil || n != updated {
 			t.Fatalf("time %d: %d queries were updated, %v; want %d", i+1, n, err, updated)
 		}

@@ -268,8 +268,12 @@ type Event struct {
 type Digest struct {
 	// Reason is why these came together: baseline for what a new network started out with, first_scan for
 	// what the first scan of a new device found, new_data for what new data about vulnerabilities brought
-	// to light, new_rules for what other rules for comparing versions did, other_site for web servers that answer to another name than before, randomized for devices that make up their MAC addresses, or storm for what was too much to
+	// to light, new_rules for what other rules for comparing versions did, other_site for web servers that answer to another name than before,
+	// only_possible for exploited vulnerabilities that a device may have, randomized for devices that make up their MAC addresses, or storm for what was too much to
 	// send one by one. There can be others later.
+	//
+	// In only_possible, there's one event for each vulnerability. Its details have id, and devices: how many may have it. Total is how many
+	// vulnerabilities there are, and counts are of devices.
 	Reason string        `json:"reason"`
 	URL    string        `json:"url,omitempty"` // the page with the events
 	Since  time.Time     `json:"since"`

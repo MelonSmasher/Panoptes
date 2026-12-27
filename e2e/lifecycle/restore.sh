@@ -21,6 +21,7 @@ file=$("$deploy/backup.sh" --dir "$E2E_STACK" --to "$E2E_OUT/backups" --keep 1)
 "$deploy/backup.sh" --dir "$E2E_STACK" --show-key >"$E2E_OUT/key"
 lifecycle meanwhile
 lifecycle deletemeanwhile
+lifecycle excludemeanwhile
 # What was deleted after the backup: the first one alone, and the second one, which has another host as a part of it in the backup.
 mapfile -t deleted < <(in_database "SELECT device_id FROM deleted_devices ORDER BY deleted_at")
 ((${#deleted[@]} == 2)) || { echo "deleted were: ${deleted[*]}" >&2 && exit 1; }
@@ -49,6 +50,7 @@ rm -rf -- "$E2E_STACK/.env" "$E2E_STACK/secrets"
 step "restoring"
 "$deploy/restore.sh" "$file" --key-file "$E2E_OUT/key" --dir "$E2E_STACK" 2>&1 | tee "$E2E_OUT/restore.log"
 still_deleted 1
+lifecycle excluded
 lifecycle after
 
 step "restoring over what's there"
@@ -84,4 +86,5 @@ for id in "${old[@]}"; do
 done
 ((${#old[@]} == 2 && wrong == 0)) || exit 1
 still_deleted 0
+lifecycle excluded
 lifecycle after

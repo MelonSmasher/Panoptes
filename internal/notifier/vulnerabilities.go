@@ -1,14 +1,18 @@
 package notifier
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/notifier/alert"
+	"github.com/melonsmasher/panoptes/internal/outbox"
 )
 
 // maxVulns is how many vulnerabilities an alert describes, the worst ones. It counts the others:
@@ -175,7 +179,119 @@ func aboutVulnerabilities(ctx context.Context, q db.Querier, ev *eventsv1.Event,
 	}
 	fact("Note", note)
 	what.Details["total"], what.Details["vulnerabilities"] = total, details
+	if outbox.WhyQuiet(ev) == eventsv1.QuietReason_QUIET_REASON_ONLY_POSSIBLE {
+		var all []string
+		for _, x := range list {
+			all = append(all, x.GetCveId())
+		}
+		what.Details[detailCVEs] = all
+	}
 	return nil
+}
+
+// detailCVEs has all the vulnerabilities of an event by their IDs, and not only those that it describes. It's for byVulnerability, and in no
+// other event.
+const detailCVEs = "cves"
+
+// maxCalled is how many devices a line of a digest names.
+const maxCalled = 10
+
+// byVulnerability makes one event of a digest for each vulnerability, and not for each device. Otherwise two hundred switches of a kind
+// would be two hundred lines. add takes an event, list returns the ones to show and how many there are, those on the most devices first,
+// and places how many devices there are at each site.
+type byVulnerability struct {
+	all   map[string]*affected
+	sites map[string]*atSite // by their IDs
+	// others are events that don't say which vulnerabilities they're about. They stay as they are, or they'd wait forever.
+	others []alert.Event
+}
+
+type atSite struct {
+	site    *alert.Ref
+	devices map[string]bool
+}
+
+type affected struct {
+	id      string
+	first   *alert.Event
+	devices map[string]bool
+	called  []alert.Text // the first of them
+}
+
+func (b *byVulnerability) add(e *alert.Event) {
+	which, d, site := e.ID, device{}, "" // it can be gone by now
+	if e.Device != nil {
+		which, d.Device = e.Device.ID, *e.Device
+	}
+	if e.Site != nil {
+		site = e.Site.ID
+	}
+	if b.sites[site] == nil {
+		b.sites[site] = &atSite{site: e.Site, devices: map[string]bool{}}
+	}
+	b.sites[site].devices[which] = true
+	ids, _ := e.Details[detailCVEs].([]any)
+	if len(ids) == 0 {
+		b.others = append(b.others, *e)
+	}
+	for _, one := range ids {
+		id, _ := one.(string)
+		a := b.all[id]
+		if a == nil {
+			a = &affected{id: id, first: e, devices: map[string]bool{}}
+			b.all[id] = a
+		}
+		if a.devices[which] {
+			continue
+		}
+		if a.devices[which] = true; len(a.called) < maxCalled {
+			who, _ := d.label()
+			a.called = append(a.called, who)
+		}
+	}
+}
+
+func (b *byVulnerability) places() (counts []alert.Count) {
+	for _, p := range b.sites {
+		counts = append(counts, alert.Count{Trigger: alert.KEVNamed, Site: p.site, Count: len(p.devices)})
+	}
+	name := func(c alert.Count) string {
+		if c.Site == nil {
+			return ""
+		}
+		return c.Site.Name + " " + c.Site.ID
+	}
+	slices.SortFunc(counts, func(x, y alert.Count) int {
+		return cmp.Or(cmp.Compare(y.Count, x.Count), cmp.Compare(name(x), name(y)))
+	})
+	return counts
+}
+
+func (b *byVulnerability) list(most int) (events []alert.Event, total int) {
+	all := slices.SortedFunc(maps.Values(b.all), func(x, y *affected) int {
+		return cmp.Or(cmp.Compare(len(y.devices), len(x.devices)), cmp.Compare(y.id, x.id))
+	})
+	for _, a := range all[:min(len(all), most)] {
+		e := alert.Event{ID: a.first.ID + "/" + a.id, Trigger: a.first.Trigger, OccurredAt: a.first.OccurredAt, Details: map[string]any{"id": a.id, "devices": len(a.devices)}}
+		if len(a.devices) == 1 {
+			e.Site, e.Device = a.first.Site, a.first.Device
+			e.Title = join("Exploited vulnerability, not confirmed: ", value(a.id), " on ", a.called[0])
+		} else {
+			e.Title = join("Exploited vulnerability, not confirmed: ", value(a.id), fmt.Sprintf(" on %d devices: ", len(a.devices)))
+			for i, who := range a.called {
+				if i > 0 {
+					e.Title = join(e.Title, ", ")
+				}
+				e.Title = join(e.Title, who)
+			}
+			if more := len(a.devices) - len(a.called); more > 0 {
+				e.Title = join(e.Title, fmt.Sprintf(" and %d more", more))
+			}
+		}
+		events = append(events, e)
+	}
+	events = append(events, b.others[:min(len(b.others), most-len(events))]...)
+	return events, len(all) + len(b.others)
 }
 
 // proxyWarning is what people hear of software that a proxy passes on.

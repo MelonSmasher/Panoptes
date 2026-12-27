@@ -292,6 +292,8 @@ func (w *world) events() []string {
 			quiet = "new_data"
 		case ev.GetNewRules():
 			quiet = "new_rules"
+		case ev.GetQuietBecause() == eventsv1.QuietReason_QUIET_REASON_ONLY_POSSIBLE:
+			quiet = "only_possible"
 		}
 		out = append(out, fmt.Sprintf("%s %s %s %s", ev.GetDeviceId(), wire.EventType(ev), quiet, strings.Join(ids, ",")))
 	}

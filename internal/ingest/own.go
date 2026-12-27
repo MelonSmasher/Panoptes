@@ -52,6 +52,11 @@ func (s *switches) loadNotOwn(ctx context.Context, p *polled) error {
 	return nil
 }
 
+// listedOrNamed are the addresses that polled devices say are their own: on their lists, or only in the names of their interfaces. The second
+// are only good to understand what somebody has seen, and never to look for anybody.
+const listedOrNamed = `SELECT org_id, infrastructure_device_id, address_space_id, ip, if_index FROM infrastructure_addresses
+	UNION ALL SELECT org_id, infrastructure_device_id, address_space_id, ip, if_index FROM infrastructure_named_addresses`
+
 // maybeOff is for how long the last host at an address may just be switched off.
 const maybeOff = 30 * 24 * time.Hour
 
@@ -81,11 +86,14 @@ const anotherHas = `EXISTS (SELECT 1 FROM bindings b LEFT JOIN devices h USING (
 // and its list of addresses has been read (then takeAddresses kept the address only if it's the
 // device's own, and left it out if a host may be forwarding SNMP to it). A virtual gateway's stays
 // what it is. So does one that some other host has, apart from the address that a device is polled at:
-// there, it answers.
+// there, it answers. An address that only the name of an interface says is given to nobody here, but whoever was seen
+// there with its own MAC keeps it (see checkClaims).
 func claimAddresses(ctx context.Context, tx pgx.Tx, org string, now time.Time) error {
 	for _, sql := range []string{
 		`UPDATE addresses a SET router_device_id = NULL WHERE org_id = $1 AND router_device_id IS NOT NULL AND $2::timestamptz IS NOT NULL AND $3::interval IS NOT NULL
 			AND NOT EXISTS (SELECT 1 FROM infrastructure_addresses i JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
+				WHERE i.org_id = $1 AND i.address_space_id = a.address_space_id AND i.ip = a.ip AND d.device_id = a.router_device_id AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL)
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_named_addresses i JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
 				WHERE i.org_id = $1 AND i.address_space_id = a.address_space_id AND i.ip = a.ip AND d.device_id = a.router_device_id AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL)
 			AND NOT EXISTS (SELECT 1 FROM (` + foundItsOwn + `) i JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
 				WHERE i.address_space_id = a.address_space_id AND i.ip = a.ip AND d.device_id = a.router_device_id AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL)
@@ -165,7 +173,7 @@ func (e *evidence) checkClaims(ctx context.Context, tx pgx.Tx) error {
 		seen + `INSERT INTO addresses AS a (org_id, address_space_id, ip, router_device_id)
 			SELECT DISTINCT ON (i.address_space_id COLLATE "C", i.ip) $1::text, i.address_space_id, i.ip, d.device_id
 			FROM seen o
-			JOIN infrastructure_addresses i ON i.org_id = $1 AND i.address_space_id = o.space AND i.ip = o.ip
+			JOIN (` + listedOrNamed + `) i ON i.org_id = $1 AND i.address_space_id = o.space AND i.ip = o.ip
 			JOIN infrastructure_devices d ON d.org_id = $1 AND d.infrastructure_device_id = i.infrastructure_device_id AND d.poller_eye_id IS NOT NULL AND d.displaced_at IS NULL
 			JOIN device_macs m ON m.org_id = $1 AND m.mac = o.mac AND m.device_id = d.device_id
 			WHERE NOT EXISTS (SELECT 1 FROM addresses x WHERE x.org_id = $1 AND x.address_space_id = i.address_space_id AND x.ip = i.ip AND x.router_device_id IS NOT NULL)

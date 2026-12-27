@@ -511,6 +511,8 @@ type inProgress struct {
 	decided bool
 	// again means that this is another try, and counted that what it changes has counted towards what a user can do.
 	again, counted bool
+	// keepsAway means that it changes what keeps eyes and workers away from something.
+	keepsAway bool
 }
 
 type progressKey struct{}
@@ -591,7 +593,14 @@ func lockCaller(ctx context.Context) func(pgx.Tx) error {
 // writeLocked is write for a call that changes users itself. lock has to lock the caller's row among others,
 // in a statement of its own, so that the next one sees what somebody did whom this waited for.
 func (s *Server) writeLocked(ctx context.Context, lock, fn func(tx pgx.Tx) error) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return writeIn(ctx, tx, lock, fn) })
+	if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return writeIn(ctx, tx, lock, fn) }); err != nil {
+		return err
+	}
+	if c := ctx.Value(progressKey{}).(*inProgress); c.keepsAway {
+		c.keepsAway = false
+		s.keepAway.note(ctx, c.who.orgID)
+	}
+	return nil
 }
 
 // writeIn is writeLocked in a transaction that somebody else has begun, and will commit.

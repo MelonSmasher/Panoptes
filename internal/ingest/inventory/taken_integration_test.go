@@ -27,6 +27,7 @@ func TestIntegrationTakenAddresses(t *testing.T) {
 	must(t, pool, `INSERT INTO exclusions (org_id, exclusion_id, cidr) VALUES ('acme', 'x', '198.51.100.6/32')`)
 	must(t, pool, `INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id, poller_eye_id) VALUES ('acme', 'r', 'r', '198.51.100.7', 'hq', 'lan', 'east')`)
 	must(t, pool, `INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES ('acme', 'r', 'lan', '198.51.100.7', 1, 28)`)
+	must(t, pool, `INSERT INTO infrastructure_named_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES ('acme', 'r', 'lan', '198.51.100.33', 2, 29)`)
 	must(t, pool, `INSERT INTO router_listings (org_id, listing_id, infrastructure_device_id, address_space_id, ip, mac, first_at, last_at, end_at, poll_interval) VALUES
 		('acme', 'l1', 'r', 'lan', '198.51.100.8', $1::text::macaddr, $2, NULL, NULL, '5 minutes'), ('acme', 'l2', 'r', 'lan', '198.51.100.10', $1::text::macaddr, $2, $2, $3, '5 minutes')`, mac, before, start)
 
@@ -35,7 +36,7 @@ func TestIntegrationTakenAddresses(t *testing.T) {
 	want := map[string]Taken{
 		"198.51.100.0": {Edge: true}, "198.51.100.1": {Bound: true}, "198.51.100.2": {LastBound: before}, "198.51.100.3": {Claimed: true}, "198.51.100.4": {Answered: start},
 		"198.51.100.5": {Named: true}, "198.51.100.6": {Excluded: true}, "198.51.100.7": {Router: true}, "198.51.100.8": {Listed: true, Known: true}, "198.51.100.9": {},
-		"198.51.100.10": {Known: true}, "198.51.100.11": {Eye: true}, "198.51.100.15": {Edge: true}, "198.51.100.62": {Router: true}, "198.51.100.63": {Edge: true}, "2001:db8::1": {},
+		"198.51.100.10": {Known: true}, "198.51.100.11": {Eye: true}, "198.51.100.15": {Edge: true}, "198.51.100.32": {Edge: true}, "198.51.100.33": {Router: true}, "198.51.100.39": {Edge: true}, "198.51.100.62": {Router: true}, "198.51.100.63": {Edge: true}, "2001:db8::1": {},
 	}
 	var ips []netip.Addr
 	for ip := range want {

@@ -157,6 +157,15 @@ message ManagementNetwork {
   // A community string of its goes to new gear by itself whenever the network goes on. settings.read_v2c_by_itself says whether that's so
   // right now: not while it's left alone, nor in the hour after a restore.
   bool sends_v2c = 15;
+  // A backup was restored, and what it has for the network isn't its own any more: its login has changed since, or somebody has replaced its
+  // eye. Nothing new is read there until somebody enters that login again, changes the network, or has gear looked for.
+  Outdated outdated = 16;
+
+  enum Outdated {
+    OUTDATED_UNSPECIFIED = 0;
+    OUTDATED_LOGIN = 1;
+    OUTDATED_EYE = 2;
+  }
 }
 
 message AddManagementNetworksRequest {

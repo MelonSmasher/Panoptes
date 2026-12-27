@@ -13,12 +13,14 @@ export const useScansBySite = (): SiteScans[] => useQuery(scansBySiteQuery(useSe
 
 const number = (n: number) => n.toLocaleString("en");
 
+/** Whether the sites have a part of their own. With one site and nothing chosen, it would say what the workers say. */
+export const showsSites = (sites: SiteScans[], workers: Worker[]) => sites.filter((s) => s.site).length > 1 || workers.some((w) => w.sites.length > 0);
+
 /** How far the scans are at each site, and who does them. All bars have the same scale, so a large site looks like one. */
 export function BySite({ sites, workers }: { sites: SiteScans[]; workers: Worker[] }) {
   const all = sites.filter((s) => s.devices > 0 || s.site);
   const most = Math.max(1, ...all.map((s) => s.devices));
-  // With one site and nothing chosen, it would say what the list above says.
-  if (all.filter((s) => s.site).length < 2 && !workers.some((w) => w.sites.length > 0)) return null;
+  if (!showsSites(sites, workers)) return null;
   return (
     <Part title="Scans by site" intro="Solid is what was scanned in the last 24 hours.">
       <ul className="bysite">

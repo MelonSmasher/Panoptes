@@ -10,7 +10,7 @@ test("says what's known, and what somebody has added", async () => {
   renderSettings("/settings/macs");
   expect((await row("06:00:5e")).textContent).toContain("Pods of the cluster in the lab");
   expect(within(await row("06:00:5e")).getByRole("button")).toBeTruthy();
-  expect((await row("02:00:5e:10:00:00/28")).textContent).toContain("No note");
+  expect((await row("02:00:5e:10:00:00/28")).querySelector("p")).toBeNull(); // nobody has written a note
   const known = screen.getByRole("region", { name: "Built-in address blocks" });
   expect(within(known).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["02:42", "02:bf", "03:bf", "52:54:00"]);
   expect(within(known).queryByRole("button")).toBeNull();

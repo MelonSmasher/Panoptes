@@ -43,12 +43,14 @@ func TakenAddresses(ctx context.Context, q db.Querier, org identity.OrgID, space
 		WITH asked AS (SELECT DISTINCT ip FROM unnest($3::inet[]) AS t (ip)),
 		networks AS (
 			SELECT cidr FROM ranges WHERE org_id = $1 AND address_space_id = $2
-			UNION SELECT network(set_masklen(ip, prefix_length)) FROM infrastructure_addresses WHERE org_id = $1 AND address_space_id = $2 AND prefix_length > 0)
+			UNION SELECT network(set_masklen(ip, prefix_length)) FROM infrastructure_addresses WHERE org_id = $1 AND address_space_id = $2 AND prefix_length > 0
+			UNION SELECT network(set_masklen(ip, prefix_length)) FROM infrastructure_named_addresses WHERE org_id = $1 AND address_space_id = $2)
 		SELECT t.ip,
 			EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip = t.ip AND b.closed_at IS NULL),
 			greatest((SELECT max(b.closed_at) FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip = t.ip),
 				(SELECT max(b.closed_at) FROM binding_history b WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip = t.ip)),
 			EXISTS (SELECT 1 FROM infrastructure_addresses a WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.ip = t.ip)
+				OR EXISTS (SELECT 1 FROM infrastructure_named_addresses a WHERE a.org_id = $1 AND a.address_space_id = $2 AND a.ip = t.ip)
 				OR EXISTS (SELECT 1 FROM eye_gateways g WHERE g.org_id = $1 AND g.ip = t.ip)
 				OR EXISTS (SELECT 1 FROM ranges r WHERE r.org_id = $1 AND r.address_space_id = $2 AND r.anchor = t.ip),
 			EXISTS (SELECT 1 FROM eye_addresses e WHERE e.org_id = $1 AND e.ip = t.ip),

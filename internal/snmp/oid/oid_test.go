@@ -71,3 +71,38 @@ func TestBytes(t *testing.T) {
 		t.Errorf("256 fits in a byte: %v", b)
 	}
 }
+
+func FuzzParse(f *testing.F) {
+	f.Add("")
+	f.Add("1.3.6.1.2.1")
+	f.Add(".1.0.8802.1.1.2.1.4")
+	f.Add("1.2.4294967295.0")
+	f.Add("1..2")
+	f.Add("1.4294967296")
+	f.Add("-1")
+	f.Fuzz(func(t *testing.T, s string) {
+		if len(s) > 4096 {
+			return
+		}
+		o1, err1 := Parse(s)
+		o2, err2 := Parse(s)
+		if (err1 == nil) != (err2 == nil) || !slices.Equal(o1, o2) {
+			t.Fatalf("nondeterministic Parse(%q): (%v,%v) vs (%v,%v)", s, o1, err1, o2, err2)
+		}
+		if err1 != nil {
+			return
+		}
+		// Round-trip: String -> Parse must yield identical OID.
+		text := o1.String()
+		back, err := Parse(text)
+		if err != nil || !slices.Equal(back, o1) {
+			t.Fatalf("round-trip %q -> %q -> (%v, %v)", s, text, back, err)
+		}
+		if Compare(o1, back) != 0 || !o1.HasPrefix(back) {
+			t.Fatalf("Compare/HasPrefix mismatch for %v", o1)
+		}
+		if b, ok := o1.Bytes(); ok && len(b) != len(o1) {
+			t.Fatalf("Bytes length %d != OID length %d", len(b), len(o1))
+		}
+	})
+}

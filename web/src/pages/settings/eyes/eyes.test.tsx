@@ -13,7 +13,8 @@ describe("the list", () => {
     renderSettings("/settings/eyes");
     expect((await row("eye-office")).textContent).toContain("Online at Office, with 3 ranges");
     expect((await row("eye-warehouse")).textContent).toContain("the anchor 203.0.113.1 doesn't answer");
-    expect((await row("eye-lab")).textContent).toContain("Heard from 3 hours ago");
+    expect((await row("eye-lab")).textContent).toContain("It hasn't been heard from for 3 hours.");
+    expect(screen.queryByText(/^Heard from/)).toBeNull(); // it's said by then
     expect(screen.getByText("Revoked eyes (1)")).toBeTruthy();
   });
 
@@ -149,6 +150,9 @@ describe("one eye", () => {
     expect(within(screen.getByRole("list", { name: "Problems" })).getAllByRole("listitem")).toHaveLength(1);
     const scans = within(await screen.findByRole("region", { name: "What it scans" }));
     expect(await scans.findByRole("heading", { name: "203.0.113.0/25" })).toBeTruthy();
+    // The page is about this eye at this site, and has a table of how often it does what.
+    expect(scans.queryByText(/eye-warehouse|every \d+|Devices there are at/)).toBeNull();
+    expect(scans.getByRole("heading", { name: "203.0.113.0/25" }).closest("li")!.textContent).toContain("Through a router, in the address space main. See who has which address");
     const table = screen.getByRole("table", { name: "What it collects" });
     const sweep = within(table).getByRole("rowheader", { name: "IP sweep" }).closest("tr")!;
     expect(sweep.textContent).toMatch(/through eth0Every 30 minutes.*Doesn't work: the anchor/);

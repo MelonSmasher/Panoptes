@@ -18,6 +18,7 @@ import (
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/ingest/keepaway"
 	"github.com/melonsmasher/panoptes/internal/notifier/channel"
 )
 
@@ -248,6 +249,9 @@ func (s *Server) recordMany(ctx context.Context, tx pgx.Tx, r logged, devices in
 		return err
 	}
 	c.recorded = true
+	if why, ok := keepaway.Actions[r.action]; ok && why == "" {
+		c.keepsAway = true
+	}
 	return nil
 }
 

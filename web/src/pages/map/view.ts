@@ -17,7 +17,8 @@ export const addressOf = (node: MapNode): string => node.device?.id ?? node.name
 
 /**
  * The one at the top: whichever somebody chose, or else the one in the middle of the network. That's the one that's read and that
- * leads to the most other switches and routers. A switch full of access points can have more cables than the core.
+ * leads to the most other switches and routers. A switch full of access points can have more cables than the core. Where nobody reads one, it's a
+ * switch that other sites hear.
  */
 export function rootOf({ nodes, links }: SiteMap, chosen: string | null): MapNode | undefined {
   const read = nodes.filter((n) => n.polled);
@@ -34,7 +35,8 @@ export function rootOf({ nodes, links }: SiteMap, chosen: string | null): MapNod
   }
   const leadsTo = (n: MapNode) => others.get(n.id)?.size ?? 0;
   const here = read.filter((n) => !n.otherSite);
-  return here.toSorted((a, b) => leadsTo(b) - leadsTo(a) || (cables.get(b.id) ?? 0) - (cables.get(a.id) ?? 0) || b.devices - a.devices)[0] ?? read[0];
+  const unread = nodes.filter((n) => !n.polled && !n.otherSite && isGear(n) && leadsTo(n) > 0);
+  return (here.length > 0 ? here : unread).toSorted((a, b) => leadsTo(b) - leadsTo(a) || (cables.get(b.id) ?? 0) - (cables.get(a.id) ?? 0) || b.devices - a.devices)[0] ?? read[0];
 }
 
 /** What's on a port's plate: the number of the socket. An uplink's is that of another row, so it says which. One without a number has a name. */
@@ -90,8 +92,11 @@ export function topOf(root: MapNode, connections: Connection[], ports?: SwitchPo
   return frontsOf([...known].sort(inOrder.compare).map((name) => ({ name, physical: true, attachedCount: 1, status: "up" })));
 }
 
+/** How many lines those behind a neighbor take. */
+const roomFor = (n: number): number => 2 * Math.min(mostBeyond, n) + Number(n > mostBeyond);
+
 /** What there is to draw below the switch at the top, and the cables that lead there. */
-export function wiring(connections: Connection[], fronts: Front[], frontOfNode: (node: MapNode) => Front | undefined, measured?: (id: string) => boolean): { neighbors: Neighbor[]; cables: Cable[] } {
+export function wiring(connections: Connection[], fronts: Front[], frontOfNode: (node: MapNode) => Front | undefined, measured?: (id: string) => boolean, behind?: (node: MapNode) => number): { neighbors: Neighbor[]; cables: Cable[] } {
   const drawn = new Set(fronts.flatMap((f) => [...f.ports, ...f.uplinks].map((p) => p.name)));
   const taken = new Set<string>();
   const cables = connections.map(({ key, here, there, node }): Cable => {
@@ -103,9 +108,35 @@ export function wiring(connections: Connection[], fronts: Front[], frontOfNode: 
   const nodes = [...new Map(connections.map((c) => [c.node.id, c.node])).values()];
   return { neighbors: nodes.map((node) => ({
     id: node.id, front: frontOfNode(node),
-    notes: Number(node.stale || connections.every((c) => c.node.id !== node.id || !c.link.current)) + Number(measured?.(node.id) ?? false),
+    notes: Number(node.stale || connections.every((c) => c.node.id !== node.id || !c.link.current)) + Number(measured?.(node.id) ?? false) + roomFor(behind?.(node) ?? 0),
   })), cables };
 }
+
+export interface Beyond {
+  node: MapNode;
+  /** Its own port, where it hears the switch in between. */
+  port: string;
+}
+
+/**
+ * Those at other sites that hear the same switch as one of this map does, by that switch. Nobody reads it, and it belongs to neither site: it's the way
+ * between them. The switch at the top is never behind it.
+ */
+export function beyondOf({ nodes, links }: SiteMap, root: MapNode): Map<string, Beyond[]> {
+  const known = new Map(nodes.map((n) => [n.id, n]));
+  const out = new Map<string, Beyond[]>();
+  for (const { a, b, current } of links) {
+    for (const [between, other] of [[a, b], [b, a]] as const) {
+      const node = known.get(other.node);
+      if (!current || !node?.otherSite || node.id === root.id || known.get(between.node)?.polled !== false) continue;
+      out.set(between.node, [...(out.get(between.node) ?? []), { node, port: other.members[0] ?? other.port }]);
+    }
+  }
+  return out;
+}
+
+/** More than these are only counted below a neighbor. */
+export const mostBeyond = 2;
 
 /** Ports in few words: "24 to 26 and 40". They're the numbers beside the sockets, such as 1/24, in the switch's order. */
 export function portRanges(ports: string[]): string {

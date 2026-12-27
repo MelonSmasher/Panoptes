@@ -129,7 +129,7 @@ func plain(b []byte) (*image.RGBA, error) {
 	if err != nil {
 		return nil, fmt.Errorf("screenshot: a camera's picture: %w", err)
 	}
-	if size.Width > maxSide || size.Height > maxSide {
+	if size.Width < 1 || size.Height < 1 || size.Width > maxSide || size.Height > maxSide {
 		return nil, fmt.Errorf("screenshot: a camera's picture has %d x %d pixels", size.Width, size.Height)
 	}
 	from, err := jpeg.Decode(bytes.NewReader(b))

@@ -62,7 +62,7 @@ function BlockEntry({ block: { prefix, note, builtIn } }: { block: MacBlock }) {
       title={<span className="mono">{prefix}</span>}
       actions={builtIn ? [] : [{ name: "Remove", panel: (close) => <RemoveBlock prefix={prefix} close={close} /> }]}
     >
-      <p className={note ? undefined : "entry__aside"}>{note ? <Untrusted text={note} /> : "No note"}</p>
+      {note && <p><Untrusted text={note} /></p>}
     </Entry>
   );
 }

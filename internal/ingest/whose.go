@@ -70,7 +70,7 @@ func noteSightings(ctx context.Context, tx pgx.Tx, e *evidence) error {
 				OR EXISTS (SELECT 1 FROM infrastructure_former_macs f WHERE f.org_id = $1 AND f.mac = o.mac))
 			AND ((SELECT count(*) FROM interface_sightings x WHERE x.org_id = $1 AND x.mac = o.mac) < $6
 				OR EXISTS (SELECT 1 FROM interface_sightings x WHERE x.org_id = $1 AND x.mac = o.mac AND x.address_space_id = o.space AND x.ip = o.ip)
-				OR EXISTS (SELECT 1 FROM infrastructure_addresses a JOIN infrastructure_interfaces i USING (org_id, infrastructure_device_id)
+				OR EXISTS (SELECT 1 FROM (`+listedOrNamed+`) a JOIN infrastructure_interfaces i USING (org_id, infrastructure_device_id)
 					WHERE a.org_id = $1 AND a.address_space_id = o.space AND a.ip = o.ip AND i.mac = o.mac))
 		GROUP BY o.mac, o.space, o.ip
 		ON CONFLICT (org_id, mac, address_space_id, ip) DO UPDATE SET first_at = least(s.first_at, EXCLUDED.first_at), last_at = greatest(s.last_at, EXCLUDED.last_at)
@@ -115,7 +115,7 @@ func (s *switches) recall(ctx context.Context, macs []identity.MAC) error {
 func (s *switches) seen(ctx context.Context, p *polled) (map[identity.MAC]identity.Seen, map[identity.MAC]identity.AddrKey, error) {
 	rows, _ := s.Query(ctx, `
 		WITH macs AS (SELECT unnest($3::macaddr[]) AS mac UNION SELECT mac FROM device_macs WHERE org_id = $1 AND device_id = $4),
-		lists AS MATERIALIZED (SELECT a.address_space_id, a.ip, i.mac FROM infrastructure_addresses a
+		lists AS MATERIALIZED (SELECT a.address_space_id, a.ip, i.mac FROM (`+listedOrNamed+`) a
 			LEFT JOIN infrastructure_interfaces i USING (org_id, infrastructure_device_id, if_index) WHERE a.org_id = $1 AND a.infrastructure_device_id = $2),
 		own AS MATERIALIZED (SELECT address_space_id, ip, true AS now, NULL::timestamptz AS gone_at FROM lists
 			UNION SELECT address_space_id, ip, false, gone_at FROM infrastructure_former_addresses f WHERE org_id = $1 AND infrastructure_device_id = $2

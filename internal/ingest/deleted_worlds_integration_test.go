@@ -501,7 +501,7 @@ func (h *history) restores(t *testing.T) {
 	// Don't admit another writer until the very same entry point used by
 	// the maintenance command has recorded completion for this restore.
 	replay := h.query(t, "SELECT gen_random_uuid()::text")[0]
-	if err := Restore(t.Context(), h.super, h.dir, b.from, replay, h.ingest.log); err != nil {
+	if err := Restore(t.Context(), h.super, h.dir, b.from, replay, time.Time{}, h.ingest.log); err != nil {
 		t.Fatal(err)
 	}
 	h.want(t, "completed replay", `SELECT count(*) FROM restores WHERE replayed_at IS NOT NULL AND replay_id='`+replay+`'`, "1")

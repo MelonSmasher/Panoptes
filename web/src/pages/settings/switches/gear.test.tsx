@@ -267,6 +267,14 @@ test("during the hour after a restore Leave remains available", async () => {
   expect(leaveNetworkAlone).toHaveBeenCalledWith("n0", true);
 });
 
+test.each([["login", "its login has changed"], ["eye", "its eye is another one"]] as const)("a network with another %s than in the backup says why nothing new is read", async (outdated, why) => {
+  const api = await withNetworks([{ list: listOf([]), more: { since: undefined, goesOn: false, outdated } }]);
+  renderSettings("/settings/switches", { api });
+  await screen.findByText(`Nothing new is read here: ${why} since the backup.`);
+  expect(screen.getByRole("button", { name: "Look for gear here 192.0.2.0/24" })).toBeTruthy();
+  expect(page()).not.toContain("After a restore");
+});
+
 test("a record whose eye is offline counts as a problem, also in the headline", async () => {
   const [device] = await createSampleSettings().switches();
   const offline = { ...device!, state: "waiting" as const, found: true, message: "Its eye is offline.", needsPerson: true };

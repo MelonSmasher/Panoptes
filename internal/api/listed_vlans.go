@@ -14,6 +14,9 @@ import (
 // maxVLANNames is how many names of one VLAN are sent. Most have one or two.
 const maxVLANNames = 20
 
+// maxVLANNetworks is how many networks of one VLAN are sent.
+const maxVLANNetworks = 20
+
 // vlansOf counts the VLANs of an organization ($1) at a site ($2), or at all of them if that's empty. No more than so
 // many names ($3) come with each.
 //
@@ -56,6 +59,15 @@ func (s portService) ListVlans(ctx context.Context, req *connect.Request[apiv1.L
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing the VLANs: %w", err)
+	}
+	own, err := addressesInVLANs(ctx, s.pool, orgID, siteID, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range list {
+		all := networksOf(own[v.GetId()], v.GetNames())
+		v.Networks = all[:min(len(all), maxVLANNetworks)]
+		v.MoreNetworks = uint32(len(all) - len(v.GetNetworks())) //nolint:gosec // it's not negative
 	}
 	return connect.NewResponse(&apiv1.ListVlansResponse{Vlans: list}), nil
 }

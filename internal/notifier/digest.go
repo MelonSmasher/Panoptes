@@ -53,7 +53,7 @@ func (n *Notifier) due(p pile, now time.Time) bool {
 		return true // it was added while the clock was ahead, so nobody knows how long it has waited
 	}
 	switch p.Reason {
-	case alert.Baseline, alert.FirstScan, alert.NewData, alert.NewRules, alert.OtherSite:
+	case alert.Baseline, alert.FirstScan, alert.NewData, alert.NewRules, alert.OtherSite, alert.OnlyPossible:
 		return now.Sub(p.Last) >= n.cfg.BaselineQuiet || now.Sub(p.First) >= n.cfg.BaselineMost
 	case alert.Storm:
 		return now.Sub(p.Last) >= n.cfg.StormWindow/5 || now.Sub(p.First) >= n.cfg.StormWindow
@@ -111,7 +111,7 @@ func (n *Notifier) sendDigest(ctx context.Context, p pile) error {
 		if n.cfg.PublicURL != "" {
 			s.URL = n.cfg.PublicURL + "/monitor/events"
 			switch p.Reason {
-			case alert.Baseline, alert.FirstScan, alert.NewData, alert.NewRules, alert.OtherSite:
+			case alert.Baseline, alert.FirstScan, alert.NewData, alert.NewRules, alert.OtherSite, alert.OnlyPossible:
 				s.URL += "?first=shown" // the page leaves these out otherwise
 			}
 		}
@@ -158,6 +158,10 @@ func summarize(ctx context.Context, tx pgx.Tx, p pile) (*alert.Summary, error) {
 		return nil, err
 	}
 
+	if p.Reason == alert.OnlyPossible {
+		return s, byCVE(ctx, tx, p, s)
+	}
+
 	// What needs looking into comes before what's merely new.
 	rows, err = tx.Query(ctx, `
 		SELECT content FROM alert_digest_items
@@ -176,6 +180,30 @@ func summarize(ctx context.Context, tx pgx.Tx, p pile) (*alert.Summary, error) {
 		return nil
 	})
 	return s, err
+}
+
+// byCVE lists what's in a digest by vulnerability. The total is that of the vulnerabilities, too, and the counts are of devices.
+func byCVE(ctx context.Context, tx pgx.Tx, p pile, s *alert.Summary) error {
+	rows, err := tx.Query(ctx, `
+		SELECT content FROM alert_digest_items WHERE org_id = $1 AND channel_id = $2 AND reason = $3 AND alert_id IS NULL ORDER BY occurred_at, event_id`, p.OrgID, p.ChannelID, p.Reason)
+	if err != nil {
+		return err
+	}
+	all := byVulnerability{all: map[string]*affected{}, sites: map[string]*atSite{}}
+	var raw []byte
+	if _, err := pgx.ForEachRow(rows, []any{&raw}, func() error {
+		e := &alert.Event{}
+		if err := json.Unmarshal(raw, e); err != nil {
+			return err
+		}
+		all.add(e)
+		return nil
+	}); err != nil {
+		return err
+	}
+	s.Events, s.Total = all.list(maxListed)
+	s.Counts = all.places()
+	return nil
 }
 
 func triggerNames() (names []string) {
@@ -212,6 +240,11 @@ func digestTitle(s *alert.Summary) alert.Text {
 		return alert.Say(events + " from better rules for finding vulnerabilities")
 	case alert.OtherSite:
 		return alert.Say(events + " on web servers where another site answers now")
+	case alert.OnlyPossible:
+		if s.Total == 1 {
+			return alert.Say("1 exploited vulnerability, not confirmed")
+		}
+		return alert.Say(fmt.Sprintf("%d exploited vulnerabilities, not confirmed", s.Total))
 	}
 	return alert.Say(events + " about devices with random MAC addresses")
 }

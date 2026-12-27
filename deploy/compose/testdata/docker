@@ -88,13 +88,17 @@ case "$*" in
 *" cp nats-auth:"*) echo "the bus's keys" ;;
 *" cp --archive - nats-auth:"*) cat >"$FAKE/volume.nats-auth" ;;
 *" ps --quiet nats nats-auth") echo c1 ;;
+"inspect --format {{.State.Running}} {{.State.FinishedAt}} "*) printf '%s\n' "false 2026-01-02T03:04:05.678Z" "false 0001-01-01T00:00:00Z" ;;
 "inspect --format '{{.State.StartedAt}}' "*) echo "'2026-01-02T03:04:05.678901234Z'" ;;
 *" psql "*"FROM bus_guard"*) if [[ -e $FAKE/unguarded ]]; then echo f; else echo t; fi ;;
 *" psql "*"leave_deleted_gear"* | *" psql "*"UPDATE vuln_rules"* | *" stop vulndata" | *" rm --stop --force opensearch") ;;
 *" stop panoptes") touch "$FAKE/off" ;;
 *" pg_dumpall "*) printf '%s\n' "CREATE ROLE panoptes_owner;" "ALTER ROLE panoptes_owner WITH SUPERUSER;" "CREATE ROLE panoptes_app;" ;;
 *" pg_dump "*) echo "the devices" ;;
-*" PANOPTES_RESTORE_FROM="*" migrate") touch "$FAKE/volume.deletions" ;;
+*" PANOPTES_RESTORE_FROM="*" migrate")
+	touch "$FAKE/volume.deletions"
+	[[ ! -e $FAKE/damaged ]] || echo 'level=ERROR msg="the file with what keeps eyes and workers away was damaged"' >&2
+	;;
 *" pg_restore "*) cat >"$FAKE/volume.postgres" ;;
 *" psql "*"goose_db_version"*) if [[ -e $FAKE/schema ]]; then cat "$FAKE/schema"; else echo 20261222000000; fi ;;
 *" psql "*"INTO backups"*) ;;

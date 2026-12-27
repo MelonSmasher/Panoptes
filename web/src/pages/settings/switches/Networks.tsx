@@ -176,6 +176,7 @@ function Why({ one, list }: { one: ManagementNetwork; list?: GearList }) {
   const open = logins.some((l) => one.settings.loginIds.includes(l.id) && isOpen(l));
   const short = list?.shortLogins ?? [];
   const reason: ReactNode = one.because.length > 0 ? <>, because you added <Untrusted text={namesOf(one.because.map((d) => d.name))} name /></> : <>, with the login <Untrusted text={namesOf(one.logins.map((l) => l.name))} name /></>;
+  if (reads && one.outdated) return <p>Nothing new is read here: its {one.outdated === "login" ? "login has changed" : "eye is another one"} since the backup.</p>;
   if (reads && one.goesOn && !one.since) return <p>After a restore, Panoptes waits an hour before looking for new gear here again.</p>;
   if (list?.stopped) return <p><Sentence text={list.cannotRead} /></p>;
   if (!reads || !one.since) return <p>{reads ? "Nothing new is read here yet." : <>Gear here takes the login <Untrusted text={namesOf(one.logins.map((l) => l.name))} name />.</>}{open && ` ${canListen}`}</p>;

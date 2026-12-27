@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/melonsmasher/panoptes/internal/screenshot/link"
 	"github.com/melonsmasher/panoptes/internal/screenshot/ocr"
@@ -168,4 +171,126 @@ func TestReadingAPage(t *testing.T) {
 	if err != nil {
 		t.Error(err)
 	}
+}
+
+func FuzzConvert(f *testing.F) {
+	var good bytes.Buffer
+	_ = png.Encode(&good, image.NewGray(image.Rect(0, 0, link.Width, link.Height)))
+	f.Add(good.Bytes())
+	var small bytes.Buffer
+	_ = png.Encode(&small, image.NewGray(image.Rect(0, 0, 8, 8)))
+	f.Add(small.Bytes())
+	huge := bytes.Clone(good.Bytes())
+	binary.BigEndian.PutUint32(huge[16:], 1<<30)
+	binary.BigEndian.PutUint32(huge[29:], crc32.ChecksumIEEE(huge[12:29]))
+	f.Add(huge)
+	f.Add([]byte("\x89PNG\r\n\x1a\n"))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if len(b) > link.MaxPicture {
+			return
+		}
+		jpg, g, err := convert(b)
+		if (err == nil) != (jpg != nil && g != nil) {
+			t.Fatalf("inconsistent return: jpg=%v g=%v err=%v", jpg != nil, g != nil, err)
+		}
+		if err != nil {
+			return
+		}
+		if len(jpg) == 0 || len(jpg) > MaxJPEG {
+			t.Fatalf("JPEG size out of bounds: %d", len(jpg))
+		}
+		if g.Rect.Dx() != 2*link.Width || g.Rect.Dy() != 2*link.Height {
+			t.Fatalf("unexpected gray bounds: %v", g.Rect)
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(jpg))
+		if err != nil || cfg.Width != link.Width || cfg.Height != link.Height {
+			t.Fatalf("output JPEG invalid: %+v, %v", cfg, err)
+		}
+		jpg2, _, err2 := convert(b)
+		if err2 != nil || !bytes.Equal(jpg, jpg2) {
+			t.Fatalf("nondeterministic convert: err=%v, equal=%v", err2, bytes.Equal(jpg, jpg2))
+		}
+	})
+}
+
+func FuzzPlain(f *testing.F) {
+	var small bytes.Buffer
+	_ = jpeg.Encode(&small, image.NewRGBA(image.Rect(0, 0, 32, 24)), &jpeg.Options{Quality: 60})
+	f.Add(small.Bytes())
+	f.Add([]byte{0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x20, 0x01, 0x20, 0x01, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9})
+	f.Add([]byte{0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9})
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if len(b) > link.MaxPicture {
+			return
+		}
+		img, err := plain(b)
+		if (err == nil) != (img != nil) {
+			t.Fatalf("got %v, %v", img != nil, err)
+		}
+		if err != nil {
+			return
+		}
+		if img.Rect.Dx() < 1 || img.Rect.Dy() < 1 || img.Rect.Dx() > maxSide || img.Rect.Dy() > maxSide {
+			t.Fatalf("dimensions out of bounds: %v", img.Rect)
+		}
+		scaled := fit(img)
+		if scaled.Rect.Dx() < 1 || scaled.Rect.Dy() < 1 || scaled.Rect.Dx() > link.Width || scaled.Rect.Dy() > link.Height {
+			t.Fatalf("scaled dimensions out of bounds: %v", scaled.Rect)
+		}
+		img2, err2 := plain(b)
+		if err2 != nil || !bytes.Equal(img.Pix, img2.Pix) {
+			t.Fatalf("nondeterministic plain: err=%v", err2)
+		}
+	})
+}
+
+func FuzzWords(f *testing.F) {
+	f.Add("Sign  in\n\n|\n=e\nUser\nFirmware\xff 7\n~~~\n")
+	f.Add("\x00\x07\x1b[31mAdmin\r\nPassword\u202e123")
+	f.Add(strings.Repeat("a ", 5000))
+	f.Fuzz(func(t *testing.T, s string) {
+		if len(s) > ocr.MaxText {
+			return
+		}
+		out := words(s)
+		if !utf8.ValidString(out) {
+			t.Fatalf("invalid UTF-8: %q", out)
+		}
+		if len(out) > len(s) {
+			t.Fatalf("words grew input from %d to %d bytes", len(s), len(out))
+		}
+		for _, r := range out {
+			if r != '\n' && unicode.IsSpace(r) && r != ' ' {
+				t.Fatalf("unexpected whitespace %U in %q", r, out)
+			}
+		}
+		if words(out) != out {
+			t.Fatalf("words not idempotent: %q -> %q", out, words(out))
+		}
+	})
+}
+
+func FuzzGreet(f *testing.F) {
+	f.Add([]byte{5, 1, 0, 5, 1, 0, 1, 192, 0, 2, 1, 0, 80})
+	f.Add([]byte{5, 1, 0, 5, 1, 0, 4, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0xbb})
+	f.Add([]byte{5, 1, 0, 5, 1, 0, 3, 11, 'e', 'x', 'a', 'm', 'p', 'l', 'e', '.', 'c', 'o', 'm', 0, 80})
+	f.Add([]byte{4, 1, 0, 80, 192, 0, 2, 1, 0})
+	f.Add([]byte{5, 255})
+	f.Fuzz(func(t *testing.T, in []byte) {
+		rw := func() (string, uint16, byte, error) {
+			var out bytes.Buffer
+			return greet(struct {
+				io.Reader
+				io.Writer
+			}{bytes.NewReader(in), &out})
+		}
+		h1, p1, c1, err1 := rw()
+		h2, p2, c2, err2 := rw()
+		if (err1 == nil) != (err2 == nil) || h1 != h2 || p1 != p2 || c1 != c2 {
+			t.Fatalf("nondeterministic greet: (%q,%d,%d,%v) vs (%q,%d,%d,%v)", h1, p1, c1, err1, h2, p2, c2, err2)
+		}
+		if len(h1) > 255 {
+			t.Fatalf("host too long: %d", len(h1))
+		}
+	})
 }

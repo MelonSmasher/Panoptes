@@ -87,7 +87,8 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 		// what it's about.
 		first := m.GetReadsByItselfSince() == nil && !m.GetGoesOn()
 		// After the first press, it goes to whatever turns up. Leaving something alone sends it nowhere.
-		sends := first || len(req.Msg.GetTryAgainLoginIds()) > 0 || slices.Contains(slices.Collect(maps.Values(wants)), true) || len(req.Msg.GetHandOverKeys()) > 0
+		reads := len(req.Msg.GetTryAgainLoginIds()) > 0 || slices.Contains(slices.Collect(maps.Values(wants)), true) || len(req.Msg.GetHandOverKeys()) > 0
+		sends := first || reads
 		if i := slices.IndexFunc(n.logins, func(l gearLogin) bool { return l.short }); i >= 0 && sends && !req.Msg.GetShortPassphrasesAccepted() {
 			return errGuessed(n.logins[i].name)
 		}
@@ -172,7 +173,13 @@ func (s infrastructureService) ReadGear(ctx context.Context, req *connect.Reques
 				}
 			}
 		}
-		if _, err := tx.Exec(ctx, `UPDATE management_networks SET reads_since = coalesce(reads_since, $3) WHERE org_id = $1 AND management_network_id = $2 AND NOT goes_on`, who.orgID, id, s.now()); err != nil {
+		// After a restore, a login from before the backup only goes on if somebody has something read with it. Leaving something alone doesn't say that.
+		if reads {
+			if _, err := tx.Exec(ctx, `UPDATE management_networks SET outdated_logins = '{}', outdated_eyes = '{}' WHERE org_id = $1 AND management_network_id = $2 AND outdated <> ''`, who.orgID, id); err != nil {
+				return fmt.Errorf("having gear read with the login of a backup: %w", err)
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE management_networks SET reads_since = coalesce(reads_since, $3) WHERE org_id = $1 AND management_network_id = $2 AND NOT goes_on AND outdated = ''`, who.orgID, id, s.now()); err != nil {
 			return fmt.Errorf("having gear in a management network read: %w", err)
 		}
 		// It's remembered when that was, or those who have turned it down until now would pause it again right away.

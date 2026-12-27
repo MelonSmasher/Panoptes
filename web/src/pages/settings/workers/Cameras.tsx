@@ -40,16 +40,11 @@ export function Cameras() {
   };
   return (
     <Part title="Pictures of cameras" intro="One picture a day of each camera that shows its video without a login.">
-      <p>
-        {allowed ? "Allowed" : by ? "Stopped" : "Off"}
-        {by && at && (
-          <>
-            {" by "}
-            <Untrusted text={by.name || "somebody"} /> on {dayWords(at)}
-          </>
-        )}
-        .
-      </p>
+      {by && at && (
+        <p>
+          {allowed ? "Allowed" : "Stopped"} by <Untrusted text={by.name || "somebody"} /> on {dayWords(at)}.
+        </p>
+      )}
       <div className="form__buttons">
         <button className="button button--quiet" type="button" disabled={busy} onClick={() => void say()}>
           {allowed ? "Stop, and delete the pictures" : "Allow pictures of cameras"}

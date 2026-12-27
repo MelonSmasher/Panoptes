@@ -136,7 +136,7 @@ func (s infrastructureService) saveLogin(ctx context.Context, tx pgx.Tx, orgID, 
 				WHEN s.login_change_id IS NULL AND (s.version <> 'v3' OR $5 <> 'v2c') THEN s.` + column + ` END`
 	}
 	if _, err := tx.Exec(ctx, `
-		UPDATE infrastructure_snmp s SET credentials = n.sealed, login_copy = n.sealed, version = $5, username = $6, auth_protocol = $7, priv_protocol = $8, login_change_id = $4, login_changed_at = $9,
+		UPDATE infrastructure_snmp s SET credentials = n.sealed, login_copy = n.sealed, version = $5, username = $6, auth_protocol = $7, priv_protocol = $8, login_change_id = $4, login_changed_at = $9, login_outdated = false,
 			old_credentials = `+keeps("credentials")+`, old_version = `+keeps("version")+`, old_priv_protocol = `+keeps("priv_protocol")+`, next_withheld = NULL
 		FROM unnest($2::text[], $3::bytea[], $10::boolean[]) AS n (id, sealed, opens) WHERE s.org_id = $1 AND s.infrastructure_device_id = n.id`,
 		orgID, ids, sealedFor, db.NewID(), a.version, a.username, a.auth, a.priv, s.now(), opens); err != nil {
@@ -390,7 +390,7 @@ func (s infrastructureService) UpdateSnmpLogin(ctx context.Context, req *connect
 		if a != nil && canBeGuessed(a.credentials) && !req.Msg.GetShortPassphrasesAccepted() {
 			// Or the tick at the press could be walked around by changing the login afterwards.
 			var goesOn bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM management_network_logins l JOIN management_networks m USING (org_id, management_network_id) WHERE l.org_id = $1 AND l.login_id = $2 AND m.reads_since IS NOT NULL)`, who.orgID, id).Scan(&goesOn); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM management_network_logins l JOIN management_networks m USING (org_id, management_network_id) WHERE l.org_id = $1 AND l.login_id = $2 AND (m.reads_since IS NOT NULL OR m.goes_on))`, who.orgID, id).Scan(&goesOn); err != nil {
 				return fmt.Errorf("looking whether a login goes to new gear by itself: %w", err)
 			}
 			if goesOn {
@@ -404,6 +404,10 @@ func (s infrastructureService) UpdateSnmpLogin(ctx context.Context, req *connect
 		if a != nil {
 			if err := forgetOldLogins(ctx, tx, who.orgID, id); err != nil {
 				return err
+			}
+			// The one that a backup had is gone, so new gear can have it again.
+			if _, err := tx.Exec(ctx, `UPDATE management_networks SET outdated_logins = array_remove(outdated_logins, $2) WHERE org_id = $1 AND $2 = ANY (outdated_logins)`, who.orgID, id); err != nil {
+				return fmt.Errorf("having networks go on with a login: %w", err)
 			}
 		}
 		// Before anybody looks how far each device is, or an eye would be taken for one that has this config and says nothing.

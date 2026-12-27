@@ -16,10 +16,12 @@ import { portsQuery } from "../data/queries";
 import { PullButton, PulledAnswer, usePull } from "../../map/Pulled";
 import { Ago, shortTime } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
+import { otherEnds } from "../parts/otherEnds";
 import { onOrBehind, onPort } from "../parts/ports";
 import { namesOf, troubleOn, useDevicesOn, type Trouble } from "../parts/trouble";
 import { searchPath } from "../query/build";
 import { Neighbors } from "./Network";
+import { Vlans } from "./Vlans";
 
 /** The front of a switch: every port, how it is, and what's behind it. */
 export function Faceplate({ id }: { id: string }) {
@@ -102,6 +104,8 @@ export function Faceplate({ id }: { id: string }) {
         </p>
       )}
       <div id={detailsId}>{port && <Details key={port.name} id={id} port={port} trouble={trouble.get(port.name)} vlans={data.vlans} multipleTrees={data.spanningTree?.multipleTrees ?? false} pull={pull} close={close} />}</div>
+      <Leads ports={physical} chosen={chosen} onChoose={choose} />
+      <Vlans vlans={data.vlans} />
       <OnPorts id={id} ports={data.ports} trouble={trouble} chosen={chosen} onChoose={choose} />
       {others.length > 0 && (
         <details className="service__more">
@@ -219,6 +223,39 @@ function About({ ports: { description, location, contact, portsRead, hostsRead, 
   );
 }
 
+/** What's at the other end of its cables. Most cores have nothing else on their ports. */
+function Leads({ ports, chosen, onChoose }: { ports: SwitchPort[]; chosen?: string; onChoose(name: string): void }) {
+  const ends = ports.flatMap((p) => otherEnds(p).map((end) => ({ on: p.name, ...end })));
+  if (ends.length === 0) return null;
+  return (
+    <section className="on-ports">
+      <h3>Where its cables lead</h3>
+      <Table label="Where its cables lead" columns={["Port", "Other end", "Its port"]}>
+        {ends.map(({ on, name, port, id, read }) => (
+          <tr key={`${on} ${id ?? name} ${port}`}>
+            <th scope="row">
+              <button className="faceplate__name" type="button" aria-pressed={on === chosen} onClick={() => onChoose(on)}>
+                <Untrusted text={on} />
+              </button>
+            </th>
+            <td>
+              {id ? (
+                <Link to={`/device/${encodeURIComponent(id)}${read ? "/network" : ""}`}>
+                  <Untrusted text={called({ name }, "switch")} name />
+                </Link>
+              ) : (
+                <Untrusted text={called({ name }, "switch")} name />
+              )}
+              {!read && <span className="quiet"> not read</span>}
+            </td>
+            <td data-label="Its port">{port ? <Untrusted text={port} name /> : "Not known"}</td>
+          </tr>
+        ))}
+      </Table>
+    </section>
+  );
+}
+
 const mostNames = 3;
 
 /** Who's plugged in, port by port. There can be many on one: behind an access point, or another box. */
@@ -301,11 +338,17 @@ const looks: Record<Look, string> = { up: "Up", down: "Down", off: "Switched off
 
 const state = (port: SwitchPort) => looks[look(port)];
 
+/** The switch on a port that nobody reads, by its name if there's only one. */
+function unreadOn(port: SwitchPort): string {
+  const [end, ...others] = otherEnds(port).filter((e) => !e.read);
+  return end && others.length === 0 ? `${visible(end.name)}, which no eye reads` : "a switch that no eye reads";
+}
+
 /** Everything that the look of a port says, in words. */
 function say(port: SwitchPort, trouble?: Trouble): string {
   const parts = [state(port).toLowerCase()];
   if (port.role === "uplink") parts.push(port.leadsTo ? `leads to ${visible(port.leadsTo.name)}` : "leads to another switch");
-  if (port.leadsOn) parts.push(port.crowded ? "something with many devices is on it" : "leads to a switch that no eye reads");
+  if (port.leadsOn) parts.push(port.crowded ? "something with many devices is on it" : `leads to ${unreadOn(port)}`);
   if (port.spanningTree?.state === "blocking") parts.push("blocked by spanning tree");
   else if (port.spanningTree?.rootPort) parts.push("root port");
   else if (port.spanningTree?.state === "unknown") parts.push("spanning tree state not known");
@@ -429,7 +472,7 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
                 port.crowded ? (
                   "Many devices share this port through something that may be a switch"
                 ) : (
-                  "Leads to a switch that no eye reads"
+                  <Untrusted text={`Leads to ${unreadOn(port)}`} />
                 )
               ) : port.role === "edge" ? (
                 "Devices are plugged in here"

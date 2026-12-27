@@ -346,3 +346,31 @@ func TestIntegrationSwitchOfExtreme(t *testing.T) {
 		t.Errorf("it's made of %v", u)
 	}
 }
+
+// A switch's VLANs come with its own addresses in them, also while they're down.
+func TestIntegrationSwitchHasAddressesInItsVLANs(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.switches()
+	for _, org := range []string{"other", "acme"} {
+		f.exec(`INSERT INTO infrastructure_vlans (org_id, infrastructure_device_id, vlan, name) VALUES ($1, 'edge', 4001, 'xlink')`, org)
+		f.exec(`INSERT INTO infrastructure_interfaces (org_id, infrastructure_device_id, name, if_index, if_type, physical, admin_status, oper_status) VALUES
+			($1, 'edge', 'xlink rtif(198.51.100.18/29)', 101, 136, false, 'up', 'up'), ($1, 'edge', 'Vlan40', 102, 53, false, 'up', 'down'), ($1, 'edge', 'loop rtif(203.0.113.200/32)', 103, 136, false, 'up', 'up')`, org)
+	}
+	f.exec(`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES
+		('acme', 'edge', 'lan', '203.0.113.1', 102, 25), ('acme', 'edge', 'lan', '2001:db8::1', 102, 64), ('other', 'edge', 'lan', '10.9.9.1', 101, 24)`)
+	f.exec(`INSERT INTO infrastructure_named_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES
+		('acme', 'edge', 'lan', '198.51.100.18', 101, 29), ('acme', 'edge', 'lan', '203.0.113.200', 103, 32), ('other', 'edge', 'lan', '10.9.9.2', 101, 24)`)
+	resp, err := f.as("acme-member").devices().GetSwitch(t.Context(), connect.NewRequest(&apiv1.GetSwitchRequest{DeviceId: "edge-dev"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []*apiv1.GetSwitchResponse_Vlan{
+		{Id: 30, Name: "acme"},
+		{Id: 40, Addresses: []*apiv1.GetSwitchResponse_VlanAddress{{Address: "203.0.113.1/25", Down: true}, {Address: "2001:db8::1/64", Down: true}}},
+		{Id: 4001, Name: "xlink", Addresses: []*apiv1.GetSwitchResponse_VlanAddress{{Address: "198.51.100.18/29"}}},
+	}
+	if diff := cmp.Diff(want, resp.Msg.GetVlans(), protocmp.Transform()); diff != "" {
+		t.Errorf("its VLANs (-want +got):\n%s", diff)
+	}
+}

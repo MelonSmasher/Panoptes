@@ -90,7 +90,7 @@ function Policies({ policies }: { policies: Data["policies"] }) {
                 },
               ]}
             >
-              <p>{p.personal ? <strong>Only for personal devices.</strong> : "Doesn't say whose a device is."}{p.marked && <> {said(p.marked)}</>}</p>
+              {(p.personal || p.marked) && <p>{p.personal ? <strong>Only for personal devices.</strong> : "Doesn't say whose a device is."}{p.marked && <> {said(p.marked)}</>}</p>}
               <p className="entry__aside">
                 {p.lastDay ? `${count(p.devices, "device", "devices")} and ${count(p.people, "person", "people")} in the last 90 days, last ${dayOf(p.lastDay)}` : "No device is left that it was used on"}, through <Untrusted text={p.server} />
               </p>
@@ -190,7 +190,7 @@ function IntroducedDevices({ list, total }: { list: Introduced[]; total: number 
       title="Devices with a computer's name"
       intro="They introduced themselves as computers of the domain, and the sign-in server refused them."
     >
-      <fieldset className="introduced" aria-describedby={`${id}-count`}>
+      <fieldset className="introduced" aria-describedby={total > list.length ? `${id}-count` : undefined}>
         <legend className="visually-hidden">Devices with a computer's name</legend>
         <ul className="entries">
           {list.map(({ device, computer, last }) => (
@@ -211,9 +211,7 @@ function IntroducedDevices({ list, total }: { list: Introduced[]; total: number 
             </li>
           ))}
         </ul>
-        <p id={`${id}-count`} className="entry__aside">
-          {total > list.length ? `The first ${list.length} of ${total.toLocaleString("en")}.` : `${count(total, "device", "devices")}.`}
-        </p>
+        {total > list.length && <p id={`${id}-count`} className="entry__aside">The first {list.length} of {total.toLocaleString("en")}.</p>}
         <div className="introduced__do">
           <button className="button" type="button" disabled={busy || here.length === 0} onClick={() => void decide(true)}>
             {here.length === 0 ? "They're the company's" : here.length === 1 ? "1 is the company's" : `${here.length} are the company's`}

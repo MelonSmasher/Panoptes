@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	eyev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/eye/v1"
 )
 
@@ -176,4 +178,49 @@ func TestNamesOfInterfacesFromEyes(t *testing.T) {
 			t.Errorf("%.20q is cut to %.20q", text, got)
 		}
 	}
+}
+
+func FuzzHeartbeatInputs(f *testing.F) {
+	hb := &eyev1.Heartbeat{
+		DefaultGateways: []*eyev1.DefaultGateway{{Interface: "eth0", Ip: []byte{192, 0, 2, 1}, Mac: []byte{0, 0, 0x5e, 0, 0x53, 1}}},
+		OwnMacs:         [][]byte{{0, 0, 0x5e, 0, 0x53, 2}},
+		HostAddresses:   []*eyev1.HostAddress{{Interface: "eth0", Ip: []byte{192, 0, 2, 2}, PrefixLength: 24, Up: true}},
+	}
+	raw, _ := proto.Marshal(hb)
+	f.Add(raw, "status\x00text\nline")
+	f.Add([]byte{}, strings.Repeat("x", maxStatusText+50))
+	f.Fuzz(func(t *testing.T, data []byte, text string) {
+		if len(data) > 512<<10 || len(text) > 64<<10 {
+			return
+		}
+		if c := cut(text); strings.ContainsRune(c, 0) || len([]rune(c)) > maxStatusText+1 {
+			t.Fatalf("bad cut(%q) = %q", text, c)
+		}
+		var h eyev1.Heartbeat
+		if proto.Unmarshal(data, &h) != nil {
+			return
+		}
+		gws := namedGateways(&h)
+		if len(gws) > maxGateways {
+			t.Fatalf("namedGateways returned %d > %d", len(gws), maxGateways)
+		}
+		for _, g := range gws {
+			if !g.ip.IsGlobalUnicast() || g.ip.Is4In6() || strings.ContainsRune(g.iface, 0) {
+				t.Fatalf("bad gateway: %+v", g)
+			}
+		}
+		cards := namedCards(&h)
+		if len(cards) > maxCards {
+			t.Fatalf("namedCards returned %d > %d", len(cards), maxCards)
+		}
+		addrs := ownAddresses(&h)
+		if len(addrs) > maxOwnAddresses {
+			t.Fatalf("ownAddresses returned %d > %d", len(addrs), maxOwnAddresses)
+		}
+		for _, a := range addrs {
+			if !a.ip.IsValid() || a.ip.Is4In6() || a.length < 0 || a.length > a.ip.BitLen() || !printable(a.iface, 64) {
+				t.Fatalf("bad ownAddress: %+v", a)
+			}
+		}
+	})
 }

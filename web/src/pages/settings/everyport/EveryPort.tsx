@@ -313,7 +313,6 @@ function Devices({ of: { total, first } }: { of: LeftOut }) {
 }
 
 function Ranges({ ranges }: { ranges: EveryPortRange[] }) {
-  const several = new Set(ranges.map((r) => r.space.id)).size > 1;
   return (
     <Part title="Your ranges">
       {ranges.length === 0 ? (
@@ -323,7 +322,7 @@ function Ranges({ ranges }: { ranges: EveryPortRange[] }) {
       ) : (
         <Entries>
           {ranges.map((r) => (
-            <RangeEntry key={r.id} range={r} named={several} />
+            <RangeEntry key={r.id} range={r} twice={ranges.some((other) => other !== r && other.cidr === r.cidr)} />
           ))}
         </Entries>
       )}
@@ -331,7 +330,7 @@ function Ranges({ ranges }: { ranges: EveryPortRange[] }) {
   );
 }
 
-function RangeEntry({ range: { id, cidr, space, off, because }, named }: { range: EveryPortRange; named: boolean }) {
+function RangeEntry({ range: { id, cidr, space, off, because }, twice }: { range: EveryPortRange; /** Another address space has the same network. */ twice: boolean }) {
   const leave = useChange((api, id: string, off: boolean) => api.setRangeEveryPort(id, off));
   const done = useDone();
   return (
@@ -350,7 +349,7 @@ function RangeEntry({ range: { id, cidr, space, off, because }, named }: { range
     >
       <p className={off || because ? undefined : "entry__aside"}>
         {off ? "Somebody has left it out." : because ? <>Left out by itself, because of <Device of={because} />.</> : "Takes part."}
-        {named && (
+        {twice && (
           <>
             {" "}
             It's in the address space <Untrusted text={space.name} />.

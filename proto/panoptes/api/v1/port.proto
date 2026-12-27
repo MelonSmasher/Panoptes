@@ -206,4 +206,16 @@ message Vlan {
   uint32 devices = 7;
   // Finds them, and those that were in it when they were last seen. Empty if there's nobody.
   string query = 8;
+
+  message Network {
+    // Such as 198.51.100.16/29.
+    string cidr = 1;
+    // What the switch with an address there calls the VLAN. Empty if it has no name for it.
+    string name = 2;
+  }
+  // The networks that switches have an address of their own in, in the order of names. One number can stand for
+  // several: switches that aren't connected in it can each use it for something else.
+  repeated Network networks = 9;
+  // How many more there are. There's a limit.
+  uint32 more_networks = 10;
 }

@@ -503,10 +503,14 @@ func FuzzHandle(f *testing.F) {
 	m := v3Message{id: 1, user: "reader"}
 	f.Add(a.wrapV3(m, a.boots, 3600, users["reader"], flagAuth|flagPriv, "", pdu))
 	f.Add(a.wrapV3(m, a.boots, 3600, nil, 0, "", pdu))
-	f.Fuzz(func(_ *testing.T, msg []byte) {
+	f.Fuzz(func(t *testing.T, msg []byte) {
 		a := NewAgent(Options{Community: opts.Community, Contexts: opts.Contexts})
 		a.users = users
 		a.handle(msg)
-		_, _ = decodeOID(msg)
+		if o, err := decodeOID(msg); err == nil {
+			if back, err2 := decodeOID(encodeOID(o)); err2 != nil || back.String() != o.String() {
+				t.Fatalf("OID round-trip failed: %v -> %v (%v)", o, back, err2)
+			}
+		}
 	})
 }

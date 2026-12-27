@@ -44,6 +44,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/enrich/about"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
+	"github.com/melonsmasher/panoptes/internal/outbox"
 	"github.com/melonsmasher/panoptes/internal/vulns/catalog"
 	"github.com/melonsmasher/panoptes/internal/vulns/feed"
 	"github.com/melonsmasher/panoptes/internal/vulns/match"
@@ -565,11 +566,12 @@ func (v *visit) pay(ctx context.Context) error {
 func (v *visit) adopt(ctx context.Context) error {
 	const old = `(SELECT old_device_id FROM device_aliases WHERE org_id = $1 AND new_device_id = $2)`
 	for _, sql := range []string{
-		`INSERT INTO vuln_device_cves AS c (org_id, device_id, cve_id, first_seen, told_new, told_kev, epss_high)
-			SELECT $1, $2::text, cve_id, min(first_seen), bool_or(told_new), bool_or(told_kev), bool_or(epss_high) FROM vuln_device_cves
+		`INSERT INTO vuln_device_cves AS c (org_id, device_id, cve_id, first_seen, told_new, told_kev, told_possible, epss_high)
+			SELECT $1, $2::text, cve_id, min(first_seen), bool_or(told_new), bool_or(told_kev), bool_or(told_possible), bool_or(epss_high) FROM vuln_device_cves
 			WHERE org_id = $1 AND device_id IN ` + old + ` GROUP BY cve_id
 			ON CONFLICT (org_id, device_id, cve_id) DO UPDATE SET first_seen = least(c.first_seen, EXCLUDED.first_seen),
-				told_new = c.told_new OR EXCLUDED.told_new, told_kev = c.told_kev OR EXCLUDED.told_kev, epss_high = c.epss_high OR EXCLUDED.epss_high`,
+				told_new = c.told_new OR EXCLUDED.told_new, told_kev = c.told_kev OR EXCLUDED.told_kev,
+				told_possible = c.told_possible OR EXCLUDED.told_possible, epss_high = c.epss_high OR EXCLUDED.epss_high`,
 		`DELETE FROM vuln_device_cves WHERE org_id = $1 AND device_id IN ` + old,
 		`DELETE FROM vuln_device_products WHERE org_id = $1 AND device_id IN ` + old,
 		`DELETE FROM vuln_device_matches WHERE org_id = $1 AND device_id IN ` + old,
@@ -1086,6 +1088,8 @@ type known struct {
 	fresh, news, unrepaired bool
 	// passedOn says that all of the services are passed on. People only hear that it's exploited: nobody else may have seen it.
 	passedOn bool
+	// possible says that it's possible for all of the services, and that its maker names the version. If it's exploited, it goes into a digest.
+	possible bool
 	// resetOnly keeps an earlier EPSS alarm from staying high while there are other doubts about the match.
 	resetOnly bool
 	// says is what the vendor writes about the versions, if nobody can tell whether this one is among them.
@@ -1093,9 +1097,10 @@ type known struct {
 	// called has the software at each of the places, if that isn't what the service itself is called.
 	called map[int]software
 
-	// What people were told already, and whether anything about that has to be written.
-	toldNew, toldKEV, high bool
-	change                 bool
+	// What people were told already, and whether anything about that has to be written. toldPossible is apart from toldKEV, because whoever
+	// was only told that it's possible has to hear of it once it's sure.
+	toldNew, toldKEV, toldPossible, high bool
+	change                               bool
 }
 
 // software is a program and its version, as people call them.
@@ -1123,17 +1128,28 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 		at[s.place], spaces[s.space], ips[s.ip] = i, true, true
 	}
 	about := map[string]*known{}
-	record := func(i, port int, cve string, unrepaired, passedOn, resetOnly bool) {
+	// A direct match comes first, then a forwarded one with no other doubts, a possible one, and what only ends an alarm.
+	rank := func(passedOn, possible, resetOnly bool) int {
+		switch {
+		case resetOnly:
+			return 3
+		case possible:
+			return 2
+		case passedOn:
+			return 1
+		}
+		return 0
+	}
+	record := func(i, port int, cve string, unrepaired, passedOn, possible, resetOnly bool) {
 		if v.services[i].older || hidden[onPort{cve, 0}] || hidden[onPort{cve, port}] {
 			return
 		}
-		k := about[cve]
-		// Prefer a direct match, then a forwarded one with no other doubts.
-		if k == nil || k.passedOn && !passedOn || k.resetOnly && !resetOnly {
-			k = &known{fresh: true, unrepaired: true, news: v.news[cve], passedOn: passedOn, resetOnly: resetOnly}
+		k, now := about[cve], rank(passedOn, possible, resetOnly)
+		if k == nil || rank(k.passedOn, k.possible, k.resetOnly) > now {
+			k = &known{fresh: true, unrepaired: true, news: v.news[cve], passedOn: passedOn, possible: possible, resetOnly: resetOnly}
 			about[cve] = k
 		}
-		if passedOn && !k.passedOn || resetOnly && !k.resetOnly {
+		if rank(k.passedOn, k.possible, k.resetOnly) < now {
 			return
 		}
 		s := v.services[i]
@@ -1144,20 +1160,28 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 		}
 	}
 	// What a proxy passes on isn't likely, but people hear of it if attackers use it. And an earlier alarm about its EPSS score has to end.
-	const why = `m.cve_id, m.caveats && '{every_version,unrepaired}', m.confidence <> 'likely', m.confidence <> 'likely' AND NOT (m.caveats <@ '{passed_on,every_version,unrepaired}')`
-	const counts = `(m.confidence = 'likely' OR m.caveats @> '{passed_on}' AND (m.caveats <@ '{passed_on,every_version,unrepaired}' AND EXISTS (SELECT 1 FROM vuln_kev x WHERE x.cve_id = m.cve_id)
+	// The same goes for what's only possible, if the maker's own ranges name this version.
+	const why = `m.cve_id, m.caveats && '{every_version,unrepaired}', m.confidence <> 'likely' AND m.caveats @> '{passed_on}', m.confidence <> 'likely' AND NOT m.caveats @> '{passed_on}',
+		m.confidence <> 'likely' AND m.caveats @> '{passed_on}' AND NOT (m.caveats <@ '{passed_on,every_version,unrepaired}')`
+	doubts := make([]string, len(match.Whether))
+	for i, c := range match.Whether {
+		doubts[i] = string(c)
+	}
+	counts := `(m.confidence = 'likely' OR NOT m.caveats @> '{passed_on}' AND m.source <> 'nvd' AND NOT m.caveats && '{` + strings.Join(doubts, ",") + `}'
+			AND EXISTS (SELECT 1 FROM vuln_kev x WHERE x.cve_id = m.cve_id)
+		OR m.caveats @> '{passed_on}' AND (m.caveats <@ '{passed_on,every_version,unrepaired}' AND EXISTS (SELECT 1 FROM vuln_kev x WHERE x.cve_id = m.cve_id)
 		OR EXISTS (SELECT 1 FROM vuln_device_cves d WHERE d.org_id = $1 AND d.device_id = $2 AND d.cve_id = m.cve_id AND d.epss_high)))`
 	var cve string
-	var unrepaired, passedOn, resetOnly bool
+	var unrepaired, passedOn, possible, resetOnly bool
 	if len(at) > 0 {
 		rows, _ := v.Query(ctx, `
 			SELECT m.address_space_id, host(m.ip), m.transport, m.port, `+why+` FROM vuln_matches m
 			WHERE m.org_id = $1 AND m.address_space_id = ANY ($3) AND m.ip = ANY ($4::text[]::inet[]) AND `+counts,
 			v.org, v.id, slices.Collect(maps.Keys(spaces)), slices.Collect(maps.Keys(ips)))
 		var p place
-		if _, err := pgx.ForEachRow(rows, []any{&p.space, &p.ip, &p.transport, &p.port, &cve, &unrepaired, &passedOn, &resetOnly}, func() error {
+		if _, err := pgx.ForEachRow(rows, []any{&p.space, &p.ip, &p.transport, &p.port, &cve, &unrepaired, &passedOn, &possible, &resetOnly}, func() error {
 			if i, ok := at[p]; ok {
-				record(i, p.port, cve, unrepaired, passedOn, resetOnly)
+				record(i, p.port, cve, unrepaired, passedOn, possible, resetOnly)
 			}
 			return nil
 		}); err != nil {
@@ -1169,9 +1193,9 @@ func (v *visit) likely(ctx context.Context) (map[string]*known, error) {
 			SELECT m.subject_key, m.port, `+why+` FROM vuln_device_matches m WHERE m.org_id = $1 AND m.device_id = $2 AND `+counts, v.org, v.id)
 		var key string
 		var port int
-		if _, err := pgx.ForEachRow(rows, []any{&key, &port, &cve, &unrepaired, &passedOn, &resetOnly}, func() error {
+		if _, err := pgx.ForEachRow(rows, []any{&key, &port, &cve, &unrepaired, &passedOn, &possible, &resetOnly}, func() error {
 			if i, ok := snapAt[key]; ok {
-				record(i, port, cve, unrepaired, passedOn, resetOnly)
+				record(i, port, cve, unrepaired, passedOn, possible, resetOnly)
 			}
 			return nil
 		}); err != nil {
@@ -1200,14 +1224,14 @@ func (v *visit) tell(ctx context.Context) error {
 		return fmt.Errorf("noting which scores have fallen: %w", err)
 	}
 	rows, _ := v.Query(ctx, `
-		SELECT c.cve_id, c.severity, c.cvss, e.score, k.cve_id IS NOT NULL, coalesce(v.told_new, false), coalesce(v.told_kev, false), coalesce(v.epss_high, false)
+		SELECT c.cve_id, c.severity, c.cvss, e.score, k.cve_id IS NOT NULL, coalesce(v.told_new, false), coalesce(v.told_kev, false), coalesce(v.told_possible, false), coalesce(v.epss_high, false)
 		FROM vuln_cves c LEFT JOIN vuln_epss e USING (cve_id) LEFT JOIN vuln_kev k USING (cve_id)
 		LEFT JOIN vuln_device_cves v ON v.org_id = $1 AND v.device_id = $2 AND v.cve_id = c.cve_id WHERE c.cve_id = ANY ($3)`, v.org, v.id, slices.Collect(maps.Keys(about)))
 	var id string
 	var from known
-	_, err = pgx.ForEachRow(rows, []any{&id, &from.severity, &from.cvss, &from.epss, &from.kev, &from.toldNew, &from.toldKEV, &from.high}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &from.severity, &from.cvss, &from.epss, &from.kev, &from.toldNew, &from.toldKEV, &from.toldPossible, &from.high}, func() error {
 		k := about[id]
-		k.id, k.severity, k.cvss, k.epss, k.kev, k.toldNew, k.toldKEV, k.high = id, from.severity, from.cvss, from.epss, from.kev, from.toldNew, from.toldKEV, from.high
+		k.id, k.severity, k.cvss, k.epss, k.kev, k.toldNew, k.toldKEV, k.toldPossible, k.high = id, from.severity, from.cvss, from.epss, from.kev, from.toldNew, from.toldKEV, from.toldPossible, from.high
 		from.cvss, from.epss = nil, nil // the next one gets its own
 		return nil
 	})
@@ -1225,6 +1249,7 @@ func (v *visit) tell(ctx context.Context) error {
 	}
 	// Those that are told of together.
 	var fresh, exploited, likely, unclear [5][]*known
+	var doubted []*known
 	for _, k := range maybe {
 		why := v.why(k, news)
 		if why == firstScan {
@@ -1235,6 +1260,12 @@ func (v *visit) tell(ctx context.Context) error {
 		unclear[why], k.toldNew, k.toldKEV, k.high, k.change = append(unclear[why], k), true, true, true, true
 	}
 	for _, k := range list {
+		if k.possible {
+			if k.kev && !k.toldKEV && !k.toldPossible {
+				doubted, k.toldPossible, k.change = append(doubted, k), true, true
+			}
+			continue
+		}
 		why := v.why(k, news)
 		firstDirect := !k.toldNew && !k.passedOn
 		if firstDirect {
@@ -1276,6 +1307,12 @@ func (v *visit) tell(ctx context.Context) error {
 			})
 		}
 	}
+	if len(doubted) > 0 {
+		v.event(onlyPossible, func(ev *eventsv1.Event) {
+			ev.Detail = &eventsv1.Event_VulnNamed{VulnNamed: &eventsv1.VulnNamed{Vulnerabilities: v.describe(doubted), Total: uint32(len(doubted))}} //nolint:gosec // few
+			outbox.Quieten(ev, eventsv1.QuietReason_QUIET_REASON_ONLY_POSSIBLE)
+		})
+	}
 	return v.remember(ctx, slices.Concat(list, maybe))
 }
 
@@ -1311,6 +1348,8 @@ const (
 	newData
 	// newRules: versions are compared in another way.
 	newRules
+	// onlyPossible: attackers use it, and the device may have it.
+	onlyPossible
 )
 
 // arrivalWasNews reports whether people have heard that this device is new. If that's so long ago that
@@ -1390,20 +1429,21 @@ func (v *visit) describe(list []*known) []*eventsv1.Vulnerability {
 // remember writes down what people have been told.
 func (v *visit) remember(ctx context.Context, list []*known) error {
 	var ids []string
-	var told, kev, high []bool
+	var told, kev, possible, high []bool
 	for _, k := range list {
 		if k.change {
-			ids, told, kev, high = append(ids, k.id), append(told, k.toldNew), append(kev, k.toldKEV), append(high, k.high)
+			ids, told, kev, possible, high = append(ids, k.id), append(told, k.toldNew), append(kev, k.toldKEV), append(possible, k.toldPossible), append(high, k.high)
 		}
 	}
 	if len(ids) == 0 {
 		return nil
 	}
 	if _, err := v.Exec(ctx, `
-		INSERT INTO vuln_device_cves (org_id, device_id, cve_id, first_seen, told_new, told_kev, epss_high)
-		SELECT $1, $2, n.cve_id, $7, n.told, n.kev, n.high FROM unnest($3::text[], $4::boolean[], $5::boolean[], $6::boolean[]) AS n (cve_id, told, kev, high)
-		ON CONFLICT (org_id, device_id, cve_id) DO UPDATE SET told_new = EXCLUDED.told_new, told_kev = EXCLUDED.told_kev, epss_high = EXCLUDED.epss_high`,
-		v.org, v.id, ids, told, kev, high, v.now); err != nil {
+		INSERT INTO vuln_device_cves (org_id, device_id, cve_id, first_seen, told_new, told_kev, told_possible, epss_high)
+		SELECT $1, $2, n.cve_id, $8, n.told, n.kev, n.possible, n.high FROM unnest($3::text[], $4::boolean[], $5::boolean[], $6::boolean[], $7::boolean[]) AS n (cve_id, told, kev, possible, high)
+		ON CONFLICT (org_id, device_id, cve_id) DO UPDATE SET told_new = EXCLUDED.told_new, told_kev = EXCLUDED.told_kev, told_possible = EXCLUDED.told_possible,
+			epss_high = EXCLUDED.epss_high`,
+		v.org, v.id, ids, told, kev, possible, high, v.now); err != nil {
 		return fmt.Errorf("remembering what people were told: %w", err)
 	}
 	return nil

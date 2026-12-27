@@ -186,7 +186,8 @@ export type TopologyNode = Message<"panoptes.api.v1.TopologyNode"> & {
   device?: Named | undefined;
 
   /**
-   * Set if it's at another site, and only here because of a link. Then it has no ports.
+   * Set if it's at another site, and only here because of a link. Then it has no ports. The link can be to a switch that
+   * nobody polls and that both sites hear. That one is at neither, and has none of this.
    *
    * @generated from field: panoptes.api.v1.Named other_site = 6;
    */

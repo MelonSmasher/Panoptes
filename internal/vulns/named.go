@@ -103,7 +103,7 @@ func (v *visit) named(ctx context.Context, about map[string]*known) ([]*known, e
 		SELECT n.vendor, n.product, n.cve_id, n.says, c.severity, c.cvss, e.score
 		FROM unnest($3::text[], $4::text[]) AS p (vendor, product) JOIN vuln_cve_named n USING (vendor, product) JOIN vuln_kev k USING (cve_id)
 		JOIN vuln_cves c USING (cve_id) LEFT JOIN vuln_epss e USING (cve_id)
-		WHERE NOT EXISTS (SELECT 1 FROM vuln_device_cves d WHERE d.org_id = $1 AND d.device_id = $2 AND d.cve_id = n.cve_id AND d.told_kev)`,
+		WHERE NOT EXISTS (SELECT 1 FROM vuln_device_cves d WHERE d.org_id = $1 AND d.device_id = $2 AND d.cve_id = n.cve_id AND (d.told_kev OR d.told_possible))`,
 		v.org, v.id, vendors, products)
 	type one struct {
 		product cpe.Product

@@ -174,6 +174,8 @@ type Server struct {
 
 	// whose gets a word when whose devices are is to be worked out right away.
 	whose chan struct{}
+	// keepAway writes down what a restore has to bring back.
+	keepAway *noter
 	// wifi does the same for the names of Wi-Fi: see learnWifi.
 	wifi chan struct{}
 
@@ -269,7 +271,7 @@ func New(cfg Config) (*Server, error) {
 		whose: make(chan struct{}, 1),
 		wifi:  make(chan struct{}, 1),
 		cfg:   cfg, pool: cfg.Pool, channels: channel.NewStore(cfg.Pool, cfg.Secrets, cfg.now),
-		access: server.NewDeviceSecrets(cfg.Secrets), singleAccess: server.NewSingleSecrets(cfg.Secrets),
+		access: server.NewDeviceSecrets(cfg.Secrets), singleAccess: server.NewSingleSecrets(cfg.Secrets), keepAway: newNoter(cfg),
 		searches: make(chan struct{}, searching), exports: make(chan struct{}, exporting),
 		scriptSearches: make(chan struct{}, scriptsSearching), scriptReads: make(chan struct{}, scriptsReading),
 		scriptExports: make(chan struct{}, scriptsExporting), log: cfg.Log, now: cfg.now, started: cfg.now(),

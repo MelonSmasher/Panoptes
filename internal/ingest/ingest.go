@@ -86,6 +86,8 @@ type Ingest struct {
 	blamed   blamed
 	// aged is up to which day ageErrors has done its work, by organization. Only one goroutine keeps time.
 	aged map[string]time.Time
+	// leftOut is of how many addresses it couldn't be written down when they were connected, by organization. The same goroutine has it.
+	leftOut map[string]int
 	// turns is how far each organization's rounds have got with the hosts that only routers list. The same goroutine has it.
 	turns map[string]*inventory.Turn
 	// ready is whether it's reading the stream.

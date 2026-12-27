@@ -16,6 +16,7 @@ import { sitesQuery, useMapApi } from "../../map/data/source";
 import { Bar } from "../Bar";
 import { usePortsApi, vlansQuery } from "../data/source";
 import type { Vlan } from "../data/types";
+import { contains, parseAddress, parseNetwork } from "../../search/data/sample/net";
 import { SettledField } from "../Filters";
 import { PortTabs } from "../PortTabs";
 import "../ports.css";
@@ -42,6 +43,7 @@ export default function VlansPage() {
   const nothing = data?.length === 0 && !chose;
   // If nobody is in any of them, a column that says so for each says nothing.
   const devices = who !== "nobody";
+  const networks = listed.some((v) => v.networks.length > 0);
   const largest = Math.max(1, ...listed.map((v) => v.devices));
   return (
     <div className="portspage">
@@ -89,7 +91,7 @@ export default function VlansPage() {
             onPress={(name) => choose({ who: name === who ? "" : name })}
           />
           <form className="vlans__find" role="search" aria-label="Find a VLAN" onSubmit={(event) => event.preventDefault()}>
-            <SettledField label="Find a VLAN" name="find" placeholder="Its number, or a name" value={find} onChange={(find) => choose({ find })} />
+            <SettledField label="Find a VLAN" name="find" placeholder="Its number, a name or an address" value={find} onChange={(find) => choose({ find })} />
             {read.length > 1 && (
               <SelectField label="Site" name="site" value={site} onChange={(e) => choose({ site: e.target.value })}>
                 <option value="">Every site</option>
@@ -116,8 +118,8 @@ export default function VlansPage() {
           <table className={isPlaceholderData ? "vlans vlans--stale" : "vlans"} aria-label="VLANs" aria-busy={isPlaceholderData}>
             <thead>
               <tr>
-                {["VLAN", "Name", ...(devices ? ["Devices now"] : []), "Ports", "Switches"].map((c) => (
-                  <th key={c} scope="col">
+                {["VLAN", "Name", ...(networks ? ["Network"] : []), ...(devices ? ["Devices now"] : []), "Ports", "Switches"].map((c) => (
+                  <th key={c} scope="col" className={c === "Network" ? "vlans__network" : undefined}>
                     {c}
                   </th>
                 ))}
@@ -125,7 +127,7 @@ export default function VlansPage() {
             </thead>
             <tbody>
               {listed.slice(0, all ? undefined : most).map((v) => (
-                <Line key={v.id} vlan={v} site={site} largest={devices ? largest : undefined} />
+                <Line key={v.id} vlan={v} site={site} networks={networks} largest={devices ? largest : undefined} />
               ))}
             </tbody>
           </table>
@@ -140,34 +142,75 @@ export default function VlansPage() {
   );
 }
 
-/** Whether a VLAN is what somebody looks for: by the start of its number, or a part of a name. */
-function fits({ id, names }: Vlan, find: string): boolean {
+/** Whether a VLAN is what somebody looks for: by the start of its number, a part of a name, or its network or an address in it. */
+function fits({ id, names, networks }: Vlan, find: string): boolean {
   const text = find.trim().toLowerCase();
-  return String(id).startsWith(text) || names.some((name) => name.toLowerCase().includes(text));
+  const address = parseAddress(text);
+  return (
+    String(id).startsWith(text) ||
+    names.some((name) => name.toLowerCase().includes(text)) ||
+    networks.some(({ cidr }) => {
+      const network = address && parseNetwork(cidr);
+      return cidr.startsWith(text) || Boolean(network && contains(network, address));
+    })
+  );
 }
 
-function Line({ vlan: { id, names, moreNames, untaggedPorts, taggedPorts, switches, devices, query }, site, largest }: { vlan: Vlan; site: string; /** How many devices are in the fullest one. Not set if that isn't shown. */ largest?: number }) {
-  const [name, ...others] = names;
+/**
+ * What a VLAN is called and which network that is, line by line. Switches that aren't connected can use one number for different
+ * networks, each with its own name for it. Names that no network belongs to share the line of the most common one.
+ */
+function namesOf({ names, networks }: Vlan): { name: string; others: string[]; networks: string[] }[] {
+  // If there's only one name, a router that has none for it means the same.
+  const only = names.length === 1 ? names[0]! : "";
+  const by = Map.groupBy(networks, (n) => n.name || only);
+  const without = names.filter((name) => !by.has(name));
+  const lines = [...by].map(([name, all]) => ({ name, others: [] as string[], networks: all.map((n) => n.cidr) }));
+  if (without.length === 0 && lines.length > 0) return lines;
+  const rest = { name: without[0] ?? "", others: without.slice(1), networks: [] };
+  return without[0] === names[0] ? [rest, ...lines] : [...lines, rest];
+}
+
+function Line({ vlan, site, networks, largest }: { vlan: Vlan; site: string; /** Whether any of them has a network. */ networks: boolean; /** How many devices are in the fullest one. Not set if that isn't shown. */ largest?: number }) {
+  const { id, moreNames, moreNetworks, untaggedPorts, taggedPorts, switches, devices, query } = vlan;
+  const lines = namesOf(vlan);
   const ports = untaggedPorts + taggedPorts;
   return (
     <tr className="vlans__line">
       <th scope="row" className="vlans__id">
         <span className={devices > 0 ? "vlans__plate" : "vlans__plate vlans__plate--empty"}>{id}</span>
       </th>
-      <td className="vlans__name">
-        {name ? <Untrusted text={name} /> : <span className="quiet">No name</span>}
-        {others.length > 0 && (
-          <span className="quiet">
-            {" "}
-            also {others.map((other, i) => (
-              <span key={other}>
-                {i > 0 && ", "}
-                <Untrusted text={other} />
+      <td className="vlans__names" colSpan={networks ? 2 : undefined}>
+        {lines.map(({ name, others, networks: its }, i) => {
+          const last = i === lines.length - 1;
+          return (
+            <div key={name} className={networks ? "vlans__pair" : undefined}>
+              <span className="vlans__name">
+                {name ? <Untrusted text={name} /> : <span className="quiet">No name</span>}
+                {(others.length > 0 || (last && moreNames > 0)) && (
+                  <span className="quiet">
+                    {others.length > 0 && " also "}
+                    {others.map((other, i) => (
+                      <span key={other}>
+                        {i > 0 && ", "}
+                        <Untrusted text={other} />
+                      </span>
+                    ))}
+                    {last && moreNames > 0 && ` and ${moreNames.toLocaleString("en")} more`}
+                  </span>
+                )}
               </span>
-            ))}
-            {moreNames > 0 && ` and ${moreNames.toLocaleString("en")} more`}
-          </span>
-        )}
+              {(its.length > 0 || (last && moreNetworks > 0)) && (
+                <span className="vlans__networks">
+                  {its.map((cidr) => (
+                    <span key={cidr}>{cidr}</span>
+                  ))}
+                  {last && moreNetworks > 0 && <span className="quiet">and {moreNetworks.toLocaleString("en")} more</span>}
+                </span>
+              )}
+            </div>
+          );
+        })}
       </td>
       {largest !== undefined && (
         <td className="vlans__devices">

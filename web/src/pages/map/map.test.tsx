@@ -452,6 +452,62 @@ describe("VLANs", () => {
   });
 });
 
+describe("a switch between two sites that nobody reads", () => {
+  const south = { id: "site_south", name: "South" };
+  const like = office.nodes.find((n) => n.name === "sw-lab")!;
+  const between: MapNode = { ...like, id: "between", name: "SW_FAR_01.far.example", device: undefined };
+  const core: MapNode = { ...office.nodes[0]!, id: "core_south", name: "core-south", device: { id: "dev_core_south", name: "core-south" }, otherSite: south, devices: 0, ports: [], vlans: [] };
+  const one = office.links.find((l) => l.b.node === "lab")!;
+  const cable = (node: string, port: string, far: string, current = true): MapLink => ({ ...one, a: { ...one.a, node, port }, b: { ...one.b, node: "between", port: far }, stpState: undefined, blockedBy: undefined, bothEnds: false, current });
+  const both = (current = true) => showing((map) => ({ nodes: [...map.nodes, between, core], links: [...map.links, cable("sw_office", "Gi1/0/48", "Te1/0/5"), cable("core_south", "1:22", "Te2/0/14", current)] }));
+
+  test("has the other site's core behind it, which leads to that site", async () => {
+    const user = userEvent.setup();
+    const sites = await createSampleMap().sites();
+    const app = renderMap("/map/site_office", { map: { ...both().map, sites: async () => [...sites, { ...south, polled: 1, devices: 0 }] } });
+    const box = (await neighbor("SW_FAR_01.far.example")).closest("li")!;
+    const behind = within(box).getByRole("button", { name: "core-southSouth, behind SW_FAR_01.far.example, on its port 1:22" });
+    // It's not a neighbor of its own, and not among what's left over.
+    expect([...(await board()).querySelectorAll(".neighbor__button .neighbor__name")].map((n) => n.textContent)).not.toContain("core-south");
+    expect(screen.queryByText(/^core-south 1:22/)).toBeNull();
+    await user.click(await neighbor("SW_FAR_01.far.example"));
+    expect(screen.getByRole("region", { name: "The cable between sw-office and SW_FAR_01.far.example" }).textContent).toContain("Leads on to core-south, at South, on its port 1:22.");
+    await user.click(behind);
+    expect(app.location()).toBe("/map/site_south?switch=dev_core_south");
+  });
+
+  test("is at the top of its own site's map, where nobody reads a switch, with a cable to each core", async () => {
+    const user = userEvent.setup();
+    const north: MapNode = { ...core, id: "core_north", name: "core-north", device: { id: "dev_core_north", name: "core-north" }, otherSite: { id: "site_north", name: "North" } };
+    const map: SiteMap = { ...office, site: { id: "site_middle", name: "Middle" }, nodes: [core, north, { ...between, device: { id: "dev_far", name: "203.0.113.17" }, description: "Tarn CX-24" }], links: [cable("core_north", "1:1", "Te1/0/5"), cable("core_south", "1:22", "Te2/0/14")], vlans: [] };
+    const sites = [{ id: "site_middle", name: "Middle", polled: 0, devices: 0 }, { ...south, polled: 1, devices: 0 }];
+    const app = renderMap("/map/site_middle", { map: { sites: async () => sites, map: async () => map } });
+    await screen.findByRole("heading", { level: 2, name: "SW_FAR_01.far.example" });
+    expect(document.querySelector(".map__top")!.textContent).toBe("SW_FAR_01.far.exampleTarn CX-24, not read");
+    const drawn = await screen.findByRole("group", { name: /^SW_FAR_01\.far\.example, and what's connected/ });
+    expect([...drawn.querySelectorAll(".neighbor__button")].map((n) => n.textContent!).toSorted()).toEqual([expect.stringMatching(/^core-northSwitch, at North, switch on Te1\/0\/5/), expect.stringMatching(/^core-southSwitch, at South, switch on Te2\/0\/14/)]);
+    // Its cables aren't on any map that a pull goes by.
+    await user.click(within(drawn).getAllByRole("button", { name: /^core-south/ })[0]!);
+    expect(screen.queryByRole("button", { name: /^What if I pull this/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "See its cables" }));
+    expect(app.location()).toBe("/map/site_south?switch=dev_core_south");
+  });
+
+  test("has two behind it with a box of their own, and counts the others", async () => {
+    const more = [1, 2, 3, 4].map((n) => ({ ...core, id: `south${n}`, name: `core-south-${n}`, device: { id: `dev_south${n}`, name: `core-south-${n}` } }));
+    renderMap("/map/site_office", showing((map) => ({ nodes: [...map.nodes, between, ...more], links: [...map.links, cable("sw_office", "Gi1/0/48", "Te1/0/5"), ...more.map((m) => cable(m.id, "1:22", "Te2/0/14"))] })));
+    const box = (await neighbor("SW_FAR_01.far.example")).closest("li")!;
+    expect(within(box).getAllByRole("button")).toHaveLength(3);
+    expect(within(box).getByText("and 2 more")).toBeTruthy();
+  });
+
+  test("has nothing behind it once the other core doesn't hear it any more", async () => {
+    renderMap("/map/site_office", both(false));
+    const box = (await neighbor("SW_FAR_01.far.example")).closest("li")!;
+    expect(within(box).getAllByRole("button")).toHaveLength(1);
+  });
+});
+
 describe("getting around", () => {
   test("a switch that's connected can be at the top instead, also at another site", async () => {
     const user = userEvent.setup();

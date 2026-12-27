@@ -63,7 +63,7 @@ export const filters: SampleFilter[] = [
   filter("device", "site", "ref", "office", "The site the device was found at", one),
   filter("device", "tag", "keyword", "approved", "A tag on the device, from a user or from Panoptes"),
   filter("device", "randomized", "bool", "true", "Whether the MAC address is a randomized one", one),
-  filter("device", "status", "keyword", "stale", "Whether the device is active, stale (not seen lately) or provisional (known only by an address)", {
+  filter("device", "status", "keyword", "stale", "Whether the device is here", {
     single: true, anyAge: true, values: ["active", "stale", "provisional"],
   }),
   filter("device", "visitor", "bool", "true", "Whether the device has only been seen in networks for visitors, which searches leave out otherwise", one),
@@ -82,10 +82,10 @@ export const filters: SampleFilter[] = [
   filter("device", "eye", "ref", "eye-1", "An eye that has seen the device"),
   filter("device", "device.type", "keyword", "printer", "What kind of device it is", { single: true, aliases: ["device", "type"], values: deviceTypes }),
   filter("device", "support", "keyword", "ended", "Whether support for its system has ended, ends in the next six months (ending), or is only left as paid updates (paid)", { single: true, facet: false, anyAge: true, values: ["ended", "ending", "paid"] }),
-  filter("device", "os", "keyword", "linux", "What the device runs, or a family of systems that it belongs to: linux finds Debian too", { values: Object.keys(systems).toSorted() }),
+  filter("device", "os", "keyword", "linux", "What the device runs, or a family of systems that it belongs to: Linux finds Debian too", { values: Object.keys(systems).toSorted() }),
   filter("device", "os.probably", "keyword", "windows", "What the device probably runs, where it isn't certain", { values: Object.keys(systems).toSorted() }),
   filter("device", "virtual", "keyword", "yes", "Whether the device is a virtual machine, or probably is: yes, no, or what it runs on, such as vmware", { values: ["yes", "no", ...Object.keys(hypervisors)] }),
-  filter("device", "reverse_proxy", "keyword", "yes", "Whether the device answers for others, or probably does: yes, no, or with what, such as traefik", { values: ["yes", "no", ...Object.keys(proxies)] }),
+  filter("device", "reverse_proxy", "keyword", "yes", "Whether the device answers for others, or probably does: yes, no, or with what, such as Traefik", { values: ["yes", "no", ...Object.keys(proxies)] }),
   filter("device", "maker", "words", "synology", "Words in who made the device, and not only its network card"),
   filter("device", "maker.probably", "words", "synology", "Words in who probably made the device, where it isn't certain"),
   filter("device", "model", "words", "raspberry", "Words in the device's model"),
@@ -99,14 +99,14 @@ export const filters: SampleFilter[] = [
   filter("device", "dhcp.vendor_class", "words", "MSFT", "Words in the device's DHCP vendor class"),
   filter("device", "dhcp.fingerprint", "exact", "1,3,6,15", "The DHCP options the device asked for, in order"),
 
-  filter("binding", "ip", "ip", "192.0.2.10", "An address the device holds, or last held if it's stale", one),
+  filter("binding", "ip", "ip", "192.0.2.10", "An address the device holds, or last held if it hasn't been seen lately", one),
   filter("binding", "net", "net", "192.0.2.0/24", "A range that one of the device's addresses is in", one),
   filter("binding", "aspace", "ref", "main", "The address space the address belongs to", one),
 
   filter("service", "port", "int", "22", "The port the service is on", one),
   filter("service", "transport", "keyword", "udp", "The transport the service uses", { single: true, values: ["tcp", "udp"] }),
   filter("service", "protocol", "keyword", "ssh", "The application protocol the service speaks", { single: true, aliases: ["shodan.module", "module", "service"], values: [...protocols, ...overTLS] }),
-  filter("service", "source", "keyword", "passive", "Whether the service was overheard (passive) or probed (active)", { single: true, values: ["passive", "active"] }),
+  filter("service", "source", "keyword", "passive", "Whether the service announced itself or was found open", { single: true, values: ["passive", "active"] }),
   filter("service", "data", "text", "OpenSSH", "Words in the service's banner"),
   filter("service", "service.text", "text", "OpenSSH", "Words in the service's banner, or in the text on its screenshot"),
   filter("service", "mdns.service", "keyword", "_ipp._tcp", "The service type announced over mDNS", one),

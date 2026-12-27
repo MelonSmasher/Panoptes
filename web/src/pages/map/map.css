@@ -395,6 +395,36 @@ button.socket:hover {
   --ink: var(--dim);
 }
 
+/* The next switch, at another site: only its name is known here, so it's an outline on a cable of its own. */
+.neighbor__beyond {
+  position: relative;
+  display: grid;
+  align-content: center;
+  width: 8.75rem;
+  height: 2.75rem;
+  margin-top: 0.75rem;
+  padding: 0 0.625rem;
+  border: 0;
+  background: var(--paper);
+  box-shadow: var(--hollow);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.neighbor__beyond::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  height: 0.75rem;
+  border-left: var(--rule);
+}
+
+.neighbor__beyond:hover .neighbor__name {
+  text-decoration: var(--pointed);
+}
+
 .neighbor__wrong {
   display: block;
   margin-top: 0.25rem;

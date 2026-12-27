@@ -161,3 +161,44 @@ func TestWhichLogo(t *testing.T) {
 		t.Errorf("a maker's logo is called %q", got)
 	}
 }
+
+func FuzzLogoPNG(f *testing.F) {
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	var valid bytes.Buffer
+	_ = png.Encode(&valid, img)
+	f.Add(valid.Bytes())
+	big := image.NewNRGBA(image.Rect(0, 0, maxLogoSide+1, 1))
+	var oversized bytes.Buffer
+	_ = png.Encode(&oversized, big)
+	f.Add(oversized.Bytes())
+	f.Add([]byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`))
+	f.Add([]byte("\x89PNG\r\n\x1a\n"))
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		if len(raw) > maxLogoBytes {
+			return
+		}
+		err1 := checkSize(bytes.NewReader(raw))
+		err2 := checkSize(bytes.NewReader(raw))
+		if (err1 == nil) != (err2 == nil) {
+			t.Fatalf("nondeterministic checkSize: %v vs %v", err1, err2)
+		}
+		if err1 != nil {
+			return
+		}
+		c, err := png.DecodeConfig(bytes.NewReader(raw))
+		if err != nil || c.Width > maxLogoSide || c.Height > maxLogoSide {
+			t.Fatalf("checkSize passed invalid dimensions: %+v, %v", c, err)
+		}
+		decoded, err := png.Decode(bytes.NewReader(raw))
+		if err != nil {
+			return
+		}
+		var out bytes.Buffer
+		if err := png.Encode(&out, decoded); err != nil {
+			t.Fatalf("re-encode failed: %v", err)
+		}
+		if err := checkSize(bytes.NewReader(out.Bytes())); err != nil {
+			t.Fatalf("re-encoded logo failed checkSize: %v", err)
+		}
+	})
+}

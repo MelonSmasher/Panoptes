@@ -23,6 +23,7 @@ func TestWhyQuiet(t *testing.T) {
 		{&eventsv1.Event{Baseline: true, NewRules: true}, apiv1.EventReason_EVENT_REASON_NEW_RULES},
 		{&eventsv1.Event{Baseline: true, QuietBecause: eventsv1.QuietReason_QUIET_REASON_ONLY_SIGNED_IN}, apiv1.EventReason_EVENT_REASON_ONLY_SIGNED_IN},
 		{&eventsv1.Event{Baseline: true, QuietBecause: eventsv1.QuietReason_QUIET_REASON_OTHER_SITE}, apiv1.EventReason_EVENT_REASON_OTHER_SITE},
+		{&eventsv1.Event{Baseline: true, QuietBecause: eventsv1.QuietReason_QUIET_REASON_ONLY_POSSIBLE}, apiv1.EventReason_EVENT_REASON_ONLY_POSSIBLE},
 	} {
 		if got := whyQuiet(tt.event); got != tt.want {
 			t.Errorf("%v is quiet because of %v, want %v", tt.event, got, tt.want)

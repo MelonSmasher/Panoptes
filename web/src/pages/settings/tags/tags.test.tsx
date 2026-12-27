@@ -16,7 +16,7 @@ const as = (role: "member" | "viewer") => fakeAuth({ signedIn: { username: "kit"
 
 test("the list says what each is, how many have it, and which is off", async () => {
   renderSettings("/settings/tags");
-  expect((await entry("instrument")).textContent).toContain("Everything that port:5025 finds2 devices have it because of this, and 1 device never gets it");
+  expect((await entry("instrument")).textContent).toContain("port:50252 devices, and 1 device never gets it");
   expect((await entry("old printer")).textContent).toContain("Turned off");
   // There's one way to them, and it isn't a search for the tag: that also finds whoever has it from somebody.
   expect(within(await entry("camera")).queryByRole("link", { name: /devices/ })).toBeNull();
@@ -38,7 +38,7 @@ test("a new one shows who would get it before anybody can add it", async () => {
   await user.click(add());
   expect(await screen.findByText("Added industrial.")).toBeTruthy();
   expect(createTagRule).toHaveBeenCalledWith({ tag: "industrial", query: "port:502", enabled: true });
-  expect((await entry("industrial")).textContent).toContain("3 devices have it");
+  expect((await entry("industrial")).textContent).toContain("port:5023 devices");
 });
 
 test("what can't be a rule's search is explained, with what works instead", async () => {

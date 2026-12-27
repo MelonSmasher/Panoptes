@@ -16,12 +16,13 @@ var (
 	aristaEOS = cpe.Product{Vendor: "arista", Name: "eos"}
 
 	panVersion   = regexp.MustCompile(`^(\d{1,2}\.\d{1,2}\.\d{1,3})(?:-(h\d{1,3}))?$`)
-	junosVersion = regexp.MustCompile(`^(\d{1,2}\.\d{1,2}(?:[rf]\d{1,3}(?:-s\d{1,3})?|x\d{1,3}-d\d{1,3})(?:\.\d{1,3})?)(-evo)?$`)
+	junosVersion = regexp.MustCompile(`^(\d{1,2}\.\d{1,2}(?:[rf]\d{1,3}(?:-s\d{1,3})?|x\d{1,3}-d\d{1,3}(?:-s\d{1,3})?)(?:\.\d{1,3})?)(-evo)?$`)
 	eosVersion   = regexp.MustCompile(`^\d\.\d{1,2}\.\d{1,2}(?:\.\d{1,2})?[fm]?$`)
 	// junosBuild is the last number of a version of Junos. Advisories and the NVD mostly leave it out.
 	junosBuild = regexp.MustCompile(`([a-z]\d+)\.\d+$`)
-	// partOfJunos is what a version can have after one that it's a part of: a release of a branch, or a build of a release.
-	partOfJunos = regexp.MustCompile(`^(?:[rf]\d.*|\.\d+)$`)
+	// partOfJunos is what a version can have after one that it's a part of: a release of a branch or of a line beside it, or
+	// a build of a release.
+	partOfJunos = regexp.MustCompile(`^(?:[rfx]\d.*|-d\d.*|\.\d+)$`)
 )
 
 // panOSOn is for Palo Alto Networks' firewalls. They only say their version in the ENTITY-MIB, as that of the machine.
@@ -35,7 +36,7 @@ func panOSOn(m Machine) (Itself, bool) {
 }
 
 // junosOn is for Juniper's switches, routers and firewalls. Junos OS Evolved is another system with versions of its own, and says so at
-// the end of them. A CVE can name the machines that it's about, but by their series, and a device says more than that.
+// the end of them. Many CVEs are only about some series, such as the firewalls, so the model says which ones can't be about this device.
 func junosOn(m Machine) (Itself, bool) {
 	v := junosVersion.FindStringSubmatch(strings.ToLower(m.Version))
 	if m.System != "junos" || v == nil {
@@ -46,7 +47,19 @@ func junosOn(m Machine) (Itself, bool) {
 		p, name = evolved, "Junos OS Evolved"
 	}
 	n := cpe.Name{Part: "o", Vendor: p.Vendor, Product: p.Name, Version: v[1]}
-	return Itself{Product: name, Version: m.Version, CPE: n.String(), Doubt: Conditional}, true
+	it := Itself{Product: name, Version: m.Version, CPE: n.String(), Doubt: Conditional, MaybeModels: !m.ModelIsSure}
+	units := m.Units
+	if it.Stack = len(units) > 0; !it.Stack {
+		units = []string{m.Model}
+	}
+	for _, unit := range units {
+		if j, ok := cpe.ReadJuniper(unit); ok {
+			it.Models = append(it.Models, cpe.Name{Part: "h", Vendor: junos.Vendor, Product: j.String(), Version: cpe.NA}.String())
+		} else {
+			it.MaybeModels = true // this one can be anything
+		}
+	}
+	return it, true
 }
 
 // eosOn is for Arista's switches.
@@ -74,7 +87,7 @@ func junosUpTo(have cpe.Name, last string) cpe.Name {
 func sameJunos(have, want cpe.Name) bool {
 	if want.Update == cpe.Any {
 		rest, ok := strings.CutPrefix(have.Version, strings.ToLower(want.Version))
-		return ok && (rest == "" || strings.ContainsAny(rest[:1], "rf-"))
+		return ok && (rest == "" || rest[0] == '-' || partOfJunos.MatchString(rest))
 	}
 	p := have.Key()
 	full := want.Base()

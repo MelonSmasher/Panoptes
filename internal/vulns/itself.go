@@ -28,14 +28,15 @@ func ItselfOf(ctx context.Context, q db.Querier, org, device string) (it match.I
 	var m match.Machine
 	from := map[string]string{} // where each is known from
 	rows, _ := q.Query(ctx, `
-		SELECT f.fact, f.value, f.version, f.clue, f.probably FROM device_facts f JOIN device_facts_now n USING (org_id, device_id, fact)
-		WHERE f.org_id = $1 AND f.device_id = $2 AND f.fact IN ('maker', 'model', 'firmware', 'os') AND f.value <> '' AND n.value = f.value`, org, device)
+		SELECT f.fact, f.value, f.several, f.version, f.clue, f.probably FROM device_facts f JOIN device_facts_now n USING (org_id, device_id, fact)
+		WHERE f.org_id = $1 AND f.device_id = $2 AND f.fact IN ('maker', 'model', 'firmware', 'os') AND (f.value <> '' OR f.fact = 'model') AND n.value = f.value`, org, device)
 	var fact, value, version, by string
+	var several []string // the models of a stack
 	var probably bool
-	if _, err := pgx.ForEachRow(rows, []any{&fact, &value, &version, &by, &probably}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&fact, &value, &several, &version, &by, &probably}, func() error {
 		switch {
 		case fact == classify.Model:
-			m.Model, m.ModelIsSure = value, !probably
+			m.Model, m.Units, m.ModelIsSure = value, several, !probably // a stack of several models has no value
 		case probably:
 		case fact == classify.OS:
 			m.System, m.Version = value, version

@@ -219,3 +219,40 @@ func TestAReadingThatNobodyWaitsFor(t *testing.T) {
 func plain(b byte) *image.Gray {
 	return &image.Gray{Pix: bytes.Repeat([]byte{b}, 100), Stride: 10, Rect: image.Rect(0, 0, 10, 10)}
 }
+
+func FuzzCheck(f *testing.F) {
+	if b, err := encode(plain('A'), 7); err == nil {
+		f.Add(b)
+	}
+	f.Add([]byte("P5\n# 1\n1 1\n255\nx"))
+	f.Add([]byte("P5\n# 1\n0 0\n255\n"))
+	f.Add([]byte("P5\n# 1\n2601 1\n255\n"))
+	f.Add([]byte("P5\n# 1\n-1 -1\n255\n"))
+	f.Add([]byte("P6\n# 1\n1 1\n255\nxxx"))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if len(b) > maxFile+1024 {
+			return
+		}
+		n1, err1 := check(b)
+		n2, err2 := check(b)
+		if (err1 == nil) != (err2 == nil) || n1 != n2 {
+			t.Fatalf("nondeterministic check: (%d, %v) vs (%d, %v)", n1, err1, n2, err2)
+		}
+		if err1 != nil {
+			return
+		}
+		// Round-trip via encode using parsed dimensions.
+		var num int64
+		var w, h int
+		head := string(b[:min(len(b), 64)])
+		if _, err := fmt.Sscanf(head, "P5\n# %d\n%d %d\n255\n", &num, &w, &h); err != nil || w < 1 || h < 1 || w > MaxSide || h > MaxSide {
+			t.Fatalf("accepted invalid header: %q", head)
+		}
+		prefix := fmt.Sprintf("P5\n# %d\n%d %d\n255\n", num, w, h)
+		g := &image.Gray{Pix: b[len(prefix):], Stride: w, Rect: image.Rect(0, 0, w, h)}
+		re, err := encode(g, num)
+		if err != nil || !bytes.Equal(re, b) {
+			t.Fatalf("round-trip failed: err=%v, equal=%v", err, bytes.Equal(re, b))
+		}
+	})
+}

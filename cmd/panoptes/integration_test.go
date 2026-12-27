@@ -23,6 +23,7 @@ import (
 
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
+	"github.com/melonsmasher/panoptes/internal/ingest/keepaway"
 	"github.com/melonsmasher/panoptes/internal/outbox"
 	"github.com/melonsmasher/panoptes/internal/outbox/wire"
 	"github.com/melonsmasher/panoptes/internal/relay"
@@ -221,6 +222,64 @@ func TestIntegrationPanoptes(t *testing.T) {
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatalf("panoptes didn't stop:\n%s", stderr)
+	}
+}
+
+// What somebody has excluded since the backup is there again before anything has started. If the version that has restored the database doesn't know
+// about that, the next start of this one brings it back.
+func TestIntegrationMigrateBringsExclusionsBack(t *testing.T) {
+	dir := t.TempDir()
+	installed := func() *dbtest.DB {
+		d := dbtest.New(t)
+		if _, err := d.Owner(t).Exec(t.Context(), `INSERT INTO organizations (org_id, name) VALUES ('acme', 'Acme')`); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	live, back, older := installed(), installed(), installed()
+	made := time.Now().UTC().Add(-time.Hour)
+	if _, err := live.App.Exec(t.Context(), `INSERT INTO exclusions (org_id, exclusion_id, cidr, reason) VALUES ('acme', 'x', '192.0.2.7/32', 'a fragile controller')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := (keepaway.File{Dir: dir}).Sync(t.Context(), live.App, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	excluded := func(d *dbtest.DB) (n int) {
+		t.Helper()
+		if err := d.App.QueryRow(t.Context(), `SELECT count(*) FROM exclusions WHERE cidr = '192.0.2.7'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	const id = "00000000-0000-4000-9000-000000000322"
+	env := map[string]string{"PANOPTES_DB_OWNER_URL": back.OwnerURL, "PANOPTES_DELETIONS_DIR": dir, "PANOPTES_RESTORE_PENDING": id, "PANOPTES_REPLAY_ID": id, "PANOPTES_RESTORE_FROM": made.Format("20060102T150405Z")}
+	if code, _, said := panoptes(t, env, "migrate"); code != 0 || excluded(back) != 1 {
+		t.Errorf("after a restore, migrate exits with %d, and the exclusion is there %d times:\n%s", code, excluded(back), said)
+	}
+
+	if _, err := older.Owner(t).Exec(t.Context(), `INSERT INTO restores (org_id, restored_at, backup_from) VALUES ('acme', clock_timestamp(), $1)`, made); err != nil {
+		t.Fatal(err)
+	}
+	env = map[string]string{"PANOPTES_DB_OWNER_URL": older.OwnerURL, "PANOPTES_DELETIONS_DIR": dir}
+	if code, _, said := panoptes(t, env, "migrate"); code != 0 || excluded(older) != 1 {
+		t.Errorf("after an older version has restored it, migrate exits with %d, and the exclusion is there %d times:\n%s", code, excluded(older), said)
+	}
+	// If the file is broken, it's put aside. If it can't be read, it's left where it is. Everything starts all the same.
+	name := filepath.Join(dir, "acme.limits")
+	if err := os.WriteFile(name, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, said := panoptes(t, env, "migrate"); code != 0 || !strings.Contains(said, "was damaged") {
+		t.Errorf("with a broken file, migrate exits with %d:\n%s", code, said)
+	}
+	if _, err := os.Stat(name + ".damaged"); err != nil {
+		t.Errorf("nobody can look at the broken file any more: %v", err)
+	}
+	if err := os.Symlink(name, name); err != nil { // nobody gets to the end of this one
+		t.Fatal(err)
+	}
+	if code, _, said := panoptes(t, env, "migrate"); code != 0 || !strings.Contains(said, "couldn't bring back what has kept eyes and workers away") {
+		t.Errorf("with a file that can't be read, migrate exits with %d:\n%s", code, said)
 	}
 }
 

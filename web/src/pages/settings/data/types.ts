@@ -1117,6 +1117,8 @@ export interface ManagementNetwork {
   goesOn?: boolean;
   /** Its community string goes to new gear by itself whenever it goes on. settings.sendsV2c is whether that's so right now. */
   sendsV2c?: boolean;
+  /** What a restored backup has for it isn't its own any more, so nothing new is read there. */
+  outdated?: "login" | "eye";
   leftAloneAt?: Date;
   revision?: string;
 }

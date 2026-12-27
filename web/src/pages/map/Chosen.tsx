@@ -14,9 +14,11 @@ import { namesOf, type Trouble } from "../search/parts/trouble";
 import type { LinkEnd, MapNode } from "./data/types";
 import { endQuery, workedOut } from "./links";
 import { PullButton, type usePull } from "./Pulled";
-import { kinds, nameOf, type Connection } from "./view";
+import { kinds, nameOf, type Beyond, type Connection } from "./view";
 
 interface CableProps {
+  /** Who is behind the other end, if nobody reads that. */
+  beyond: Beyond[];
   root: MapNode;
   front?: Front;
   otherFront?: Front;
@@ -31,7 +33,7 @@ interface CableProps {
 }
 
 /** The chosen cable: both of its ends, what it is, and who says so. */
-export function ChosenCable({ root, front, otherFront, connection, trouble, onTop, pull, close }: CableProps) {
+export function ChosenCable({ beyond, root, front, otherFront, connection, trouble, onTop, pull, close }: CableProps) {
   const { here, there, node, link } = connection;
   return (
     <section {...useArrival(close)} className="chosen bleed" aria-label={`The cable between ${visible(nameOf(root))} and ${visible(nameOf(node))}`}>
@@ -66,6 +68,16 @@ export function ChosenCable({ root, front, otherFront, connection, trouble, onTo
           )}
           .{!node.polled && node.kind !== "eye" && " Nobody reads it."}
         </p>
+        {beyond.map(({ node: far, port }) => (
+          <p key={`${far.id} ${port}`}>
+            Leads on to{" "}
+            <button className="word" type="button" onClick={() => onTop(far)}>
+              <Untrusted text={nameOf(far)} />
+            </button>
+            , at <Untrusted text={far.otherSite!.name} />
+            {port && <Untrusted text={`, on its port ${port}`} />}.
+          </p>
+        ))}
         <p className="chosen__do">
           {pull && <PullButton pull={pull} />}
           {node.polled && (

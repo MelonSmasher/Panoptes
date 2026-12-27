@@ -227,9 +227,21 @@ func FuzzOpenV3(f *testing.F) {
 	f.Add(msg)
 	f.Add([]byte{0x30, 0x03, 0x02, 0x01, 0x03})
 	f.Fuzz(func(t *testing.T, msg []byte) {
-		_, _, err := openV3(msg)
-		if (&tie{v3: true}).check(msg) == nil && err != nil {
+		flags1, sec1, err1 := openV3(msg)
+		flags2, sec2, err2 := openV3(msg)
+		if (err1 == nil) != (err2 == nil) || flags1 != flags2 || string(sec1.EngineID) != string(sec2.EngineID) {
+			t.Fatalf("nondeterministic openV3: %v vs %v", err1, err2)
+		}
+		if (&tie{v3: true}).check(msg) == nil && err1 != nil {
 			t.Error("it can't be read, and would be sent")
+		}
+		e1, id1, rerr1 := readEngine(msg)
+		e2, id2, rerr2 := readEngine(msg)
+		if (rerr1 == nil) != (rerr2 == nil) || id1 != id2 || string(e1.ID) != string(e2.ID) {
+			t.Fatalf("nondeterministic readEngine: %v vs %v", rerr1, rerr2)
+		}
+		if rerr1 == nil && (len(e1.ID) < minEngineID || len(e1.ID) > maxEngineID) {
+			t.Fatalf("engine ID length out of bounds: %d", len(e1.ID))
 		}
 	})
 }

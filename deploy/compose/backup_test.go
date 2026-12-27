@@ -656,6 +656,10 @@ func TestRestoreInPlace(t *testing.T) {
 	if stop < 0 || rm < stop || volume < rm {
 		t.Errorf("it didn't stop and remove just the central services before their volumes:\n%s", log)
 	}
+	// Whether reading goes on by itself depends on when the old one has stopped.
+	if !strings.Contains(log, "PANOPTES_RESTORE_STOPPED=2026-01-02T03:04:05.678Z migrate\n") {
+		t.Errorf("nobody says when the old installation has stopped:\n%s", log)
+	}
 	kept, err := filepath.Glob(filepath.Join(h.dir, "replaced-*", "secrets", "db_url"))
 	if err != nil || len(kept) != 1 {
 		t.Errorf("the old secrets are in %q, %v", kept, err)
@@ -669,6 +673,22 @@ func TestRestoreInPlace(t *testing.T) {
 	h.write(t, "broken", "")
 	if _, said, err := h.run(t, "restore.sh", file, "--key-file", key, "--replace"); err != nil {
 		t.Errorf("trying again: %v\n%s", err, said)
+	}
+}
+
+// Between that and the end, there's all that starts.
+func TestRestoreSaysAtItsEndWhatWasDamaged(t *testing.T) {
+	t.Parallel()
+	h := installed(t)
+	file, key := h.backup(t), keyOf(t, h)
+	const says = "is lost, because the file with that was damaged"
+	if _, said, err := h.run(t, "restore.sh", file, "--key-file", key, "--replace"); err != nil || strings.Contains(said, says) {
+		t.Fatalf("nothing was damaged: %v\n%s", err, said)
+	}
+	h.write(t, "damaged", "")
+	_, said, err := h.run(t, "restore.sh", file, "--key-file", key, "--replace")
+	if at := strings.LastIndex(said, says); err != nil || at < strings.Index(said, "restored, as it was at") {
+		t.Errorf("it isn't there at the end: %v\n%s", err, said)
 	}
 }
 
@@ -759,6 +779,10 @@ func TestRestoreStopsBeforeServing(t *testing.T) {
 		_, said, err := h.run(t, "restore.sh", file, "--key-file", key, "--replace")
 		if err == nil || strings.Contains(read(t, h.fake, "log"), "up --detach --wait\n") {
 			t.Errorf("%s: services admitted after failure: %v %s", failure, err, said)
+		}
+		// What migrate says goes through tee, and tee has worked.
+		if failure == "PANOPTES_RESTORE_FROM" && !strings.Contains(said, "Restore stopped before startup") {
+			t.Errorf("if migrate itself fails, nobody hears that the restore has stopped: %s", said)
 		}
 	}
 }

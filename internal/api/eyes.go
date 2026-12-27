@@ -50,6 +50,7 @@ type eyeRow struct {
 
 	created                      time.Time
 	enrolled, revoked            *time.Time
+	again                        bool       // it has enrolled again after the backup that was restored since
 	unapproved                   bool       // nobody let in the key that it has now
 	suspended                    *time.Time // until when it's shut out for flooding the bus, or for otherName
 	flood, floodBytes            int64      // how much it sent a second then
@@ -77,7 +78,7 @@ func (s *Server) listEyes(ctx context.Context, q db.Querier, orgID, id string) (
 			(SELECT count(*) FROM ranges r WHERE r.org_id = e.org_id AND r.eye_id = e.eye_id),
 			(SELECT count(*) FROM infrastructure_devices d JOIN infrastructure_snmp i USING (org_id, infrastructure_device_id)
 				WHERE d.org_id = e.org_id AND d.poller_eye_id = e.eye_id AND i.credentials IS NOT NULL AND i.withheld = ''),
-			k.enrolled_at, k.revoked_at, coalesce(NOT k.approved, false), u.until, coalesce(u.messages_per_second, 0), coalesce(u.bytes_per_second, 0), coalesce(u.heartbeats, false), coalesce(u.other_name, false), h.received_at, h.eye_clock, h.config_behind_since, h.twice_at, h.heartbeat,
+			k.enrolled_at, k.revoked_at, coalesce(k.enrolled_again, false), coalesce(NOT k.approved, false), u.until, coalesce(u.messages_per_second, 0), coalesce(u.bytes_per_second, 0), coalesce(u.heartbeats, false), coalesce(u.other_name, false), h.received_at, h.eye_clock, h.config_behind_since, h.twice_at, h.heartbeat,
 			coalesce(h.applied_config_version, 0), coalesce(c.version, 0), c.created_at,
 			(SELECT coalesce(jsonb_object_agg(d.infrastructure_device_id, d.name), '{}') FROM infrastructure_devices d WHERE d.org_id = e.org_id AND d.poller_eye_id = e.eye_id),
 			(SELECT coalesce(jsonb_object_agg(x.target, x.n), '{}') FROM (SELECT n.target, sum(n.refused) AS n FROM newcomer_budgets n WHERE n.org_id = e.org_id AND n.last_refused_at > $3 AND
@@ -91,7 +92,7 @@ func (s *Server) listEyes(ctx context.Context, q db.Querier, orgID, id string) (
 		FROM eyes e
 		JOIN sites s ON s.org_id = e.org_id AND s.site_id = e.site_id
 		JOIN address_spaces a ON a.org_id = e.org_id AND a.address_space_id = e.routed_address_space_id
-		LEFT JOIN LATERAL (SELECT nkey, enrolled_at, revoked_at, approved FROM eye_keys k WHERE k.org_id = e.org_id AND k.eye_id = e.eye_id
+		LEFT JOIN LATERAL (SELECT nkey, enrolled_at, revoked_at, enrolled_again, approved FROM eye_keys k WHERE k.org_id = e.org_id AND k.eye_id = e.eye_id
 			ORDER BY revoked_at DESC NULLS FIRST LIMIT 1) k ON true
 		LEFT JOIN LATERAL (SELECT until, messages_per_second, bytes_per_second, heartbeats, other_name FROM bus_suspensions u WHERE u.org_id = e.org_id AND u.nkey = k.nkey AND u.until > $4
 			ORDER BY until DESC LIMIT 1) u ON true
@@ -99,7 +100,7 @@ func (s *Server) listEyes(ctx context.Context, q db.Querier, orgID, id string) (
 		LEFT JOIN LATERAL (SELECT version, created_at FROM eye_configs c WHERE c.org_id = e.org_id AND c.eye_id = e.eye_id
 			ORDER BY version DESC LIMIT 1) c ON true
 		WHERE e.org_id = $1 AND ($2 = '' OR e.eye_id = $2)
-		ORDER BY (k.enrolled_at IS NULL OR k.revoked_at IS NOT NULL), lower(e.name), e.eye_id`, orgID, id, now.Add(-overrunFor), now)
+		ORDER BY (k.enrolled_at IS NULL OR k.revoked_at IS NOT NULL AND NOT k.enrolled_again), lower(e.name), e.eye_id`, orgID, id, now.Add(-overrunFor), now)
 	if err != nil {
 		return nil, fmt.Errorf("listing eyes: %w", err)
 	}
@@ -108,7 +109,7 @@ func (s *Server) listEyes(ctx context.Context, q db.Querier, orgID, id string) (
 		r := &eyeRow{eye: e}
 		var raw []byte
 		if err := row.Scan(&e.EyeId, &e.Name, &e.Site.Id, &e.Site.Name, &e.RoutedAddressSpace.Id, &e.RoutedAddressSpace.Name, &e.RoutedPacketsPerSecond, &r.created,
-			&e.Ranges, &e.SwitchLogins, &r.enrolled, &r.revoked, &r.unapproved, &r.suspended, &r.flood, &r.floodBytes, &r.heartbeatFlood, &r.otherName, &r.heard, &r.clock, &r.behindSince, &r.twice, &raw, &r.appliedVersion, &r.newestConfig, &r.configCreated, &r.devices, &r.overrun, &r.overrunAddresses); err != nil {
+			&e.Ranges, &e.SwitchLogins, &r.enrolled, &r.revoked, &r.again, &r.unapproved, &r.suspended, &r.flood, &r.floodBytes, &r.heartbeatFlood, &r.otherName, &r.heard, &r.clock, &r.behindSince, &r.twice, &raw, &r.appliedVersion, &r.newestConfig, &r.configCreated, &r.devices, &r.overrun, &r.overrunAddresses); err != nil {
 			return nil, err
 		}
 		e.Revision = revisionOf(e.GetName(), e.GetSite().GetId(), e.GetRoutedAddressSpace().GetId(), e.GetRoutedPacketsPerSecond())
@@ -170,6 +171,10 @@ func (r *eyeRow) assess(now time.Time) {
 		e.ClockAheadSeconds = math.Round(r.clock.Sub(*r.heard).Seconds()*10) / 10
 	}
 	switch {
+	case r.again:
+		// Nobody has shut it out. The keys that the database knows are from before the ones that it has.
+		e.State, e.RevokedAt, e.Problems = apiv1.EyeState_EYE_STATE_OFFLINE, nil, []string{"The backup that was restored doesn't know its newest keys, so enroll it again."}
+		return
 	case r.enrolled == nil || r.revoked != nil:
 		e.State = apiv1.EyeState_EYE_STATE_REVOKED
 		return

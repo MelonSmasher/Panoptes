@@ -139,6 +139,9 @@ export interface Vlan {
   names: string[];
   /** The server stops after a few. */
   moreNames: number;
+  /** Where switches have an address of their own in it, in the order of the names. */
+  networks: VlanNetwork[];
+  moreNetworks: number;
   untaggedPorts: number;
   /** Without those that have it untagged as well. */
   taggedPorts: number;
@@ -148,6 +151,12 @@ export interface Vlan {
   devices: number;
   /** Finds them, and those that were in it when they were last seen. Empty if there's nobody. */
   query: string;
+}
+
+export interface VlanNetwork {
+  cidr: string;
+  /** What the switch with an address there calls the VLAN. Empty if it has no name for it. */
+  name: string;
 }
 
 export interface PortChange {

@@ -59,6 +59,17 @@ else gave out the ID, has written: names and versions as somebody typed them, wh
   - VMware writes ESXi80U3d-24585383 for 8.0.3 with that build, and "9.1.x.x" for all of 9.1. The patches of 6.7 have no build in their
     names, so those aren't read.
   - Commits and packages of distributions aren't read.
+  - Many CVEs in Junos are only about some of Juniper's machines. Juniper names their series ("SRX Series", "EX2300/EX3400 Series"), and the NVD
+    lists models. A device of another series doesn't have them. The same series with another number is a doubt, and so is a device whose model
+    nobody knows, or only probably. If a part of a platform can't be read, it's about all of them, as if Juniper named none. A stack has what
+    any of its models has, and one that can't be read rules nothing out.
+  - "22.2-EVO" without an end is all of 22.2, and 25.2X100-D35 is a repair in a line beside the others. If an entry for PAN-OS or Junos can't be
+    read, but names a branch, all of that branch is possible. Whoever is on it mustn't look healthy. It takes nothing away from the other
+    entries: what they say is affected, or repaired, stays.
+  - "Affected before 23.2R2" and "unaffected before 22.1R1" in one record of Junos or PAN-OS says where it began. If an entry for what's
+    unaffected can't be read, only the branch that it names is in doubt. The same goes for versions that the record calls unknown.
+    Such an entry never makes any version surer, and none healthy. A test with records that are made up at random holds that.
+  - A repair of one release, such as 11.1.2-h1, says nothing about 11.1.3 if another entry leaves that open.
 - **Every match says who says so:** `nvd`, `vendor` or `both`. If the NVD has looked into a CVE and
   doesn't agree, or the vendor has said that no other versions are affected, the match is `disputed`.
   It's only possible then, and the page shows both sides. If they agree, whichever is surer counts.

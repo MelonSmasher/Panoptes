@@ -34,7 +34,9 @@ var (
 func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string) ([]*apiv1.Worker, error) {
 	now := s.now()
 	rows, err := q.Query(ctx, `
-		SELECT w.worker_id, w.name, w.created_at, w.checked_at, w.program_version, w.jobs, w.guard_problem, k.enrolled_at, k.revoked_at,
+		SELECT w.worker_id, w.name, w.created_at, w.checked_at, w.program_version, w.jobs, w.guard_problem,
+			-- After a restore, nobody knows the newest key of one that has enrolled again since the backup.
+			CASE WHEN NOT k.enrolled_again THEN k.enrolled_at END, CASE WHEN NOT k.enrolled_again THEN k.revoked_at END,
 			(SELECT max(t.expires_at) FROM worker_tokens t
 				WHERE t.org_id = w.org_id AND t.worker_id = w.worker_id AND t.used_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > now()),
 			ARRAY(SELECT ARRAY[a.address_space_id, a.name] FROM worker_address_spaces x JOIN address_spaces a USING (org_id, address_space_id)
@@ -43,12 +45,12 @@ func (s *Server) listWorkers(ctx context.Context, q db.Querier, orgID, id string
 				WHERE x.org_id = w.org_id AND x.worker_id = w.worker_id ORDER BY lower(l.name), l.site_id), w.knows_sites, w.waits_for_guard, w.site_choice = 'itself', w.site_choice = 'people',
 			u.until, coalesce(u.other_name, false), coalesce(w.bus_names < $4, false), coalesce((w.guard_reach ->> 'allows')::boolean, false)
 		FROM workers w
-		LEFT JOIN LATERAL (SELECT nkey, enrolled_at, revoked_at FROM worker_keys k WHERE k.org_id = w.org_id AND k.worker_id = w.worker_id
+		LEFT JOIN LATERAL (SELECT nkey, enrolled_at, revoked_at, enrolled_again FROM worker_keys k WHERE k.org_id = w.org_id AND k.worker_id = w.worker_id
 			ORDER BY revoked_at DESC NULLS FIRST LIMIT 1) k ON true
 		LEFT JOIN LATERAL (SELECT until, other_name FROM bus_suspensions u WHERE u.org_id = w.org_id AND u.nkey = k.nkey AND u.until > $3 AND k.revoked_at IS NULL
 			ORDER BY until DESC LIMIT 1) u ON true
 		WHERE w.org_id = $1 AND ($2 = '' OR w.worker_id = $2)
-		ORDER BY k.revoked_at IS NOT NULL, lower(w.name), w.worker_id`, orgID, id, now, natsauth.Names)
+		ORDER BY k.revoked_at IS NOT NULL AND NOT k.enrolled_again, lower(w.name), w.worker_id`, orgID, id, now, natsauth.Names)
 	if err != nil {
 		return nil, fmt.Errorf("listing workers: %w", err)
 	}

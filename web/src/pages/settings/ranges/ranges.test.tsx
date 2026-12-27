@@ -3,7 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import { createSampleSettings } from "../data/sample";
-import type { PortScan } from "../data/types";
+import type { PortScan, Range } from "../data/types";
 import { renderSettings } from "../testing";
 
 const row = async (cidr: string, eye: string) => {
@@ -22,7 +22,7 @@ describe("the list", () => {
   test("says how each range is scanned, and how the last sweep went", async () => {
     renderSettings("/settings/ranges");
     const office = await row("192.0.2.0/24", "eye-office");
-    expect(office.textContent).toContain("eye-office is on it with vlan10. It's swept every 30 minutes. Known hosts are checked every 5 minutes.");
+    expect(office.textContent).toContain("eye-office is on it with vlan10. It's swept every 30 minutes.");
     expect(office.textContent).toContain("Last swept 11 minutes ago.");
     const routed = await row("203.0.113.0/25", "eye-warehouse");
     expect(routed.textContent).toContain("eye-warehouse reaches it through a router.");
@@ -30,9 +30,33 @@ describe("the list", () => {
     expect((await row("2001:db8:10::/64", "eye-office")).textContent).toContain("Hosts are asked to answer every 30 minutes.");
   });
 
+  test("says once what the ranges have in common, and for each if they don't", async () => {
+    const sample = createSampleSettings();
+    const show = async (edit: (r: Range, n: number) => Range) => {
+      cleanup();
+      const network = await sample.network();
+      renderSettings("/settings/ranges", { api: { network: async () => ({ ...network, ranges: network.ranges.filter((r) => r.settings.reach.kind === "attached" && !r.settings.cidr.includes(":")).map(edit) }) } });
+      await screen.findAllByText(/is on it with/);
+      return document.querySelector("main")!.textContent!;
+    };
+    const checked = (minutes: (n: number) => number, sweepMinutes = 30) => (r: Range, n: number): Range =>
+      r.settings.reach.kind === "attached" ? { ...r, settings: { ...r.settings, reach: { ...r.settings.reach, sweepMinutes, refreshMinutes: minutes(n) } } } : r;
+    const known = (text: string) => text.match(/Known devices are checked [^.]*\./g);
+    expect(known(await show(checked(() => 5)))).toEqual(["Known devices are checked every 5 minutes."]);
+    expect(known(await show(checked((n) => (n === 0 ? 15 : 5))))).toEqual(["Known devices are checked every 15 minutes.", ...Array(3).fill("Known devices are checked every 5 minutes.")]);
+    // Whoever turned it off in one of them reads nothing that isn't so.
+    expect(known(await show(checked((n) => (n === 0 ? 0 : 5))))).toHaveLength(3);
+    // It mustn't look as if the eye only listens.
+    expect(await show(checked(() => 5, 0))).not.toContain("only listens");
+    const by = (worker: (n: number) => string) => (r: Range, n: number): Range => ({ ...r, scans: { state: "scanned", worker: { id: worker(n), name: worker(n) } } });
+    expect(await show(by(() => "w1"))).toContain("w1 port-scans the devices in all of these ranges.");
+    expect((await show(by((n) => `w${n}`))).match(/w\d port-scans the devices there\./g)).toHaveLength(4);
+  });
+
   test("says whether its devices are port-scanned, and what to do if they aren't", async () => {
     renderSettings("/settings/ranges");
-    expect((await row("198.51.100.0/24", "eye-warehouse")).textContent).toContain("worker-office port-scans the devices there.");
+    expect((await screen.findByText(/port-scans the devices in/)).textContent).toContain("worker-office port-scans the devices in 3 of these 6 ranges.");
+    expect((await row("198.51.100.0/24", "eye-warehouse")).textContent).not.toContain("port-scan");
     const guest = await row("203.0.113.0/24", "eye-office");
     expect(guest.textContent).toContain("Nobody port-scans the devices there, because no worker is for this address space.");
     expect(within(guest).getByRole("link", { name: "Go to the workers" }).getAttribute("href")).toBe("/settings/workers");

@@ -13,7 +13,7 @@ test("policies, computers, names and accounts can each be decided", async () => 
   renderSettings("/settings/whose");
   const policies = await part("Policies for personal devices");
   const staff = within(policies).getByRole("heading", { name: "Staff" }).closest("li")!;
-  expect(staff.textContent).toContain("Doesn't say whose a device is.");
+  expect(staff.textContent).not.toContain("Only for personal devices.");
   expect(staff.textContent).toContain("96 devices and 71 people in the last 90 days, last today, through East");
   await user.click(within(staff).getByRole("button", { name: /^Mark as personal/ }));
   // First, it says what that changes.

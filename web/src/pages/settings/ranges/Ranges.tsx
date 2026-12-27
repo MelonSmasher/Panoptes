@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { TextField, CodeField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { Entries, Entry, Part, Section, useDone } from "../../../parts/Section";
-import { duration, every } from "../../../parts/words";
+import { called, duration, every } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../../search/data/context";
@@ -13,7 +14,7 @@ import { Ago } from "../../search/parts/Ago";
 import { Pivot } from "../../search/parts/Pivot";
 import { Routers, WaitingAddresses } from "../../search/parts/WaitingAddresses";
 import { eyesQuery, partQuery, useChange, useSettingsApi } from "../data/source";
-import type { Network, OwnedNetwork, Range } from "../data/types";
+import type { Named, Network, OwnedNetwork, Range } from "../data/types";
 import { Loaded } from "../parts";
 import { EyeGuard, PortScans } from "./PortScans";
 import { MoreNetworks, Offers } from "./Offers";
@@ -34,17 +35,15 @@ export function Ranges() {
         {(network) => (
           <>
             <MoreNetworks />
-            <Entries
+            <RangeList
+              ranges={network.ranges}
+              network={network}
               empty={
                 <Notice title="Nothing is scanned yet">
                   <p>Devices appear minutes after the first network is added.</p>
                 </Notice>
               }
-            >
-              {network.ranges.map((range) => (
-                <RangeEntry key={range.id} range={range} network={network} />
-              ))}
-            </Entries>
+            />
             <Offers spaces={network.spaces.length} />
             <Owned networks={network.owned} />
           </>
@@ -54,11 +53,73 @@ export function Ranges() {
   );
 }
 
+interface RangeListProps {
+  ranges: Range[];
+  network: Network;
+  /** What's there without any. */
+  empty?: ReactNode;
+  /** Set on the page of the eye that they all have. What that page says anyway isn't said again for each. */
+  own?: {
+    site: Named;
+    /** The page also has a table of how often everything is done, and when it was last. */
+    table: boolean;
+  };
+}
+
+/** Several ranges, with what they have in common once above them. */
+export function RangeList({ ranges, network, empty, own }: RangeListProps) {
+  const said = common(ranges);
+  if (own?.table) said.refresh = undefined;
+  return (
+    <>
+      {(said.refresh || said.scans) && (
+        <p>
+          {said.refresh && `Known devices are checked ${every(said.refresh)}. `}
+          {said.scans && (
+            <>
+              {said.scans.worker ? <Untrusted text={called(said.scans.worker, "worker")} /> : "A worker"} port-scans the devices in {said.scans.ranges === ranges.length ? "all of these" : `${said.scans.ranges} of these ${ranges.length}`} ranges.
+            </>
+          )}
+        </p>
+      )}
+      <Entries empty={empty}>
+        {ranges.map((range) => (
+          <RangeEntry key={range.id} range={range} network={network} said={said} own={own} />
+        ))}
+      </Entries>
+    </>
+  );
+}
+
+interface Common {
+  /** How often known hosts are checked, in minutes. */
+  refresh?: number;
+  /** Who port-scans the devices, and in how many of the ranges. The others say why nobody does. */
+  scans?: { worker?: Named; ranges: number };
+}
+
+/** How often known hosts are checked in a range, if that's anything that can be done there. */
+const checks = ({ settings: { cidr, reach } }: Range) => (reach.kind === "attached" && !cidr.includes(":") ? [reach.refreshMinutes] : []);
+
+function common(ranges: Range[]): Common {
+  const same = (of: unknown[]) => of.length > 1 && of.every((one) => one === of[0]);
+  const refresh = ranges.flatMap(checks);
+  const scanned = ranges.filter((r) => r.scans.state === "scanned");
+  return {
+    refresh: same(refresh) ? refresh[0] : undefined,
+    scans: same(scanned.map((r) => r.scans.worker?.id)) ? { worker: scanned[0]!.scans.worker, ranges: scanned.length } : undefined,
+  };
+}
+
 /** A range, what's done there, and how the last sweep went. */
-export function RangeEntry({ range, network }: { range: Range; network: Network }) {
+function RangeEntry({ range, network, said, own }: { range: Range; network: Network; said: Common; own?: RangeListProps["own"] }) {
   const collect = useChange((api, eyeId: string, rangeId: string) => api.collectNow(eyeId, rangeId));
   const done = useDone();
   const { settings } = range;
+  const elsewhere = own?.site.id !== range.site.id;
+  const several = network.spaces.length > 1;
+  const space = <>the address space <Pivot filter="aspace" value={range.space.name} /></>;
+  const who = canList(settings.cidr) && <Link to={`/range/${encodeURIComponent(range.id)}`}>See who has which address</Link>;
   return (
     <Entry
       name={settings.cidr}
@@ -75,36 +136,27 @@ export function RangeEntry({ range, network }: { range: Range; network: Network 
         { name: "Delete", panel: (close) => <DeleteRange range={range} close={close} /> },
       ]}
     >
-      <p>
-        <Pivot filter="eye" value={range.eye.name} />{" "}
-        {settings.reach.kind === "attached" ? (
-          <>
-            is on it with <Untrusted text={settings.reach.interface} />
-          </>
-        ) : (
-          "reaches it through a router"
-        )}
-        . {what(range)}
-      </p>
-      <p>
-        Devices there are at <Pivot filter="site" value={range.site.name} />
-        {network.spaces.length > 1 && (
-          <>
-            , in the address space <Pivot filter="aspace" value={range.space.name} />
-          </>
-        )}
-        .
-        {canList(settings.cidr) && (
-          <>
-            {" "}
-            <Link to={`/range/${encodeURIComponent(range.id)}`}>See who has which address</Link>
-          </>
-        )}
-      </p>
-      <Idle eyeId={range.eye.id} />
+      {own && !elsewhere ? (
+        <p>
+          {settings.reach.kind === "attached" ? <>On <Untrusted text={settings.reach.interface} /></> : "Through a router"}
+          {several && <>, in {space}</>}.{!own.table && ` ${what(range, said.refresh !== undefined)}`} {who}
+        </p>
+      ) : (
+        <>
+          <p>
+            <Pivot filter="eye" value={range.eye.name} />{" "}
+            {settings.reach.kind === "attached" ? <>is on it with <Untrusted text={settings.reach.interface} /></> : "reaches it through a router"}.{!own?.table && ` ${what(range, said.refresh !== undefined)}`}
+          </p>
+          <p>
+            Devices there are at <Pivot filter="site" value={range.site.name} />
+            {several && <>, in {space}</>}. {who}
+          </p>
+        </>
+      )}
+      {!own && <Idle eyeId={range.eye.id} />}
       {range.guardLacks && <EyeGuard eye={range.eye} change={range.guardLacks} />}
-      <LastSweep range={range} />
-      <PortScans scans={range.scans} />
+      <LastSweep range={range} table={own?.table} />
+      {!(said.scans && range.scans.state === "scanned") && <PortScans scans={range.scans} />}
       <WaitingInRange id={range.id} />
     </Entry>
   );
@@ -135,12 +187,13 @@ function WaitingInRange({ id }: { id: string }) {
   );
 }
 
-function what({ settings: { reach, cidr } }: Range): string {
+/** What's done there, and how often. It leaves out how often known hosts are checked if that's said for all ranges. */
+function what({ settings: { reach, cidr } }: Range, saidRefresh: boolean): string {
   if (reach.kind === "routed") return reach.sweepMinutes ? `It's swept ${every(reach.sweepMinutes)}.` : "It isn't swept.";
   const six = cidr.includes(":");
   const looks = [
     !six && reach.sweepMinutes > 0 && `It's swept ${every(reach.sweepMinutes)}.`,
-    !six && reach.refreshMinutes > 0 && `Known hosts are checked ${every(reach.refreshMinutes)}.`,
+    !six && reach.refreshMinutes > 0 && !(saidRefresh && reach.sweepMinutes > 0) && `Known devices are checked ${every(reach.refreshMinutes)}.`,
     six && reach.ipv6ProbeMinutes > 0 && `Hosts are asked to answer ${every(reach.ipv6ProbeMinutes)}.`,
   ].filter(Boolean);
   if (looks.length > 0) return looks.join(" ");
@@ -156,7 +209,7 @@ function what({ settings: { reach, cidr } }: Range): string {
 /** The protocols that the eye can ask over, and not only listen for. */
 const askable = ["mdns", "ssdp", "netbios"];
 
-function LastSweep({ range: { lastSweep: sweep, sweepSeconds } }: { range: Range }) {
+function LastSweep({ range: { lastSweep: sweep, sweepSeconds }, table = false }: { range: Range; /** There's a table that says when the last one was. */ table?: boolean }) {
   if (sweepSeconds === 0) return null;
   if (!sweep) return <p className="entry__aside">Not swept yet. A sweep takes up to {duration(sweepSeconds)}.</p>;
   return (
@@ -171,7 +224,7 @@ function LastSweep({ range: { lastSweep: sweep, sweepSeconds } }: { range: Range
             </>
           )}
         </p>
-      ) : (
+      ) : !table && (
         <p className="entry__aside">
           Last swept <Ago date={sweep.finished} />.
         </p>
@@ -224,7 +277,7 @@ function Owned({ networks }: { networks: OwnedNetwork[] }) {
               title={<Pivot filter="net" value={network.cidr} />}
               actions={[{ name: "Remove", panel: (close) => <RemoveOwned cidr={network.cidr} close={close} /> }]}
             >
-              <p className={network.note ? undefined : "entry__aside"}>{network.note ? <Untrusted text={network.note} /> : "No note"}</p>
+              {network.note && <p><Untrusted text={network.note} /></p>}
             </Entry>
           ))}
         </Entries>

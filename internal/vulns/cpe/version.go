@@ -54,8 +54,8 @@ var (
 	evolved   = Product{"juniper", "junos_os_evolved"}
 )
 
-// spin is the number that Juniper gives a build of a release: 23.2R1.14. A release that's repaired later on is 23.2R1-S2.
-var spin = regexp.MustCompile(`^(\d+\.\d+r\d+)(\.\d+)$`)
+// spin is the number that Juniper gives a build of a release: 23.2R1.14, or 21.2X50-D10.3. A release that's repaired later on is 23.2R1-S2.
+var spin = regexp.MustCompile(`^(\d+\.\d+(?:-?r|x\d+-d)\d+)(\.\d+)$`)
 
 // parts takes a version apart, with all of its zeros.
 func (p Product) parts(s string) []part {

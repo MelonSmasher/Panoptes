@@ -9,7 +9,7 @@ import { Ago } from "../../search/parts/Ago";
 import { eyesQuery, partQuery, useChange, useSettingsApi } from "../data/source";
 import type { EnrollmentToken, Eye } from "../data/types";
 import { Loaded } from "../parts";
-import { eyeWords, EyeStatusMark } from "./EyeStatusMark";
+import { eyeWords, EyeStatusMark, saysWhen } from "./EyeStatusMark";
 import { Until } from "./Until";
 import "./eyes.css";
 
@@ -89,19 +89,21 @@ function EyeEntry({ eye }: { eye: Eye }) {
             <Untrusted text={problem} />
           </p>
         ))}
-      <p className="entry__aside">
-        {revoked && eye.revoked ? (
-          <>
-            Shut out <Ago date={eye.revoked} />
-          </>
-        ) : eye.lastHeard ? (
-          <>
-            Heard from <Ago date={eye.lastHeard} />
-          </>
-        ) : (
-          "Never heard from"
-        )}
-      </p>
+      {!saysWhen(eye) && (
+        <p className="entry__aside">
+          {revoked && eye.revoked ? (
+            <>
+              Shut out <Ago date={eye.revoked} />
+            </>
+          ) : eye.lastHeard ? (
+            <>
+              Heard from <Ago date={eye.lastHeard} />
+            </>
+          ) : (
+            "Never heard from"
+          )}
+        </p>
+      )}
     </Entry>
   );
 }

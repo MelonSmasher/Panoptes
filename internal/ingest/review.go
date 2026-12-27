@@ -225,20 +225,25 @@ func (s *switches) noticeSilence(ctx context.Context, freshness time.Duration) e
 	return s.Write(ctx, ch)
 }
 
+// What the times that devices were connected go by.
+const forwardingEntries, forwardingReadings = "forwarding entries", "readings"
+
 // tidySwitches deletes what has stopped to matter to where anyone is.
 func (i *Ingest) tidySwitches(ctx context.Context, org string, now time.Time) error {
+	// If that fails, the tables stay until it's done. Nobody could find out later when anybody was there.
+	unnoted := i.noteConnections(ctx, org, now)
 	now, err := i.cfg.trusted(ctx, i.pool, now)
 	if err != nil {
-		return err
+		return errors.Join(unnoted, err)
 	}
 	// A reading can have a time that's yet to come, from when the clock was ahead.
 	for _, q := range []struct {
 		what, sql string
 		args      []any
 	}{
-		{"forwarding entries", `DELETE FROM forwarding_runs r USING (SELECT infrastructure_device_id, context, max(polled_at) AS newest FROM forwarding_polls WHERE org_id = $1 GROUP BY 1, 2) p
+		{forwardingEntries, `DELETE FROM forwarding_runs r USING (SELECT infrastructure_device_id, context, max(polled_at) AS newest FROM forwarding_polls WHERE org_id = $1 GROUP BY 1, 2) p
 			WHERE r.org_id = $1 AND r.infrastructure_device_id = p.infrastructure_device_id AND r.context = p.context AND r.last_at < least(p.newest, $3) - $2::interval`, []any{org, runsKept, now}},
-		{"readings", `DELETE FROM forwarding_polls r USING (SELECT infrastructure_device_id, context, max(polled_at) AS newest FROM forwarding_polls WHERE org_id = $1 GROUP BY 1, 2) p
+		{forwardingReadings, `DELETE FROM forwarding_polls r USING (SELECT infrastructure_device_id, context, max(polled_at) AS newest FROM forwarding_polls WHERE org_id = $1 GROUP BY 1, 2) p
 			WHERE r.org_id = $1 AND r.infrastructure_device_id = p.infrastructure_device_id AND r.context = p.context AND r.polled_at < least(p.newest, $3) - $2::interval`, []any{org, runsKept, now}},
 		{"readings of routers", `DELETE FROM router_polls p WHERE org_id = $1 AND polled_at < $2 AND EXISTS (SELECT 1 FROM router_polls n WHERE n.org_id = $1
 			AND n.infrastructure_device_id = p.infrastructure_device_id AND n.context = p.context AND n.polled_at > p.polled_at)`, []any{org, now.Add(-inventory.EvidenceKept)}},
@@ -273,11 +278,14 @@ func (i *Ingest) tidySwitches(ctx context.Context, org string, now time.Time) er
 		{"looks at single addresses", `DELETE FROM address_looks WHERE org_id = $1 AND looked_at < $2`, []any{org, now.Add(-answersKept)}},
 		{"neighbors of eyes", `DELETE FROM eye_neighbors WHERE org_id = $1 AND last_seen < $2`, []any{org, now.Add(-neighborsKept)}},
 	} {
+		if unnoted != nil && (q.what == forwardingEntries || q.what == forwardingReadings) {
+			continue
+		}
 		if _, err := i.pool.Exec(ctx, q.sql, q.args...); err != nil {
-			return fmt.Errorf("ingest: deleting old %s: %w", q.what, err)
+			return errors.Join(unnoted, fmt.Errorf("ingest: deleting old %s: %w", q.what, err))
 		}
 	}
-	return nil
+	return unnoted
 }
 
 var _ topology.View = view{}

@@ -122,8 +122,8 @@ type Options struct {
 type Keeper struct {
 	o Options
 
-	// looking is held by whoever asks the network.
-	looking sync.Mutex
+	// reading is held by whoever reads the host's interfaces.
+	reading lock
 
 	mu       sync.Mutex
 	kept     kept
@@ -131,6 +131,8 @@ type Keeper struct {
 	// interfaces are those that the eye has a range on.
 	interfaces []string
 	places     map[string]*place // by the interface's name
+	// asking has a lock for each interface, held by whoever asks there. Nobody waits for the answers on another interface.
+	asking map[string]lock
 	// routers are the ones that something was sent to lately, by the interface, besides those that the host has for everything.
 	routers map[string]map[netip.Addr]snmp.Moment
 	around  map[string]collect.Attachment
@@ -176,9 +178,25 @@ func signed(a collect.Attachment) signature {
 	return signature{a.Index, a.Changes, a.Ready, fmt.Sprint(a.Addrs, a.Routers)}
 }
 
+// lock is a mutex that isn't waited for any longer than a context lasts.
+type lock chan struct{}
+
+func newLock() lock { return make(lock, 1) }
+
+func (l lock) take(ctx context.Context) error {
+	select {
+	case l <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+func (l lock) free() { <-l }
+
 // New returns a Keeper with what it remembers.
 func New(o Options) *Keeper {
-	k := &Keeper{o: o, places: map[string]*place{}, routers: map[string]map[netip.Addr]snmp.Moment{}, excluded: func(netip.Addr) bool { return false }}
+	k := &Keeper{o: o, reading: newLock(), asking: map[string]lock{}, places: map[string]*place{}, routers: map[string]map[netip.Addr]snmp.Moment{}, excluded: func(netip.Addr) bool { return false }}
 	k.kept = k.load()
 	return k
 }
@@ -306,12 +324,17 @@ func (k *Keeper) may(ctx context.Context, device string, to netip.Addr) (again b
 	if marked[way.Interface] != nil && way.Router.Is4() {
 		k.note(way.Interface, way.Router)
 	}
-	if err := k.refresh(ctx, marked); err != nil {
+	// What's known about one interface says enough about it. For one that nothing is known of, all of them count.
+	about := marked
+	if marked[way.Interface] != nil {
+		about = map[string][]Known{way.Interface: marked[way.Interface]}
+	}
+	if err := k.refresh(ctx, about); err != nil {
 		return false, err
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	for name := range marked {
+	for name := range about {
 		if k.places[name] == nil {
 			return true, errNowhere
 		}
@@ -500,26 +523,12 @@ func (k *Keeper) checkRouter(p *place, way collect.Way) error {
 
 // refresh looks at every place that isn't known well enough. If it's clear that one isn't the eye's own, that's Watch's business.
 func (k *Keeper) refresh(ctx context.Context, marked map[string][]Known) error {
-	k.looking.Lock()
-	defer k.looking.Unlock()
-	if k.flapped() {
-		k.mu.Lock()
-		k.seen = snmp.Moment{}
-		k.mu.Unlock()
-	}
-	if err := k.lookAround(); err != nil {
+	if err := k.lookAround(ctx, true); err != nil {
 		return err
 	}
-	var due []string
-	k.mu.Lock()
-	for name := range marked {
-		p := k.places[name]
-		if p == nil || p.at != signed(k.around[name]) || p.state == Own && !p.looked.Within(fresh) {
-			due = append(due, name)
-		}
-	}
-	k.mu.Unlock()
-	return k.lookAt(ctx, marked, due)
+	return k.lookAt(ctx, marked, func(name string, p *place) bool {
+		return p == nil || p.at != signed(k.around[name]) || p.state == Own && !p.looked.Within(fresh)
+	})
 }
 
 // flapped is whether the carrier of any place has come or gone since it was looked at.
@@ -538,8 +547,17 @@ func (k *Keeper) flapped() bool {
 	})
 }
 
-// lookAround reads the host's interfaces, at most once a second. k.looking is held.
-func (k *Keeper) lookAround() error {
+// lookAround reads the host's interfaces, at most once a second. If carrier is set, it also does if one has lost its carrier since.
+func (k *Keeper) lookAround(ctx context.Context, carrier bool) error {
+	if err := k.reading.take(ctx); err != nil {
+		return err
+	}
+	defer k.reading.free()
+	if carrier && k.flapped() {
+		k.mu.Lock()
+		k.seen = snmp.Moment{}
+		k.mu.Unlock()
+	}
 	k.mu.Lock()
 	recent := k.seen.Within(time.Second)
 	k.mu.Unlock()
@@ -560,11 +578,34 @@ func (k *Keeper) lookAround() error {
 	return nil
 }
 
-// lookAt looks at some places at the same time. k.looking is held.
-func (k *Keeper) lookAt(ctx context.Context, marked map[string][]Known, names []string) error {
+// lookAt looks at those of the places that are due, all at the same time. due is asked with k.mu held, and once more when nobody else asks there
+// any more.
+func (k *Keeper) lookAt(ctx context.Context, marked map[string][]Known, due func(name string, p *place) bool) error {
 	var all sync.WaitGroup
-	for _, name := range names {
-		all.Go(func() { k.look(ctx, name, marked[name]) })
+	for name, networks := range marked {
+		all.Go(func() {
+			k.mu.Lock()
+			if !due(name, k.places[name]) {
+				k.mu.Unlock()
+				return
+			}
+			asking := k.asking[name]
+			if asking == nil {
+				asking = newLock()
+				k.asking[name] = asking
+			}
+			k.mu.Unlock()
+			if asking.take(ctx) != nil {
+				return
+			}
+			defer asking.free()
+			k.mu.Lock()
+			now := due(name, k.places[name])
+			k.mu.Unlock()
+			if now {
+				k.look(ctx, name, networks)
+			}
+		})
 	}
 	all.Wait()
 	return context.Cause(ctx)
@@ -754,30 +795,20 @@ func (k *Keeper) watch(ctx context.Context) bool {
 	if len(marked) == 0 || !set {
 		return false
 	}
-	k.looking.Lock()
-	defer k.looking.Unlock()
-	if err := k.lookAround(); err != nil {
+	if err := k.lookAround(ctx, false); err != nil {
 		k.o.Log.DebugContext(ctx, "couldn't look at the host's network", "error", err)
 		return false
 	}
-	var due []string
-	k.mu.Lock()
-	for name := range marked {
-		p := k.places[name]
+	return k.lookAt(ctx, marked, func(name string, p *place) bool {
 		if p == nil {
-			due = append(due, name)
-			continue
+			return true
 		}
 		again := map[State]time.Duration{Own: idleAgain, NotKnown: silentAgain, Another: strangeAgain}[p.state]
 		if len(p.missing) > 0 {
 			again = min(again, silentAgain)
 		}
-		if p.at != signed(k.around[name]) || !p.looked.Within(again) {
-			due = append(due, name)
-		}
-	}
-	k.mu.Unlock()
-	return k.lookAt(ctx, marked, due) == nil
+		return p.at != signed(k.around[name]) || !p.looked.Within(again)
+	}) == nil
 }
 
 // searched is how many interfaces are asked at once for networks that aren't where they were. If there are more, the rest has its turn the

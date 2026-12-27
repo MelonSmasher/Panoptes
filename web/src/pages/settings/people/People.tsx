@@ -345,7 +345,6 @@ function WhatTheyMade({ user, you = false, revoke, onChange }: { user: User; you
                 name="revoke"
                 value={revoke}
                 onChange={onChange}
-                hint="Whatever you leave goes on working for anybody who has it."
                 options={made.map((one) => ({ value: one.id, label: <Untrusted text={capital(nameOf(one))} />, hint: <Used one={one} /> }))}
               />
             )}
@@ -501,7 +500,6 @@ function AddUser({ close }: { close: () => void }) {
       <TextField
         label="Username"
         name="username"
-        hint="Letters, digits, and any of . _ - @ +"
         maxLength={64}
         spellCheck={false}
         autoCapitalize="off"

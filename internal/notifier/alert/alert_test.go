@@ -211,3 +211,23 @@ func TestCountOfRecoveriesIsNoOutage(t *testing.T) {
 		t.Errorf("the count of new devices is called %q", got)
 	}
 }
+
+// The digest of what's only possible has a line for each vulnerability, so its counts are of devices, and say so.
+func TestDevicesOfPossibleVulnerabilities(t *testing.T) {
+	t.Parallel()
+	a := &alert.Alert{Summary: &alert.Summary{
+		Reason: alert.OnlyPossible, Total: 2, Events: make([]alert.Event, 2),
+		Counts: []alert.Count{{Trigger: alert.KEVNamed, Site: &alert.Ref{ID: "hq", Name: "Main Office"}, Count: 200}, {Trigger: alert.KEVNamed, Count: 1}},
+	}}
+	facts, events, more := a.Lines(0, 0)
+	if len(facts) != 3 || facts[0].Label != "Devices" || facts[0].Value.Plain() != "200 at Main Office" || facts[1].Label != "Devices" || facts[1].Value.Plain() != "1" {
+		t.Errorf("the counts are %v", facts)
+	}
+	if len(events) != 2 || more != 0 {
+		t.Errorf("there are %d lines, and %d more", len(events), more)
+	}
+	a.Summary.Reason = alert.Baseline
+	if facts, _, _ := a.Lines(0, 0); facts[0].Label != alert.KEVNamed.Name() {
+		t.Errorf("in another digest, it's %q", facts[0].Label)
+	}
+}

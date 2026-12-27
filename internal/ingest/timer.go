@@ -14,6 +14,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/identity/conventions"
+	"github.com/melonsmasher/panoptes/internal/ingest/connected"
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/ingest/leases"
@@ -84,6 +85,24 @@ func (i *Ingest) keepTime(ctx context.Context) error {
 		pause(ctx, i.cfg.Tick)
 	}
 	return nil
+}
+
+// connectionsKept is how long it's known when a device was connected, after it has left.
+const connectionsKept = 365 * 24 * time.Hour
+
+// noteConnections writes down when devices were connected. tidySwitches does it, before it deletes what that goes by.
+func (i *Ingest) noteConnections(ctx context.Context, org string, now time.Time) error {
+	done, err := connected.Run(ctx, i.pool, identity.OrgID(org), now)
+	if n := done.LeftOut; n != i.leftOut[org] {
+		if n > 0 {
+			i.log.WarnContext(ctx, "couldn't write down when some addresses were connected, and went on without them", "addresses", n)
+		}
+		if i.leftOut == nil {
+			i.leftOut = map[string]int{}
+		}
+		i.leftOut[org] = n
+	}
+	return err
 }
 
 // step is one of the things that are due now and then in an organization.
@@ -405,6 +424,7 @@ func (i *Ingest) tidy(ctx context.Context, org string, now time.Time) error {
 		{"chunks", `DELETE FROM snapshot_chunks WHERE org_id = $1 AND received_at < $2`, now.Add(-chunksKept)},
 		{"parts of lists of leases", `DELETE FROM lease_parts WHERE org_id = $1 AND received_at < $2`, now.Add(-leases.PartsKept)},
 		{"how full networks were", `DELETE FROM dhcp_scope_days WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-leases.ScopeDaysKept)},
+		{"times that devices were connected", `DELETE FROM connections WHERE org_id = $1 AND until_at < $2`, now.Add(-min(connectionsKept, kept))},
 		{"gaps", `DELETE FROM collection_gaps WHERE org_id = $1 AND lost_to < $2`, now.Add(-inventory.MissedKept)},
 		{"days of ranges", `DELETE FROM range_days WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},
 		{"days of routers", `DELETE FROM router_days WHERE org_id = $1 AND day < ($2::timestamptz AT TIME ZONE 'UTC')::date`, now.Add(-inventory.LookedKept)},

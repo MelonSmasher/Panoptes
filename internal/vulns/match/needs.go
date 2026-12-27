@@ -65,6 +65,12 @@ func systemName(p cpe.Product) string {
 	switch {
 	case p == kernel:
 		return "Linux"
+	case p.Vendor == junos.Vendor && p != junos && p != evolved:
+		name, series := strings.CutSuffix(p.Name, "_series")
+		if name = strings.ToUpper(name); series {
+			name += " Series"
+		}
+		return name
 	case p.Vendor == "apple" && strings.HasPrefix(p.Name, "mac"):
 		return "macOS"
 	}

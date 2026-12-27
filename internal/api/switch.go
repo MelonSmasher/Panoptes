@@ -164,9 +164,14 @@ const whoseNeighbor = `SELECT m.device_id FROM device_macs m
 // neighbors returns who announces themselves on the ports of polled devices now, by device and port.
 // Those on the members of a LAG are also on the LAG.
 func (s *Server) neighbors(ctx context.Context, q db.Querier, orgID string, polledIDs ...string) (map[string]map[string][]*apiv1.Neighbor, error) {
+	return s.neighborsOn(ctx, q, orgID, func(string, string) bool { return true }, polledIDs...)
+}
+
+// neighborsOn is the same for whoever only shows some ports: it doesn't look for the devices on others.
+func (s *Server) neighborsOn(ctx context.Context, q db.Querier, orgID string, shown func(polledID, port string) bool, polledIDs ...string) (map[string]map[string][]*apiv1.Neighbor, error) {
 	rows, err := q.Query(ctx, `
 		SELECT n.infrastructure_device_id, n.port, coalesce(p.lag, ''), n.protocol, n.system_name, n.description, n.capabilities, n.remote_port, n.remote_port_description, coalesce(n.mac::text, ''),
-			ARRAY(SELECT host(a) FROM unnest(n.addresses) a), n.last_seen, coalesce(r.device_id, ''), coalesce(r.name, ''), n.remote_interface,
+			ARRAY(SELECT host(a) FROM unnest(n.addresses) a), w.address_space_id, n.last_seen, coalesce(r.device_id, ''), coalesce(r.name, ''), n.remote_interface,
 			coalesce(d.device_id, ''), coalesce(`+calledName+`, ''), n.med,
 			-- What's only from its description says nothing about whose word this is.
 			EXISTS (SELECT 1 FROM device_facts f WHERE f.org_id = n.org_id AND f.device_id = d.device_id AND f.clue = '`+classify.ClueNeighbor+`'
@@ -186,13 +191,15 @@ func (s *Server) neighbors(ctx context.Context, q db.Querier, orgID string, poll
 	for _, id := range polledIDs {
 		out[id] = map[string][]*apiv1.Neighbor{}
 	}
+	var unread []*apiv1.Neighbor
+	var announcers []announcer
 	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
 		var n apiv1.Neighbor
-		var polledID, port, lag, remoteID, remoteName, remotePort, knownID, knownName string
+		var space, polledID, port, lag, remoteID, remoteName, remotePort, knownID, knownName string
 		var last time.Time
 		var med *topology.MED
 		var own bool
-		err := row.Scan(&polledID, &port, &lag, &n.Protocol, &n.Name, &n.Description, &n.Capabilities, &n.Port, &n.PortDescription, &n.Mac, &n.Ips, &last, &remoteID, &remoteName, &remotePort, &knownID, &knownName, &med, &own)
+		err := row.Scan(&polledID, &port, &lag, &n.Protocol, &n.Name, &n.Description, &n.Capabilities, &n.Port, &n.PortDescription, &n.Mac, &n.Ips, &space, &last, &remoteID, &remoteName, &remotePort, &knownID, &knownName, &med, &own)
 		n.LastSeenAt = timestamp(&last)
 		if knownID != "" {
 			n.Known = &apiv1.Named{Id: knownID, Name: knownName}
@@ -209,6 +216,10 @@ func (s *Server) neighbors(ctx context.Context, q db.Querier, orgID string, poll
 		if err != nil {
 			return struct{}{}, err
 		}
+		// The MAC address that a switch announces is often on none of the ports.
+		if remoteID == "" && knownID == "" && saysItsGear(n.GetCapabilities(), n.GetMed().GetDeviceClass()) && (shown(polledID, port) || lag != "" && shown(polledID, lag)) {
+			unread, announcers = append(unread, &n), append(announcers, announcer{space, n.GetMac(), n.GetIps()})
+		}
 		on := out[polledID]
 		on[port] = append(on[port], &n)
 		if lag != "" {
@@ -219,7 +230,11 @@ func (s *Server) neighbors(ctx context.Context, q db.Querier, orgID string, poll
 	if err != nil {
 		return nil, fmt.Errorf("reading neighbors: %w", err)
 	}
-	return out, nil
+	known, err := whoAnnounces(ctx, q, orgID, announcers)
+	for i, d := range known {
+		unread[i].Known = d
+	}
+	return out, err
 }
 
 // GetSwitch implements the service.
@@ -287,6 +302,15 @@ func (s deviceService) GetSwitch(ctx context.Context, req *connect.Request[apiv1
 		return v, row.Scan(&v.Id, &v.Name)
 	}); err != nil {
 		return nil, fmt.Errorf("reading a switch's VLANs: %w", err)
+	}
+	own, err := addressesInVLANs(ctx, s.pool, orgID, "", polledID)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range resp.GetVlans() {
+		for _, a := range own[v.GetId()] {
+			v.Addresses = append(v.Addresses, &apiv1.GetSwitchResponse_VlanAddress{Address: a.address.String(), Down: a.down})
+		}
 	}
 	rows, err = s.pool.Query(ctx, `SELECT class, unit, coalesce(contained_in, 0), name, description, model, serial_number, software_version, firmware_version,
 			coalesce((SELECT object_id FROM infrastructure_state s WHERE s.org_id = $1 AND s.infrastructure_device_id = $2), '')

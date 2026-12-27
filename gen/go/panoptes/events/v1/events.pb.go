@@ -49,6 +49,8 @@ const (
 	QuietReason_QUIET_REASON_ONLY_SIGNED_IN QuietReason = 7
 	// A web server has nothing any more for the name that it was asked by, and answers to another one.
 	QuietReason_QUIET_REASON_OTHER_SITE QuietReason = 8
+	// Attackers use a vulnerability whose maker names this version, and something else about it is open. It's only possible.
+	QuietReason_QUIET_REASON_ONLY_POSSIBLE QuietReason = 9
 )
 
 // Enum value maps for QuietReason.
@@ -63,6 +65,7 @@ var (
 		6: "QUIET_REASON_UPDATE",
 		7: "QUIET_REASON_ONLY_SIGNED_IN",
 		8: "QUIET_REASON_OTHER_SITE",
+		9: "QUIET_REASON_ONLY_POSSIBLE",
 	}
 	QuietReason_value = map[string]int32{
 		"QUIET_REASON_UNSPECIFIED":    0,
@@ -74,6 +77,7 @@ var (
 		"QUIET_REASON_UPDATE":         6,
 		"QUIET_REASON_ONLY_SIGNED_IN": 7,
 		"QUIET_REASON_OTHER_SITE":     8,
+		"QUIET_REASON_ONLY_POSSIBLE":  9,
 	}
 )
 
@@ -8555,7 +8559,7 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\rold_ownership\x18\x02 \x01(\tR\foldOwnership\x12\x18\n" +
 	"\aaccount\x18\x03 \x01(\tR\aaccount\x12\x1f\n" +
 	"\vold_account\x18\x04 \x01(\tR\n" +
-	"oldAccount*\x8f\x02\n" +
+	"oldAccount*\xaf\x02\n" +
 	"\vQuietReason\x12\x1c\n" +
 	"\x18QUIET_REASON_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19QUIET_REASON_NEW_COVERAGE\x10\x01\x12\x1b\n" +
@@ -8565,7 +8569,8 @@ const file_panoptes_events_v1_events_proto_rawDesc = "" +
 	"\x14QUIET_REASON_VISITOR\x10\x05\x12\x17\n" +
 	"\x13QUIET_REASON_UPDATE\x10\x06\x12\x1f\n" +
 	"\x1bQUIET_REASON_ONLY_SIGNED_IN\x10\a\x12\x1b\n" +
-	"\x17QUIET_REASON_OTHER_SITE\x10\b*L\n" +
+	"\x17QUIET_REASON_OTHER_SITE\x10\b\x12\x1e\n" +
+	"\x1aQUIET_REASON_ONLY_POSSIBLE\x10\t*L\n" +
 	"\tTransport\x12\x19\n" +
 	"\x15TRANSPORT_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rTRANSPORT_TCP\x10\x01\x12\x11\n" +

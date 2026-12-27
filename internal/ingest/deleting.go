@@ -19,6 +19,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/deletion"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
+	"github.com/melonsmasher/panoptes/internal/ingest/keepaway"
 )
 
 // deleteOld deletes the devices that nobody has seen for as long as the organization keeps them. It does nothing where nobody
@@ -188,15 +189,19 @@ func (i *Ingest) tellDeleted(ctx context.Context, org string, now time.Time) err
 
 // Restore runs only in maintenance mode, as the owner. Finished restores
 // never authorize more replay from the live timer.
-func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time, replay string, log *slog.Logger) error {
+//
+// made is when the backup was made, and stopped when the installation has stopped that this one replaces, or zero if nobody knows.
+func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time, replay string, stopped time.Time, log *slog.Logger) error {
 	if dir == "" {
 		return errors.New("missing deletion directory")
 	}
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 		return fmt.Errorf("cannot open deletion directory %q", dir)
 	}
+	// It's the newest one, also if the clock was ahead at another one.
 	rows, err := pool.Query(ctx, `INSERT INTO restores(org_id,restored_at,backup_from,replay_id)
-		SELECT org_id,statement_timestamp(),$1,$2::text::uuid FROM organizations RETURNING org_id,restored_at`, made, replay)
+		SELECT o.org_id,greatest(statement_timestamp(),(SELECT max(r.restored_at) + interval '1 millisecond' FROM restores r WHERE r.org_id = o.org_id)),$1,$2::text::uuid
+		FROM organizations o RETURNING org_id,restored_at`, made, replay)
 	if err != nil {
 		return err
 	}
@@ -228,6 +233,10 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time
 			}
 			log.Warn("No local deletion journal was found. If this host was used before, check the deletions volume. This backup can bring devices back.", "org", m.org, "recorded_deletions", recorded)
 		}
+		// What somebody has said since the backup about where nobody is to go. Gear that was deleted since comes after that: it stays away.
+		if err := (keepaway.File{Dir: dir}).Restore(ctx, pool, m.org, stopped, log); err != nil {
+			return err
+		}
 		if err := (deletion.Journal{Dir: dir}).RestoreGear(ctx, pool, m.org); err != nil {
 			return err
 		}
@@ -251,9 +260,25 @@ func Restore(ctx context.Context, pool *pgxpool.Pool, dir string, made time.Time
 	return nil
 }
 
+// KeepAway is for each start, before anything else: if the database was restored by a version that didn't know what has kept eyes and workers away
+// since the backup, or not all of it, that comes back now. If it fails, the installation starts all the same, as it has done until now. Nobody writes
+// anything down then, and the doctor says so.
+func KeepAway(ctx context.Context, pool *pgxpool.Pool, dir string, log *slog.Logger) error {
+	rows, _ := pool.Query(ctx, `SELECT org_id FROM organizations ORDER BY 1`)
+	orgs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("ingest: %w", err)
+	}
+	for _, org := range orgs {
+		err = errors.Join(err, keepaway.File{Dir: dir}.CatchUp(ctx, pool, org, log))
+	}
+	return err
+}
+
+// recordDeletions writes down outside of the database what a restore mustn't lose. Whoever changes any of that has done so already, unless it failed.
 func (i *Ingest) recordDeletions(ctx context.Context, org string, _ time.Time) error {
 	j := deletion.Journal{Dir: i.cfg.Deletions}
-	return errors.Join(j.CatchUp(ctx, i.pool, org), j.SyncGear(ctx, i.pool, org))
+	return errors.Join(j.CatchUp(ctx, i.pool, org), j.SyncGear(ctx, i.pool, org), keepaway.File{Dir: i.cfg.Deletions}.Sync(ctx, i.pool, org))
 }
 
 // deleteAgain deletes what people had deleted before, and what a restore has brought back.

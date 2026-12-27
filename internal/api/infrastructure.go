@@ -526,6 +526,7 @@ func (s infrastructureService) save(ctx context.Context, tx pgx.Tx, orgID string
 				topology_every = EXCLUDED.topology_every, fdb_every = EXCLUDED.fdb_every, neighbors_every = EXCLUDED.neighbors_every,
 				credentials = EXCLUDED.credentials, version = EXCLUDED.version, username = EXCLUDED.username,
 				auth_protocol = EXCLUDED.auth_protocol, priv_protocol = EXCLUDED.priv_protocol, login_id = EXCLUDED.login_id, login_copy = EXCLUDED.login_copy, login_since = EXCLUDED.login_since,
+				login_outdated = false,
 				-- Somebody has chosen just this one for the device.
 				login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL, next_withheld = NULL,
 				-- Which MAC addresses are the device's doesn't go by its login. If it's read at another address, whoever calls this forgets them.

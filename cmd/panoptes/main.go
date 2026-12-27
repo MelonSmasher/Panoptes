@@ -239,6 +239,7 @@ func migrate(ctx context.Context, settings *roles.Settings, log *slog.Logger) er
 	owner := settings.Required("DB_OWNER_URL")
 	replay := settings.String("REPLAY_ID", "")
 	restore, dir := settings.String("RESTORE_FROM", ""), settings.String("DELETIONS_DIR", "")
+	stopped, _ := time.Parse(time.RFC3339, settings.String("RESTORE_STOPPED", "")) // otherwise nobody knows
 	type login struct {
 		setting, url string
 		ensure       func(ctx context.Context, ownerURL, user, password string) error
@@ -291,17 +292,21 @@ func migrate(ctx context.Context, settings *roles.Settings, log *slog.Logger) er
 		}
 		log.Info("a login is ready", "user", login.User)
 	}
-	if restore != "" {
+	pool, err := pgxpool.New(ctx, owner)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if restore == "" {
+		if err := ingest.KeepAway(ctx, pool, dir, log); err != nil {
+			log.Error("couldn't bring back what has kept eyes and workers away before a restore", "error", err)
+		}
+	} else {
 		made, err := time.Parse("20060102T150405Z", restore)
 		if err != nil {
 			return err
 		}
-		pool, err := pgxpool.New(ctx, owner)
-		if err != nil {
-			return err
-		}
-		defer pool.Close()
-		if err := ingest.Restore(ctx, pool, dir, made, replay, log); err != nil {
+		if err := ingest.Restore(ctx, pool, dir, made, replay, stopped, log); err != nil {
 			return fmt.Errorf("replaying deletions: %w", err)
 		}
 	}

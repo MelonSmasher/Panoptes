@@ -1,5 +1,5 @@
 import { Eye as EyeIcon, type EyeState as Look } from "../../../shell/Eye";
-import type { EyeState } from "../data/types";
+import type { Eye, EyeState } from "../data/types";
 
 const looks: Record<EyeState, { eye: Look; words: string }> = {
   online: { eye: "open", words: "Online" },
@@ -21,3 +21,6 @@ export function EyeStatusMark({ state }: { state: EyeState }) {
 export function eyeWords(state: EyeState): string {
   return looks[state].words;
 }
+
+/** Whether its state or its problems say already when it was heard last. */
+export const saysWhen = ({ state, problems }: Eye): boolean => state !== "revoked" && (state !== "offline" || problems.length > 0);

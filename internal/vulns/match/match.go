@@ -176,6 +176,8 @@ type Software struct {
 	onlyNamed bool          // only what names a machine is about it
 	any       bool          // and it's the same on all of them
 	doubt     Caveat
+	maybe     bool // the models are only probable
+	stack     bool // it's all of the models at once
 	// until is the last day on which the system repaired it, such as 2024-06-30. Empty: it still does, or nobody knows.
 	until string
 	http2 HTTP2State
@@ -209,6 +211,8 @@ type Service struct {
 	// OnlyNamed, AnyMachine and Doubt are as in Itself.
 	OnlyNamed, AnyMachine bool
 	Doubt                 Caveat
+	// MaybeModels and Stack are as in Itself.
+	MaybeModels, Stack bool
 }
 
 // New prepares what was found on a service. others are the device's other services. Names that can't
@@ -234,6 +238,7 @@ func Device(services []Service, appliance bool) []Software {
 	for i, s := range services {
 		out[i].names, out[i].http2, out[i].ssh, out[i].models = parse(s), s.HTTP2, s.SSH, modelsOf(s.Models)
 		out[i].onlyNamed, out[i].any, out[i].doubt = s.OnlyNamed, s.AnyMachine, s.Doubt
+		out[i].maybe, out[i].stack = s.MaybeModels, s.Stack
 		out[i].appliance, out[i].on = appliance, s.On
 		out[i].system = systemOf(s.OS, out[i].names)
 		if s.forwarded(out[i].names) {
@@ -326,6 +331,10 @@ func parse(s Service) []name {
 	return names
 }
 
+// Whether are the doubts about whether a record means this device at all: its version, its model, or the system that a CVE needs. With any
+// other, only the circumstances are open, such as whether something is switched on.
+var Whether = []Caveat{Packaged, PartOfVersion, Update, Edition, Unspecific, EveryVersion, Branches, Loose, OtherNumbers, Model, OlderLine, System}
+
 // Rules stands for the rules in here. It has to go up whenever they give other results, so that
 // every device is compared again. The golden test notices. A process with a lower number leaves the
 // devices to those with a higher one.
@@ -343,7 +352,7 @@ func Unchecked(cpes []string) bool {
 
 // Key is the same for two services of a device if every comparison gives the same for both.
 func (s Software) Key() string {
-	key := fmt.Sprintf("%+v %s %s %+v %v %t %t %s", s.system, s.until, s.http2, s.ssh, s.models, s.onlyNamed, s.any, s.doubt)
+	key := fmt.Sprintf("%+v %s %s %+v %v %t %t %s %t %t", s.system, s.until, s.http2, s.ssh, s.models, s.onlyNamed, s.any, s.doubt, s.maybe, s.stack)
 	for _, n := range s.names {
 		key += fmt.Sprintf("\n%t %t %t %t %q %q", n.packaged, n.passedOn, n.between, n.own, n.security, n.String())
 	}
@@ -423,6 +432,11 @@ func (s Software) Weigh(nvd, vendor []Configuration) (Match, bool) {
 	return m, ok
 }
 
+// clear reports whether nothing speaks against being sure of a match, but what speaks against all that's said about this software.
+func (s Software) clear(m Match) bool {
+	return m.Confidence == Likely || s.doubt != "" && !slices.ContainsFunc(m.Caveats, func(c Caveat) bool { return c != s.doubt })
+}
+
 func (s Software) weigh(nvd, vendor []Configuration) (Match, bool) {
 	if m, affected, settled := s.weighESXi(nvd, vendor); settled {
 		return m, affected
@@ -432,8 +446,9 @@ func (s Software) weigh(nvd, vendor []Configuration) (Match, bool) {
 	switch {
 	case byNVD && byVendor:
 		// They agree, and one of them may have said it more clearly. Only the NVD knows about editions, and if it
-		// names a system, the vendor has just not said so.
-		if a.Confidence == Possible && b.Confidence == Likely && !slices.Contains(a.Caveats, Edition) && !slices.Contains(a.Caveats, System) {
+		// names a system, the vendor has just not said so. If it has, and this is one, that's the clearer one: Juniper says EX Series, and
+		// the NVD lists the models of that day.
+		if !s.clear(a) && s.clear(b) && !slices.Contains(a.Caveats, Edition) && (b.Platform == Confirmed || !slices.Contains(a.Caveats, System)) {
 			a = b
 		}
 		a.Source = Both
@@ -616,7 +631,11 @@ func (s Software) check(c Criterion, node []Criterion) result {
 		return result{truth: true_, platform: true}
 	}
 	if want.Part == "h" && !c.Vulnerable && len(s.models) == 1 {
-		return hardware(s.models[0], want)
+		r := hardware(s.models[0], want)
+		if s.maybe && r.truth == false_ {
+			r = result{truth: unknown, platform: true, doubt: true}
+		}
+		return r
 	}
 	best, ruledOut := no, false
 	for _, have := range s.names {

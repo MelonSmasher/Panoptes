@@ -143,7 +143,7 @@ export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
     multipleTrees: from.spanningTree.multipleTrees,
     readAt: maybeDate(from.spanningTree.readAt),
   },
-  vlans: from.vlans.map(({ id, name }) => ({ id, name })),
+  vlans: from.vlans.map(({ id, name, addresses }) => ({ id, name, addresses: addresses.map(({ address, down }) => ({ address, down })) })),
   powerUnits: powerUnits(from.powerUnits),
   ports: from.ports.map((p) => ({
     name: p.name,

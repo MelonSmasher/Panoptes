@@ -3,7 +3,8 @@ import type { SwitchPort, SwitchPorts } from "../../search/data/network";
 import { branches, offlineFor, sampleDevices, type SampleDevice } from "../../search/data/sample/devices";
 import { plugIn } from "../../search/data/sample/switches";
 import type { Named } from "../../search/data/types";
-import type { ListedPort, Mismatch, PortChange, PortFilter, PortHost, PortPage, PortsApi, PortState, Runs, Since, Vlan } from "./types";
+import type { ListedPort, Mismatch, PortChange, PortFilter, PortHost, PortPage, PortsApi, PortState, Runs, Since, Vlan, VlanNetwork } from "./types";
+import { parseNetwork } from "../../search/data/sample/net";
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -211,7 +212,7 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
   };
 
   /** What each switch knows. The other sites have some of their own that nobody has needed since. */
-  function known(of: Named, site: Named): { id: number; name: string }[] {
+  function known(of: Named, site: Named): { id: number; name: string; addresses?: { address: string }[] }[] {
     const own = ports.get(of.id)?.vlans;
     if (own) return own;
     const b = branches.findIndex((x) => x.site.id === site.id);
@@ -222,11 +223,12 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
   function vlansAt(siteId: string): Vlan[] {
     const here = all.filter((p) => !siteId || p.site.id === siteId);
     if (siteId && here.length === 0) return [];
-    const found = new Map<number, { names: string[]; plain: number; tagged: number; switches: Set<string>; devices: Set<string> }>();
-    const at = (id: number) => found.get(id) ?? found.set(id, { names: [], plain: 0, tagged: 0, switches: new Set(), devices: new Set() }).get(id)!;
+    const found = new Map<number, { names: string[]; networks: VlanNetwork[]; plain: number; tagged: number; switches: Set<string>; devices: Set<string> }>();
+    const at = (id: number) => found.get(id) ?? found.set(id, { names: [], networks: [], plain: 0, tagged: 0, switches: new Set(), devices: new Set() }).get(id)!;
     for (const { switch: of, site } of new Map(here.map((p) => [p.switch.id, p])).values()) {
-      for (const { id, name } of known(of, site)) {
+      for (const { id, name, addresses = [] } of known(of, site)) {
         at(id).switches.add(of.id);
+        at(id).networks.push(...addresses.map(({ address }) => ({ cidr: parseNetwork(address)!.text, name })));
         if (name) at(id).names.push(name);
       }
     }
@@ -241,9 +243,9 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
       for (const { vlan, current, device, mac } of attached) if (vlan && current) at(vlan).devices.add(device.id || mac);
     }
     const site = here[0]?.site.name;
-    return [...found].sort(([a], [b]) => a - b).map(([id, { names, plain, tagged, switches, devices }]) => {
+    return [...found].sort(([a], [b]) => a - b).map(([id, { names, networks, plain, tagged, switches, devices }]) => {
       const common = [...Map.groupBy(names, (name) => name)].sort(([a, x], [b, y]) => y.length - x.length || (a < b ? -1 : 1)).map(([name]) => name);
-      return { id, names: common, moreNames: 0, untaggedPorts: plain, taggedPorts: tagged, switches: switches.size, devices: devices.size, query: devices.size > 0 ? `${siteId ? `site:"${site}" ` : ""}vlan:${id}` : "" };
+      return { id, names: common, moreNames: 0, networks: networks.sort((a, b) => common.indexOf(a.name) - common.indexOf(b.name)), moreNetworks: 0, untaggedPorts: plain, taggedPorts: tagged, switches: switches.size, devices: devices.size, query: devices.size > 0 ? `${siteId ? `site:"${site}" ` : ""}vlan:${id}` : "" };
     });
   }
 

@@ -1237,7 +1237,8 @@ func (s *switches) takeNeighbors(ctx context.Context, p *polled, protocol topolo
 
 // takeAddresses notes which addresses a device has itself. In the inventory, they're its own
 // from then on, whichever of its MACs answers there. The one that it's polled at is one of
-// them, whatever it says.
+// them, whatever it says. What only the names of its interfaces say is kept apart from those (see
+// takeNamed).
 func (s *switches) takeAddresses(ctx context.Context, p *polled, rows *envelopev1.SnmpAddressesRows, at, received time.Time) error {
 	if err := s.loadPorts(ctx, p); err != nil {
 		return err
@@ -1253,6 +1254,7 @@ func (s *switches) takeAddresses(ctx context.Context, p *polled, rows *envelopev
 	list := map[identity.AddrKey]own{}
 	answers := identity.AddrKey{Space: identity.SpaceID(p.Space), IP: p.Address}
 	list[answers] = own{key: answers}
+	said := map[identity.AddrKey]bool{}
 	if p.ByNetwork && len(rows.GetAddresses()) > 0 {
 		// Nobody has said that this device is at that address. It can be a host that passes on what it's asked. So it's
 		// the device's own only if that says so. One that lists none at all can't.
@@ -1277,7 +1279,12 @@ func (s *switches) takeAddresses(ctx context.Context, p *polled, rows *envelopev
 		if n := a.GetPrefixLength(); a.PrefixLength != nil && n <= uint32(key.IP.BitLen()) { //nolint:gosec // 32 or 128
 			o.length = &n
 		}
-		list[key] = o
+		list[key], said[key] = o, true
+	}
+	named := p.leftOut(said)
+	if i := slices.IndexFunc(named, func(n namedAddress) bool { return n.ip == answers.IP }); i >= 0 {
+		there := named[i] // it answers there and says so itself
+		list[answers], named = own{key: answers, index: there.index, length: &there.length}, slices.Delete(named, i, i+1)
 	}
 	var spaces []string
 	var ips []netip.Addr
@@ -1310,6 +1317,9 @@ func (s *switches) takeAddresses(ctx context.Context, p *polled, rows *envelopev
 		if _, err := s.Exec(ctx, sql, s.org, p.ID, spaces, ips, indexes, lengths, at); err != nil {
 			return fmt.Errorf("ingest: storing a device's addresses: %w", err)
 		}
+	}
+	if err := s.takeNamed(ctx, p, named); err != nil {
+		return err
 	}
 	return s.takeDefaultRoutes(ctx, p, rows.GetDefaultRoutes(), at)
 }

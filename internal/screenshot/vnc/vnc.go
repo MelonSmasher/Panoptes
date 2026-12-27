@@ -32,6 +32,8 @@ const (
 	maxText   = 1 << 20
 	// maxSaid is how many messages a server can send before the picture is there.
 	maxSaid = 10000
+	// maxRead is the most bytes read from one server in total, across clipboard text, palettes and rectangles.
+	maxRead = 32 << 20
 )
 
 // ErrPassword means that the server wants to know who's there. That's as it should be.
@@ -62,7 +64,7 @@ type Screen struct {
 // asked says that the server has heard whether the viewer shares. From then on, it may have thrown somebody out, or
 // end once the connection is closed, whether there's a picture or not.
 func Look(conn net.Conn) (screen *Screen, asked bool, err error) {
-	c := &client{Reader: bufio.NewReaderSize(conn, 64<<10), w: conn}
+	c := &client{Reader: bufio.NewReaderSize(&boundedReader{r: conn, left: maxRead}, 64<<10), w: conn}
 	if err := c.enter(); err != nil {
 		return nil, false, err
 	}
@@ -84,6 +86,23 @@ func Look(conn net.Conn) (screen *Screen, asked bool, err error) {
 type client struct {
 	*bufio.Reader
 	w io.Writer
+}
+
+type boundedReader struct {
+	r    io.Reader
+	left int64
+}
+
+func (b *boundedReader) Read(p []byte) (int, error) {
+	if b.left <= 0 {
+		return 0, broken("it sends more than %d bytes", maxRead)
+	}
+	if int64(len(p)) > b.left {
+		p = p[:b.left]
+	}
+	n, err := b.r.Read(p)
+	b.left -= int64(n)
+	return n, err
 }
 
 func (c *client) send(b ...byte) error {

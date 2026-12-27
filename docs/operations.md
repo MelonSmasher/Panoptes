@@ -74,9 +74,12 @@ If the host has another address than before, add `--address 192.0.2.20`, and enr
 
 To go back to a backup on the host that's running, add `--replace`. **It deletes what's there now.**
 
-What was found since the backup is lost, and so are all screenshots. **People, eyes, workers and keys that you've removed since are back,** so remove
-them again. New network gear gets no login for an hour, so that you can leave alone again what you've left alone since. Two things stay off until you
-turn them on again under **Settings**: deleting old devices, and reading printers, battery backups and storage boxes over SNMP.
+What was found since the backup is lost, and so are all screenshots. **People and keys that you've removed since are back,** so remove them again. New
+network gear gets no login for an hour. Two things stay off until you turn them on again under **Settings**: deleting old devices, and reading printers,
+battery backups and storage boxes over SNMP.
+
+On the same host, these are as they were last: exclusions, what isn't scanned or read in ranges, management networks and switches, and which eyes and
+workers are shut out. On a new host, they're as in the backup, so change them again within that hour.
 
 ## Upgrading
 

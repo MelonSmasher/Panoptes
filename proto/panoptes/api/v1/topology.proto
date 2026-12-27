@@ -67,7 +67,8 @@ message TopologyNode {
   bool polled = 4;
   // Its page in the inventory. Unset if it's not known which device it is.
   Named device = 5;
-  // Set if it's at another site, and only here because of a link. Then it has no ports.
+  // Set if it's at another site, and only here because of a link. Then it has no ports. The link can be to a switch that
+  // nobody polls and that both sites hear. That one is at neither, and has none of this.
   Named other_site = 6;
   // When it last answered, or was last heard from.
   google.protobuf.Timestamp last_seen_at = 7;

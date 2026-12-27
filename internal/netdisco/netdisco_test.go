@@ -747,8 +747,20 @@ func FuzzConfig(f *testing.F) {
 		f.Fatal(err)
 	}
 	f.Fuzz(func(t *testing.T, in string) {
-		if c, err := parseConfig([]byte(in)); err == nil {
-			for _, sw := range planFor(t, c, devices).switches {
+		if len(in) > maxConfigSize {
+			return
+		}
+		c, err := parseConfig([]byte(in))
+		c2, err2 := parseConfig([]byte(in))
+		if (err == nil) != (err2 == nil) {
+			t.Fatalf("nondeterministic parseConfig: %v vs %v", err, err2)
+		}
+		if err == nil {
+			p1, p2 := planFor(t, c, devices), planFor(t, c2, devices)
+			if len(p1.switches) != len(p2.switches) {
+				t.Fatal("nondeterministic plan")
+			}
+			for _, sw := range p1.switches {
 				if (sw.Access == nil) == (sw.Problem == "") {
 					t.Errorf("%s has neither credentials nor a reason, or both", sw.Address)
 				}
@@ -761,7 +773,14 @@ func FuzzDevices(f *testing.F) {
 	f.Add(testdata(f, "netdisco-devices.csv"))
 	f.Add("ip;name\n192.0.2.1;a")
 	f.Fuzz(func(t *testing.T, in string) {
+		if len(in) > maxDevicesSize {
+			return
+		}
 		list, err := parseDevices([]byte(in))
+		list2, err2 := parseDevices([]byte(in))
+		if (err == nil) != (err2 == nil) || len(list) != len(list2) {
+			t.Fatalf("nondeterministic parseDevices: (%d,%v) vs (%d,%v)", len(list), err, len(list2), err2)
+		}
 		if err != nil {
 			return
 		}
@@ -769,6 +788,53 @@ func FuzzDevices(f *testing.F) {
 			if !d.address.IsValid() || d.name == "" || len([]rune(d.name)) > maxName || clean(d.name, maxName) != d.name {
 				t.Errorf("line %d is %v, called %q", d.line, d.address, d.name)
 			}
+		}
+	})
+}
+
+func FuzzReadFiles(f *testing.F) {
+	var valid bytes.Buffer
+	w := tar.NewWriter(&valid)
+	for name, body := range map[string]string{
+		"deployment.yml":       testdata(f, "deployment.yml"),
+		"netdisco-devices.csv": testdata(f, "netdisco-devices.csv"),
+	} {
+		_ = w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: name, Size: int64(len(body)), Mode: 0o644})
+		_, _ = w.Write([]byte(body))
+	}
+	_ = w.Close()
+	f.Add(valid.Bytes())
+	f.Add(valid.Bytes()[:len(valid.Bytes())/2])
+	f.Add([]byte("not a tar"))
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		if len(raw) > maxArchiveSize {
+			return
+		}
+		c1, d1, err1 := readFiles(bytes.NewReader(raw))
+		c2, d2, err2 := readFiles(bytes.NewReader(raw))
+		if (err1 == nil) != (err2 == nil) {
+			t.Fatalf("nondeterministic readFiles: %v vs %v", err1, err2)
+		}
+		if err1 != nil {
+			return
+		}
+		if !bytes.Equal(c1, c2) || !bytes.Equal(d1, d2) {
+			t.Fatal("nondeterministic readFiles output")
+		}
+		if len(c1) > maxConfigSize || len(d1) > maxDevicesSize {
+			t.Fatalf("readFiles exceeded limits: config=%d devices=%d", len(c1), len(d1))
+		}
+		// Round-trip: tar both files back and verify readFiles returns identical bytes.
+		var buf bytes.Buffer
+		tw := tar.NewWriter(&buf)
+		_ = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "deployment.yml", Size: int64(len(c1)), Mode: 0o644})
+		_, _ = tw.Write(c1)
+		_ = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "devices.csv", Size: int64(len(d1)), Mode: 0o644})
+		_, _ = tw.Write(d1)
+		_ = tw.Close()
+		rc, rd, err := readFiles(bytes.NewReader(buf.Bytes()))
+		if err != nil || !bytes.Equal(rc, c1) || !bytes.Equal(rd, d1) {
+			t.Fatalf("round-trip failed: err=%v", err)
 		}
 	})
 }

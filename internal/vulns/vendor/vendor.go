@@ -74,7 +74,11 @@ func Read(statements []Statement) []match.Configuration {
 			continue
 		}
 		c := match.Configuration{Nodes: []match.Node{{Operator: "OR", Criteria: criteria}}, Closed: closed}
-		if on := s.systems(p); len(on) > 0 {
+		on := s.systems(p)
+		if p == junos || p == evolved {
+			on = s.junipers()
+		}
+		if len(on) > 0 {
 			c.Operator = "AND"
 			c.Nodes = append(c.Nodes, match.Node{Operator: "OR", Criteria: on})
 		}
@@ -98,6 +102,12 @@ type span struct {
 	whole bool
 	// edition is the NVD's word for the line of versions that it's about, if there are several.
 	edition string
+	// guess says that the entry couldn't be read, and that this is where it can be.
+	guess bool
+	names string // the branches that it names, each with a space on both sides
+	later bool   // it says that all later ones are, too
+	// since is the release from which on all of the branch have the repair, if the end is that of an earlier one.
+	since string
 	// loose says that nobody but the vendor says so, and that this vendor's ranges aren't always right.
 	loose bool
 }
@@ -106,8 +116,19 @@ type span struct {
 // these are all that the statement names, and closed that no others are affected.
 func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, closed bool) {
 	clear, closed = true, strings.EqualFold(s.DefaultStatus, "unaffected")
-	var affected, alone, fine []span
+	var affected, alone, fine, guesses []span
 	itself := true // each affected entry goes from a version up to the same one
+	_, counted := numberings[p]
+	// inDoubt are versions that nobody is sure about, whatever the others say: an exception that can't be read, or "unknown".
+	var inDoubt []span
+	doubt := func(v *Version, spans []span, ok bool) {
+		if clear = false; !ok {
+			if spans, ok = v.somewhere(p); !ok {
+				spans = []span{{}} // it can be about any version
+			}
+		}
+		inDoubt = append(inDoubt, spans...)
+	}
 	for _, v := range s.Versions {
 		spans, ok := v.spans(p, s.structured())
 		if ok && !s.structured() && v.Type == "" && len(spans) == 1 && spans[0].from == spans[0].to && strings.EqualFold(v.Status, "affected") {
@@ -117,16 +138,28 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 		switch {
 		case strings.EqualFold(v.Status, "affected"):
 			// If it can't be read, the others still say something.
-			affected = append(affected, spans...)
+			for _, a := range spans {
+				if a.guess {
+					guesses = append(guesses, a)
+				} else {
+					affected = append(affected, a)
+				}
+			}
 			clear = clear && ok
 			itself = itself && v.upToItself()
 		case strings.EqualFold(v.Status, "unaffected"):
-			if !ok {
+			switch {
+			case ok:
+				fine = append(fine, spans...)
+			case counted:
+				doubt(&v, nil, false)
+			default:
 				return nil, false, false // it might be an exception to one of the others
 			}
-			fine = append(fine, spans...)
 		default:
-			closed = false
+			if closed = false; counted {
+				doubt(&v, spans, ok)
+			}
 		}
 	}
 	// Next to ranges of what's affected, nobody lists what's repaired. Oracle writes "8.4.0-8.4.13, 9.7.0-9.7.4, 26.10".
@@ -149,6 +182,12 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 		affected = cumulative(p, affected)
 		clear = clear && len(affected) == all
 	}
+	if counted {
+		// "Affected before 23.2R2, and unaffected before 22.1R1" is how Juniper says where it began. So nothing here contradicts the rest, and
+		// what couldn't be read takes nothing away from it.
+		guesses = without(p, between(p, guesses, affected), fine)
+		affected, alone, fine = without(p, affected, fine), without(p, alone, fine), nil
+	}
 	for _, a := range slices.Concat(affected, alone) {
 		if a.to == "" && a.from == "" || slices.ContainsFunc(fine, func(f span) bool { return overlap(p, a, f) }) {
 			return nil, false, false
@@ -160,7 +199,11 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 	if slices.Contains(loose, p) {
 		ranges = backed(p, ranges, affected)
 	}
-	for _, a := range ranges {
+	// This comes last, so that nothing gets surer because something else is in doubt.
+	for _, x := range inDoubt {
+		ranges = append(without(p, ranges, []span{x}), within(p, ranges, x)...)
+	}
+	for _, a := range append(ranges, guesses...) {
 		c := match.Criterion{Vulnerable: true, Criteria: cpe.Name{Part: p.Part(), Vendor: p.Vendor, Product: p.Name, SoftwareEdition: a.edition}.String()}
 		if a.fromOpen {
 			c.StartExcluding = a.from
@@ -173,7 +216,7 @@ func (s *Statement) criteria(p cpe.Product) (out []match.Criterion, clear, close
 			c.EndIncluding = a.to
 		}
 		switch {
-		case a.to == "":
+		case a.to == "" && !a.guess:
 			c.Caveat = match.Unrepaired
 		case a.unclear:
 			c.Caveat = match.Branches
@@ -329,7 +372,7 @@ func split(p cpe.Product, list []span, oneLine bool) []span {
 			out = append(out, a)
 			continue
 		}
-		out = append(out, span{from: a.from, fromOpen: a.fromOpen, to: first, toOpen: true, edition: a.edition})
+		out = append(out, span{from: a.from, fromOpen: a.fromOpen, to: first, toOpen: true, unclear: a.unclear, edition: a.edition})
 		if a.to != "" { // without an end, it only says where all of it began
 			// The first version of the rest is the one that repaired the other. In one line, that's no repair of this.
 			rest := span{from: first, fromOpen: !oneLine, to: a.to, toOpen: a.toOpen, unclear: true, edition: a.edition}
@@ -358,7 +401,7 @@ func split(p cpe.Product, list []span, oneLine bool) []span {
 		}
 		branch := p.Branch(a.to)
 		switch {
-		case branch != "" && a.from != "" && at(a.from).Compare(at(branch)) >= 0 && !a.unclear:
+		case branch != "" && a.from != "" && at(a.from).Compare(at(branch)) >= 0 && !a.unclear, !a.unclear && oneBranch(p, a):
 			clear = append(clear, a) // all of it is in one branch
 		case branch == "" || at(branch).Compare(at(a.to)) >= 0 || a.from != "" && at(a.from).Compare(at(branch)) >= 0:
 			a.unclear = true // the repair started a new one, or came after an earlier one
@@ -400,6 +443,55 @@ func outside(p cpe.Product, rest span, list []span) (out []span) {
 	// If all that's left is in the branch of the repair, that's no less clear than any other.
 	rest.unclear = rest.fromOpen || own == "" || at(rest.from).Compare(at(own)) < 0
 	return append(out, rest)
+}
+
+// without takes what's fine out of ranges.
+func without(p cpe.Product, list, fine []span) []span {
+	for _, f := range fine {
+		var rest []span
+		for _, a := range list {
+			if !overlap(p, a, f) {
+				rest = append(rest, a)
+				continue
+			}
+			if f.from != "" {
+				before := a
+				before.to, before.toOpen = f.from, !f.fromOpen
+				more, _ := before.sane(p)
+				rest = append(rest, more...)
+			}
+			if f.to != "" {
+				later := a
+				if later.from, later.fromOpen = f.to, false; !f.toOpen {
+					later.from, later.fromOpen = numberings[p].next(f.to)
+				}
+				more, _ := later.sane(p)
+				rest = append(rest, more...)
+			}
+		}
+		list = rest
+	}
+	return list
+}
+
+// within returns what ranges have in common with one that's in doubt.
+func within(p cpe.Product, list []span, x span) (out []span) {
+	compare := func(a, b string) int { return cpe.ParseVersion(p, a).Compare(cpe.ParseVersion(p, b)) }
+	for _, a := range list {
+		if !overlap(p, a, x) {
+			continue
+		}
+		if x.from != "" && (a.from == "" || compare(x.from, a.from) > 0) {
+			a.from, a.fromOpen = x.from, x.fromOpen
+		}
+		if x.to != "" && (a.to == "" || compare(x.to, a.to) < 0) {
+			a.to, a.toOpen = x.to, x.toOpen
+		}
+		a.unclear, a.guess = true, true
+		more, _ := a.sane(p)
+		out = append(out, more...)
+	}
+	return out
 }
 
 func overlap(p cpe.Product, a, b span) bool {
@@ -612,8 +704,8 @@ func after(branch string) string {
 	for ; i >= 0 && last[i] == '9'; i-- {
 		last[i] = '0'
 	}
-	if i < 0 {
-		last = append([]byte{'1'}, last...)
+	if i < 0 || last[i] < '0' || last[i] > '9' {
+		last = slices.Insert(last, i+1, '1') // 23.4x99 is followed by 23.4x100
 	} else {
 		last[i]++
 	}

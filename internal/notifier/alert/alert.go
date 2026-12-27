@@ -178,6 +178,8 @@ const (
 	NewRules = "new_rules"
 	// OtherSite is for web servers that have nothing any more for the name they were asked by, and answer to another one.
 	OtherSite = "other_site"
+	// OnlyPossible is for vulnerabilities that attackers use and that a device may have.
+	OnlyPossible = "only_possible"
 	// Randomized is for devices that make up their MAC addresses, as phones do.
 	Randomized = "randomized"
 	// Storm is for what would have been too many alerts to send one by one.
@@ -260,15 +262,17 @@ type MAC struct {
 
 // Summary is what's in a digest.
 type Summary struct {
-	// Reason is Baseline, FirstScan, NewData, NewRules, OtherSite, Randomized or Storm.
+	// Reason is Baseline, FirstScan, NewData, NewRules, OtherSite, OnlyPossible, Randomized or Storm.
 	Reason string `json:"reason"`
 	// URL is the page with the events in the web UI, or "" if nobody said where that is.
 	URL string `json:"url,omitempty"`
 	// Since and Until are when the first and the last of the events happened.
-	Since  time.Time `json:"since"`
-	Until  time.Time `json:"until"`
-	Total  int       `json:"total"`
-	Counts []Count   `json:"counts"`
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until"`
+	// Total is how many events there are, and for OnlyPossible how many vulnerabilities.
+	Total int `json:"total"`
+	// Counts are of events, and for OnlyPossible of devices.
+	Counts []Count `json:"counts"`
 	// Events are the first few.
 	Events []Event `json:"events"`
 }
@@ -327,7 +331,11 @@ func (a *Alert) Lines(maxFacts, maxEvents int) (facts []Fact, events []Event, mo
 			if c.Site != nil {
 				value = Say(fmt.Sprint(c.Count), " at ", From(c.Site.Name))
 			}
-			facts = append(facts, Fact{c.Name(), value})
+			label := c.Name()
+			if s.Reason == OnlyPossible {
+				label = "Devices"
+			}
+			facts = append(facts, Fact{label, value})
 		}
 		facts = append(facts, Fact{"When", Say(s.Since.UTC().Format(timeFormat), " to ", s.Until.UTC().Format(timeFormat))})
 		if events = s.Events; maxEvents > 0 && len(events) > maxEvents {

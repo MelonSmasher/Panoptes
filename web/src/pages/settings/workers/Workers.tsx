@@ -16,7 +16,7 @@ import { partQuery, useChange, useSettingsApi, workersQuery } from "../data/sour
 import type { CreatedWorker, Named, SiteScans, Worker, WorkerSettings, WorkerState } from "../data/types";
 import { Until } from "../eyes/Until";
 import { Loaded } from "../parts";
-import { BySite, Done, useScansBySite } from "./BySite";
+import { BySite, Done, showsSites, useScansBySite } from "./BySite";
 import { Cameras } from "./Cameras";
 import { GuardSection } from "./GuardSection";
 import { Setup } from "./Setup";
@@ -47,7 +47,7 @@ export function Workers() {
                 }
               >
                 {working.map((worker) => (
-                  <WorkerEntry key={worker.id} worker={worker} bySite={bySite} />
+                  <WorkerEntry key={worker.id} worker={worker} bySite={showsSites(bySite, working) ? [] : bySite} />
                 ))}
               </Entries>
               {working.length > 0 && <BySite sites={bySite} workers={working} />}
@@ -144,7 +144,7 @@ function WorkerEntry({ worker, bySite = [] }: { worker: Worker; bySite?: SiteSca
             <>
               Shut out <Ago date={revoked} />
             </>
-          ) : lastHeard ? (
+          ) : state === "online" || state === "waiting" ? null : lastHeard ? (
             <>
               Heard from <Ago date={lastHeard} />
             </>
@@ -153,7 +153,7 @@ function WorkerEntry({ worker, bySite = [] }: { worker: Worker; bySite?: SiteSca
           )}
           {version && (
             <>
-              . Runs version <Untrusted text={version} />
+              {state !== "online" && state !== "waiting" && ". "}Runs version <Untrusted text={version} />
             </>
           )}
         </p>

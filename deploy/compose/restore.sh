@@ -17,7 +17,8 @@ usage: restore.sh <file> [--key-file <file>] [--replace] [--address <address>]
   --dir       Where .env and secrets/ go. Default: next to this script.
 
 Everything is as it was at the time of the backup. Eyes and workers that enrolled since then
-have to enroll again, and those that were removed since then are back.
+have to enroll again. On the same host, exclusions and what else keeps eyes and workers away
+are as they were last.
 EOT
 }
 
@@ -181,6 +182,10 @@ made=$(about made)
 replay=$(cat /proc/sys/kernel/random/uuid)
 [[ $made =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "Missing backup time. Check the backup before restoring."
 env_file="$stage/.env" set_env PANOPTES_RESTORE_PENDING "$replay"
+# Until then, the old installation can have written down what people have said since the backup. If it's gone already, nobody knows.
+stopped=$(docker ps --all --quiet --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=panoptes" |
+	xargs -r docker inspect --format '{{.State.Running}} {{.State.FinishedAt}}' |
+	awk -v now="$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{ at = $1 == "true" ? now : $2 } at > last { last = at } END { print last }')
 if $replace; then
 	say "removing what's here"
 	central | xargs -r docker stop >/dev/null
@@ -277,13 +282,14 @@ in_database psql -U panoptes_owner -d panoptes -qXc 'ANALYZE'
 in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('public.deletion_settings') IS NOT NULL THEN UPDATE deletion_settings SET by_age = false; END IF; END \$\$"
 
 # The backup can also be from before somebody made a management network smaller, took a login out of it, or said to leave something
-# alone. So no login goes anywhere new by itself until somebody has looked at the list and pressed again. What's read already goes on.
+# alone. So no login goes anywhere new by itself for an hour, and in networks that wait for a press, until somebody has pressed again.
+# What's read already goes on. If the volume "deletions" has all that people have said since, the replay below brings that back.
 in_database psql -U panoptes_owner -d panoptes -qX -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('public.gear_tries') IS NOT NULL THEN UPDATE gear_tries SET state = 'dropped', ended_at = statement_timestamp(), put_away = false, why = 'the database was restored from a backup' WHERE state = 'trying'; UPDATE management_networks SET reads_since = NULL, widened_at = statement_timestamp() WHERE reads_since IS NOT NULL; END IF; END \$\$"
 
 # Only Postgres is running. No listeners, workers or search rebuild until
 # migrations, the restore marker and deletion replay have all succeeded.
 say "updating the database and replaying deletions"
-compose run --rm --no-deps -T -e "PANOPTES_RESTORE_FROM=$made" -e "PANOPTES_REPLAY_ID=$replay" migrate ||
+compose run --rm --no-deps -T -e "PANOPTES_RESTORE_FROM=$made" -e "PANOPTES_REPLAY_ID=$replay" -e "PANOPTES_RESTORE_STOPPED=$stopped" migrate 2>&1 | tee "$stage/replay" >&2 ||
 	die "Restore stopped before startup. Check the database and deletion journal, then repeat restore.sh with --replace. Do not start services by hand."
 
 # Only an explicit rollback may use the older schema. Its timer replays
@@ -329,3 +335,5 @@ if [[ -n $rest ]]; then
 		say "The $name needs new keys: Settings > ${name^}s > Give it new keys."
 	done
 fi
+# Once more, because by now nobody sees any more what the replay has said.
+! grep -q "was damaged" "$stage/replay" || say "What people had excluded or turned off since the backup is lost, because the file with that was damaged. Look under Settings whether something is missing."

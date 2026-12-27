@@ -61,20 +61,12 @@ function RuleEntry({ rule, admin }: { rule: TagRule; admin: boolean }) {
   return (
     <Entry name={settings.tag} actions={actions} past={!settings.enabled}>
       <p>
-        Everything that{" "}
         <QueryLink className="mono" query={settings.query}>
           <Untrusted text={settings.query} />
-        </QueryLink>{" "}
-        finds
+        </QueryLink>
       </p>
       <p>
-        {settings.enabled ? (
-          <>
-            {counted(devices, "device")} {devices === 1 ? "has" : "have"} it because of this
-          </>
-        ) : (
-          "Turned off"
-        )}
+        {settings.enabled ? counted(devices, "device") : "Turned off"}
         {exceptions > 0 && `, and ${counted(exceptions, "device")} never ${exceptions === 1 ? "gets" : "get"} it`}
         {underway && !problem && <span className="entry__aside">, but that's changing right now</span>}
       </p>

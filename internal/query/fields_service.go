@@ -15,7 +15,7 @@ var serviceFields = []*Field{
 		Doc: "The application protocol the service speaks"},
 	{Name: "source", Keys: AnyKey, Group: Service, Type: Keyword, Phase: 3, Single: true, Example: "passive",
 		Values: []string{"passive", "active"}, Spellings: sourceSpellings,
-		Doc: "Whether the service was overheard (passive) or probed (active)"},
+		Doc: "Whether the service announced itself or was found open"},
 	{Name: "data", Keys: AnyKey, Aliases: []string{"banner"}, Group: Service, Type: Text, Phase: 3, FreeText: true, Example: "OpenSSH",
 		Doc: "Words in the service's banner"},
 	{Name: "service.text", Keys: AnyKey, Group: Service, Type: Text, Phase: 3, AnyText: true, Example: "OpenSSH",

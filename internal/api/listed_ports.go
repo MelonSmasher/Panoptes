@@ -394,7 +394,7 @@ func (s *Server) listPorts(ctx context.Context, q db.Querier, wanted portsWanted
 	for id := range byPort {
 		ids = append(ids, id)
 	}
-	neighbors, err := s.neighbors(ctx, q, wanted.orgID, ids...)
+	neighbors, err := s.neighborsOn(ctx, q, wanted.orgID, func(id, port string) bool { return byPort[id][port] != nil }, ids...)
 	if err != nil {
 		return nil, err
 	}

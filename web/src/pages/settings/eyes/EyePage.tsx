@@ -16,9 +16,9 @@ import { eyeQuery, partQuery, useChange, useSettingsApi } from "../data/source";
 import type { Collector, CreatedToken, Eye, EyeSettings, EyeStatus, Named, Network, SpeaksForOthers } from "../data/types";
 import { methodName } from "../methods";
 import { Loaded } from "../parts";
-import { RangeEntry } from "../ranges/Ranges";
+import { RangeList } from "../ranges/Ranges";
 import { Enrollment } from "./AddEye";
-import { eyeWords, EyeStatusMark } from "./EyeStatusMark";
+import { eyeWords, EyeStatusMark, saysWhen } from "./EyeStatusMark";
 import { useOpened } from "../../../parts/useOpened";
 import "./eyes.css";
 
@@ -56,7 +56,7 @@ function Details({ eye }: { eye: Eye }) {
             <>
               Shut out <Ago date={eye.revoked} />.
             </>
-          ) : eye.lastHeard ? (
+          ) : eye.lastHeard && !saysWhen(eye) ? (
             <>
               Heard from <Ago date={eye.lastHeard} />.
             </>
@@ -82,11 +82,7 @@ function Details({ eye }: { eye: Eye }) {
             intro={ranges.length === 0 && network.data ? "Nothing yet, so it finds nothing." : undefined}
             add={revoked ? undefined : { name: "Add a range", to: `/settings/ranges/add?eye=${encodeURIComponent(eye.id)}` }}
           >
-            <Entries>
-              {ranges.map((range) => (
-                <RangeEntry key={range.id} range={range} network={network.data!} />
-              ))}
-            </Entries>
+            <RangeList ranges={ranges} network={network.data!} own={{ site: eye.site, table: (eye.status?.collectors.length ?? 0) > 0 }} />
           </Part>
         </Keep>
       )}
@@ -215,7 +211,6 @@ function EditEye({ eye, network, close }: { eye: Eye; network: Network; close: (
           label="Address space behind its router"
           name="space"
           defaultValue={opened.first.routedSpace.id}
-          hint="It can't change while the eye has ranges there."
         >
           {options(spaces)}
         </SelectField>
@@ -226,7 +221,6 @@ function EditEye({ eye, network, close }: { eye: Eye; network: Network; close: (
           min={1}
           max={10_000}
           defaultValue={opened.first.routedPacketsPerSecond}
-          hint="At most, for all of them together."
           required
         />
       </div>

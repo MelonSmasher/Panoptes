@@ -618,7 +618,8 @@ message Neighbor {
   PortRef device = 9;
   google.protobuf.Timestamp last_seen_at = 10;
   // The device in the inventory that it is, if it isn't polled: a phone or an access point, for most. Only set if the
-  // switch also has the MAC that it announces in its own table, on the same port. Anybody can announce any MAC.
+  // switch also has the MAC that it announces in its own table, on the same port. Anybody can announce any MAC. For
+  // another switch or a router, the inventory having that MAC is enough, or a device that it can be at an address that it announces.
   Named known = 11;
   // What it adds over LLDP-MED, as telephones, access points and docks do. Unset if it doesn't.
   Med med = 12;
@@ -826,6 +827,15 @@ message GetSwitchResponse {
   message Vlan {
     uint32 id = 1;
     string name = 2;
+    // The switch's own addresses in it.
+    repeated VlanAddress addresses = 3;
+  }
+
+  message VlanAddress {
+    // With the length of its network, such as 198.51.100.18/29.
+    string address = 1;
+    // The interface that has it isn't up.
+    bool down = 2;
   }
 
   message Port {

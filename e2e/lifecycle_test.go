@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -242,6 +243,28 @@ func TestDeletemeanwhile(t *testing.T) {
 		}
 		sure(t, i, i.devices.DeleteDevice, &apiv1.DeleteDeviceRequest{DeviceId: id, OwnershipRevision: p.GetOwnershipRevision()})
 	}
+}
+
+const leftAlone = "192.0.2.66/32"
+
+// TestExcludemeanwhile excludes an address after the backup.
+func TestExcludemeanwhile(t *testing.T) {
+	if lifecycle != "excludemeanwhile" {
+		t.Skip("there's no backup that doesn't know it")
+	}
+	call(t, signIn(t).settings.CreateExclusion, &apiv1.CreateExclusionRequest{Cidr: leftAlone, Reason: "it can't take it"})
+}
+
+// TestExcluded finds that address excluded, though the backup doesn't know it, and the eye goes by that.
+func TestExcluded(t *testing.T) {
+	if lifecycle != "excluded" {
+		t.Skip("nobody has restored anything")
+	}
+	i, start := signIn(t), time.Now()
+	if !slices.ContainsFunc(call(t, i.settings.GetSettings, &apiv1.GetSettingsRequest{}).GetExclusions(), func(x *apiv1.Exclusion) bool { return x.GetCidr() == leftAlone }) {
+		t.Errorf("%s isn't excluded any more", leftAlone)
+	}
+	eventually(t, "the eye is online, with the newest config", 7*time.Minute, func() error { return i.applied(t, start) })
 }
 
 // idOf returns the ID of the device that a host is.

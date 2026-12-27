@@ -246,7 +246,7 @@ export function createCampus({ now = Date.now(), oneSite = false }: { now?: numb
 
   // --- What the server says ---
   for (const { node, ports } of built.values()) if (ports) tally(node, ports);
-  const ports = new Map([...built.values()].flatMap(({ node, ports }) => (node.device && ports ? [[node.device.id, { name: node.name, description: node.description, location: "", contact: "", portsRead: ago(4 * minute), hostsRead: ago(4 * minute), ports, vlans: [...vlanNames].map(([id, name]) => ({ id, name })) } satisfies SwitchPorts] as const] : [])));
+  const ports = new Map([...built.values()].flatMap(({ node, ports }) => (node.device && ports ? [[node.device.id, { name: node.name, description: node.description, location: "", contact: "", portsRead: ago(4 * minute), hostsRead: ago(4 * minute), ports, vlans: [...vlanNames].map(([id, name]) => ({ id, name, addresses: [] })) } satisfies SwitchPorts] as const] : [])));
   const sites: Record<string, { site: MapSite; nodes: MapNode[]; links: MapLink[] }> = {};
   const siteOf = (b: Built) => (oneSite ? "site_campus" : b.site === "main" ? "site_main" : "site_north");
   const names: Record<string, string> = { site_campus: "Campus", site_main: "Main campus", site_north: "North campus" };

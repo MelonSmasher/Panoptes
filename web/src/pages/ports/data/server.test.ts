@@ -117,8 +117,8 @@ test("the file has the same filters, by the names that the server knows", () => 
 
 test("the VLANs of a site", async () => {
   let asked = "";
-  const vlan = { id: 30, names: ["Guests", "guest"], moreNames: 2, untaggedPorts: 4, taggedPorts: 3, switches: 5, devices: 6, query: "vlan:30" };
+  const vlan = { id: 30, names: ["Guests", "guest"], moreNames: 2, networks: [{ cidr: "198.51.100.16/29", name: "guest" }], moreNetworks: 1, untaggedPorts: 4, taggedPorts: 3, switches: 5, devices: 6, query: "vlan:30" };
   const api = serverApi(createRouterTransport(({ service }) => service(PortService, { listVlans: ({ siteId }) => ((asked = siteId), { vlans: [vlan, { id: 99 }] }) })));
-  expect(await api.vlans("s")).toEqual([vlan, { id: 99, names: [], moreNames: 0, untaggedPorts: 0, taggedPorts: 0, switches: 0, devices: 0, query: "" }]);
+  expect(await api.vlans("s")).toEqual([vlan, { id: 99, names: [], moreNames: 0, networks: [], moreNetworks: 0, untaggedPorts: 0, taggedPorts: 0, switches: 0, devices: 0, query: "" }]);
   expect(asked).toBe("s");
 });

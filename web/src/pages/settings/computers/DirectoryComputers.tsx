@@ -133,14 +133,13 @@ function SourceEntry({ source, signInOptions }: { source: ComputerSource; signIn
       </p>
       {source.secretLost ? (
         <p className="entry__alarm">
-          Its login password can't be read any more. Press Edit, and enter it again.
+          Its login password can't be read any more. Enter it again.
         </p>
       ) : source.signInRemoved ? (
-        <p className="entry__alarm">The directory from Signing in was removed. Press Edit and enter another login.</p>
+        <p className="entry__alarm">The directory from Signing in was removed. Enter another login.</p>
       ) : source.lastError && (source.on || !source.turnedOff) ? (
         <p className="entry__alarm">
           {source.lastError}
-          {!source.on && " Press Edit and fix it."}
           {source.on && failingFor >= 3600 && ` It's been like this for ${duration(failingFor)}.`}
         </p>
       ) : null}
@@ -460,10 +459,11 @@ function ComputerList({ sources }: { sources: ComputerSource[] }) {
   return (
     <Part
       title="Computers in the directory"
+      // With only one directory, its line above has the same numbers.
       intro={
-        data
+        data && sources.length > 1
           ? `${data.enabledTotal.toLocaleString()} enabled, ${data.disabledTotal.toLocaleString()} disabled, ${data.goneTotal.toLocaleString()} gone.`
-          : "Every computer read from Active Directory, including those that are switched off."
+          : undefined
       }
     >
       <form className="filterbar" role="search" aria-label="Filter computers in the directory" onSubmit={(e) => e.preventDefault()}>

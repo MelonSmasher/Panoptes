@@ -110,6 +110,23 @@ func TestDigestBody(t *testing.T) {
 	}
 }
 
+// What's only possible comes with a line for each vulnerability: which one, and how many devices may have it.
+func TestBodyOfPossibleVulnerabilities(t *testing.T) {
+	t.Parallel()
+	raw, err := json.Marshal(NewBody(&alert.Alert{ID: "1", Type: alert.Digest, Summary: &alert.Summary{
+		Reason: alert.OnlyPossible, Total: 1, Counts: []alert.Count{{Trigger: alert.KEVNamed, Count: 200}},
+		Events: []alert.Event{{ID: "e1/CVE-2024-0001", Trigger: alert.KEVNamed, Details: map[string]any{"id": "CVE-2024-0001", "devices": 200}}},
+	}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"reason":"only_possible"`, `"total":1`, `"counts":[{"trigger":"kev_named","count":200}]`, `"details":{"devices":200,"id":"CVE-2024-0001"}`, `"id":"e1/CVE-2024-0001"`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("there's no %s in %s", want, raw)
+		}
+	}
+}
+
 func TestAnswers(t *testing.T) {
 	t.Parallel()
 	for status, want := range map[int]struct{ ok, permanent bool }{

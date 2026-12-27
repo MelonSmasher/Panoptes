@@ -241,6 +241,30 @@ describe("a device that's plugged in", () => {
 });
 
 describe("a switch", () => {
+  test("lists the other ends of its cables, by name and port, also of a switch that nobody reads", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleApi();
+    const data = await sample.switchPorts("dev_sw_office");
+    const far = { protocol: "lldp", name: "SW_FAR_01.far.example", description: "", capabilities: ["bridge", "router"], port: "Te1/0/5", mac: "00:00:5e:00:53:71", ips: [] };
+    const hears = (known?: { id: string; name: string }) => ({
+      switchPorts: async () => ({ ...data, ports: data.ports.map((p) => (p.name === "Gi1/0/48" ? { ...p, status: "up", leadsOn: true, neighbors: [{ ...far, known }] } : p)) }),
+    });
+    renderSearch("/device/dev_sw_office/network", hears());
+    const lines = () => within(screen.getByRole("table", { name: "Where its cables lead" })).getAllByRole("row").slice(1).map((r) => [...r.children].map((c) => c.textContent).join(" | "));
+    // Nothing is plugged in there, so the list of what is doesn't have it.
+    const port = await screen.findByRole("button", { name: /^Gi1\/0\/48, up, leads to SW_FAR_01\.far\.example, which no eye reads$/ });
+    expect(lines()).toEqual(expect.arrayContaining(["Gi1/0/48 | SW_FAR_01.far.example not read | Te1/0/5", "Te1/1/1 | sw-warehouse | Te1/1/2"]));
+    expect(lines().join()).not.toMatch(/phone-|ap-|eye-office/);
+    await user.click(port);
+    expect(screen.getByRole("region", { name: "Port Gi1/0/48" }).textContent).toContain("Leads to SW_FAR_01.far.example, which no eye reads.");
+    cleanup();
+
+    renderSearch("/device/dev_sw_office/network", hears({ id: "dev_far", name: "far" }));
+    const table = within(await screen.findByRole("table", { name: "Where its cables lead" }));
+    expect(table.getByRole("link", { name: "SW_FAR_01.far.example" }).getAttribute("href")).toBe("/device/dev_far");
+    expect(table.getByRole("link", { name: "sw-warehouse" }).getAttribute("href")).toBe("/device/dev_sw_warehouse/network");
+  });
+
   test("says that what's on a port is only somewhere behind it, if it leads to a switch that nobody reads", async () => {
     const user = userEvent.setup();
     const sample = createSampleApi();
@@ -376,7 +400,7 @@ describe("a switch", () => {
   test("an uplink says where it leads, and why", async () => {
     const user = userEvent.setup();
     renderSearch("/device/dev_sw_office/network");
-    await user.click(await screen.findByRole("button", { name: /^Te1\/1\/1/ }));
+    await user.click(await screen.findByRole("button", { name: /^Te1\/1\/1, / }));
     const details = screen.getByRole("region", { name: "Port Te1/1/1" });
     expect(details.textContent).toContain("Leads to sw-warehouse, going by what the switches announce.");
     expect(details.textContent).toContain("sw-warehouse announces itself there over LLDP as a switch, from its port Te1/1/2");
@@ -386,7 +410,7 @@ describe("a switch", () => {
   test("only an administrator can set a port by hand", async () => {
     const user = userEvent.setup();
     renderSearch("/device/dev_sw_office/network", {}, fakeAuth({ signedIn: { role: "member" } }));
-    await user.click(await screen.findByRole("button", { name: /^Te1\/1\/1/ }));
+    await user.click(await screen.findByRole("button", { name: /^Te1\/1\/1, / }));
     expect(screen.queryByRole("link", { name: "Set it by hand" })).toBeNull();
   });
 
@@ -404,7 +428,7 @@ describe("a switch", () => {
 
     renderSearch("/device/dev_sw_warehouse/network");
     expect(await screen.findByText(/Spanning tree root:/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "sw-office" }).getAttribute("href")).toBe("/device/dev_sw_office/network");
+    expect(screen.getAllByRole("link", { name: "sw-office" })[0]!.getAttribute("href")).toBe("/device/dev_sw_office/network");
     const rootPort = await screen.findByRole("button", { name: /^Te1\/1\/2, .*root port/ });
     await user.click(rootPort);
     expect(screen.getByRole("region", { name: "Port Te1/1/2" }).textContent).toContain("Forwarding, root port");
@@ -434,6 +458,21 @@ describe("a switch", () => {
     expect(screen.queryByText(/is the spanning tree root/)).toBeNull();
   });
 
+  test("its VLANs come with its addresses in them, and those without one when somebody asks", async () => {
+    const user = userEvent.setup();
+    const front = await createSampleApi().switchPorts("dev_sw_office");
+    const vlans = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, name: i === 6 ? "" : `floor ${i + 1}`, addresses: [] as { address: string; down: boolean }[] }));
+    vlans[4]!.addresses = [{ address: "203.0.113.1/25", down: true }];
+    vlans.push({ id: 4001, name: "xlink", addresses: [{ address: "198.51.100.18/29", down: false }] });
+    renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, vlans }) });
+    const list = async () => within((await screen.findByRole("heading", { name: "Its VLANs" })).parentElement!).getAllByRole("listitem").map((x) => [...x.children].map((c) => c.textContent));
+    expect(await list()).toEqual([["5", "floor 5", "203.0.113.1/25 down"], ["4001", "xlink", "198.51.100.18/29"]]);
+    await user.click(screen.getByRole("button", { name: "Show all 41 VLANs" }));
+    expect(await list()).toHaveLength(41);
+    expect((await list())[6]).toEqual(["7", "No name"]);
+    expect(screen.queryByRole("button", { name: /Show all .* VLANs/ })).toBeNull();
+  });
+
   test("what it says about itself is only text", async () => {
     const user = userEvent.setup();
     const sample = createSampleApi();
@@ -442,7 +481,7 @@ describe("a switch", () => {
       ...(await sample.switchPorts(id)),
       description: evil,
       contact: evil,
-      vlans: [{ id: 5, name: evil }],
+      vlans: [{ id: 5, name: evil, addresses: [{ address: evil, down: false }] }],
       ports: [port("<b>1</b>", { alias: evil, untagged: [5], neighbors: [{ protocol: "lldp", name: evil, description: evil, capabilities: [evil], port: evil, mac: "", ips: [] }] })],
     });
     renderSearch("/device/dev_sw_office/network", { switchPorts: ports });

@@ -5,12 +5,14 @@ import { visible } from "../../text/untrusted";
 import { Untrusted } from "../../text/Untrusted";
 import { breakAt, sizes, type Board as Drawing, type Cell, type Point } from "./board";
 import { look } from "./links";
-import { aboutNode, carries, hasVlan, kinds, labelOf, nameOf, onPort, portsOf, portWords, wrongWith, type Connection } from "./view";
+import { aboutNode, carries, hasVlan, kinds, labelOf, mostBeyond, nameOf, onPort, portsOf, portWords, wrongWith, type Beyond, type Connection } from "./view";
 import type { Trouble } from "../search/parts/trouble";
 import type { MapNode } from "./data/types";
 import type { Cut } from "./Pulled";
 
 interface Props {
+  /** Who is behind each switch that nobody reads. */
+  beyond: Map<string, Beyond[]>;
   root: MapNode;
   fronts: Front[];
   /** Where everything is. */
@@ -29,6 +31,8 @@ interface Props {
   /** The key of a cable, or a port as portKey writes it. */
   chosen?: string;
   onChoose(id: string): void;
+  /** Puts another switch at the top, here or at its own site. */
+  onTop(node: MapNode): void;
 }
 
 export const portKey = (port: string): string => `port ${port}`;
@@ -37,7 +41,7 @@ const line = (path: Point[]) => path.map(({ x, y }, i) => `${i === 0 ? "M" : "L"
 const at = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({ left: x, top: y, width, height }) as CSSProperties;
 
 /** The switch as it is, with a cable from each port to what's connected there. */
-export function Board({ root, fronts, board, all, connections, trouble, leadsOn, only, vlan, cut, chosen, onChoose }: Props) {
+export function Board({ beyond, root, fronts, board, all, connections, trouble, leadsOn, only, vlan, cut, chosen, onChoose, onTop }: Props) {
   const by = new Map(connections.map((c) => [c.key, c]));
   const wires = board.wires.map((wire) => ({ ...wire, connection: by.get(wire.id)! }));
   // What's in a port, whether or not its cable is drawn. The first one has it, if two say the same port.
@@ -98,6 +102,7 @@ export function Board({ root, fronts, board, all, connections, trouble, leadsOn,
           const gone = own.every((c) => !c.link.current);
           const off = cut?.node(node.id) ?? false;
           const on = own.some((c) => c.key === chosen);
+          const behind = beyond.get(node.id) ?? [];
           const about = aboutNode(node, onPort(root, first, vlan), vlan);
           return (
             <li key={box.id} className={vlan !== undefined && !hasVlan(root, node, own, vlan) ? "neighbor neighbor--dim" : "neighbor"} style={{ left: box.x, top: box.y, width: Math.max(box.width, box.cells.length > 0 ? 150 : 0) }}>
@@ -116,7 +121,7 @@ export function Board({ root, fronts, board, all, connections, trouble, leadsOn,
                   </svg>
                 )}
                 <span className="neighbor__name loud" style={narrow(nameOf(node), 9, 125)}>
-                  <Untrusted text={nameOf(node)} />
+                  <Untrusted text={nameOf(node)} name />
                 </span>
                 <span className="neighbor__about" style={narrow(about, 16, 100)}>
                   <Untrusted text={about} />
@@ -125,6 +130,18 @@ export function Board({ root, fronts, board, all, connections, trouble, leadsOn,
               </button>
               {cut?.measured(node.id) && <span className="neighbor__measured">Checked against this</span>}
               {wrong && <span className="neighbor__wrong">{wrong}</span>}
+              {behind.slice(0, mostBeyond).map(({ node: far, port }) => (
+                <button key={`${far.id} ${port}`} className="neighbor__beyond" type="button" onClick={() => onTop(far)}>
+                  <span className="neighbor__name loud" style={narrow(nameOf(far), 9, 125)}>
+                    <Untrusted text={nameOf(far)} name />
+                  </span>
+                  <span className="neighbor__about">
+                    <Untrusted text={far.otherSite!.name} />
+                  </span>
+                  <span className="visually-hidden">, behind {visible(nameOf(node))}{port && `, on its port ${visible(port)}`}</span>
+                </button>
+              ))}
+              {behind.length > mostBeyond && <span className="neighbor__measured">and {behind.length - mostBeyond} more</span>}
             </li>
           );
         })}

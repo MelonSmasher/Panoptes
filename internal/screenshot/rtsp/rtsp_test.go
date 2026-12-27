@@ -346,10 +346,18 @@ func FuzzFirst(f *testing.F) {
 	f.Add(append([]byte(start), stream(rtp(96, 1, between, [][]byte{whole}))...))
 	f.Add(append([]byte(start), stream(rtp(96, 1, [][]byte{{0x7c, 0x85, 0x88, 1}, {0x7c, 0x45, 2}}, [][]byte{{0x78, 0, 4, 1, 2, 3, 4}}))...))
 	f.Add(append([]byte(strings.ReplaceAll(strings.ReplaceAll(start, "H264", "JPEG"), " 96", " 26")), stream(rtp(26, 1, [][]byte{{0, 0, 0, 0, 1, 50, 2, 2, 9, 9}}))...))
+	f.Add(append([]byte(strings.ReplaceAll(start, "H264", "H265")), stream(rtp(96, 1, [][]byte{{0x40, 1, 2, 3}, {0x42, 1, 2, 3}, {0x44, 1, 2, 3}, {0x26, 1, 0x80, 1}}))...))
 	f.Fuzz(func(t *testing.T, said []byte) {
-		p, _, err := First(t.Context(), &tape{Reader: bytes.NewReader(said)}, "rtsp://192.0.2.7:554/", nil)
-		if (err == nil) != (p != nil) || p != nil && len(p.Data) > maxPicture+maxUnits*8 {
+		p, taken, err := First(t.Context(), &tape{Reader: bytes.NewReader(said)}, "rtsp://192.0.2.7:554/", nil)
+		if (err == nil) != (p != nil) || p != nil && (len(p.Data) == 0 || len(p.Data) > maxPicture+maxUnits*8 || p.Codec == 0) {
 			t.Fatalf("%v and %v", p, err)
+		}
+		p2, taken2, err2 := First(t.Context(), &tape{Reader: bytes.NewReader(said)}, "rtsp://192.0.2.7:554/", nil)
+		if (err == nil) != (err2 == nil) || taken != taken2 {
+			t.Fatalf("nondeterministic First: (%v,%v) vs (%v,%v)", taken, err, taken2, err2)
+		}
+		if p != nil && (p.Codec != p2.Codec || !bytes.Equal(p.Data, p2.Data)) {
+			t.Fatal("nondeterministic picture")
 		}
 	})
 }

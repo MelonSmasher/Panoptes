@@ -192,3 +192,49 @@ func TestTell(t *testing.T) {
 		t.Error("without a connection, nobody is told")
 	}
 }
+
+func FuzzOpenHeartbeat(f *testing.F) {
+	good, err := east.Wrap(&eyev1.Heartbeat{
+		Version: "1.2.3", StartedAt: timestamppb.Now(), Activity: eyev1.Activity_ACTIVITY_WAITING_FOR_GUARD,
+		Guard: &eyev1.GuardStatus{State: eyev1.GuardState_GUARD_STATE_OK},
+	}, 7)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(HeartbeatSubject("acme", "east"), good)
+	f.Add("hb.acme.west", good)
+	f.Add("obs.acme.hq.east.gap", good)
+	f.Add("hb.acme.east", []byte{})
+	f.Add("hb.acme.east", []byte("garbage"))
+	f.Fuzz(func(t *testing.T, subject string, data []byte) {
+		if len(data) > 1<<20 {
+			return
+		}
+		h1, err1 := OpenHeartbeat(subject, data)
+		h2, err2 := OpenHeartbeat(subject, data)
+		if (err1 == nil) != (err2 == nil) {
+			t.Fatalf("nondeterministic OpenHeartbeat: %v vs %v", err1, err2)
+		}
+		if (err1 == nil) != (h1 != nil) {
+			t.Fatalf("inconsistent return: %v, %v", h1, err1)
+		}
+		if err1 != nil {
+			return
+		}
+		if h1.Eye != h2.Eye || !h1.SentAt.Equal(h2.SentAt) || !proto.Equal(h1.Heartbeat, h2.Heartbeat) {
+			t.Fatal("nondeterministic heartbeat")
+		}
+		if want := HeartbeatSubject(h1.OrgID, h1.EyeID); want != subject {
+			t.Fatalf("subject %q != expected %q", subject, want)
+		}
+		// Round-trip via Eye.Wrap -> OpenHeartbeat.
+		rewrapped, err := h1.Wrap(h1.Heartbeat, 0)
+		if err != nil {
+			t.Fatalf("Wrap failed: %v", err)
+		}
+		back, err := OpenHeartbeat(subject, rewrapped)
+		if err != nil || back.Eye != h1.Eye || !proto.Equal(back.Heartbeat, h1.Heartbeat) {
+			t.Fatalf("round-trip failed: %v", err)
+		}
+	})
+}

@@ -123,16 +123,28 @@ var wiredTo = `
 
 // loadMap reads what a site's map is made of.
 func loadMap(ctx context.Context, q db.Querier, orgID, siteID string, now time.Time) (*mapInput, error) {
-	in, _, err := loadWiring(ctx, q, orgID, []string{siteID}, now)
+	also, err := heardElsewhere(ctx, q, orgID, siteID, now)
 	if err != nil {
+		return nil, err
+	}
+	placed, by, err := foundAt(ctx, q, orgID, siteID)
+	if err != nil {
+		return nil, err
+	}
+	in, _, err := loadWiring(ctx, q, orgID, []string{siteID}, now, append(also, by...)...)
+	if err != nil {
+		return nil, err
+	}
+	in.placed = placed
+	if err := in.findAnnounced(ctx, q, orgID); err != nil {
 		return nil, err
 	}
 	return in, countForMap(ctx, q, orgID, siteID, in)
 }
 
 // loadWiring reads how the polled devices and the eyes of some sites are connected, and with whom. The first site
-// is the one that it's about. It returns the IDs of the polled devices, too.
-func loadWiring(ctx context.Context, q db.Querier, orgID string, sites []string, now time.Time) (*mapInput, []string, error) {
+// is the one that it's about. also are polled devices of other sites to read as well. It returns the IDs of the polled devices, too.
+func loadWiring(ctx context.Context, q db.Querier, orgID string, sites []string, now time.Time, also ...string) (*mapInput, []string, error) {
 	siteID := sites[0]
 	in := &mapInput{site: &apiv1.Named{Id: siteID}, vlans: map[string]map[int]string{}, inventory: map[mapMAC]*apiv1.Named{}}
 	err := q.QueryRow(ctx, `SELECT name FROM sites WHERE org_id = $1 AND site_id = $2`, orgID, siteID).Scan(&in.site.Name)
@@ -153,9 +165,9 @@ func loadWiring(ctx context.Context, q db.Querier, orgID string, sites []string,
 			coalesce(t.answered_at < $3::timestamptz - greatest($4::interval, 3 * least(p.topology_every, p.fdb_every, p.neighbors_every)), false),
 			coalesce(t.stp_read_at IS NOT NULL AND t.stp_checked_at = t.interfaces_at AND t.stp_read_at >= $3::timestamptz - $4::interval AND t.answered_at IS NOT NULL, false),
 			coalesce(t.stp_multiple_trees, false), CASE WHEN t.stp_read_at < t.interfaces_at OR t.stp_read_at < $3::timestamptz - $5::interval THEN t.stp_read_at END
-		FROM ids JOIN infrastructure_devices d ON d.org_id = $1 AND d.infrastructure_device_id = ids.id AND `+inventory.InService("d")+` JOIN sites s ON s.org_id = $1 AND s.site_id = d.site_id
+		FROM (SELECT id FROM ids UNION SELECT unnest($6::text[])) ids JOIN infrastructure_devices d ON d.org_id = $1 AND d.infrastructure_device_id = ids.id AND `+inventory.InService("d")+` JOIN sites s ON s.org_id = $1 AND s.site_id = d.site_id
 		LEFT JOIN infrastructure_state t ON t.org_id = $1 AND t.infrastructure_device_id = ids.id
-		LEFT JOIN infrastructure_snmp p ON p.org_id = $1 AND p.infrastructure_device_id = ids.id`, orgID, sites, now, quietSwitch, stpNow)
+		LEFT JOIN infrastructure_snmp p ON p.org_id = $1 AND p.infrastructure_device_id = ids.id`, orgID, sites, now, quietSwitch, stpNow, also)
 	var ids []string
 	stpFresh := []string{}
 	if _, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
@@ -197,11 +209,11 @@ func loadWiring(ctx context.Context, q db.Querier, orgID string, sites []string,
 
 	rows, _ = q.Query(ctx, `
 		SELECT false, n.infrastructure_device_id, n.port, n.protocol, coalesce(n.remote_device_id, ''), CASE WHEN n.remote_device_id IS NULL THEN n.remote_port ELSE n.remote_interface END,
-			d.address_space_id, n.neighbor, n.system_name, n.description, n.mac, n.capabilities, n.addresses, n.first_seen, n.last_seen, n.current
+			d.address_space_id, n.neighbor, n.system_name, n.description, n.mac, n.capabilities, n.addresses, n.first_seen, n.last_seen, n.current, coalesce((n.med ->> 'class')::integer, 0)
 		FROM infrastructure_neighbors n JOIN infrastructure_devices d USING (org_id, infrastructure_device_id) WHERE n.org_id = $1 AND n.infrastructure_device_id = ANY ($2)
 		UNION ALL SELECT true, n.eye_id, n.interface, n.protocol, coalesce(o.id, ''),
 			CASE WHEN o.id IS NULL THEN n.remote_port ELSE `+farPort+` END,
-			x.space, n.neighbor, n.system_name, n.description, n.mac, n.capabilities, n.addresses, n.first_seen, n.last_seen, n.last_seen > $4
+			x.space, n.neighbor, n.system_name, n.description, n.mac, n.capabilities, n.addresses, n.first_seen, n.last_seen, n.last_seen > $4, 0
 		FROM eye_neighbors n JOIN eyes e USING (org_id, eye_id)
 		CROSS JOIN LATERAL (SELECT `+eyeSpace+` AS space) x
 		LEFT JOIN LATERAL (SELECT coalesce(
@@ -212,7 +224,7 @@ func loadWiring(ctx context.Context, q db.Querier, orgID string, sites []string,
 	var macs, spaces []string
 	if in.talkers, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (t mapTalker, err error) {
 		var eye bool
-		err = row.Scan(&eye, &t.device, &t.port, &t.protocol, &t.remote, &t.remotePort, &t.space, &t.id, &t.name, &t.says, &t.mac, &t.capabilities, &t.addresses, &t.first, &t.lastSeen, &t.current)
+		err = row.Scan(&eye, &t.device, &t.port, &t.protocol, &t.remote, &t.remotePort, &t.space, &t.id, &t.name, &t.says, &t.mac, &t.capabilities, &t.addresses, &t.first, &t.lastSeen, &t.current, &t.medClass)
 		t.by = &apiv1.InfrastructureSuggestion_Sighting{}
 		if eye {
 			t.by.Eye = &apiv1.Named{Id: t.device}

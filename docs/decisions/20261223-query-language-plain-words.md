@@ -34,3 +34,6 @@ A test compiles more than 300 queries as they were before and as they're rewritt
 **What isn't covered.** Bookmarks have the new meaning. If somebody saves a search with a server of the old version during
 the seconds of an upgrade that has already rewritten it, that search gets the new meaning. Since `query.Meaning` 4, `version:1.18` finds 1.18.0
 too and a stored one is written as `version:"1.18"`, so one that's saved in those seconds finds more until the next upgrade.
+`NOT`, a bare range of addresses and single quotes were words before 4. A second step of 4 writes such stored searches so that the pages
+read them as an alert does (`NOT ssh` becomes `not ssh`), and does nothing to what has 4 already. A word that
+loses a quote in front, as `'cafe`, can be a part of a MAC address then, and one that gets quotes no longer finds what goes on after it.

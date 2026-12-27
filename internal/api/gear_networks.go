@@ -81,10 +81,11 @@ func (t *tender) restoredLately(ctx context.Context) (is bool, err error) {
 	return is, nil
 }
 
-// goOn has networks go on where a restore has ended that. Those that somebody has left alone stay so, and those that wait for a press, too.
+// goOn has networks go on where a restore has ended that. Those that somebody has left alone stay so, and those that wait for a press, too. So do those
+// whose login or eye is another one since the backup: what the backup has isn't for new gear any more.
 func (t *tender) goOn(ctx context.Context) error {
 	return t.exec(ctx, "going on after a restore", `UPDATE management_networks m SET reads_since = coalesce(m.reads_since, $2), v2c_sent_by_itself_since = coalesce(m.v2c_sent_by_itself_since, CASE WHEN m.sends_v2c THEN `+sendsV2C+` END)
-		WHERE m.org_id = $1 AND m.goes_on AND m.left_alone_at IS NULL AND m.reads_since IS NULL`, t.at)
+		WHERE m.org_id = $1 AND m.goes_on AND m.left_alone_at IS NULL AND m.outdated = '' AND m.reads_since IS NULL`, t.at)
 }
 
 // makeNetworks makes the networks where gear was set up by hand, and has them look after it.
@@ -297,12 +298,12 @@ func (t *tender) follow(ctx context.Context, old *apiv1.ManagementNetwork, m man
 		if !slices.Contains(m.eyes, r.eye) {
 			m.eyes = append(m.eyes, r.eye)
 		}
-		if r.version == "v2c" && (was.GetReadV2CByItself() || !slices.Contains(was.GetLoginIds(), r.login)) {
+		if r.version == "v2c" && (old.GetSendsV2C() || !slices.Contains(was.GetLoginIds(), r.login)) {
 			m.sendsV2C = true
 		}
 	}
 	slices.Sort(m.eyes)
-	if len(m.logins) == 0 || len(m.eyes) == 0 || was.GetCidr() == m.cidr.String() && slices.Equal(was.GetLoginIds(), m.logins) && slices.Equal(was.GetEyeIds(), m.eyes) && m.sendsV2C == was.GetReadV2CByItself() {
+	if len(m.logins) == 0 || len(m.eyes) == 0 || was.GetCidr() == m.cidr.String() && slices.Equal(was.GetLoginIds(), m.logins) && slices.Equal(was.GetEyeIds(), m.eyes) && m.sendsV2C == old.GetSendsV2C() {
 		return nil
 	}
 	if err := m.place(ctx, t.tx, t.org, id); err != nil {
@@ -340,8 +341,8 @@ func (t *tender) networkFor(ctx context.Context, r reason) error {
 		return err
 	}
 	set := old.GetSettings()
-	v2c := set.GetReadV2CByItself() || r.version == "v2c" && !slices.Contains(set.GetLoginIds(), r.login)
-	if slices.Contains(set.GetLoginIds(), r.login) && slices.Contains(set.GetEyeIds(), r.eye) && v2c == set.GetReadV2CByItself() {
+	v2c := old.GetSendsV2C() || r.version == "v2c" && !slices.Contains(set.GetLoginIds(), r.login)
+	if slices.Contains(set.GetLoginIds(), r.login) && slices.Contains(set.GetEyeIds(), r.eye) && v2c == old.GetSendsV2C() {
 		return nil
 	}
 	m, err := checkManagementNetwork(set)
@@ -686,9 +687,9 @@ func resumeNetwork(ctx context.Context, tx pgx.Tx, org, id string, at time.Time)
 	// Somebody has said so now, with the password, so it doesn't go by gear that's set up by hand any more.
 	//
 	// One that was left alone goes on as it was, also without its community string. One that never began has nothing to go by, so all of its
-	// logins count, as for one that's added.
-	if _, err := tx.Exec(ctx, `UPDATE management_networks m SET left_alone_at = NULL, asks = true, goes_on = true, by_itself = false, reads_since = $2, widened_at = $2, sends_v2c = m.sends_v2c OR m.left_alone_at IS NULL,
-		v2c_sent_by_itself_since = CASE WHEN m.sends_v2c OR m.left_alone_at IS NULL THEN `+sendsV2C+` END WHERE m.org_id = $1 AND m.management_network_id = $3`, org, at, id); err != nil {
+	// logins count, as for one that's added. That's not so after a restore: it has begun, and only waits because of an old login.
+	if _, err := tx.Exec(ctx, `UPDATE management_networks m SET left_alone_at = NULL, outdated_logins = '{}', outdated_eyes = '{}', asks = true, goes_on = true, by_itself = false, reads_since = $2, widened_at = $2, sends_v2c = m.sends_v2c OR m.left_alone_at IS NULL AND NOT m.goes_on,
+		v2c_sent_by_itself_since = CASE WHEN m.sends_v2c OR m.left_alone_at IS NULL AND NOT m.goes_on THEN `+sendsV2C+` END WHERE m.org_id = $1 AND m.management_network_id = $3`, org, at, id); err != nil {
 		return fmt.Errorf("looking for gear again: %w", err)
 	}
 	return nil

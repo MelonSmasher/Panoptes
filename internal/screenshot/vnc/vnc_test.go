@@ -229,16 +229,101 @@ func TestNoPicture(t *testing.T) {
 	}
 }
 
+// A hostile server must not make Look read gigabytes of clipboard text or redundant rectangles.
+func TestLookLimitsTotalBytes(t *testing.T) {
+	t.Parallel()
+	start := []byte("RFB 003.008\n\x01\x01\x00\x00\x00\x00" + "\x00\x08\x00\x08" + strings.Repeat("\x00", 16) + "\x00\x00\x00\x01x")
+	// Each ServerCutText message carries 1 MiB of discarded payload. 50 of them = 50 MiB, well over maxRead.
+	cut := append([]byte{3, 0, 0, 0, 0, 0x10, 0, 0}, make([]byte, 1<<20)...)
+	r := &repeatStream{head: start, repeat: cut, count: 50, tail: rectangle(0, 0, 8, 8)}
+	screen, _, err := Look(r)
+	if err == nil || screen != nil {
+		t.Fatalf("accepted %d bytes of clipboard spam without error", r.read)
+	}
+	if r.read > 40<<20 {
+		t.Errorf("read %d bytes before stopping", r.read)
+	}
+}
+
+type repeatStream struct {
+	net.Conn
+	head, repeat, tail []byte
+	count              int
+	phase, off         int
+	read               int64
+}
+
+func (r *repeatStream) Read(p []byte) (int, error) {
+	var cur []byte
+	for {
+		switch r.phase {
+		case 0:
+			cur = r.head
+		case 1:
+			if r.count == 0 {
+				r.phase, r.off = 2, 0
+				continue
+			}
+			cur = r.repeat
+		case 2:
+			cur = r.tail
+		default:
+			return 0, io.EOF
+		}
+		if r.off < len(cur) {
+			n := copy(p, cur[r.off:])
+			r.off += n
+			r.read += int64(n)
+			if r.off == len(cur) {
+				r.off = 0
+				if r.phase == 1 {
+					r.count--
+				} else {
+					r.phase++
+				}
+			}
+			return n, nil
+		}
+		r.off = 0
+		r.phase++
+	}
+}
+func (*repeatStream) Write(b []byte) (int, error) { return len(b), nil }
+
 // Whatever a server says, it's no more than an error.
 func FuzzLook(f *testing.F) {
 	start := "RFB 003.008\n\x01\x01\x00\x00\x00\x00" + "\x00\x08\x00\x08" + strings.Repeat("\x00", 16) + "\x00\x00\x00\x01x"
 	f.Add([]byte(start + string(rectangle(0, 0, 8, 8))))
 	f.Add([]byte(start + "\x01\x00\x00\x00\x00\x01abcdef\x02\x03\x00\x00\x00\x00\x00\x00\x01x"))
 	f.Add([]byte("RFB 003.003\n\x00\x00\x00\x00\x00\x00\x00\x02no"))
+	f.Add([]byte("RFB 003.008\n\x01\x01\x00\x00\x00\x01\x00\x00\x00\x09bad\x00\x1b\xffend"))
 	f.Fuzz(func(t *testing.T, said []byte) {
-		screen, _, err := Look(&tape{Reader: bytes.NewReader(said)})
+		screen, asked, err := Look(&tape{Reader: bytes.NewReader(said)})
 		if (err == nil) != (screen != nil) {
 			t.Fatalf("%v and %v", screen, err)
+		}
+		screen2, asked2, err2 := Look(&tape{Reader: bytes.NewReader(said)})
+		if (err == nil) != (err2 == nil) || asked != asked2 {
+			t.Fatalf("nondeterministic Look: (%v,%v) vs (%v,%v)", asked, err, asked2, err2)
+		}
+		if err != nil {
+			var away *TurnedAwayError
+			if errors.As(err, &away) {
+				if len(away.Reason) > maxReason || strings.ContainsAny(away.Reason, "\x00\r\n\x1b") {
+					t.Fatalf("unclean TurnedAwayError.Reason: %q", away.Reason)
+				}
+			}
+			return
+		}
+		if screen.Width < 1 || screen.Height < 1 || screen.Width > maxSide || screen.Height > maxSide {
+			t.Fatalf("screen size out of bounds: %dx%d", screen.Width, screen.Height)
+		}
+		w, h := screen.Picture.Rect.Dx(), screen.Picture.Rect.Dy()
+		if w < 1 || h < 1 || w > MaxWidth || h > MaxHeight {
+			t.Fatalf("picture bounds out of range: %dx%d", w, h)
+		}
+		if !bytes.Equal(screen.Picture.Pix, screen2.Picture.Pix) {
+			t.Fatal("nondeterministic picture pixels")
 		}
 	})
 }

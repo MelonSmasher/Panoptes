@@ -226,6 +226,19 @@ func TestBackups(t *testing.T) {
 	}
 }
 
+func TestWhatARestoreBringsBack(t *testing.T) {
+	t.Parallel()
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	old, never := ago(400*24*time.Hour), time.Time{}
+	expect(t, "just now", judgeKept(ago(time.Minute), never, nil, old, now), Good, "written down for a restore 60 seconds ago")
+	expect(t, "new", judgeKept(never, never, nil, ago(time.Minute), now), Good, "aren't written down for a restore yet")
+	expect(t, "never", judgeKept(never, never, nil, old, now), Warning, "they were never written down")
+	expect(t, "for long", judgeKept(ago(3*time.Hour), never, nil, old, now), Warning, "would lose those of the last 3 hours")
+	expect(t, "it can't be read", judgeKept(never, never, errors.New("no such device"), old, now), Warning, "would lose the newest ones: no such device")
+	expect(t, "it was damaged", judgeKept(ago(time.Minute), ago(5*time.Hour), nil, old, now), Warning, "was damaged 5 hours ago")
+	expect(t, "it was damaged long ago", judgeKept(ago(time.Minute), ago(10*24*time.Hour), nil, old, now), Good, "written down for a restore")
+}
+
 func TestDirectories(t *testing.T) {
 	t.Parallel()
 	expect(t, "answers", judgeDirectory(asked{Name: "Campus"}, now), Good, `"Campus" answers`)

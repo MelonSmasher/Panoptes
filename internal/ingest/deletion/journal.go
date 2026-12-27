@@ -589,15 +589,21 @@ func (j Journal) SyncGear(ctx context.Context, pool *pgxpool.Pool, org string) e
 		if ok && err == nil && bytes.Equal(before, raw) {
 			return nil // one that can't be read is written anew
 		}
-		if err := replace(name, append(raw, '\n')); err != nil {
+		if err := WriteWhole(name, append(raw, '\n')); err != nil {
 			return fmt.Errorf("deletion: writing down which gear is deleted: %w", err)
 		}
 		return nil
 	})
 }
 
-// replace writes a file whole or not at all, and waits until it's on the disk.
-func replace(name string, text []byte) error {
+// Beside returns the name of another file for an organization, next to its journal.
+func (j Journal) Beside(org, suffix string) (string, error) {
+	name, err := j.file(org)
+	return name + suffix, err
+}
+
+// WriteWhole writes a file whole or not at all, and waits until it's on the disk.
+func WriteWhole(name string, text []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(name), ".gear-*") // nobody else can read it
 	if err != nil {
 		return err

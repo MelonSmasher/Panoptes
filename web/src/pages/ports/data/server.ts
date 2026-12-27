@@ -45,7 +45,9 @@ export function serverApi(transport: Transport): t.PortsApi {
     },
     async vlans(siteId, signal) {
       const { vlans } = await api.listVlans({ siteId }, { signal });
-      return vlans.map(({ id, names, moreNames, untaggedPorts, taggedPorts, switches, devices, query }) => ({ id, names, moreNames, untaggedPorts, taggedPorts, switches, devices, query }));
+      return vlans.map(({ id, names, moreNames, networks, moreNetworks, untaggedPorts, taggedPorts, switches, devices, query }) => ({
+        id, names, moreNames, networks: networks.map(({ cidr, name }) => ({ cidr, name })), moreNetworks, untaggedPorts, taggedPorts, switches, devices, query,
+      }));
     },
     fileUrl({ siteId, switchId, text, state, freeDays, vlan, neighbor, withErrors, mismatches = [] }) {
       const set = Object.entries({ site_id: siteId, device_id: switchId, text, state, free_days: freeDays, vlan, neighbor, with_errors: withErrors }).flatMap(([name, value]) => (value ? [[name, String(value)]] : []));

@@ -24,7 +24,7 @@ function renderVlans(at: string, overrides: Partial<PortsApi> = {}, { full = fal
   return renderApp([page("/ports", provide(PortsPage)), page("/ports/vlans", provide(VlansPage))], { at, auth: fakeAuth({ signedIn: { role } }) });
 }
 
-const vlan = (id: number, more: Partial<Vlan> = {}): Vlan => ({ id, names: [], moreNames: 0, untaggedPorts: 0, taggedPorts: 0, switches: 1, devices: 0, query: "", ...more });
+const vlan = (id: number, more: Partial<Vlan> = {}): Vlan => ({ id, names: [], moreNames: 0, networks: [], moreNetworks: 0, untaggedPorts: 0, taggedPorts: 0, switches: 1, devices: 0, query: "", ...more });
 const some = [
   vlan(10, { names: ["staff"], untaggedPorts: 40, switches: 3, devices: 1200, query: "vlan:10" }),
   vlan(30, { names: ["Guests", "guest", "VLAN0030"], moreNames: 4, untaggedPorts: 1, taggedPorts: 12, switches: 12, devices: 1, query: "vlan:30" }),
@@ -86,12 +86,42 @@ test("finds one by the start of its number, or by any of its names", async () =>
   await heading("5 VLANs");
 });
 
+test("each name has its own network beside it, and is found by an address in that", async () => {
+  const user = userEvent.setup();
+  renderVlans("/ports/vlans", only([
+    vlan(10, { names: ["staff", "clients"], networks: [{ cidr: "192.0.2.0/24", name: "" }] }),
+    vlan(30, { names: ["guests"], networks: [{ cidr: "10.30.0.0/16", name: "" }, { cidr: "10.31.0.0/16", name: "guests" }] }),
+    vlan(99, { names: ["Old", "older"] }),
+    vlan(4001, { names: ["xlink", "ylink", "zlink", "far"], moreNames: 2, networks: [{ cidr: "198.51.100.16/29", name: "xlink" }, { cidr: "203.0.113.0/25", name: "ylink" }, { cidr: "2001:db8::/64", name: "ylink" }], moreNetworks: 3 }),
+  ]));
+  await heading("4 VLANs");
+  expect(screen.getByRole("columnheader", { name: "Network" })).toBeTruthy();
+  const named = (id: string) => {
+    const cell = within(screen.getByRole("table", { name: "VLANs" })).getByRole("rowheader", { name: id }).nextElementSibling!;
+    return [...cell.children].map((line) => [...line.children].map((c) => (c.className === "vlans__networks" ? [...c.children].map((n) => n.textContent) : c.textContent)));
+  };
+  expect(named("10")).toEqual([["staff also clients"], ["No name", ["192.0.2.0/24"]]]);
+  expect(named("30")).toEqual([["guests", ["10.30.0.0/16", "10.31.0.0/16"]]]);
+  expect(named("99")).toEqual([["Old also older"]]);
+  expect(named("4001")).toEqual([["xlink", ["198.51.100.16/29"]], ["ylink", ["203.0.113.0/25", "2001:db8::/64"]], ["zlink also far and 2 more", ["and 3 more"]]]);
+  const field = screen.getByRole("searchbox", { name: "Find a VLAN" });
+  for (const text of ["198.51.100.18", "198.51.100.16/29", "2001:db8::7", "xlink"]) {
+    await user.clear(field);
+    await user.type(field, text);
+    await heading(`1 VLAN, with “${text}”`);
+    expect(lines().map(([id]) => id)).toEqual(["4001"]);
+  }
+  await user.clear(field);
+  await user.type(field, "198.51.100.99");
+  await screen.findByRole("heading", { name: "No VLAN is like that" });
+});
+
 test("a site has its own, and its ports are those of the site", async () => {
   const user = userEvent.setup();
   const { location } = renderVlans("/ports/vlans");
-  await heading("3 VLANs");
+  await heading("4 VLANs");
   await user.selectOptions(await screen.findByLabelText("Site"), "Warehouse");
-  await heading("3 VLANs at Warehouse");
+  await heading("4 VLANs at Warehouse");
   expect(location()).toBe("/ports/vlans?site=site_warehouse");
   await user.click(screen.getByRole("link", { name: /ports with VLAN 30$/ }));
   // As many as were promised, on the other page.
@@ -120,7 +150,7 @@ test("the numbers of ports are those of the list, in the sample as on the server
 test("the two lists lead to each other", async () => {
   const user = userEvent.setup();
   const { location } = renderVlans("/ports/vlans");
-  await heading("3 VLANs");
+  await heading("4 VLANs");
   const tabs = within(screen.getByRole("navigation", { name: "All switches" }));
   expect(tabs.getByRole("link", { name: "VLANs" }).getAttribute("aria-current")).toBe("page");
   await user.click(tabs.getByRole("link", { name: "Ports" }));

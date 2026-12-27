@@ -42,3 +42,41 @@ func TestWhatABrowserCouldSay(t *testing.T) {
 		t.Errorf("the log would get %q", e)
 	}
 }
+
+func FuzzReceivePicture(f *testing.F) {
+	f.Add([]byte("{\"size\":3}\nPNG"))
+	f.Add([]byte("{\"problem\":\"timed out\"}\n"))
+	f.Add([]byte("{\"size\":-1}\n"))
+	f.Add([]byte("{\"size\":999999999}\n"))
+	f.Add([]byte(strings.Repeat("a", maxLine+10) + "\n"))
+	f.Add([]byte("{}\n"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		p1, err1 := ReceivePicture(Reader(bytes.NewReader(data)))
+		p2, err2 := ReceivePicture(Reader(bytes.NewReader(data)))
+		if (err1 == nil) != (err2 == nil) || !bytes.Equal(p1, p2) {
+			t.Fatalf("nondeterministic ReceivePicture: %v vs %v", err1, err2)
+		}
+		if err1 != nil {
+			var np *NoPictureError
+			if errors.As(err1, &np) {
+				if msg := np.Error(); strings.ContainsAny(msg, "\r\n") || len(msg) > 1300 {
+					t.Errorf("unsafe NoPictureError: %q", msg)
+				}
+			}
+			return
+		}
+		if len(p1) <= 0 || len(p1) > MaxPicture {
+			t.Fatalf("picture size out of bounds: %d", len(p1))
+		}
+		// Round-trip: Send Reply + payload -> ReceivePicture returns the same bytes.
+		var buf bytes.Buffer
+		if err := Send(&buf, Reply{Size: len(p1)}); err != nil {
+			t.Fatalf("Send failed: %v", err)
+		}
+		buf.Write(p1)
+		back, err := ReceivePicture(Reader(&buf))
+		if err != nil || !bytes.Equal(back, p1) {
+			t.Fatalf("round-trip failed: err=%v, equal=%v", err, bytes.Equal(back, p1))
+		}
+	})
+}

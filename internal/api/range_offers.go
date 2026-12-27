@@ -102,9 +102,6 @@ func (o *offer) doubt(d apiv1.RangeOffer_Doubt) {
 // uplink is what people call an interface that leads to their provider.
 var uplink = regexp.MustCompile(`(?i)(^|[^a-z])(wan|isp|internet|uplink|pppoe?|provider|dsl|vdsl|cable|fib(er|re)|starlink|lte|5g|modem)([^a-z]|$)`)
 
-// trailing is the number at the end of an interface's name, which is mostly its VLAN: eth1.30, br30, Vlan30.
-var trailing = regexp.MustCompile(`(?i)(?:\.|^vlan-?|^br|^bridge|^irb\.|^ve)(\d{1,4})$`)
-
 // notANetwork are kinds of interfaces that no devices are behind: PPP, loopback, and tunnels.
 var notANetwork = []int64{23, 24, 131, 150}
 
@@ -298,34 +295,23 @@ func loadOffering(ctx context.Context, tx pgx.Tx, orgID string) (*offering, erro
 	if in.plan, err = loadPlan(ctx, tx, orgID); err != nil {
 		return nil, err
 	}
-	names := map[string]map[int]string{}
-	rows, _ := tx.Query(ctx, `SELECT infrastructure_device_id, vlan, name FROM infrastructure_vlans WHERE org_id = $1 AND name <> ''`, orgID)
-	var device, name, space string
-	var vlan int
-	if _, err := pgx.ForEachRow(rows, []any{&device, &vlan, &name}, func() error {
-		if names[device] == nil {
-			names[device] = map[int]string{}
-		}
-		names[device][vlan] = name
-		return nil
-	}); err != nil {
-		return fail(err)
+	names, err := vlanNames(ctx, tx, orgID, nil)
+	if err != nil {
+		return nil, err
 	}
-	rows, _ = tx.Query(ctx, `
+	var device, space string
+	rows, _ := tx.Query(ctx, `
 		SELECT a.infrastructure_device_id, d.name, d.site_id, a.address_space_id, coalesce(d.poller_eye_id, ''), a.ip, coalesce(a.prefix_length, 32), a.if_index,
 			coalesce(i.name, ''), coalesce(i.alias, ''), coalesce(i.if_type, 0), coalesce(i.admin_status = 'down' OR i.oper_status NOT IN ('', 'up', 'unknown', 'dormant'), false), coalesce(i.mac::text, '')
-		FROM infrastructure_addresses a JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
+		FROM (`+listedOrNamed+`) a JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
 		LEFT JOIN infrastructure_interfaces i ON i.org_id = a.org_id AND i.infrastructure_device_id = a.infrastructure_device_id AND i.if_index = a.if_index
 		WHERE a.org_id = $1 AND family(a.ip) = 4`, orgID)
 	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (n routerNet, err error) {
 		var bits int
 		err = row.Scan(&n.device, &n.name, &n.site, &n.space, &n.poller, &n.ip, &bits, &n.index, &n.iface, &n.alias, &n.kind, &n.down, &n.mac)
 		n.net = netip.PrefixFrom(n.ip, bits).Masked()
-		if m := trailing.FindStringSubmatch(n.iface); m != nil {
-			if v, err := strconv.Atoi(m[1]); err == nil && v > 0 && v < 4095 {
-				n.vlan, n.vlanName = v, names[n.device][v]
-			}
-		}
+		n.vlan = vlanByName(n.iface, names[n.device])
+		n.vlanName = names[n.device][n.vlan]
 		return n, err
 	})
 	if err != nil {
@@ -390,7 +376,7 @@ func (in *offering) loadEyes(ctx context.Context, tx pgx.Tx, orgID string) error
 	}
 	// Only what an eye has met on its own network says that it's the same one.
 	rows, _ = tx.Query(ctx, `
-		SELECT DISTINCT b.address_space_id, b.ip, s ->> 'reporter' FROM infrastructure_addresses a
+		SELECT DISTINCT b.address_space_id, b.ip, s ->> 'reporter' FROM (`+listedOrNamed+`) a
 		JOIN infrastructure_interfaces i ON i.org_id = a.org_id AND i.infrastructure_device_id = a.infrastructure_device_id AND i.if_index = a.if_index
 		JOIN bindings b ON b.org_id = a.org_id AND b.address_space_id = a.address_space_id AND b.ip = a.ip AND b.mac = i.mac AND b.closed_at IS NULL
 		CROSS JOIN LATERAL jsonb_array_elements(b.sources) s

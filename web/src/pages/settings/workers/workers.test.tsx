@@ -198,7 +198,8 @@ describe("the sites", () => {
     expect((await place("Office")).textContent).toMatch(/By worker-office\. 2 being scanned\. 3 waiting, the longest for 12 minutes166 of 171/);
     expect((await place("Lab")).textContent).toMatch(/The site's own worker was last heard 3 hours ago, so worker-office scans here until it's back/);
     expect((await row("worker-warehouse")).textContent).toContain("For the devices in main, only at Warehouse");
-    expect((await row("worker-office")).textContent).toContain("Scanned 166 devices at Office in the last 24 hours. 9 devices at Lab and 3 at Office wait for it");
+    // It's said by site, so the workers don't say it as well.
+    expect((await row("worker-office")).textContent).not.toContain("in the last 24 hours");
   });
 
   test("aren't there with one site and nothing chosen", async () => {

@@ -12,6 +12,7 @@ import {
   type InfrastructureSettings,
   type InfrastructureSuggestion,
   type InfrastructureDevice_Access,
+  ManagementNetwork_Outdated,
   type ManagementNetwork,
   type SnmpLogin,
   type SnmpLogin_Device,
@@ -207,6 +208,8 @@ const gear = (g: ApiGear): t.Gear => ({
   handOverProblem: g.handOverProblem,
 });
 
+const outdated: Partial<Record<ManagementNetwork_Outdated, t.ManagementNetwork["outdated"]>> = { [ManagementNetwork_Outdated.LOGIN]: "login", [ManagementNetwork_Outdated.EYE]: "eye" };
+
 function managementNetwork(from?: ManagementNetwork): t.ManagementNetwork {
   if (!from) throw new Error("the server's answer is missing what it's about");
   const { cidr = "", addressSpaceId = "", siteId = "", loginIds = [], eyeIds = [], readV2cByItself = false } = from.settings ?? {};
@@ -220,6 +223,7 @@ function managementNetwork(from?: ManagementNetwork): t.ManagementNetwork {
     because: from.because.map(named),
     goesOn: from.goesOn,
     sendsV2c: from.sendsV2c,
+    outdated: outdated[from.outdated],
     revision: from.revision || undefined,
     since: from.readsByItselfSince && timestampDate(from.readsByItselfSince),
     leftAloneAt: from.leftAloneAt && timestampDate(from.leftAloneAt),

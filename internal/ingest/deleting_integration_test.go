@@ -240,6 +240,25 @@ func TestIntegrationWhoWasWatching(t *testing.T) {
 	w.want(t, "the hours", `SELECT site_id AS a, day::text AS b, hours::bit(24)::text AS c FROM watched_days`, "hq 2026-12-01 "+strings.Repeat("0", 15)+"100001000")
 }
 
+// If the clock was ahead at an earlier restore, this one is the newest all the same. Otherwise, nobody would see that there was one.
+func TestIntegrationARestoreIsTheNewestOne(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	newWorldOn(t, d)
+	owner, dir := d.Owner(t), t.TempDir()
+	if _, err := owner.Exec(t.Context(), `INSERT INTO restores (org_id, restored_at, backup_from) VALUES ('acme', now() + interval '1 day', now())`); err != nil {
+		t.Fatal(err)
+	}
+	const id = "00000000-0000-4000-9000-000000000009"
+	if err := Restore(t.Context(), owner, dir, time.Now().Add(-time.Hour), id, time.Time{}, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	var newest string
+	if err := owner.QueryRow(t.Context(), `SELECT coalesce(replay_id::text, '') FROM restores ORDER BY restored_at DESC LIMIT 1`).Scan(&newest); err != nil || newest != id {
+		t.Errorf("the newest one is %q (%v)", newest, err)
+	}
+}
+
 func TestIntegrationMaintenanceReplay(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
@@ -249,7 +268,7 @@ func TestIntegrationMaintenanceReplay(t *testing.T) {
 	dir := t.TempDir()
 	log := slog.Default()
 	run := func() error {
-		return Restore(ctx, owner, dir, time.Now().Add(-24*time.Hour), "00000000-0000-4000-9000-000000000001", log)
+		return Restore(ctx, owner, dir, time.Now().Add(-24*time.Hour), "00000000-0000-4000-9000-000000000001", time.Time{}, log)
 	}
 	root := func(sql string) {
 		t.Helper()
@@ -329,7 +348,7 @@ func TestIntegrationRestoreKeepsOutOfInterval(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(h.dir, "acme"), []byte("held 2001-01-01T00:00:00Z\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000003", h.ingest.log); err != nil {
+	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000003", time.Time{}, h.ingest.log); err != nil {
 		t.Fatal(err)
 	}
 	h.want(t, "kept", `SELECT device_id FROM devices`, "held")
@@ -342,7 +361,7 @@ func TestIntegrationRestoreMissingJournalCount(t *testing.T) {
 	h := newHistory(t, 19)
 	h.root(t, `INSERT INTO deleted_devices(org_id,device_id,version,seen_from,seen_until,was_gear,how,deleted_at,recorded_at,returns,parted)
 		SELECT 'acme','old-'||n,1,now(),now(),false,'hand',now(),now(),false,false FROM generate_series(1,2) n`)
-	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000004", h.ingest.log); err != nil {
+	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000004", time.Time{}, h.ingest.log); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(h.log.String(), "recorded_deletions=2") {
@@ -352,7 +371,7 @@ func TestIntegrationRestoreMissingJournalCount(t *testing.T) {
 
 func TestIntegrationRestoreEmptyVolumeBeforeDeletion(t *testing.T) {
 	h := newHistory(t, 20)
-	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000005", h.ingest.log); err != nil {
+	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000005", time.Time{}, h.ingest.log); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(h.log.String(), "check the deletions volume") || !strings.Contains(h.log.String(), "recorded_deletions=0") {
@@ -943,7 +962,7 @@ func TestIntegrationARestoreKeepsAllOrNone(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(h.dir, "acme"), []byte(journal.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000006", h.ingest.log); err != nil {
+	if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000006", time.Time{}, h.ingest.log); err != nil {
 		t.Fatal(err)
 	}
 	h.want(t, "who's there", `SELECT device_id FROM devices ORDER BY 1`, "a1", "a2", "b1", "b2", "d1", "d2")
@@ -986,7 +1005,7 @@ func TestIntegrationARestoreAfterHalfOfADeletionWasForgotten(t *testing.T) {
 				t.Fatal(err)
 			}
 			for n, replay := range []string{"00000000-0000-4000-9000-000000000007", "00000000-0000-4000-9000-000000000008"} { // also if it's repeated
-				if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), replay, h.ingest.log); err != nil {
+				if err := Restore(t.Context(), h.super, h.dir, time.Now().Add(-time.Hour), replay, time.Time{}, h.ingest.log); err != nil {
 					t.Fatal(err)
 				}
 				h.want(t, fmt.Sprintf("restore %d", n+1), `SELECT device_id FROM devices ORDER BY 1`, "a", "b")
@@ -1101,7 +1120,7 @@ func TestIntegrationARestoreLeavesDeletedGearAlone(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "acme"), []byte("devA "+nowStr+"\ngone "+nowStr+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := Restore(t.Context(), d.Owner(t), dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000006", i.log); err != nil {
+		if err := Restore(t.Context(), d.Owner(t), dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000006", time.Time{}, i.log); err != nil {
 			t.Fatal(err)
 		}
 		// gone is deleted again; devA & devC stay in settings, but all four (A, B, C, gone) are in deleted_gear.
@@ -1151,7 +1170,7 @@ func TestIntegrationARestoreLeavesDeletedGearAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 		w.exec(t, `INSERT INTO deleted_gear (org_id, deleted_gear_id, macs, engine_ids, addresses, records, deleted_at, deleted_by) VALUES ('acme', 'dg-a', '{00:00:5e:00:53:01}', '{}', '{}', '{swA}', now() - interval '1 hour', 'admin')`)
-		if err := Restore(t.Context(), d.Owner(t), dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000007", i.log); err != nil {
+		if err := Restore(t.Context(), d.Owner(t), dir, time.Now().Add(-time.Hour), "00000000-0000-4000-9000-000000000007", time.Time{}, i.log); err != nil {
 			t.Fatal(err)
 		}
 		w.want(t, "deleted_gear stays empty", `SELECT count(*)::text AS a FROM deleted_gear`, "0")

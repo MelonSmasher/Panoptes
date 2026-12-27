@@ -63,6 +63,9 @@ type Asked struct {
 	// Deleted says that somebody has deleted this very device, and that nobody has pressed for it since. It's only asked where
 	// nobody has set the device by hand.
 	Deleted bool
+	// OldLogin says that the database was restored from a backup, that the device got another login after that, and that nobody has entered it
+	// again. The device was out of service at the backup, so nobody knows who has got the old login since.
+	OldLogin bool
 	// Contested says that several have the address right now, ContestedSilent that a contest's sweeping eye went
 	// silent and fewer than 3 ARP sweeps have seen it settled since, and Unsettled that it isn't known who does.
 	Contested, ContestedSilent, Unsettled bool
@@ -141,11 +144,12 @@ const (
 	V2CWaits      Reason = "v2c_waits_for_a_press"
 	ExcludedOther Reason = "other_address_excluded"
 	Deleted       Reason = "somebody_deleted_it"
+	OldLogin      Reason = "login_from_before_the_backup"
 )
 
 // Reasons are all of them. Each has its words in words.go.
 var Reasons = []Reason{
-	NotLetIn, Restored, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, LeftAlone, NotMarked, V2CWaits, ExcludedOther, Deleted,
+	NotLetIn, Restored, Unreachable, Excluded, Contested, ContestedSilent, NoApprovedMAC, OtherMAC, MACNotSeen, NotSeen, AddressOver, OtherHardware, NoGear, NoAnswer, OurOwn, Virtual, Unsettled, TookV3, NotNamed, OtherLogin, OtherEye, OtherPort, OldEye, LeftAlone, NotMarked, V2CWaits, ExcludedOther, Deleted, OldLogin,
 }
 
 // May says whether the login may be used, and if not, why.
@@ -166,6 +170,8 @@ func May(a Asked) Reason {
 		return Excluded
 	case a.Deleted && !a.ByHand:
 		return Deleted
+	case a.OldLogin:
+		return OldLogin
 	case a.Contested && !provenV3 && !approvedPair:
 		return Contested
 	case a.ContestedSilent && !provenV3 && !approvedPair:

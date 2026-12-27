@@ -215,9 +215,16 @@ export interface SwitchPorts {
   spanningTree?: SwitchSpanningTree;
   /** In the order that the device has them in. */
   ports: SwitchPort[];
-  vlans: { id: number; name: string }[];
+  vlans: SwitchVlan[];
   /** What it has to give over its cables. Not set, or empty, if it has none or doesn't say. */
   powerUnits?: PowerUnit[];
+}
+
+export interface SwitchVlan {
+  id: number;
+  name: string;
+  /** The switch's own in it, with the length of their networks. */
+  addresses: { address: string; /** Its interface isn't up. */ down: boolean }[];
 }
 
 export interface SwitchPort {

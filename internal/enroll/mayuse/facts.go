@@ -216,7 +216,7 @@ var factsSQL = `
 		d.by_network AND EXISTS (SELECT 1 FROM infrastructure_addresses ia JOIN exclusions x ON ` + ExcludesOnly("x", "ia.address_space_id", "ia.ip") + ` WHERE ia.org_id = $1 AND ia.infrastructure_device_id = d.infrastructure_device_id AND ia.ip <> d.address
 			AND NOT EXISTS (SELECT 1 FROM gear_choices g JOIN management_networks w USING (org_id, management_network_id) WHERE g.org_id = $1 AND g.wanted = 'read' AND w.address_space_id = d.address_space_id AND g.ip = d.address AND ia.ip = ANY (g.despite))) AS excluded_other,
 		EXISTS (SELECT 1 FROM management_networks lw WHERE lw.org_id = $1 AND lw.address_space_id = d.address_space_id AND lw.cidr >>= d.address AND lw.left_alone_at IS NOT NULL) AS left_alone,
-		d.by_network AND EXISTS (SELECT 1 FROM ` + DeletedAt("d") + ` g) AS deleted,
+		d.by_network AND EXISTS (SELECT 1 FROM ` + DeletedAt("d") + ` g) AS deleted, s.login_outdated,
 		d.by_network, ` + inNetwork("d.address_space_id", "d.address", "d.poller_eye_id", "CASE WHEN s.login_copy = s.credentials THEN s.login_id END") + `
 	FROM infrastructure_devices d
 	JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id)
@@ -460,7 +460,7 @@ func readFacts(ctx context.Context, q db.Querier, orgID, eyeID, query string, mo
 	if _, err := pgx.ForEachRow(rows, slices.Concat(
 		[]any{&a.ID, &a.Eye, &a.Withheld, &a.Port, &version, &encryption, &old, &oldEncryption, &a.NextWithheld, &a.EyeLetIn, &a.EyeSaysWhere, &silent},
 		aboutAddressDest(&a.Asked),
-		[]any{&a.ContestHeld, &a.Last, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &a.Told.Tied, &a.Told.Own, &a.Asks, &ownMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &approvedSeen, &isSwept, &isGone, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.LeftAlone, &a.Deleted, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye},
+		[]any{&a.ContestHeld, &a.Last, &a.Engine, &a.Told.Engine, &a.Told.MACs, &approvedMACs, &a.Told.Tied, &a.Told.Own, &a.Asks, &ownMACs, &pressedAddress, &pressedAttached, &a.PressOver, &a.OtherHardware, &a.NoGear, &named, &attachedSpace, &attachedPoller, &currentMAC, &ownMAC, &stillRead, &approvedSeen, &isSwept, &isGone, &a.ApprovedPair, &a.TookV3, &a.ExcludedOther, &a.LeftAlone, &a.Deleted, &a.OldLogin, &byNetwork, &inNetwork, &network.HasLogin, &network.HasEye},
 	), func() error {
 		a.ByHand, a.Network = !byNetwork, nil
 		// It was let in because something strong said that it's gear, or somebody pressed for it. That holds while it's in

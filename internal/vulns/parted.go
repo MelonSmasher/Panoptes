@@ -19,8 +19,8 @@ import (
 // services that have gone along, and for what the device runs itself: nobody knows yet which of the two that is.
 func Parted(ctx context.Context, tx pgx.Tx, org identity.OrgID, from, to identity.DeviceID, since time.Time) error {
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO vuln_device_cves (org_id, device_id, cve_id, first_seen, told_new, told_kev, epss_high)
-		SELECT org_id, $3, cve_id, first_seen, told_new, told_kev, epss_high FROM vuln_device_cves WHERE org_id = $1 AND device_id = $2 ORDER BY cve_id
+		INSERT INTO vuln_device_cves (org_id, device_id, cve_id, first_seen, told_new, told_kev, told_possible, epss_high)
+		SELECT org_id, $3, cve_id, first_seen, told_new, told_kev, told_possible, epss_high FROM vuln_device_cves WHERE org_id = $1 AND device_id = $2 ORDER BY cve_id
 		ON CONFLICT DO NOTHING`, org, from, to); err != nil {
 		return fmt.Errorf("vulns: copying what people know of device %s: %w", from, err)
 	}
