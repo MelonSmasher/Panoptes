@@ -58,7 +58,8 @@ var (
 	ownBuild = regexp.MustCompile(`^Windows \d+\.\d+\.(\d+)$`)
 )
 
-// computer is what a device calls itself before a login: its full name, in lower case, and the build of its Windows.
+// computer is what a device calls itself before a login: its full name, in lower case, and the build that its Windows says there, which can be
+// lower than its own.
 type computer struct {
 	name  string
 	build int
@@ -81,7 +82,7 @@ func callsItself(services []classify.Service) (all []computer) {
 }
 
 // inDirectory returns what a directory says about a device, if it's certainly one of the computers there. Three things have to hold: the device
-// says the computer's full name itself, with the build that the directory has, DNS leads from that name to this device, and the computer is
+// says the computer's full name itself, with a build that fits the directory's, DNS leads from that name to this device, and the computer is
 // enabled. A directory that's turned off says nothing. A name alone proves nothing, because anybody can give a laptop any name.
 func inDirectory(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity.DeviceID, services []classify.Service) (*classify.Directory, error) {
 	said := callsItself(services)
@@ -98,7 +99,7 @@ func inDirectory(ctx context.Context, tx pgx.Tx, org identity.OrgID, id identity
 	var c computer
 	var system string
 	if _, err := pgx.ForEachRow(rows, []any{&c.name, &c.build, &system}, func() error {
-		if c == said[0] {
+		if c.name == said[0].name && classify.CanHaveBuild(said[0].build, c.build) {
 			out = append(out, classify.Directory{System: system, Build: c.build})
 		}
 		return nil

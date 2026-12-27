@@ -45,6 +45,8 @@ func serviceOf(ev *eventsv1.Event) servicePlace {
 		return d.ServiceUncommon
 	case *eventsv1.Event_ServicePageChanged:
 		return d.ServicePageChanged
+	case *eventsv1.Event_ServiceSiteChanged:
+		return d.ServiceSiteChanged
 	}
 	return nil
 }
@@ -162,6 +164,19 @@ func aboutService(ctx context.Context, q db.Querier, ev *eventsv1.Event, at serv
 		fact("New key", value(k.GetNewFingerprint()))
 		fact("Problem", "the device was replaced or set up again, or something else answers in its place")
 		what.Details["old_fingerprint"], what.Details["new_fingerprint"] = k.GetOldFingerprint(), k.GetNewFingerprint()
+
+	case *eventsv1.Event_ServiceSiteChanged:
+		c := e.ServiceSiteChanged
+		what.Title = title("New web site")
+		if c.GetGone() {
+			what.Title = title("Web site gone")
+			what.Details["gone"] = true
+		}
+		fact("Name", alert.From(c.GetName())) // "Site" is where the device is
+		if c.GetTitle() != "" {
+			fact("Title", alert.From(c.GetTitle()))
+		}
+		what.Details["site"], what.Details["title"] = c.GetName(), c.GetTitle()
 
 	case *eventsv1.Event_ServicePageChanged:
 		what.Title = title("Web page changed")

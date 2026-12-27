@@ -269,6 +269,9 @@ func checkTarget(t *enrichv1.TargetResult) error {
 	if err := checkCameras(t); err != nil {
 		return err
 	}
+	if err := checkSites(t); err != nil {
+		return err
+	}
 	return checkStandIns(t, map[enrichv1.Transport]*PortSet{
 		enrichv1.Transport_TRANSPORT_TCP: ports[enrichv1.Transport_TRANSPORT_TCP].attempted, enrichv1.Transport_TRANSPORT_UDP: ports[enrichv1.Transport_TRANSPORT_UDP].attempted,
 	})
@@ -455,6 +458,9 @@ func CheckAnswers(j *enrichv1.Job, r *enrichv1.Result) error {
 		}
 		if err := checkCompared(asked, t, tcp, udp); err != nil {
 			return err
+		}
+		if slices.ContainsFunc(t.GetSites(), func(s *enrichv1.Site) bool { return !slices.Contains(asked.GetSites(), s.GetName()) }) {
+			return malformed("it has a site that the job didn't ask for")
 		}
 		for _, a := range []struct {
 			got  *enrichv1.Attempts

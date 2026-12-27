@@ -61,6 +61,7 @@ var byTheClockAlone = map[string]string{
 	"internal/results/controls.go stand_ins":             "records of scans",
 	"internal/results/doubt.go doubted_closings":         "records of scans",
 	"internal/results/pages.go web_pages":                "records of scans",
+	"internal/results/pages.go web_sites":                "records of scans",
 	"internal/results/schedule.go enrichment_jobs":       "records of scans",
 	"internal/results/schedule.go tried_ports":           "records of scans",
 	"internal/results/schedule.go first_scan_allowances": "how many first scans there were this week",

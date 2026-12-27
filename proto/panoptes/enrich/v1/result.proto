@@ -114,6 +114,33 @@ message TargetResult {
   repeated ScreenLook screens = 12;
   // The same for the cameras that the job allows.
   repeated CameraLook cameras = 13;
+  // What the web server at the address has for each of the job's sites, each name once and all on one port. One that isn't here
+  // wasn't asked, or took too long, and nothing is known of it.
+  repeated Site sites = 14;
+}
+
+// Site is what a web server has for a name.
+message Site {
+  // The TCP port, which is among the open ones, and the name as the job has it.
+  uint32 port = 1;
+  string name = 2;
+  // Always set.
+  google.protobuf.Timestamp observed_at = 3;
+  // It has something for the name. If not, only secure is set besides the above: the server refused the name, or answered as it
+  // does for one that it doesn't know.
+  bool answered = 4;
+  bool secure = 5;
+  // It's what everybody gets who only knows the address.
+  bool like_address = 6;
+  // Of the page at "/". No redirect is followed.
+  uint32 status = 7;
+  string title = 8;
+  string leads_to = 9;
+  // Of the certificate that it showed for the name. The first is unset if the date isn't one.
+  google.protobuf.Timestamp cert_not_after = 10;
+  bool cert_for_another = 11;
+  // It took too long, or broke off halfway, so nobody knows more about it than before. Then it isn't answered either.
+  bool unclear = 12;
 }
 
 // CameraLook is what came of asking a camera for a picture.

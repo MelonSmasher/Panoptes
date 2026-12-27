@@ -571,7 +571,10 @@ type TargetResult struct {
 	// screenshot of its service.
 	Screens []*ScreenLook `protobuf:"bytes,12,rep,name=screens,proto3" json:"screens,omitempty"`
 	// The same for the cameras that the job allows.
-	Cameras       []*CameraLook `protobuf:"bytes,13,rep,name=cameras,proto3" json:"cameras,omitempty"`
+	Cameras []*CameraLook `protobuf:"bytes,13,rep,name=cameras,proto3" json:"cameras,omitempty"`
+	// What the web server at the address has for each of the job's sites, each name once and all on one port. One that isn't here
+	// wasn't asked, or took too long, and nothing is known of it.
+	Sites         []*Site `protobuf:"bytes,14,rep,name=sites,proto3" json:"sites,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -697,6 +700,154 @@ func (x *TargetResult) GetCameras() []*CameraLook {
 	return nil
 }
 
+func (x *TargetResult) GetSites() []*Site {
+	if x != nil {
+		return x.Sites
+	}
+	return nil
+}
+
+// Site is what a web server has for a name.
+type Site struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The TCP port, which is among the open ones, and the name as the job has it.
+	Port uint32 `protobuf:"varint,1,opt,name=port,proto3" json:"port,omitempty"`
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Always set.
+	ObservedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	// It has something for the name. If not, only secure is set besides the above: the server refused the name, or answered as it
+	// does for one that it doesn't know.
+	Answered bool `protobuf:"varint,4,opt,name=answered,proto3" json:"answered,omitempty"`
+	Secure   bool `protobuf:"varint,5,opt,name=secure,proto3" json:"secure,omitempty"`
+	// It's what everybody gets who only knows the address.
+	LikeAddress bool `protobuf:"varint,6,opt,name=like_address,json=likeAddress,proto3" json:"like_address,omitempty"`
+	// Of the page at "/". No redirect is followed.
+	Status  uint32 `protobuf:"varint,7,opt,name=status,proto3" json:"status,omitempty"`
+	Title   string `protobuf:"bytes,8,opt,name=title,proto3" json:"title,omitempty"`
+	LeadsTo string `protobuf:"bytes,9,opt,name=leads_to,json=leadsTo,proto3" json:"leads_to,omitempty"`
+	// Of the certificate that it showed for the name. The first is unset if the date isn't one.
+	CertNotAfter   *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=cert_not_after,json=certNotAfter,proto3" json:"cert_not_after,omitempty"`
+	CertForAnother bool                   `protobuf:"varint,11,opt,name=cert_for_another,json=certForAnother,proto3" json:"cert_for_another,omitempty"`
+	// It took too long, or broke off halfway, so nobody knows more about it than before. Then it isn't answered either.
+	Unclear       bool `protobuf:"varint,12,opt,name=unclear,proto3" json:"unclear,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Site) Reset() {
+	*x = Site{}
+	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Site) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Site) ProtoMessage() {}
+
+func (x *Site) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Site.ProtoReflect.Descriptor instead.
+func (*Site) Descriptor() ([]byte, []int) {
+	return file_panoptes_enrich_v1_result_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Site) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *Site) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Site) GetObservedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ObservedAt
+	}
+	return nil
+}
+
+func (x *Site) GetAnswered() bool {
+	if x != nil {
+		return x.Answered
+	}
+	return false
+}
+
+func (x *Site) GetSecure() bool {
+	if x != nil {
+		return x.Secure
+	}
+	return false
+}
+
+func (x *Site) GetLikeAddress() bool {
+	if x != nil {
+		return x.LikeAddress
+	}
+	return false
+}
+
+func (x *Site) GetStatus() uint32 {
+	if x != nil {
+		return x.Status
+	}
+	return 0
+}
+
+func (x *Site) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *Site) GetLeadsTo() string {
+	if x != nil {
+		return x.LeadsTo
+	}
+	return ""
+}
+
+func (x *Site) GetCertNotAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CertNotAfter
+	}
+	return nil
+}
+
+func (x *Site) GetCertForAnother() bool {
+	if x != nil {
+		return x.CertForAnother
+	}
+	return false
+}
+
+func (x *Site) GetUnclear() bool {
+	if x != nil {
+		return x.Unclear
+	}
+	return false
+}
+
 // CameraLook is what came of asking a camera for a picture.
 type CameraLook struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
@@ -712,7 +863,7 @@ type CameraLook struct {
 
 func (x *CameraLook) Reset() {
 	*x = CameraLook{}
-	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[3]
+	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -724,7 +875,7 @@ func (x *CameraLook) String() string {
 func (*CameraLook) ProtoMessage() {}
 
 func (x *CameraLook) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[3]
+	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -737,7 +888,7 @@ func (x *CameraLook) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CameraLook.ProtoReflect.Descriptor instead.
 func (*CameraLook) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_result_proto_rawDescGZIP(), []int{3}
+	return file_panoptes_enrich_v1_result_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CameraLook) GetPort() uint32 {
@@ -789,7 +940,7 @@ type ScreenLook struct {
 
 func (x *ScreenLook) Reset() {
 	*x = ScreenLook{}
-	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[4]
+	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -801,7 +952,7 @@ func (x *ScreenLook) String() string {
 func (*ScreenLook) ProtoMessage() {}
 
 func (x *ScreenLook) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[4]
+	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -814,7 +965,7 @@ func (x *ScreenLook) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScreenLook.ProtoReflect.Descriptor instead.
 func (*ScreenLook) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_result_proto_rawDescGZIP(), []int{4}
+	return file_panoptes_enrich_v1_result_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ScreenLook) GetPort() uint32 {
@@ -889,7 +1040,7 @@ type StandIn struct {
 
 func (x *StandIn) Reset() {
 	*x = StandIn{}
-	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[5]
+	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -901,7 +1052,7 @@ func (x *StandIn) String() string {
 func (*StandIn) ProtoMessage() {}
 
 func (x *StandIn) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[5]
+	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -914,7 +1065,7 @@ func (x *StandIn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StandIn.ProtoReflect.Descriptor instead.
 func (*StandIn) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_result_proto_rawDescGZIP(), []int{5}
+	return file_panoptes_enrich_v1_result_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *StandIn) GetTransport() Transport {
@@ -984,7 +1135,7 @@ type Attempts struct {
 
 func (x *Attempts) Reset() {
 	*x = Attempts{}
-	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[6]
+	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -996,7 +1147,7 @@ func (x *Attempts) String() string {
 func (*Attempts) ProtoMessage() {}
 
 func (x *Attempts) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[6]
+	mi := &file_panoptes_enrich_v1_result_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1009,7 +1160,7 @@ func (x *Attempts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attempts.ProtoReflect.Descriptor instead.
 func (*Attempts) Descriptor() ([]byte, []int) {
-	return file_panoptes_enrich_v1_result_proto_rawDescGZIP(), []int{6}
+	return file_panoptes_enrich_v1_result_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Attempts) GetAttempted() []*PortRange {
@@ -1054,7 +1205,7 @@ const file_panoptes_enrich_v1_result_proto_rawDesc = "" +
 	"\x05looks\x18\x12 \x01(\v2\x19.panoptes.enrich.v1.LooksR\x05looks\";\n" +
 	"\x05Looks\x12\x18\n" +
 	"\ascreens\x18\x01 \x03(\rR\ascreens\x12\x18\n" +
-	"\acameras\x18\x02 \x03(\rR\acameras\"\x85\x05\n" +
+	"\acameras\x18\x02 \x03(\rR\acameras\"\xb5\x05\n" +
 	"\fTargetResult\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\fR\x02ip\x12\x1e\n" +
 	"\n" +
@@ -1073,7 +1224,23 @@ const file_panoptes_enrich_v1_result_proto_rawDesc = "" +
 	" \x03(\v2\x1b.panoptes.enrich.v1.StandInR\bstandIns\x12+\n" +
 	"\x11stopped_answering\x18\v \x01(\bR\x10stoppedAnswering\x128\n" +
 	"\ascreens\x18\f \x03(\v2\x1e.panoptes.enrich.v1.ScreenLookR\ascreens\x128\n" +
-	"\acameras\x18\r \x03(\v2\x1e.panoptes.enrich.v1.CameraLookR\acameras\"\xac\x01\n" +
+	"\acameras\x18\r \x03(\v2\x1e.panoptes.enrich.v1.CameraLookR\acameras\x12.\n" +
+	"\x05sites\x18\x0e \x03(\v2\x18.panoptes.enrich.v1.SiteR\x05sites\"\x91\x03\n" +
+	"\x04Site\x12\x12\n" +
+	"\x04port\x18\x01 \x01(\rR\x04port\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12;\n" +
+	"\vobserved_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"observedAt\x12\x1a\n" +
+	"\banswered\x18\x04 \x01(\bR\banswered\x12\x16\n" +
+	"\x06secure\x18\x05 \x01(\bR\x06secure\x12!\n" +
+	"\flike_address\x18\x06 \x01(\bR\vlikeAddress\x12\x16\n" +
+	"\x06status\x18\a \x01(\rR\x06status\x12\x14\n" +
+	"\x05title\x18\b \x01(\tR\x05title\x12\x19\n" +
+	"\bleads_to\x18\t \x01(\tR\aleadsTo\x12@\n" +
+	"\x0ecert_not_after\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\fcertNotAfter\x12(\n" +
+	"\x10cert_for_another\x18\v \x01(\bR\x0ecertForAnother\x12\x18\n" +
+	"\aunclear\x18\f \x01(\bR\aunclear\"\xac\x01\n" +
 	"\n" +
 	"CameraLook\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12;\n" +
@@ -1145,7 +1312,7 @@ func file_panoptes_enrich_v1_result_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_enrich_v1_result_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_panoptes_enrich_v1_result_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_panoptes_enrich_v1_result_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_panoptes_enrich_v1_result_proto_goTypes = []any{
 	(JobOutcome)(0),               // 0: panoptes.enrich.v1.JobOutcome
 	(CameraOutcome)(0),            // 1: panoptes.enrich.v1.CameraOutcome
@@ -1154,42 +1321,46 @@ var file_panoptes_enrich_v1_result_proto_goTypes = []any{
 	(*Result)(nil),                // 4: panoptes.enrich.v1.Result
 	(*Looks)(nil),                 // 5: panoptes.enrich.v1.Looks
 	(*TargetResult)(nil),          // 6: panoptes.enrich.v1.TargetResult
-	(*CameraLook)(nil),            // 7: panoptes.enrich.v1.CameraLook
-	(*ScreenLook)(nil),            // 8: panoptes.enrich.v1.ScreenLook
-	(*StandIn)(nil),               // 9: panoptes.enrich.v1.StandIn
-	(*Attempts)(nil),              // 10: panoptes.enrich.v1.Attempts
-	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
-	(*Service)(nil),               // 12: panoptes.enrich.v1.Service
-	(Transport)(0),                // 13: panoptes.enrich.v1.Transport
-	(*PortRange)(nil),             // 14: panoptes.enrich.v1.PortRange
+	(*Site)(nil),                  // 7: panoptes.enrich.v1.Site
+	(*CameraLook)(nil),            // 8: panoptes.enrich.v1.CameraLook
+	(*ScreenLook)(nil),            // 9: panoptes.enrich.v1.ScreenLook
+	(*StandIn)(nil),               // 10: panoptes.enrich.v1.StandIn
+	(*Attempts)(nil),              // 11: panoptes.enrich.v1.Attempts
+	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
+	(*Service)(nil),               // 13: panoptes.enrich.v1.Service
+	(Transport)(0),                // 14: panoptes.enrich.v1.Transport
+	(*PortRange)(nil),             // 15: panoptes.enrich.v1.PortRange
 }
 var file_panoptes_enrich_v1_result_proto_depIdxs = []int32{
 	0,  // 0: panoptes.enrich.v1.Result.outcome:type_name -> panoptes.enrich.v1.JobOutcome
 	6,  // 1: panoptes.enrich.v1.Result.targets:type_name -> panoptes.enrich.v1.TargetResult
 	5,  // 2: panoptes.enrich.v1.Result.looks:type_name -> panoptes.enrich.v1.Looks
-	11, // 3: panoptes.enrich.v1.TargetResult.started_at:type_name -> google.protobuf.Timestamp
-	11, // 4: panoptes.enrich.v1.TargetResult.finished_at:type_name -> google.protobuf.Timestamp
-	10, // 5: panoptes.enrich.v1.TargetResult.tcp:type_name -> panoptes.enrich.v1.Attempts
-	10, // 6: panoptes.enrich.v1.TargetResult.udp:type_name -> panoptes.enrich.v1.Attempts
-	12, // 7: panoptes.enrich.v1.TargetResult.services:type_name -> panoptes.enrich.v1.Service
+	12, // 3: panoptes.enrich.v1.TargetResult.started_at:type_name -> google.protobuf.Timestamp
+	12, // 4: panoptes.enrich.v1.TargetResult.finished_at:type_name -> google.protobuf.Timestamp
+	11, // 5: panoptes.enrich.v1.TargetResult.tcp:type_name -> panoptes.enrich.v1.Attempts
+	11, // 6: panoptes.enrich.v1.TargetResult.udp:type_name -> panoptes.enrich.v1.Attempts
+	13, // 7: panoptes.enrich.v1.TargetResult.services:type_name -> panoptes.enrich.v1.Service
 	3,  // 8: panoptes.enrich.v1.TargetResult.refusal:type_name -> panoptes.enrich.v1.TargetRefusal
-	9,  // 9: panoptes.enrich.v1.TargetResult.stand_ins:type_name -> panoptes.enrich.v1.StandIn
-	8,  // 10: panoptes.enrich.v1.TargetResult.screens:type_name -> panoptes.enrich.v1.ScreenLook
-	7,  // 11: panoptes.enrich.v1.TargetResult.cameras:type_name -> panoptes.enrich.v1.CameraLook
-	1,  // 12: panoptes.enrich.v1.CameraLook.outcome:type_name -> panoptes.enrich.v1.CameraOutcome
-	11, // 13: panoptes.enrich.v1.CameraLook.looked_at:type_name -> google.protobuf.Timestamp
-	2,  // 14: panoptes.enrich.v1.ScreenLook.outcome:type_name -> panoptes.enrich.v1.ScreenOutcome
-	11, // 15: panoptes.enrich.v1.ScreenLook.looked_at:type_name -> google.protobuf.Timestamp
-	13, // 16: panoptes.enrich.v1.StandIn.transport:type_name -> panoptes.enrich.v1.Transport
-	11, // 17: panoptes.enrich.v1.StandIn.observed_at:type_name -> google.protobuf.Timestamp
-	14, // 18: panoptes.enrich.v1.StandIn.except:type_name -> panoptes.enrich.v1.PortRange
-	14, // 19: panoptes.enrich.v1.Attempts.attempted:type_name -> panoptes.enrich.v1.PortRange
-	14, // 20: panoptes.enrich.v1.Attempts.closed:type_name -> panoptes.enrich.v1.PortRange
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	10, // 9: panoptes.enrich.v1.TargetResult.stand_ins:type_name -> panoptes.enrich.v1.StandIn
+	9,  // 10: panoptes.enrich.v1.TargetResult.screens:type_name -> panoptes.enrich.v1.ScreenLook
+	8,  // 11: panoptes.enrich.v1.TargetResult.cameras:type_name -> panoptes.enrich.v1.CameraLook
+	7,  // 12: panoptes.enrich.v1.TargetResult.sites:type_name -> panoptes.enrich.v1.Site
+	12, // 13: panoptes.enrich.v1.Site.observed_at:type_name -> google.protobuf.Timestamp
+	12, // 14: panoptes.enrich.v1.Site.cert_not_after:type_name -> google.protobuf.Timestamp
+	1,  // 15: panoptes.enrich.v1.CameraLook.outcome:type_name -> panoptes.enrich.v1.CameraOutcome
+	12, // 16: panoptes.enrich.v1.CameraLook.looked_at:type_name -> google.protobuf.Timestamp
+	2,  // 17: panoptes.enrich.v1.ScreenLook.outcome:type_name -> panoptes.enrich.v1.ScreenOutcome
+	12, // 18: panoptes.enrich.v1.ScreenLook.looked_at:type_name -> google.protobuf.Timestamp
+	14, // 19: panoptes.enrich.v1.StandIn.transport:type_name -> panoptes.enrich.v1.Transport
+	12, // 20: panoptes.enrich.v1.StandIn.observed_at:type_name -> google.protobuf.Timestamp
+	15, // 21: panoptes.enrich.v1.StandIn.except:type_name -> panoptes.enrich.v1.PortRange
+	15, // 22: panoptes.enrich.v1.Attempts.attempted:type_name -> panoptes.enrich.v1.PortRange
+	15, // 23: panoptes.enrich.v1.Attempts.closed:type_name -> panoptes.enrich.v1.PortRange
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_enrich_v1_result_proto_init() }
@@ -1205,7 +1376,7 @@ func file_panoptes_enrich_v1_result_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_enrich_v1_result_proto_rawDesc), len(file_panoptes_enrich_v1_result_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

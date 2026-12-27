@@ -176,7 +176,7 @@ const (
 	NewData = "new_data"
 	// NewRules is for what comes to light because Panoptes compares versions by other rules than before.
 	NewRules = "new_rules"
-	// OtherSite is for web servers that have nothing any more for the name they were asked by, and answer to another one.
+	// OtherSite is for web servers whose sites aren't what they were.
 	OtherSite = "other_site"
 	// OnlyPossible is for vulnerabilities that attackers use and that a device may have.
 	OnlyPossible = "only_possible"

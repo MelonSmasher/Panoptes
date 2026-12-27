@@ -38,7 +38,7 @@ var timelineParts = []string{
 				FROM web_pages p WHERE p.org_id=$1 AND p.before_event_id=events.event_id AND p.device_id IN (SELECT device_id FROM ids)) END AS detail, event
 		FROM events WHERE org_id = $1 AND device_id IN (SELECT device_id FROM ids)
 			AND ($6 OR type <> 'device.whose_changed')
-			AND (type IN ('device.ip_conflict', 'device.hostname_changed', 'device.classified', 'device.whose_changed', 'device.moved', 'device.vlan_changed', 'device.new_on_port', 'service.page_changed', 'switch.on_port', 'vuln.new', 'vuln.kev', 'vuln.epss')
+			AND (type IN ('device.ip_conflict', 'device.hostname_changed', 'device.classified', 'device.whose_changed', 'device.moved', 'device.vlan_changed', 'device.new_on_port', 'service.page_changed', 'service.site_changed', 'switch.on_port', 'vuln.new', 'vuln.kev', 'vuln.epss')
 				OR device_id = $2 AND type IN ('device.new', 'device.stale', 'device.returned', 'device.merged', 'device.retired'))`,
 
 	bindingTimes(`opened_at`, `gained`, `bindings`, ``),
@@ -400,6 +400,12 @@ func (t *timeline) event(id string, ev *eventsv1.Event) *apiv1.TimelineEntry {
 		}
 		return &apiv1.TimelineEntry{What: &apiv1.TimelineEntry_PageChanged_{PageChanged: &apiv1.TimelineEntry_PageChanged{
 			Ip: ip.Unmap().String(), AddressSpace: refTo(t.spaces, c.GetAddressSpaceId()), Port: c.GetPort(), Old: page(c.GetOld()), New: page(c.GetNew()), PassedOn: c.GetPassedOn(),
+		}}}
+	case *eventsv1.Event_ServiceSiteChanged:
+		c := d.ServiceSiteChanged
+		ip, _ := netip.AddrFromSlice(c.GetIp())
+		return &apiv1.TimelineEntry{What: &apiv1.TimelineEntry_SiteChanged_{SiteChanged: &apiv1.TimelineEntry_SiteChanged{
+			Ip: ip.Unmap().String(), AddressSpace: refTo(t.spaces, c.GetAddressSpaceId()), Port: c.GetPort(), Name: c.GetName(), Title: c.GetTitle(), Gone: c.GetGone(),
 		}}}
 	case *eventsv1.Event_DeviceNewOnPort:
 		return &apiv1.TimelineEntry{What: &apiv1.TimelineEntry_NewOnPort{NewOnPort: t.moved(ev, nil, d.DeviceNewOnPort.GetLocation())}}

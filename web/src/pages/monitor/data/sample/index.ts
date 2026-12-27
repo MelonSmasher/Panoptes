@@ -36,6 +36,7 @@ const types = [
   "service.cert_changed",
   "service.cert_expiring",
   "service.page_changed",
+  "service.site_changed",
   "service.hostkey_changed",
   "vuln.new",
   "vuln.kev",

@@ -6,7 +6,7 @@ import { isExpiring, expiry } from "../parts/expiry";
 import { Logo } from "../parts/Logo";
 import { LeadsTo, NarrowsQuery, Pivot } from "../parts/Pivot";
 import { protocolName, usuallyAt } from "../parts/protocols";
-import { askedAs, Names } from "../parts/ServiceHead";
+import { Names, sitesIn } from "../parts/ServiceHead";
 import { narrow } from "../query/build";
 
 /** Why a port is red, for those who can't see it. The device's flag says it in words. */
@@ -34,14 +34,15 @@ export const nameIn = (service: Service) => service.fields.find((f) => f.filter 
  * What there is to say about a service besides its name. Nothing for one that only answered. Next to a device that's called a
  * reverse proxy already, a site with a name and a title needs no word about that.
  */
-export function about(service: Service, besideProxy = false): ReactNode[] {
+export function about(service: Service, besideProxy = false, query = ""): ReactNode[] {
   const { page, certificate, noLogin, product, protocol } = service;
   const name = nameIn(service);
-  const sites = askedAs(service);
+  const searched = sitesIn(query, service);
   return [
     noLogin && "Answers without a password",
-    sites.length > 0 && <Fragment key="as">As <Names of={sites} /></Fragment>,
-    service.passedOn && !(besideProxy && sites.length > 0 && page?.title) && "Passed on by this proxy",
+    ...searched.map((name) => <Fragment key={name}>Has the site <Pivot filter="http.host" value={name} /></Fragment>),
+    service.askedAs && <Fragment key="as">As <Names service={service} alone={searched.length > 0} /></Fragment>,
+    service.passedOn && !(besideProxy && service.askedAs && page?.title) && "Passed on by this proxy",
     page?.title && <Pivot key="title" filter="http.title" value={page.title} />,
     !page?.title && product && protocol && protocol !== "http" && protocolName(protocol) !== product && <Pivot key="protocol" filter="protocol" value={protocol} label={protocolName(protocol)} />,
     name && <Pivot key="name" filter={name.filter} value={name.value} />,

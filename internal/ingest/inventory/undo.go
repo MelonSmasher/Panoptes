@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -247,10 +248,16 @@ func PastWentAlong(table, where string) string {
 // last seen, after a part of the device $2 has become the device $3. Everybody else finds them by the address and the
 // generation of the binding, so that has to be right too, also for what stays. If several use the address, nobody can
 // say whose they are.
-func OpenPorts() string {
-	return `UPDATE active_services s SET device_id = w.device_id, generation = coalesce(w.generation, s.generation)
-		FROM active_services x CROSS JOIN LATERAL (` + holder("x.address_space_id", "x.ip", "x.last_seen") + `) w
-		WHERE s.org_id = $1 AND x.org_id = $1 AND (x.address_space_id, x.ip, x.transport, x.port) = (s.address_space_id, s.ip, s.transport, s.port)
+func OpenPorts() string { return atAddresses("active_services", "transport", "port") }
+
+// Sites is OpenPorts for the sites of web servers.
+func Sites() string { return atAddresses("web_sites", "name") }
+
+// atAddresses is OpenPorts for a table with what was found at addresses. key is what tells its rows apart besides the address.
+func atAddresses(table string, key ...string) string {
+	return `UPDATE ` + table + ` s SET device_id = w.device_id, generation = coalesce(w.generation, s.generation)
+		FROM ` + table + ` x CROSS JOIN LATERAL (` + holder("x.address_space_id", "x.ip", "x.last_seen") + `) w
+		WHERE s.org_id = $1 AND x.org_id = $1 AND (x.address_space_id, x.ip, x.` + strings.Join(key, ", x.") + `) = (s.address_space_id, s.ip, s.` + strings.Join(key, ", s.") + `)
 			AND (x.device_id IN ` + family("$2") + ` OR x.device_id IN ` + family("$3") + `)
 			AND w.device_id IN ($2, $3) AND NOT w.contested AND (s.device_id, s.generation) IS DISTINCT FROM (w.device_id, coalesce(w.generation, s.generation))`
 }

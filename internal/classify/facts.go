@@ -70,7 +70,7 @@ const (
 const ByDirectory = "windows-by-directory"
 
 // WhyByDirectory is why that's right.
-const WhyByDirectory = "Active Directory has a computer with the full name and the build that it says itself."
+const WhyByDirectory = "Active Directory has a computer with the full name that it says itself, and a build that fits."
 
 // ToldOverMED is what the IDs of the rules begin with that take something from LLDP-MED.
 const ToldOverMED = "tells-its-switch-"
@@ -633,7 +633,11 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 					// missing, because two neighbors heard different ones, the firmware can't stand in for it.
 					raw = x.says[Firmware]
 				}
-				if v := systemVersion(k, raw); v != "" {
+				v := systemVersion(k, raw)
+				if k == "windows" && x.from.Clue != ClueSNMP { // all others go by what it says before a login
+					v = releaseByChallenge(raw)
+				}
+				if v != "" {
 					f.Reasons[len(f.Reasons)-1].Version = v
 					if k == "windows" && x.from.Clue == ClueSNMP {
 						polledRelease = v
@@ -645,6 +649,12 @@ func weighSystems(m matcher, all []said, typ string) (f *Fact, counts []bool, ag
 						bestConflict = false
 					case s < bestVer:
 						continue
+					case k == "windows" && vaguer(v, f.Version):
+						continue
+					case k == "windows" && vaguer(f.Version, v):
+						if s == best {
+							f.Rule, f.Clue = x.rule.ID, x.from.Clue
+						}
 					case x.rule.Yields && bestYielding && v != f.Version:
 						bestConflict = true
 						continue

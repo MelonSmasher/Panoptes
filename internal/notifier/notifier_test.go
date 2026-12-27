@@ -67,7 +67,7 @@ func TestEveryTriggerHasItsEvent(t *testing.T) {
 		m := ev.ProtoReflect()
 		m.Set(fields.Get(i), m.NewField(fields.Get(i)))
 		if trigger := triggerOf(ev); trigger != "" && !trigger.IsRule() {
-			if seen[trigger] != "" && trigger != alert.EyeOffline && trigger != alert.EveryPort && trigger != alert.NetworkGear && trigger != alert.DHCPFull {
+			if seen[trigger] != "" && trigger != alert.EyeOffline && trigger != alert.EveryPort && trigger != alert.NetworkGear && trigger != alert.DHCPFull && trigger != alert.PageChanged {
 				t.Errorf("%s is set off by %s and by %s", trigger, seen[trigger], fields.Get(i).Name())
 			}
 			seen[trigger] = string(fields.Get(i).Name())
@@ -80,6 +80,16 @@ func TestEveryTriggerHasItsEvent(t *testing.T) {
 	}
 	if len(seen) != len(alert.Triggers()) {
 		t.Errorf("events set off %v, and alert.Triggers lists %v", seen, alert.Triggers())
+	}
+}
+
+// The sites of a web server are never more than a line in a digest, so they go with its pages, and have no setting of their own.
+func TestSitesGoWithPages(t *testing.T) {
+	t.Parallel()
+	for _, ev := range []*eventsv1.Event{{Detail: &eventsv1.Event_ServicePageChanged{}}, {Detail: &eventsv1.Event_ServiceSiteChanged{}}} {
+		if trigger := triggerOf(ev); trigger != alert.PageChanged || urgent[trigger] {
+			t.Errorf("%T sets off %q, and that's urgent: %t", ev.GetDetail(), trigger, urgent[trigger])
+		}
 	}
 }
 

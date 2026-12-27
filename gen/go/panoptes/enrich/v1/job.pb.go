@@ -853,7 +853,11 @@ type Target struct {
 	// What a web server at this address may be asked by, best first, such as "gitlab.example.com": whole names in lower case, each once.
 	// A worker looks none of them up. It only says one to a port of this address that answers nobody who doesn't name a site.
 	// How many there are is up to the server. Workers from before there was this don't know the field.
-	Names         []string `protobuf:"bytes,7,rep,name=names,proto3" json:"names,omitempty"`
+	Names []string `protobuf:"bytes,7,rep,name=names,proto3" json:"names,omitempty"`
+	// Every name that a web server at this address may have a site for, those first that weren't asked the last time. A worker asks
+	// one web server of the address by each of them, once. Written like names, and unlike there, none is a guess for another. Workers
+	// from before there was this don't know the field.
+	Sites         []string `protobuf:"bytes,8,rep,name=sites,proto3" json:"sites,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -933,6 +937,13 @@ func (x *Target) GetOwnUdp() []*PortRange {
 func (x *Target) GetNames() []string {
 	if x != nil {
 		return x.Names
+	}
+	return nil
+}
+
+func (x *Target) GetSites() []string {
+	if x != nil {
+		return x.Sites
 	}
 	return nil
 }
@@ -1361,7 +1372,7 @@ const file_panoptes_enrich_v1_job_proto_rawDesc = "" +
 	"\x06Upload\x12\x1b\n" +
 	"\tupload_id\x18\x01 \x01(\tR\buploadId\x12\x16\n" +
 	"\x06secret\x18\x02 \x01(\tR\x06secret\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\rR\bmaxBytes\"\xaf\x02\n" +
+	"\tmax_bytes\x18\x03 \x01(\rR\bmaxBytes\"\xc5\x02\n" +
 	"\x06Target\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\fR\x02ip\x12\x1e\n" +
 	"\n" +
@@ -1371,7 +1382,8 @@ const file_panoptes_enrich_v1_job_proto_rawDesc = "" +
 	"\bin_place\x18\x04 \x03(\v2\x1b.panoptes.enrich.v1.InPlaceR\ainPlace\x126\n" +
 	"\aown_tcp\x18\x05 \x03(\v2\x1d.panoptes.enrich.v1.PortRangeR\x06ownTcp\x126\n" +
 	"\aown_udp\x18\x06 \x03(\v2\x1d.panoptes.enrich.v1.PortRangeR\x06ownUdp\x12\x14\n" +
-	"\x05names\x18\a \x03(\tR\x05names\"A\n" +
+	"\x05names\x18\a \x03(\tR\x05names\x12\x14\n" +
+	"\x05sites\x18\b \x03(\tR\x05sites\"A\n" +
 	"\aControl\x12\x0e\n" +
 	"\x02ip\x18\x01 \x01(\fR\x02ip\x12&\n" +
 	"\x0fnobody_can_have\x18\x02 \x01(\bR\rnobodyCanHave\"\x91\x01\n" +

@@ -466,6 +466,7 @@ func TestIntegrationTheSameWindows(t *testing.T) {
 		{"Server 2016 Standard", false}, {"Server 2016", false}, {"10 1607 or Server 2016", false}, {"10 1607", false},
 		{"10 1809 or Server 2019", true}, {"Server 2019 Datacenter", false}, {"Server 2022 Datacenter", true},
 		{"Server 2012", true}, {"Server 2012 R2 Standard", true}, {"8.1 or Server 2012 R2", false}, {"11 24H2 or Server 2025", true}, {"11 25H2", true}, {"10", true}, {"10 1607", true},
+		{"11 24H2, 11 25H2, 11 26H2 or Server 2025", true}, {"11 25H2", false}, {"11 26H2", true}, {"11 24H2, 11 25H2, 11 26H2 or Server 2025", false}, {"Server 2025 Standard", false}, {"11 22H2 or 11 23H2", true}, {"11 23H2", false},
 	} {
 		w.exec(`DELETE FROM vuln_news`)
 		w.runs("server", "windows", tt.version)

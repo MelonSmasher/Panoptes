@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
+
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
 )
 
@@ -24,13 +26,42 @@ func SiteName(name string) bool {
 }
 
 func checkNames(t *enrichv1.Target) error {
-	if len(t.GetNames()) > MaxNames {
-		return malformed("a target has %d names", len(t.GetNames()))
+	if len(t.GetNames()) > MaxNames || len(t.GetSites()) > MaxSites {
+		return malformed("a target has %d names, and %d sites", len(t.GetNames()), len(t.GetSites()))
 	}
-	for i, name := range t.GetNames() {
-		if !SiteName(name) || slices.Contains(t.GetNames()[:i], name) {
-			return malformed("a target has the name %q, or has it twice", name)
+	for _, list := range [][]string{t.GetNames(), t.GetSites()} {
+		for i, name := range list {
+			if !SiteName(name) || slices.Contains(list[:i], name) {
+				return malformed("a target has the name %q, or has it twice", name)
+			}
 		}
+	}
+	return nil
+}
+
+// checkSites makes sure that what a result says of the sites at an address makes sense.
+func checkSites(t *enrichv1.TargetResult) error {
+	seen := map[string]bool{}
+	for _, s := range t.GetSites() {
+		if !SiteName(s.GetName()) || seen[s.GetName()] || s.GetPort() != t.GetSites()[0].GetPort() || s.GetObservedAt().CheckValid() != nil {
+			return malformed("the site %q is malformed, there twice, or on another port", s.GetName())
+		}
+		seen[s.GetName()] = true
+		only := &enrichv1.Site{Port: s.GetPort(), Name: s.GetName(), ObservedAt: s.GetObservedAt(), Secure: s.GetSecure(), Unclear: s.GetUnclear()}
+		if (!s.GetAnswered() || s.GetUnclear()) && !proto.Equal(s, only) {
+			return malformed("the site %q has no answer, and yet there's something about it", s.GetName())
+		}
+		if at := s.GetCertNotAfter(); at != nil && at.CheckValid() != nil || !s.GetSecure() && (at != nil || s.GetCertForAnother()) {
+			return malformed("the certificate of the site %q", s.GetName())
+		}
+		if s.GetStatus() > 999 || s.GetAnswered() && s.GetStatus() < 100 || Text(s.GetTitle(), MaxText) != s.GetTitle() || Text(s.GetLeadsTo(), MaxText) != s.GetLeadsTo() {
+			return malformed("what the site %q says is too long, or has control characters", s.GetName())
+		}
+	}
+	if len(seen) > 0 && !slices.ContainsFunc(t.GetServices(), func(s *enrichv1.Service) bool {
+		return s.GetTransport() == enrichv1.Transport_TRANSPORT_TCP && s.GetPort() == t.GetSites()[0].GetPort()
+	}) {
+		return malformed("there are sites on a port that isn't open")
 	}
 	return nil
 }

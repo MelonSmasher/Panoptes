@@ -52,7 +52,7 @@ type world struct {
 func newWorld(t *testing.T, cfg Config) *world {
 	t.Helper()
 	// Jobs are issued for all organizations at once, and what's old is cleared for all of them.
-	return newWorldOn(t, dbtest.NewBeside(t, dbtest.Usual, "enrichment_schedule", "enrichment_jobs", "enrichment_uploads", "enrichment_runs", "tried_ports", "doubted_closings", "web_pages", "stand_ins", "first_scan_allowances", "block_coverage", "device_block_state", "block_harm_events", "block_stops", "round_finds", "device_last_scans", "device_last_services", "-classify_queue", "outbox"), cfg)
+	return newWorldOn(t, dbtest.NewBeside(t, dbtest.Usual, "enrichment_schedule", "enrichment_jobs", "enrichment_uploads", "enrichment_runs", "tried_ports", "doubted_closings", "web_pages", "web_sites", "stand_ins", "first_scan_allowances", "block_coverage", "device_block_state", "block_harm_events", "block_stops", "round_finds", "device_last_scans", "device_last_services", "-classify_queue", "outbox"), cfg)
 }
 
 func newWorldOn(t *testing.T, base *dbtest.DB, cfg Config) *world {

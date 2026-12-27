@@ -90,7 +90,7 @@ func triggerOf(ev *eventsv1.Event) alert.Trigger {
 		return alert.OpenDatabase
 	case *eventsv1.Event_ServiceUncommon:
 		return alert.Uncommon
-	case *eventsv1.Event_ServicePageChanged:
+	case *eventsv1.Event_ServicePageChanged, *eventsv1.Event_ServiceSiteChanged:
 		return alert.PageChanged
 	case *eventsv1.Event_WorkerShutOut, *eventsv1.Event_RangeRoundsStopped, *eventsv1.Event_DeviceRoundsOff:
 		return alert.EveryPort

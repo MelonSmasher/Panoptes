@@ -35,6 +35,8 @@ var adWindowsBuilds = map[int]struct{ client, server string }{
 	25398: {"", "Windows Server 23H2"},
 	26100: {"Windows 11 24H2", "Windows Server 2025"},
 	26200: {"Windows 11 25H2", ""},
+	26300: {"Windows 11 26H2", ""},
+	28000: {"Windows 11 26H1", ""},
 }
 
 // ParseADWindowsRelease turns Active Directory's operatingSystem and operatingSystemVersion

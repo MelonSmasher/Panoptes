@@ -461,6 +461,7 @@ func (f *fixture) fill(id, part, mac, ip string) {
 		"single_endings":           with(map[string]any{"kind": 1, "ip": ip, "why": "address_taken"}),
 		"single_kinds":             with(map[string]any{"kind": 1}),
 		"web_pages":                place,
+		"web_sites":                place,
 		"enrichment_schedule":      with(map[string]any{"address_space_id": "lan"}),
 		"enrichment_jobs":          with(map[string]any{"job_id": job}),
 		"enrichment_runs":          {"job_id": job},

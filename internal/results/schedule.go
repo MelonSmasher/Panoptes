@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	enrichv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enrich/v1"
@@ -384,6 +385,11 @@ func (r *Results) issueIn(ctx context.Context, tx pgx.Tx, org string, c *circle,
 		hasBlock, blockOnly := d.round, d.round
 		if !d.round {
 			profile.Allow(job.GetProfile(), len(contract.Targets(job)))
+			for _, t := range job.GetTargets() {
+				if len(t.GetSites()) > 0 {
+					job.Profile.TimeLimit = durationpb.New(min(job.GetProfile().GetTimeLimit().AsDuration()+contract.SitesTime, contract.MaxTimeLimit))
+				}
+			}
 			if blocksOn && !late {
 				if hasBlock, err = r.attachBlock(ctx, tx, org, d, c, &o, otherDue, job, now); err != nil {
 					return false, err
@@ -675,6 +681,9 @@ func (r *Results) clean(ctx context.Context) error {
 		}
 		// By itself, so that it isn't in anybody's way with the locks that it takes back jobs with. The next round still comes after it.
 		if err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error { return r.lookAgain(ctx, tx, string(org)) }); err != nil {
+			return err
+		}
+		if err := r.store.Update(ctx, org, func(ctx context.Context, tx *inventory.Tx) error { return carrySites(ctx, tx, org, "", nil) }); err != nil {
 			return err
 		}
 		if err := r.store.Update(ctx, org, func(ctx context.Context, tx *inventory.Tx) error {

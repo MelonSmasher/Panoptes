@@ -105,6 +105,7 @@ var wrongTimes = []struct {
 	{"device_last_services", done("first_seen since>first_seen last_seen>first_seen")},
 	{"doubted_closings", done("first_at at refused_since")},
 	{"web_pages", done("since last_seen other_at before_until changed_at")},
+	{"web_sites", done("first_seen last_seen>first_seen asked_at other_at gone_at")},
 	{"tried_ports", done("tried_at")},
 	{"stand_ins", done("first_at last_at>first_at")},
 	{"questions_asked", done("asked_at login_at")},
@@ -152,6 +153,7 @@ const (
 // notWrong are the other columns with a time in those tables, and why they stay.
 var notWrong = map[string]string{
 	"active_services.cert_not_after":  "the certificate says so",
+	"web_sites.cert_not_after":        "the certificate says so",
 	"active_services.cert_warned_for": "it's what the certificate said",
 	"enrichment_jobs.issued_at":       "jobs from then are gone",
 	"enrichment_jobs.start_before":    "it goes by issued_at",

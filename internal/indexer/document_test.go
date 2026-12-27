@@ -165,7 +165,7 @@ func TestDocumentHasEveryField(t *testing.T) {
 		"device_id": true, "version": true, "known": true, "arrived_at": true, "names.name": true, "names.source": true, "names.last_seen": true,
 		"facts.fact": true, "facts.value": true, "facts.probably": true,
 		"bindings.contested": true, "bindings.first_seen": true, "bindings.last_seen": true,
-		"services.first_seen": true, "services.last_seen": true, "services.ip": true, "services.aspace_id": true, "services.access": true, "services.unchecked": true,
+		"services.first_seen": true, "services.last_seen": true, "services.ip": true, "services.aspace_id": true, "services.access": true, "services.asked_as": true, "services.unchecked": true,
 		"services.screenshot.id": true, "services.screenshot.taken_at": true,
 		"worst_vuln.id": true, "worst_vuln.kev": true, "worst_vuln.severity": true,
 		"services.http.server": true, "services.http.location": true, "services.http.redirects": true, "services.http.favicon.location": true,
@@ -283,7 +283,7 @@ func TestProject(t *testing.T) {
    "app": {"name": "Nextcloud", "version": "35.0.4"},
    "self": {"maker": "Signify", "model": "BSB002", "serial": "00005EFFFE005301", "firmware": "1978827000", "read_at": "2026-12-10T12:00:00Z",
     "reading": [{"kind": "pages_printed", "value": 12408}, {"kind": "supply_left", "name": "Black toner", "value": 0}, {"kind": "supply_left", "name": "Drum", "some": true}]},
-   "http": {"host": "files.example.com", "status": 200, "title": "Log in", "title_hash": -5, "html": "<title>Log in</title>", "html_hash": -5, "headers_hash": -5, "server_hash": -5,
+   "asked_as": "files.example.com", "http": {"host": ["files.example.com"], "status": 200, "title": "Log in", "title_hash": -5, "html": "<title>Log in</title>", "html_hash": -5, "headers_hash": -5, "server_hash": -5,
     "favicon": {"hash": 7, "location": "/favicon.ico"}, "component": ["PHP", "jQuery"], "component_version": ["jQuery 3.6.0"], "component_category": ["JavaScript libraries", "Programming languages"],
     "server": "nginx/1.24.0", "location": "https://192.0.2.5/", "redirects": ["/login"]},
    "has_ssl": true,
@@ -604,9 +604,25 @@ func TestThePagesName(t *testing.T) {
 			t.Fatal(err)
 		}
 		row := activeRow{}
-		if row.describe(raw, false, false, 0); row.HTTP == nil || row.HTTP.Host != name {
+		if row.describe(raw, false, false, 0); row.HTTP == nil || strings.Join(row.HTTP.Host, " ") != name || row.AskedAs != name {
 			t.Errorf("as %q: %+v", name, row.HTTP)
 		}
+		row = activeRow{sites: []string{"a.example.com", "gitlab.example.com"}}
+		want := []string{"a.example.com", "gitlab.example.com"}
+		if name != "" {
+			want = []string{"gitlab.example.com", "a.example.com"}
+		}
+		if row.describe(raw, false, false, 0); row.HTTP == nil || !slices.Equal(row.HTTP.Host, want) {
+			t.Errorf("as %q, with its sites: %+v", name, row.HTTP)
+		}
+	}
+	raw, err := proto.Marshal(&enrichv1.Service{Protocol: "ssl", Ssl: &enrichv1.Ssl{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := activeRow{sites: []string{"a.example.com"}}
+	if row.describe(raw, false, false, 0); row.HTTP == nil || !slices.Equal(row.HTTP.Host, []string{"a.example.com"}) {
+		t.Errorf("one that has nothing for its address: %+v", row.HTTP)
 	}
 }
 
@@ -629,5 +645,29 @@ func TestPassedOnService(t *testing.T) {
 		if row.PassedOn != tc.passed || row.Product != "Example" || tc.passed && row.Self != nil || !tc.passed && (row.Self == nil || row.Self.Serial != "EX-1") {
 			t.Errorf("%s: %+v", tc.header, row.Service)
 		}
+	}
+}
+
+// The index from before there were several stays in use until the new one is made.
+func TestAPageOfTheOldIndex(t *testing.T) {
+	t.Parallel()
+	for from, want := range map[string]string{
+		`{"http": {"host": "gitlab.example.com", "title": "GitLab"}}`: "gitlab.example.com", `{"http": {"host": ["a.example.com", "b.example.com"], "title": "GitLab"}}`: "a.example.com b.example.com",
+		`{"http": {"title": "GitLab"}}`: "",
+	} {
+		var s Service
+		if err := json.Unmarshal([]byte(from), &s); err != nil || strings.Join(s.HTTP.Host, " ") != want || s.HTTP.Title != "GitLab" {
+			t.Errorf("%s is read as %+v, %v", from, s.HTTP, err)
+			continue
+		}
+		again, err := json.Marshal(s)
+		var back Service
+		if err != nil || json.Unmarshal(again, &back) != nil || !slices.Equal(back.HTTP.Host, s.HTTP.Host) {
+			t.Errorf("%s is written as %s, %v", from, again, err)
+		}
+	}
+	var s Service
+	if err := json.Unmarshal([]byte(`{"http": {"host": 7}}`), &s); err == nil {
+		t.Error("a number is a name")
 	}
 }

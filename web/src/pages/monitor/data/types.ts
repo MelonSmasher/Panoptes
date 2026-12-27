@@ -3,6 +3,7 @@
 
 import type { PowerUnit } from "../../../parts/portHealth";
 import type { PageChange } from "../../search/parts/PageChange";
+import type { SiteChange } from "../../search/parts/SiteChange";
 import type { Move, PortRef, SwitchOnPort } from "../../search/data/network";
 import type { Named } from "../../search/data/types";
 import type { Contest, VirtualGateway } from "../../search/parts/contest";
@@ -180,6 +181,7 @@ export type EventDetail =
   | { kind: "cert_changed"; place: ServicePlace; from: string; to: string; expires?: Date }
   | { kind: "cert_expiring"; place: ServicePlace; name: string; expires?: Date }
   | PageChange
+  | SiteChange
   | { kind: "hostkey_changed"; place: ServicePlace; from: string; to: string }
   /** The worst ones first. There can be more than are listed. */
   | { kind: "vulnerabilities"; worst: Vulnerability[]; total: number }

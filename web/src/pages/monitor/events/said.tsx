@@ -1,4 +1,5 @@
 import { PageChanged } from "../../search/parts/PageChange";
+import { SiteChanged } from "../../search/parts/SiteChange";
 import { DeviceName } from "../../../parts/DeviceName";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -420,6 +421,8 @@ export function said({ type, device, site, detail }: Event): Said {
       return { who, what: certExpiring(detail) };
     case "page_changed":
       return { who, what: <PageChanged {...detail} /> };
+    case "site_changed":
+      return { who, what: <SiteChanged {...detail} /> };
     case "hostkey_changed":
       return { who, what: hostkeyChanged(detail) };
     case "moved":

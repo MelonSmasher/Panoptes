@@ -17,7 +17,8 @@ package db
 //     devices by device_id. Use COLLATE "C" for inventory text keys.
 //  5. Device MACs by (mac, address_space_id), bindings by binding_id,
 //     infrastructure_devices, gear_tries by try_id, then the other
-//     infrastructure tables, enrichment_schedule by
+//     infrastructure tables, web_sites by (address_space_id, ip, name),
+//     enrichment_schedule by
 //     (device_id, address_space_id), web_pages by (address_space_id, ip, port).
 //     Then dhcp_leases, lease_names and lease_parts, as a deletion does.
 //     Then dhcp_scopes, dhcp_scope_days and dhcp_scopes_full, each by network.

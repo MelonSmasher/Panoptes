@@ -239,7 +239,7 @@ func digestTitle(s *alert.Summary) alert.Text {
 	case alert.NewRules:
 		return alert.Say(events + " from better rules for finding vulnerabilities")
 	case alert.OtherSite:
-		return alert.Say(events + " on web servers where another site answers now")
+		return alert.Say(events + " about the sites of web servers")
 	case alert.OnlyPossible:
 		if s.Total == 1 {
 			return alert.Say("1 exploited vulnerability, not confirmed")

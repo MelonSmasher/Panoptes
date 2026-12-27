@@ -1,4 +1,5 @@
 import { pageChange } from "../parts/PageChange";
+import { siteChange } from "../parts/SiteChange";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { durationMs, timestampDate } from "@bufbuild/protobuf/wkt";
 import { createClient, type Transport } from "@connectrpc/connect";
@@ -25,6 +26,7 @@ import {
   type SearchResponse,
   type Service as ApiService,
   type TextRange as ApiRange,
+  type WebSite as ApiSite,
 } from "../../../gen/panoptes/api/v1/search_pb";
 import { TagRuleService } from "../../../gen/panoptes/api/v1/tag_rule_pb";
 import { behind, connected, location, move, ownWifi, switchOnPort, switchPorts, waiting } from "./networkServer";
@@ -472,6 +474,8 @@ function service(from: ApiService): t.Service {
     },
     noLogin: from.access === "open",
     passedOn: from.passedOn || undefined,
+    askedAs: from.askedAs || undefined,
+    sites: from.sites.length > 0 ? from.sites.map(site) : undefined,
     otherTlsUntried: from.otherTlsVersionsUntried || undefined,
     sameKey: from.sshKeyOthers || undefined,
     readings: readings(from),
@@ -483,6 +487,17 @@ function service(from: ApiService): t.Service {
     technologies: from.technologies.length > 0 ? from.technologies.map((t) => ({ name: t.name, version: t.version || undefined, kind: t.kind || undefined, logo: logo(t.logo) })) : undefined,
   };
 }
+
+const site = (from: ApiSite): t.WebSite => ({
+  name: from.name,
+  secure: from.secure,
+  status: from.status,
+  title: from.title || undefined,
+  leadsTo: from.leadsTo || undefined,
+  certificateExpires: maybeDate(from.certificateExpiresAt),
+  certificateForAnother: from.certificateForAnother,
+  alsoAt: from.alsoAt.map(({ ip, device }) => ({ ip, device: device && named(device) })),
+});
 
 const readingKinds: Partial<Record<Reading_Kind, t.Reading["kind"]>> = {
   [Reading_Kind.SUPPLY_LEFT]: "supply left",
@@ -656,6 +671,8 @@ function entry({ at: when, what }: ApiEntry): t.TimelineEntry[] {
       return [{ at, kind: "moved", move: move(what.value) }];
     case "pageChanged":
       return [{ at, ...pageChange(what.value), before: what.value.beforeScreenshotId ? `/api/v1/screenshots/${encodeURIComponent(what.value.beforeScreenshotId)}` : undefined }];
+    case "siteChanged":
+      return [{ at, ...siteChange(what.value) }];
     case "vlanChanged":
       return [{ at, kind: "vlan_changed", move: move(what.value) }];
     case "newOnPort":

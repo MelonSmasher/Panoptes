@@ -1,5 +1,5 @@
 import { DeviceName } from "../../../parts/DeviceName";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useContext, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Face, type Front } from "../../../parts/Face";
 import { called, capital } from "../../../parts/words";
@@ -13,7 +13,7 @@ import { maybe, saidOf } from "../parts/said";
 import { Logo } from "../parts/Logo";
 import { nameOf } from "../parts/names";
 import { keysOf, proxies } from "../parts/reverseProxy";
-import { Pivot } from "../parts/Pivot";
+import { NarrowsQuery, Pivot } from "../parts/Pivot";
 import { Absence, isHere } from "../parts/presence";
 import { RuleTags } from "../parts/RuleTags";
 import { Symbol } from "../parts/Symbol";
@@ -223,6 +223,7 @@ function Addresses({ hit, path }: { hit: Hit; path: string }) {
 }
 
 function Services({ hit, path }: { hit: Hit; path: string }) {
+  const query = useContext(NarrowsQuery);
   // All of this is from when somebody last saw it.
   const was = !isHere(hit);
   const active = hit.services.filter((s) => s.service.source !== "passive");
@@ -257,7 +258,7 @@ function Services({ hit, path }: { hit: Hit; path: string }) {
                   <ServiceName service={service} />
                 </td>
                 <td>
-                  {about(service, proxy).map((part, i) => (
+                  {about(service, proxy, query).map((part, i) => (
                     <span key={i}>
                       {i > 0 && ". "}
                       {part}

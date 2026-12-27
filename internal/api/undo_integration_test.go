@@ -132,11 +132,15 @@ func TestIntegrationUndoneMergeDividesASharedAddress(t *testing.T) {
 	x.open(both, 80)
 	x.exec(`INSERT INTO web_pages(org_id,address_space_id,ip,port,device_id,page,since,last_seen,before_shot_id)
 		SELECT org_id,address_space_id,ip,port,device_id,'{}',since,last_seen,'old' FROM active_services WHERE port=80`)
+	x.exec(`INSERT INTO web_sites (org_id, address_space_id, ip, name, port, device_id, generation, secure, status, title, leads_to, cert_for_another, like_address, first_seen, last_seen, asked_at)
+		SELECT org_id, address_space_id, ip, 's' || port || '.example.com', port, device_id, generation, true, 200, '', '', false, false, first_seen, last_seen, last_seen FROM active_services`)
 	last := x.clock.now()
 	x.want("while they're one", x.had(), "cable "+wireless+" open mixed")
 	u := x.undo()
 	x.want("who had it", x.had(), "cable "+wired+", radio "+wireless+" open")
 	x.want("the open ports", x.ports(), "22 cable, 80 radio")
+	x.want("the sites", x.list(`SELECT s.name || ' ' || s.device_id || CASE WHEN s.generation <> a.generation THEN ' lost' ELSE '' END FROM web_sites s JOIN active_services a USING (org_id, address_space_id, ip, port) ORDER BY 1`),
+		"s22.example.com cable, s80.example.com radio")
 	x.want("the web page", x.list(`SELECT device_id || ' ' || before_shot_id FROM web_pages`), "radio old")
 	if s := u.GetShared(); len(s) != 1 || s[0].GetIp() != both || s[0].GetAddressSpace().GetName() != "acme LAN" || s[0].GetFrom().AsTime().After(before) || !s[0].GetTo().AsTime().Equal(last) {
 		t.Errorf("what nobody can tell is %v", s)

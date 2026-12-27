@@ -199,6 +199,13 @@ func (r *Results) apply(ctx context.Context, res *contract.Result, received time
 				return err
 			}
 		}
+		// Whoever writes the sites of web servers locks their devices first, all at once.
+		if len(ips) > 0 && slices.ContainsFunc(res.GetTargets(), func(t *enrichv1.TargetResult) bool { return len(t.GetSites()) > 0 }) {
+			if _, err := a.Exec(ctx, `SELECT FROM devices WHERE org_id = $1 AND device_id IN (SELECT device_id FROM bindings WHERE org_id = $1 AND address_space_id = $2 AND ip = ANY ($3) AND closed_at IS NULL)
+				ORDER BY device_id COLLATE "C" FOR NO KEY UPDATE`, a.org, a.space, ips); err != nil {
+				return fmt.Errorf("results: locking the devices with sites: %w", err)
+			}
+		}
 		if err := lockBlockStateIf(ctx, a); err != nil {
 			return err
 		}
@@ -939,6 +946,14 @@ func (a *applier) target(ctx context.Context, t *enrichv1.TargetResult, run *run
 			}
 			if !told {
 				event(at, was.had, hidden, detail)
+			}
+		}
+	}
+
+	if list := t.GetSites(); len(list) > 0 {
+		if p := (place{"tcp", list[0].GetPort()}); !stood[p] && !elsewhere[p] { // or else they may be somebody else's
+			if err := a.sites(ctx, ip, device, t); err != nil {
+				return err
 			}
 		}
 	}

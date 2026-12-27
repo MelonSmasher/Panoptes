@@ -299,7 +299,8 @@ function foundIn(word: string, device: SampleDevice): FoundWord[] {
   return all;
 }
 
-const saysIt = (word: string, device: SampleDevice) => device.services.filter((s) => valuesOf(says, device, s).some((text) => equal(says, text, word)));
+const site = lookup("http.host")!;
+const saysIt = (word: string, device: SampleDevice) => device.services.filter((s) => [says, site].some((filter) => valuesOf(filter, device, s).some((text) => equal(filter, text, word))));
 
 /** Whether a bare word is what a device is called, or what one of its services says. */
 function fitsWord(term: SampleTerm, device: SampleDevice): boolean {

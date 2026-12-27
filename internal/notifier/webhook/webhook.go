@@ -249,7 +249,7 @@ type Event struct {
 	//	cert_changed         old_name, old_sha256, old_expires_at, new_name, new_sha256, new_expires_at
 	//	cert_expiring        name, sha256, expires_at
 	//	ssh_hostkey_changed  old_fingerprint, new_fingerprint
-	//	page_changed         old_title, old_app, old_login, new_title, new_app, new_login
+	//	page_changed         old_title, old_app, old_login, new_title, new_app, new_login. For a site: site, title, and gone if it is
 	//
 	// new_vuln, kev_match, kev_named and epss_alarm have total, and vulnerabilities: a list of the worst
 	// ones, with id, severity, cvss, epss, kev and services. Those have address_space, ip, port,
@@ -268,7 +268,7 @@ type Event struct {
 type Digest struct {
 	// Reason is why these came together: baseline for what a new network started out with, first_scan for
 	// what the first scan of a new device found, new_data for what new data about vulnerabilities brought
-	// to light, new_rules for what other rules for comparing versions did, other_site for web servers that answer to another name than before,
+	// to light, new_rules for what other rules for comparing versions did, other_site for web servers whose sites aren't what they were,
 	// only_possible for exploited vulnerabilities that a device may have, randomized for devices that make up their MAC addresses, or storm for what was too much to
 	// send one by one. There can be others later.
 	//

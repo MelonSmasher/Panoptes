@@ -13,7 +13,7 @@ func AboutOneDevice(ev *eventsv1.Event) bool {
 		*eventsv1.Event_DeviceMoved, *eventsv1.Event_DeviceVlanChanged, *eventsv1.Event_DeviceNewOnPort, *eventsv1.Event_DeviceRoundsOff, *eventsv1.Event_DeviceWhoseChanged,
 		*eventsv1.Event_DeviceSingleUnread, *eventsv1.Event_DeviceSingleReadAgain,
 		*eventsv1.Event_ServiceOpened, *eventsv1.Event_ServiceClosed, *eventsv1.Event_ServiceCertChanged, *eventsv1.Event_ServiceCertExpiring,
-		*eventsv1.Event_ServiceHostkeyChanged, *eventsv1.Event_ServiceDatabaseOpen, *eventsv1.Event_ServiceUncommon, *eventsv1.Event_ServicePageChanged,
+		*eventsv1.Event_ServiceHostkeyChanged, *eventsv1.Event_ServiceDatabaseOpen, *eventsv1.Event_ServiceUncommon, *eventsv1.Event_ServicePageChanged, *eventsv1.Event_ServiceSiteChanged,
 		*eventsv1.Event_VulnNew, *eventsv1.Event_VulnKev, *eventsv1.Event_VulnEpss, *eventsv1.Event_VulnNamed:
 		return true
 	}

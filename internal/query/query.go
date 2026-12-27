@@ -23,6 +23,9 @@ type Options struct {
 	// alternative on its own, unless that says something about the devices' status or when
 	// they were last seen, or asks for an IP or hardware address. Zero means no limit.
 	WindowDays int
+	// Sites has bare words look among the names of web servers' sites as well. It's for what somebody searches for at the moment, and for
+	// nothing that's stored: an alert on a bare word is about devices.
+	Sites bool
 }
 
 // A Query is what a query text turned out to mean, or what's wrong with it.
@@ -44,13 +47,15 @@ type Query struct {
 	// Registry and Phase are the ones the query was read with.
 	Registry *Registry
 	Phase    int
+	// Sites is as in Options. The written out form doesn't say it.
+	Sites bool
 }
 
 // Parse reads a query. It always returns a Query; check Err before using its meaning.
 func Parse(text string, opts Options) *Query { return parse(text, opts, MaxLength) }
 
 func parse(text string, opts Options, limit int) *Query {
-	q := &Query{Text: text, Registry: opts.Registry, Phase: max(opts.Phase, FirstPhase)}
+	q := &Query{Text: text, Registry: opts.Registry, Phase: max(opts.Phase, FirstPhase), Sites: opts.Sites}
 	if q.Registry == nil {
 		q.Registry = Default()
 	}
@@ -103,6 +108,9 @@ func (q *Query) interpret(tree *node, windowDays, limit int) {
 		return
 	}
 	size := sizes{len(q.Registry.FreeTextFields(q.Phase)), len(q.Registry.CalledFields(q.Phase))}
+	if q.Sites {
+		size.says++
+	}
 	clauses, words := 0, false
 	manyWords := func() {
 		q.tooComplex("Next to a filter on services, each word can be a name, or what that service says. That's too much for this many words; write name: or service.text: in front of them")

@@ -1068,6 +1068,19 @@ message TimelineEntry {
     WhoseChanged whose_changed = 44;
     // On the page of the switch with the port.
     SwitchOnPort switch_on_port = 45;
+    SiteChanged site_changed = 46;
+  }
+
+  // One of its web servers has a site that it didn't have before, or none any more by that name.
+  message SiteChanged {
+    string ip = 1;
+    Named address_space = 2;
+    // Over TCP.
+    uint32 port = 3;
+    string name = 4;
+    // Whoever makes the page chooses it, so it may only ever be shown as text. Empty if it has none.
+    string title = 5;
+    bool gone = 6;
   }
 
   // Another switch is at the other end of a port where devices were plugged in until then, or something else that many

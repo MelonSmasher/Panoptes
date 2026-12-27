@@ -20,14 +20,17 @@ const (
 	MaxConcurrency    = 1000
 	MaxConnectTimeout = 30 * time.Second
 	MaxTimeLimit      = 6 * time.Hour
-	MaxUploads        = 8
-	MaxScreens        = 4
-	MaxUploadBytes    = 1 << 20
-	MaxKnownPorts     = 512
-	MaxHeard          = 100
-	MaxQuestions      = about.MaxQuestions
-	MaxNames          = 100 // for each target
-	maxProtocol       = 64
+	// SitesTime is how long all sites of an address may take. What's left comes first the next time.
+	SitesTime      = time.Minute
+	MaxUploads     = 8
+	MaxScreens     = 4
+	MaxUploadBytes = 1 << 20
+	MaxKnownPorts  = 512
+	MaxHeard       = 100
+	MaxQuestions   = about.MaxQuestions
+	MaxNames       = 100 // for each target
+	MaxSites       = 32  // for each target
+	maxProtocol    = 64
 )
 
 // Addr reads an address from a message. It's valid only if it has the one form that addresses

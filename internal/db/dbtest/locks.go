@@ -57,7 +57,7 @@ var order = []string{
 	"engine_looks",
 	"enrichment_jobs", "addresses", "devices",
 	"device_macs", "bindings", "infrastructure_devices", "gear_tries", "infrastructure_children",
-	"enrichment_schedule", "web_pages",
+	"web_sites", "enrichment_schedule", "web_pages",
 	"dhcp_leases", "lease_names", "lease_parts",
 	"single_approvals", "eyes",
 	"clock_state",

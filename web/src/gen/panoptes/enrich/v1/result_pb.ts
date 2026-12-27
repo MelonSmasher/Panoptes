@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file panoptes/enrich/v1/result.proto.
  */
 export const file_panoptes_enrich_v1_result: GenFile = /*@__PURE__*/
-  fileDesc("Ch9wYW5vcHRlcy9lbnJpY2gvdjEvcmVzdWx0LnByb3RvEhJwYW5vcHRlcy5lbnJpY2gudjEi0wMKBlJlc3VsdBIOCgZqb2JfaWQYASABKAkSEQoJZGV2aWNlX2lkGAIgASgJEgwKBHBhcnQYAyABKA0SLwoHb3V0Y29tZRgEIAEoDjIeLnBhbm9wdGVzLmVucmljaC52MS5Kb2JPdXRjb21lEjEKB3RhcmdldHMYBSADKAsyIC5wYW5vcHRlcy5lbnJpY2gudjEuVGFyZ2V0UmVzdWx0Eg4KBnJ1bl9pZBgGIAEoCRISCgpnaXZlbl9iYWNrGAcgASgIEhAKCGRlbGl2ZXJ5GAggASgNEg0KBWJsb2NrGAkgASgIEhQKDGJsb2NrX251bWJlchgKIAEoDRIYChBibG9ja19jb3ZlcmVkX3RvGAsgASgNEh4KFmJsb2NrX3Rha2VzX2V2ZXJ5dGhpbmcYDCABKAgSFwoPYmxvY2tfdW5jaGVja2VkGA0gASgIEhUKDWJsb2NrX3N0b3BwZWQYDiABKAgSGwoTYmxvY2tfZW5kZWRfYnlfcG9ydBgPIAEoDRIQCghibG9ja19pcBgQIAEoDBIWCg5ibG9ja190cmllZF90bxgRIAEoDRIoCgVsb29rcxgSIAEoCzIZLnBhbm9wdGVzLmVucmljaC52MS5Mb29rcyIpCgVMb29rcxIPCgdzY3JlZW5zGAEgAygNEg8KB2NhbWVyYXMYAiADKA0iiAQKDFRhcmdldFJlc3VsdBIKCgJpcBgBIAEoDBISCgpnZW5lcmF0aW9uGAIgASgDEi4KCnN0YXJ0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2ZpbmlzaGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglyZXNwb25kZWQYBSABKAgSKQoDdGNwGAYgASgLMhwucGFub3B0ZXMuZW5yaWNoLnYxLkF0dGVtcHRzEikKA3VkcBgHIAEoCzIcLnBhbm9wdGVzLmVucmljaC52MS5BdHRlbXB0cxItCghzZXJ2aWNlcxgIIAMoCzIbLnBhbm9wdGVzLmVucmljaC52MS5TZXJ2aWNlEjIKB3JlZnVzYWwYCSABKA4yIS5wYW5vcHRlcy5lbnJpY2gudjEuVGFyZ2V0UmVmdXNhbBIuCglzdGFuZF9pbnMYCiADKAsyGy5wYW5vcHRlcy5lbnJpY2gudjEuU3RhbmRJbhIZChFzdG9wcGVkX2Fuc3dlcmluZxgLIAEoCBIvCgdzY3JlZW5zGAwgAygLMh4ucGFub3B0ZXMuZW5yaWNoLnYxLlNjcmVlbkxvb2sSLwoHY2FtZXJhcxgNIAMoCzIeLnBhbm9wdGVzLmVucmljaC52MS5DYW1lcmFMb29rIowBCgpDYW1lcmFMb29rEgwKBHBvcnQYASABKA0SMgoHb3V0Y29tZRgCIAEoDjIhLnBhbm9wdGVzLmVucmljaC52MS5DYW1lcmFPdXRjb21lEg0KBWNvZGVjGAMgASgJEi0KCWxvb2tlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAivAEKClNjcmVlbkxvb2sSDAoEcG9ydBgBIAEoDRIyCgdvdXRjb21lGAIgASgOMiEucGFub3B0ZXMuZW5yaWNoLnYxLlNjcmVlbk91dGNvbWUSDgoGdmlld2VkGAMgASgIEg4KBnJlYXNvbhgEIAEoCRINCgV3aWR0aBgFIAEoDRIOCgZoZWlnaHQYBiABKA0SLQoJbG9va2VkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLfAQoHU3RhbmRJbhIwCgl0cmFuc3BvcnQYASABKA4yHS5wYW5vcHRlcy5lbnJpY2gudjEuVHJhbnNwb3J0EgwKBHBvcnQYAiABKA0SLwoLb2JzZXJ2ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnJlbWVtYmVyZWQYBCABKAgSDgoGYW5zd2VyGAUgASgMEhAKCHByb3RvY29sGAYgASgJEi0KBmV4Y2VwdBgHIAMoCzIdLnBhbm9wdGVzLmVucmljaC52MS5Qb3J0UmFuZ2UiawoIQXR0ZW1wdHMSMAoJYXR0ZW1wdGVkGAEgAygLMh0ucGFub3B0ZXMuZW5yaWNoLnYxLlBvcnRSYW5nZRItCgZjbG9zZWQYAiADKAsyHS5wYW5vcHRlcy5lbnJpY2gudjEuUG9ydFJhbmdlKncKCkpvYk91dGNvbWUSGwoXSk9CX09VVENPTUVfVU5TUEVDSUZJRUQQABIYChRKT0JfT1VUQ09NRV9DT01QTEVURRABEhkKFUpPQl9PVVRDT01FX0NVVF9TSE9SVBACEhcKE0pPQl9PVVRDT01FX1JFRlVTRUQQAyrdAQoNQ2FtZXJhT3V0Y29tZRIeChpDQU1FUkFfT1VUQ09NRV9VTlNQRUNJRklFRBAAEhcKE0NBTUVSQV9PVVRDT01FX1NFRU4QARIYChRDQU1FUkFfT1VUQ09NRV9MT0dJThACEhwKGENBTUVSQV9PVVRDT01FX05PX1NUUkVBTRADEh0KGUNBTUVSQV9PVVRDT01FX05PX0RFQ09ERVIQBBIhCh1DQU1FUkFfT1VUQ09NRV9VTktOT1dOX0ZPUk1BVBAFEhkKFUNBTUVSQV9PVVRDT01FX0ZBSUxFRBAGKqABCg1TY3JlZW5PdXRjb21lEh4KGlNDUkVFTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASFwoTU0NSRUVOX09VVENPTUVfU0VFThABEhsKF1NDUkVFTl9PVVRDT01FX1BBU1NXT1JEEAISHgoaU0NSRUVOX09VVENPTUVfVFVSTkVEX0FXQVkQAxIZChVTQ1JFRU5fT1VUQ09NRV9GQUlMRUQQBCrCAQoNVGFyZ2V0UmVmdXNhbBIeChpUQVJHRVRfUkVGVVNBTF9VTlNQRUNJRklFRBAAEhsKF1RBUkdFVF9SRUZVU0FMX0VYQ0xVREVEEAESHAoYVEFSR0VUX1JFRlVTQUxfRk9SQklEREVOEAISHgoaVEFSR0VUX1JFRlVTQUxfVU5SRUFDSEFCTEUQAxIaChZUQVJHRVRfUkVGVVNBTF9UT09fRkFSEAQSGgoWVEFSR0VUX1JFRlVTQUxfR1VBUkRFRBAFQtQBChZjb20ucGFub3B0ZXMuZW5yaWNoLnYxQgtSZXN1bHRQcm90b1ABWkNnaXRodWIuY29tL21lbG9uc21hc2hlci9wYW5vcHRlcy9nZW4vZ28vcGFub3B0ZXMvZW5yaWNoL3YxO2VucmljaHYxogIDUEVYqgISUGFub3B0ZXMuRW5yaWNoLlYxygISUGFub3B0ZXNcRW5yaWNoXFYx4gIeUGFub3B0ZXNcRW5yaWNoXFYxXEdQQk1ldGFkYXRh6gIUUGFub3B0ZXM6OkVucmljaDo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_panoptes_enrich_v1_job, file_panoptes_enrich_v1_service]);
+  fileDesc("Ch9wYW5vcHRlcy9lbnJpY2gvdjEvcmVzdWx0LnByb3RvEhJwYW5vcHRlcy5lbnJpY2gudjEi0wMKBlJlc3VsdBIOCgZqb2JfaWQYASABKAkSEQoJZGV2aWNlX2lkGAIgASgJEgwKBHBhcnQYAyABKA0SLwoHb3V0Y29tZRgEIAEoDjIeLnBhbm9wdGVzLmVucmljaC52MS5Kb2JPdXRjb21lEjEKB3RhcmdldHMYBSADKAsyIC5wYW5vcHRlcy5lbnJpY2gudjEuVGFyZ2V0UmVzdWx0Eg4KBnJ1bl9pZBgGIAEoCRISCgpnaXZlbl9iYWNrGAcgASgIEhAKCGRlbGl2ZXJ5GAggASgNEg0KBWJsb2NrGAkgASgIEhQKDGJsb2NrX251bWJlchgKIAEoDRIYChBibG9ja19jb3ZlcmVkX3RvGAsgASgNEh4KFmJsb2NrX3Rha2VzX2V2ZXJ5dGhpbmcYDCABKAgSFwoPYmxvY2tfdW5jaGVja2VkGA0gASgIEhUKDWJsb2NrX3N0b3BwZWQYDiABKAgSGwoTYmxvY2tfZW5kZWRfYnlfcG9ydBgPIAEoDRIQCghibG9ja19pcBgQIAEoDBIWCg5ibG9ja190cmllZF90bxgRIAEoDRIoCgVsb29rcxgSIAEoCzIZLnBhbm9wdGVzLmVucmljaC52MS5Mb29rcyIpCgVMb29rcxIPCgdzY3JlZW5zGAEgAygNEg8KB2NhbWVyYXMYAiADKA0isQQKDFRhcmdldFJlc3VsdBIKCgJpcBgBIAEoDBISCgpnZW5lcmF0aW9uGAIgASgDEi4KCnN0YXJ0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2ZpbmlzaGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglyZXNwb25kZWQYBSABKAgSKQoDdGNwGAYgASgLMhwucGFub3B0ZXMuZW5yaWNoLnYxLkF0dGVtcHRzEikKA3VkcBgHIAEoCzIcLnBhbm9wdGVzLmVucmljaC52MS5BdHRlbXB0cxItCghzZXJ2aWNlcxgIIAMoCzIbLnBhbm9wdGVzLmVucmljaC52MS5TZXJ2aWNlEjIKB3JlZnVzYWwYCSABKA4yIS5wYW5vcHRlcy5lbnJpY2gudjEuVGFyZ2V0UmVmdXNhbBIuCglzdGFuZF9pbnMYCiADKAsyGy5wYW5vcHRlcy5lbnJpY2gudjEuU3RhbmRJbhIZChFzdG9wcGVkX2Fuc3dlcmluZxgLIAEoCBIvCgdzY3JlZW5zGAwgAygLMh4ucGFub3B0ZXMuZW5yaWNoLnYxLlNjcmVlbkxvb2sSLwoHY2FtZXJhcxgNIAMoCzIeLnBhbm9wdGVzLmVucmljaC52MS5DYW1lcmFMb29rEicKBXNpdGVzGA4gAygLMhgucGFub3B0ZXMuZW5yaWNoLnYxLlNpdGUimwIKBFNpdGUSDAoEcG9ydBgBIAEoDRIMCgRuYW1lGAIgASgJEi8KC29ic2VydmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghhbnN3ZXJlZBgEIAEoCBIOCgZzZWN1cmUYBSABKAgSFAoMbGlrZV9hZGRyZXNzGAYgASgIEg4KBnN0YXR1cxgHIAEoDRINCgV0aXRsZRgIIAEoCRIQCghsZWFkc190bxgJIAEoCRIyCg5jZXJ0X25vdF9hZnRlchgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGAoQY2VydF9mb3JfYW5vdGhlchgLIAEoCBIPCgd1bmNsZWFyGAwgASgIIowBCgpDYW1lcmFMb29rEgwKBHBvcnQYASABKA0SMgoHb3V0Y29tZRgCIAEoDjIhLnBhbm9wdGVzLmVucmljaC52MS5DYW1lcmFPdXRjb21lEg0KBWNvZGVjGAMgASgJEi0KCWxvb2tlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAivAEKClNjcmVlbkxvb2sSDAoEcG9ydBgBIAEoDRIyCgdvdXRjb21lGAIgASgOMiEucGFub3B0ZXMuZW5yaWNoLnYxLlNjcmVlbk91dGNvbWUSDgoGdmlld2VkGAMgASgIEg4KBnJlYXNvbhgEIAEoCRINCgV3aWR0aBgFIAEoDRIOCgZoZWlnaHQYBiABKA0SLQoJbG9va2VkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLfAQoHU3RhbmRJbhIwCgl0cmFuc3BvcnQYASABKA4yHS5wYW5vcHRlcy5lbnJpY2gudjEuVHJhbnNwb3J0EgwKBHBvcnQYAiABKA0SLwoLb2JzZXJ2ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnJlbWVtYmVyZWQYBCABKAgSDgoGYW5zd2VyGAUgASgMEhAKCHByb3RvY29sGAYgASgJEi0KBmV4Y2VwdBgHIAMoCzIdLnBhbm9wdGVzLmVucmljaC52MS5Qb3J0UmFuZ2UiawoIQXR0ZW1wdHMSMAoJYXR0ZW1wdGVkGAEgAygLMh0ucGFub3B0ZXMuZW5yaWNoLnYxLlBvcnRSYW5nZRItCgZjbG9zZWQYAiADKAsyHS5wYW5vcHRlcy5lbnJpY2gudjEuUG9ydFJhbmdlKncKCkpvYk91dGNvbWUSGwoXSk9CX09VVENPTUVfVU5TUEVDSUZJRUQQABIYChRKT0JfT1VUQ09NRV9DT01QTEVURRABEhkKFUpPQl9PVVRDT01FX0NVVF9TSE9SVBACEhcKE0pPQl9PVVRDT01FX1JFRlVTRUQQAyrdAQoNQ2FtZXJhT3V0Y29tZRIeChpDQU1FUkFfT1VUQ09NRV9VTlNQRUNJRklFRBAAEhcKE0NBTUVSQV9PVVRDT01FX1NFRU4QARIYChRDQU1FUkFfT1VUQ09NRV9MT0dJThACEhwKGENBTUVSQV9PVVRDT01FX05PX1NUUkVBTRADEh0KGUNBTUVSQV9PVVRDT01FX05PX0RFQ09ERVIQBBIhCh1DQU1FUkFfT1VUQ09NRV9VTktOT1dOX0ZPUk1BVBAFEhkKFUNBTUVSQV9PVVRDT01FX0ZBSUxFRBAGKqABCg1TY3JlZW5PdXRjb21lEh4KGlNDUkVFTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASFwoTU0NSRUVOX09VVENPTUVfU0VFThABEhsKF1NDUkVFTl9PVVRDT01FX1BBU1NXT1JEEAISHgoaU0NSRUVOX09VVENPTUVfVFVSTkVEX0FXQVkQAxIZChVTQ1JFRU5fT1VUQ09NRV9GQUlMRUQQBCrCAQoNVGFyZ2V0UmVmdXNhbBIeChpUQVJHRVRfUkVGVVNBTF9VTlNQRUNJRklFRBAAEhsKF1RBUkdFVF9SRUZVU0FMX0VYQ0xVREVEEAESHAoYVEFSR0VUX1JFRlVTQUxfRk9SQklEREVOEAISHgoaVEFSR0VUX1JFRlVTQUxfVU5SRUFDSEFCTEUQAxIaChZUQVJHRVRfUkVGVVNBTF9UT09fRkFSEAQSGgoWVEFSR0VUX1JFRlVTQUxfR1VBUkRFRBAFQtQBChZjb20ucGFub3B0ZXMuZW5yaWNoLnYxQgtSZXN1bHRQcm90b1ABWkNnaXRodWIuY29tL21lbG9uc21hc2hlci9wYW5vcHRlcy9nZW4vZ28vcGFub3B0ZXMvZW5yaWNoL3YxO2VucmljaHYxogIDUEVYqgISUGFub3B0ZXMuRW5yaWNoLlYxygISUGFub3B0ZXNcRW5yaWNoXFYx4gIeUGFub3B0ZXNcRW5yaWNoXFYxXEdQQk1ldGFkYXRh6gIUUGFub3B0ZXM6OkVucmljaDo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_panoptes_enrich_v1_job, file_panoptes_enrich_v1_service]);
 
 /**
  * Result is what a worker found out for a job, or a part of it. It's published on
@@ -292,6 +292,14 @@ export type TargetResult = Message<"panoptes.enrich.v1.TargetResult"> & {
    * @generated from field: repeated panoptes.enrich.v1.CameraLook cameras = 13;
    */
   cameras: CameraLook[];
+
+  /**
+   * What the web server at the address has for each of the job's sites, each name once and all on one port. One that isn't here
+   * wasn't asked, or took too long, and nothing is known of it.
+   *
+   * @generated from field: repeated panoptes.enrich.v1.Site sites = 14;
+   */
+  sites: Site[];
 };
 
 /**
@@ -300,6 +308,95 @@ export type TargetResult = Message<"panoptes.enrich.v1.TargetResult"> & {
  */
 export const TargetResultSchema: GenMessage<TargetResult> = /*@__PURE__*/
   messageDesc(file_panoptes_enrich_v1_result, 2);
+
+/**
+ * Site is what a web server has for a name.
+ *
+ * @generated from message panoptes.enrich.v1.Site
+ */
+export type Site = Message<"panoptes.enrich.v1.Site"> & {
+  /**
+   * The TCP port, which is among the open ones, and the name as the job has it.
+   *
+   * @generated from field: uint32 port = 1;
+   */
+  port: number;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * Always set.
+   *
+   * @generated from field: google.protobuf.Timestamp observed_at = 3;
+   */
+  observedAt?: Timestamp | undefined;
+
+  /**
+   * It has something for the name. If not, only secure is set besides the above: the server refused the name, or answered as it
+   * does for one that it doesn't know.
+   *
+   * @generated from field: bool answered = 4;
+   */
+  answered: boolean;
+
+  /**
+   * @generated from field: bool secure = 5;
+   */
+  secure: boolean;
+
+  /**
+   * It's what everybody gets who only knows the address.
+   *
+   * @generated from field: bool like_address = 6;
+   */
+  likeAddress: boolean;
+
+  /**
+   * Of the page at "/". No redirect is followed.
+   *
+   * @generated from field: uint32 status = 7;
+   */
+  status: number;
+
+  /**
+   * @generated from field: string title = 8;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string leads_to = 9;
+   */
+  leadsTo: string;
+
+  /**
+   * Of the certificate that it showed for the name. The first is unset if the date isn't one.
+   *
+   * @generated from field: google.protobuf.Timestamp cert_not_after = 10;
+   */
+  certNotAfter?: Timestamp | undefined;
+
+  /**
+   * @generated from field: bool cert_for_another = 11;
+   */
+  certForAnother: boolean;
+
+  /**
+   * It took too long, or broke off halfway, so nobody knows more about it than before. Then it isn't answered either.
+   *
+   * @generated from field: bool unclear = 12;
+   */
+  unclear: boolean;
+};
+
+/**
+ * Describes the message panoptes.enrich.v1.Site.
+ * Use `create(SiteSchema)` to create a new message.
+ */
+export const SiteSchema: GenMessage<Site> = /*@__PURE__*/
+  messageDesc(file_panoptes_enrich_v1_result, 3);
 
 /**
  * CameraLook is what came of asking a camera for a picture.
@@ -337,7 +434,7 @@ export type CameraLook = Message<"panoptes.enrich.v1.CameraLook"> & {
  * Use `create(CameraLookSchema)` to create a new message.
  */
 export const CameraLookSchema: GenMessage<CameraLook> = /*@__PURE__*/
-  messageDesc(file_panoptes_enrich_v1_result, 3);
+  messageDesc(file_panoptes_enrich_v1_result, 4);
 
 /**
  * ScreenLook is what came of looking at the screen of a VNC server.
@@ -395,7 +492,7 @@ export type ScreenLook = Message<"panoptes.enrich.v1.ScreenLook"> & {
  * Use `create(ScreenLookSchema)` to create a new message.
  */
 export const ScreenLookSchema: GenMessage<ScreenLook> = /*@__PURE__*/
-  messageDesc(file_panoptes_enrich_v1_result, 4);
+  messageDesc(file_panoptes_enrich_v1_result, 5);
 
 /**
  * StandIn is a port that answered at the target, and just the same at addresses that nobody has.
@@ -457,7 +554,7 @@ export type StandIn = Message<"panoptes.enrich.v1.StandIn"> & {
  * Use `create(StandInSchema)` to create a new message.
  */
 export const StandInSchema: GenMessage<StandIn> = /*@__PURE__*/
-  messageDesc(file_panoptes_enrich_v1_result, 5);
+  messageDesc(file_panoptes_enrich_v1_result, 6);
 
 /**
  * Attempts says exactly which ports were tried over one transport, and which of them turned
@@ -489,7 +586,7 @@ export type Attempts = Message<"panoptes.enrich.v1.Attempts"> & {
  * Use `create(AttemptsSchema)` to create a new message.
  */
 export const AttemptsSchema: GenMessage<Attempts> = /*@__PURE__*/
-  messageDesc(file_panoptes_enrich_v1_result, 6);
+  messageDesc(file_panoptes_enrich_v1_result, 7);
 
 /**
  * @generated from enum panoptes.enrich.v1.JobOutcome

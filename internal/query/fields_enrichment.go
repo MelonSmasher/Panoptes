@@ -40,7 +40,7 @@ var enrichmentFields = []*Field{
 	{Name: "http.html", Keys: AnyKey, Aliases: []string{"html"}, Group: Service, Type: Text, Phase: 5, Example: "powered by",
 		Doc: "Words in the web page's HTML"},
 	{Name: "http.host", Keys: AnyKey, Group: Service, Type: Name, Phase: 5, Example: "gitlab.example.com",
-		Doc: "The name that the web page was asked by, or a domain it's in"},
+		Doc: "The name of a site that the web server has, or a domain it's in"},
 	{Name: "http.status", Keys: AnyKey, Group: Service, Type: Int, Phase: 5, Single: true, Min: 100, Max: 999, Example: "200",
 		Doc: "The HTTP status code"},
 	{Name: "http.component", Keys: AnyKey, Group: Service, Type: Keyword, Phase: 5, Versions: "http.component_version", Example: "bootstrap",

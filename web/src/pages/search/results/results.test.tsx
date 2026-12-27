@@ -408,7 +408,7 @@ test("a reverse proxy names each program once and marks the answer it passed on"
 
 test("a card says by which name a web server was asked", async () => {
   const host = (value: string) => ({ filter: "http.host", value });
-  const service = { ...tank.services[0]!.service, source: "active" as const, port: 443, protocol: "http", product: "nginx", version: "", page: undefined, certificate: undefined, fields: [host("gitlab.example.com")] };
+  const service = { ...tank.services[0]!.service, source: "active" as const, port: 443, protocol: "http", product: "nginx", version: "", page: undefined, certificate: undefined, askedAs: "gitlab.example.com", fields: [host("gitlab.example.com")] };
   const site = { ...service, passedOn: true, page: { status: 200, title: "GitLab" } };
   const proxy = { reverseProxy: { key: "caddy", value: "Caddy", several: [], probably: false } };
   const of = (service: object, facts = {}) => ({ facts, services: [{ ...tank.services[0]!, service: { ...tank.services[0]!.service, ...service } }] });
@@ -424,4 +424,12 @@ test("a card says by which name a web server was asked", async () => {
     ["nginx", "As gitlab.example.com"], ["nginx", "As gitlab.example.com and 2 more"],
     ["nginx", "As gitlab.example.com. GitLab"], ["nginx", passedOn], ["nginx", `${passedOn}. GitLab`], ["nginx", `${passedOn}. GitLab`],
   ]);
+});
+
+test("a card says which of a server's sites was searched for", async () => {
+  const fields = ["gitlab", "wiki", "files"].map((name) => ({ filter: "http.host", value: `${name}.example.com` }));
+  const service = { ...tank.services[0]!.service, source: "active" as const, port: 443, protocol: "http", product: "nginx", version: "", page: { status: 200, title: "GitLab" }, certificate: undefined, askedAs: "gitlab.example.com", fields };
+  renderSearch("/?q=wiki.example.com", only({ facts: {}, services: [{ ...tank.services[0]!, service }] }));
+  const row = (await screen.findByRole("link", { name: "wiki.example.com" })).closest("tr")!;
+  expect(row.querySelectorAll("td")[1]!.textContent).toBe("Has the site wiki.example.com. As gitlab.example.com. GitLab");
 });

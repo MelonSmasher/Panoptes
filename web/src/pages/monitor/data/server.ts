@@ -1,4 +1,5 @@
 import { pageChange } from "../../search/parts/PageChange";
+import { siteChange } from "../../search/parts/SiteChange";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { timestampDate, timestampFromDate } from "@bufbuild/protobuf/wkt";
@@ -259,6 +260,8 @@ function detail(from: ApiEvent["detail"]): t.EventDetail | undefined {
     }
     case "pageChanged":
       return pageChange(from.value);
+    case "siteChanged":
+      return siteChange(from.value);
     case "hostkeyChanged": {
       const { service, oldFingerprint, newFingerprint } = from.value;
       return { kind: "hostkey_changed", place: place(service), from: oldFingerprint, to: newFingerprint };

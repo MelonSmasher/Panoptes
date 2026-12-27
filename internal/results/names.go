@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -83,15 +82,12 @@ func addNames(ctx context.Context, q db.Querier, job *enrichv1.Job, now time.Tim
 	}); err != nil {
 		return fmt.Errorf("results: looking for the names of addresses: %w", err)
 	}
+	all := map[netip.Addr][]string{}
 	for ip, t := range targets {
-		for _, name := range slices.Concat(worked[ip], told[ip], shown[ip]) {
-			name = strings.ToLower(strings.TrimSuffix(name, "."))
-			if len(t.GetNames()) < namesGiven && contract.SiteName(name) && !slices.Contains(t.GetNames(), name) {
-				t.Names = append(t.Names, name)
-			}
-		}
+		all[ip] = siteNames(worked[ip], told[ip], shown[ip])
+		t.Names = slices.Clone(all[ip][:min(len(all[ip]), namesGiven)])
 	}
-	return nil
+	return addSites(ctx, q, job, targets, addresses, all, now)
 }
 
 // foundByName reports whether a site has been found by its name on a port that had nothing for whoever named none. It was there

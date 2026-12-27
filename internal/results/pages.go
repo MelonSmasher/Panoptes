@@ -295,5 +295,9 @@ func (r *Results) forgetPages(ctx context.Context, now time.Time) error {
 	if _, err := r.pool.Exec(ctx, `DELETE FROM web_pages p WHERE last_seen < $1 AND coalesce(other_at, last_seen) < $1 AND `+noPendingPage, now.Add(-pagesKept)); err != nil {
 		return fmt.Errorf("results: forgetting old web pages: %w", err)
 	}
+	// What's gone stays for as long as the history does.
+	if _, err := r.pool.Exec(ctx, `DELETE FROM web_sites WHERE last_seen < $1`, now.Add(-r.cfg.HistoryKept)); err != nil {
+		return fmt.Errorf("results: forgetting old sites: %w", err)
+	}
 	return nil
 }

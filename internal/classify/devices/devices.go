@@ -20,8 +20,8 @@
 //     address over.
 //   - Names count if a user gave them, or the device did. The DNS doesn't, because it isn't known
 //     who writes it.
-//   - A directory only counts for which Windows it is, and only if the device says that computer's full name and build
-//     itself. See inDirectory.
+//   - A directory only counts for which Windows it is, and only if the device says that computer's full name itself, and
+//     a build that fits. See inDirectory.
 //
 // Whoever can take over a device's hardware address is that device, for the network and for this.
 //

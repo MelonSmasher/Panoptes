@@ -85,7 +85,7 @@ func (s *Server) breakDown(ctx context.Context, level []branch, facet query.Face
 	size, options := facet.Size, hostindex.Options{Now: now}
 	var queries []*query.Query
 	for _, b := range level {
-		q := query.Parse(b.text, query.Options{Phase: indexer.Phase})
+		q := query.Parse(b.text, query.Options{Phase: indexer.Phase, Sites: true}) // as in parseFor
 		if q.Err() != nil {
 			return nil, nil, refuse(connect.CodeInvalidArgument, "this query is too long to be broken down like that")
 		}

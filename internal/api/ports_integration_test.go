@@ -167,6 +167,10 @@ func TestIntegrationServiceEvents(t *testing.T) {
 			&apiv1.Event{Type: "service.page_changed", Device: dev, Site: hq, Detail: &apiv1.Event_PageChanged{PageChanged: &apiv1.TimelineEntry_PageChanged{PassedOn: true, AddressSpace: lan, Ip: "192.0.2.7", Port: 443, Old: &apiv1.TimelineEntry_PageChanged_Page{Title: "Home"}, New: &apiv1.TimelineEntry_PageChanged_Page{Title: "Files", Login: true}}}},
 		},
 		{
+			"dev", &eventsv1.Event{Detail: &eventsv1.Event_ServiceSiteChanged{ServiceSiteChanged: &eventsv1.ServiceSiteChanged{AddressSpaceId: "lan", Ip: ip, Port: 443, Transport: tcp, Name: "wiki.example.com", Title: "Wiki", Gone: true}}},
+			&apiv1.Event{Type: "service.site_changed", Device: dev, Site: hq, Detail: &apiv1.Event_SiteChanged{SiteChanged: &apiv1.TimelineEntry_SiteChanged{AddressSpace: lan, Ip: "192.0.2.7", Port: 443, Name: "wiki.example.com", Title: "Wiki", Gone: true}}},
+		},
+		{
 			"dev", &eventsv1.Event{Detail: &eventsv1.Event_ServiceHostkeyChanged{ServiceHostkeyChanged: &eventsv1.ServiceHostkeyChanged{
 				AddressSpaceId: "lan", Ip: ip, Transport: tcp, Port: 22, OldFingerprint: "SHA256:a", NewFingerprint: "SHA256:b",
 			}}},
@@ -218,7 +222,7 @@ func TestIntegrationServiceEvents(t *testing.T) {
 	if diff := cmp.Diff(want, call(t, b.ListEvents, &apiv1.ListEventsRequest{}).GetEvents(), protocmp.Transform()); diff != "" {
 		t.Errorf("(-want +got):\n%s", diff)
 	}
-	for site, count := range map[string]int{"hq": 12, "annex": 1} {
+	for site, count := range map[string]int{"hq": 13, "annex": 1} {
 		if got := call(t, b.ListEvents, &apiv1.ListEventsRequest{SiteIds: []string{site}}).GetEvents(); len(got) != count {
 			t.Errorf("at %s, there are %d events, want %d: %v", site, len(got), count, got)
 		}

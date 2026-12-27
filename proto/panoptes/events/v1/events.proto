@@ -26,7 +26,8 @@ enum QuietReason {
   // It's about a device that has done nothing but sign in to the network so far, and that nothing else has seen. Nobody
   // is told, not in a digest either.
   QUIET_REASON_ONLY_SIGNED_IN = 7;
-  // A web server has nothing any more for the name that it was asked by, and answers to another one.
+  // The sites of a web server aren't what they were: it has nothing any more for the name that it was asked by and answers to
+  // another one, or it has one more, or one less.
   QUIET_REASON_OTHER_SITE = 8;
   // Attackers use a vulnerability whose maker names this version, and something else about it is open. It's only possible.
   QUIET_REASON_ONLY_POSSIBLE = 9;
@@ -113,6 +114,7 @@ message Event {
     ServiceDatabaseOpen service_database_open = 120;
     ServiceUncommon service_uncommon = 121;
     ServicePageChanged service_page_changed = 125;
+    ServiceSiteChanged service_site_changed = 214;
 
     // From the api and ingest.
     DeviceUpdated device_updated = 112;
@@ -443,6 +445,23 @@ message ServicePageChanged {
   PageSummary new = 6;
   // The confirming answer came through a reverse proxy.
   bool passed_on = 7;
+}
+
+// A web server has a site that it didn't have before, or has nothing any more for one of its names. That's never more than a line
+// in a digest.
+message ServiceSiteChanged {
+  // Never empty.
+  string address_space_id = 1;
+  // Always set.
+  bytes ip = 2;
+  Transport transport = 3;
+  uint32 port = 4;
+  // The name of the site, such as wiki.example.com. Never empty.
+  string name = 5;
+  // What its page is called, or was. Empty if it has no title.
+  string title = 6;
+  // It's gone. Two scans in a row have asked for it.
+  bool gone = 7;
 }
 
 message PageSummary {

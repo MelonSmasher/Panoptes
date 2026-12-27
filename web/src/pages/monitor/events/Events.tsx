@@ -242,7 +242,7 @@ const quiet: Record<QuietReason, string> = {
   visitor: "It's a visitor",
   update: "It had been so before, and an update of Panoptes noticed it",
   only_signed_in: "It has only signed in so far",
-  other_site: "Another of its sites answers now",
+  other_site: "Only the sites on it changed",
   only_possible: "It isn't certain that the device has it",
 };
 

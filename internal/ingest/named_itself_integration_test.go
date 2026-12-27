@@ -209,6 +209,19 @@ func TestIntegrationSomethingElseAtAnAddressInAName(t *testing.T) {
 	x.want(t, "after the switch was found there", whoIsBehind, "infrastructure active")
 }
 
+// The names were stored by the version before, which didn't know since when an interface is up. Nothing about the switch changes after that.
+func TestIntegrationNamesFromTheVersionBefore(t *testing.T) {
+	t.Parallel()
+	x := newCore(t, 0, behindAt)
+	x.comes(t, 1, x.answers(x.at(1), behindAt))
+	x.reads(t, 5)
+	x.exec(t, `UPDATE infrastructure_named_addresses SET up_since = NULL`)
+	x.reads(t, 35)
+	x.want(t, "after the first reading with this version", whoIsBehind, "provisional active")
+	x.reads(t, 65)
+	x.want(t, "after the second", whoIsBehind, "infrastructure active")
+}
+
 // The switch is silent at such an address for long, more than once. It's the switch again each time, and that's no news to anybody.
 func TestIntegrationASilentAddressInAName(t *testing.T) {
 	t.Parallel()

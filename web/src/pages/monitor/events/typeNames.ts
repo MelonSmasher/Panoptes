@@ -26,6 +26,7 @@ const names: Record<string, string> = {
   "service.cert_changed": "Changed certificates",
   "service.cert_expiring": "Expiring certificates",
   "service.page_changed": "Changed web pages",
+  "service.site_changed": "Web sites that are new or gone",
   "service.hostkey_changed": "Changed SSH host keys",
   "service.database_open": "Databases without a login",
   "service.uncommon": "Uncommon ports",

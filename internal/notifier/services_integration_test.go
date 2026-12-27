@@ -76,6 +76,20 @@ func TestIntegrationWhatAlertsAboutServicesSay(t *testing.T) {
 			`{` + where + `"ip":"192.0.2.7","new_app":"","new_login":true,"new_title":"Files","old_app":"","old_login":false,"old_title":"Home","passed_on":true,"port":80,"transport":"tcp"}`,
 		},
 		{
+			"a new site", w.event("printer", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_ServiceSiteChanged{ServiceSiteChanged: &eventsv1.ServiceSiteChanged{AddressSpaceId: "lan", Ip: ip("192.0.2.7"), Port: 443, Transport: tcp, Name: "wiki.example.com", Title: "Wiki"}}
+			}),
+			[]string{"New web site: Front Desk Printer, 192.0.2.7:443/tcp", device, "Service: 192.0.2.7:443/tcp", "Name: wiki[.]example[.]com", "Title: Wiki", site},
+			`{` + where + `"ip":"192.0.2.7","port":443,"site":"wiki.example.com","title":"Wiki","transport":"tcp"}`,
+		},
+		{
+			"a site that's gone", w.event("printer", func(ev *eventsv1.Event) {
+				ev.Detail = &eventsv1.Event_ServiceSiteChanged{ServiceSiteChanged: &eventsv1.ServiceSiteChanged{AddressSpaceId: "lan", Ip: ip("192.0.2.7"), Port: 443, Transport: tcp, Name: "wiki.example.com", Gone: true}}
+			}),
+			[]string{"Web site gone: Front Desk Printer, 192.0.2.7:443/tcp", device, "Service: 192.0.2.7:443/tcp", "Name: wiki[.]example[.]com", site},
+			`{` + where + `"gone":true,"ip":"192.0.2.7","port":443,"site":"wiki.example.com","title":"","transport":"tcp"}`,
+		},
+		{
 			"a new service", w.event("printer", opened("192.0.2.7", tcp, 80)),
 			[]string{"New service: Front Desk Printer, 192.0.2.7:80/tcp", device, "Service: 192.0.2.7:80/tcp", "Protocol: http", "Software: nginx 1.24.0", site},
 			`{` + where + `"ip":"192.0.2.7","port":80,"product":"nginx","protocol":"http","transport":"tcp","version":"1.24.0"}`,

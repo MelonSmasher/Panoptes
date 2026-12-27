@@ -341,7 +341,11 @@ func (c *compiler) innerHits(o *query.Object, name string) Object {
 // textFields lists the fields to look for a term's words in.
 func (c *compiler) textFields(f *query.Field) []*query.Field {
 	if f.AnyText {
-		return c.q.Registry.FreeTextFields(c.q.Phase)
+		fields := c.q.Registry.FreeTextFields(c.q.Phase)
+		if host := c.q.Registry.Lookup("http.host"); c.q.Sites && f == c.q.Registry.Says() && host != nil && host.Phase <= c.q.Phase {
+			fields = append(fields, host) // that's for a bare word, and not for service.text
+		}
+		return fields
 	}
 	return []*query.Field{f}
 }
@@ -373,6 +377,10 @@ func (c *compiler) term(t query.Term) Object {
 	case query.Text, query.Words:
 		var ways []Object
 		for _, f := range c.textFields(t.Field) {
+			if f.Type == query.Name {
+				ways = append(ways, names(f.IndexPath(), t.Values)...)
+				continue
+			}
 			ways = append(ways, phrases(f.IndexPath(), t.Values)...)
 			if f.IndexPath() == personPath {
 				ways = append(ways, phrases(personNamePath, t.Values)...)
@@ -380,14 +388,7 @@ func (c *compiler) term(t query.Term) Object {
 		}
 		return either(ways)
 	case query.Name:
-		var ways []Object
-		for _, v := range t.Values {
-			ways = append(ways, Object{"match": Object{path: v.Str}})
-			if !strings.Contains(v.Str, ".") {
-				ways = append(ways, Object{"match": Object{path + ".label": v.Str}})
-			}
-		}
-		return either(ways)
+		return either(names(path, t.Values))
 	case query.Ref:
 		return either([]Object{oneOf(path+".name", t.Values, str), oneOf(path+".id", t.Values, str)})
 	case query.MAC:
@@ -477,6 +478,18 @@ func literally(v string) string {
 }
 
 func str(v query.Value) any { return v.Str }
+
+// names matches whole names, domains that they're in, and their first label.
+func names(path string, values []query.Value) []Object {
+	var ways []Object
+	for _, v := range values {
+		ways = append(ways, Object{"match": Object{path: v.Str}})
+		if !strings.Contains(v.Str, ".") {
+			ways = append(ways, Object{"match": Object{path + ".label": v.Str}})
+		}
+	}
+	return ways
+}
 
 // oneOf matches any of the values exactly.
 func oneOf(path string, values []query.Value, get func(query.Value) any) Object {

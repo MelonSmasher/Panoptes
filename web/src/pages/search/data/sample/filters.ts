@@ -131,7 +131,7 @@ export const filters: SampleFilter[] = [
   filter("service", "hash", "int", "1201100143", "The hash of the banner, for finding identical ones", one),
   filter("service", "http.title", "text", "login", "Words in the web page's title", { aliases: ["title"] }),
   filter("service", "http.html", "text", "powered by", "Words in the web page's HTML", { aliases: ["html"] }),
-  filter("service", "http.host", "name", "gitlab.example.com", "The name that the web page was asked by, or a domain it's in"),
+  filter("service", "http.host", "name", "gitlab.example.com", "The name of a site that the web server has, or a domain it's in"),
   filter("service", "http.status", "int", "200", "The HTTP status code", one),
   filter("service", "http.component", "keyword", "bootstrap", "A web technology the page uses"),
   filter("service", "http.component_version", "keyword", "jquery 3.6.0", "A web technology the page uses, with its version or what that begins with: \"jquery 3\" finds 3.6.0 too"),

@@ -280,6 +280,7 @@ test("reads the timeline, and leaves out what it doesn't know", async () => {
         entries: [
           { at: at(3), what: { case: "hostnameChanged", value: { from: "a", to: "b" } } },
           { at: at(3), what: { case: "pageChanged", value: { beforeScreenshotId: "prior", ip: "192.0.2.1", port: 80, old: { title: "Home" }, new: { login: true } } } },
+          { at: at(3), what: { case: "siteChanged", value: { ip: "192.0.2.1", port: 443, name: "wiki.example.com", title: "Wiki", gone: true } } },
           { at: at(2) },
           { at: at(2), what: { case: "exploited", value: { vulnerabilities: [{ cveId: "CVE-1", severity: "unknown", epss: 0.5, software: ["nginx 1.24.0"] }], total: 3 } } },
           { at: at(2), what: { case: "serviceEnded", value: { protocol: "http", port: 80, transport: "tcp", silent: true } } },
@@ -298,6 +299,7 @@ test("reads the timeline, and leaves out what it doesn't know", async () => {
     entries: [
       { at: day(3), kind: "hostname_changed", from: "a", to: "b" },
       { at: day(3), kind: "page_changed", before: "/api/v1/screenshots/prior", ip: "192.0.2.1", port: 80, from: { title: "Home", app: "", login: false }, to: { title: "", app: "", login: true } },
+      { at: day(3), kind: "site_changed", ip: "192.0.2.1", port: 443, name: "wiki.example.com", title: "Wiki", gone: true },
       { at: day(2), kind: "exploited", worst: [{ id: "CVE-1", severity: "", epss: 0.5, software: ["nginx 1.24.0"] }], total: 3 },
       { at: day(2), kind: "service_ended", protocol: "http", port: 80, transport: "tcp", silent: true },
       { at: day(2), kind: "ports_found", ports: [{ port: 41_235, protocol: "http", label: "Fern" }, { port: 50_022, protocol: "", label: "" }], total: 9 },

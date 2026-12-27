@@ -108,6 +108,8 @@ type host struct {
 	more map[uint16]map[enrichv1.Question]*enrichv1.Service
 	// named is what it answers to whoever asks by a name, on any port.
 	named map[string]*enrichv1.Service
+	// sites are what it has for a name. A nil one can't be reached.
+	sites map[string]*enrichv1.Site
 	mu    sync.Mutex
 	got   []string
 	// faked are the ports answered by instead (not a sign of life).
@@ -256,6 +258,21 @@ func (p prober) Named(_ context.Context, to netip.AddrPort, name string, secure 
 		return nil, errLocal
 	}
 	return proto.CloneOf(s), nil
+}
+
+// Site has nothing for a name that the host doesn't know.
+func (p prober) Site(_ context.Context, to netip.AddrPort, name string, secure bool) (*enrichv1.Site, error) {
+	h := p.hosts[to.Addr()]
+	h.notes(to.Port(), fmt.Sprintf("site %s %t", name, secure))
+	s, ok := h.sites[name]
+	if ok && s == nil {
+		return nil, errLocal
+	}
+	if s = proto.CloneOf(s); s == nil {
+		s = &enrichv1.Site{}
+	}
+	s.Port, s.Name, s.Secure, s.ObservedAt = uint32(to.Port()), name, secure, timestamppb.Now()
+	return s, nil
 }
 
 func (p prober) UDP(_ context.Context, ip netip.Addr, probe enrichv1.UdpProbe) (*enrichv1.Service, error) {

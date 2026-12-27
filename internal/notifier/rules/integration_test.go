@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -839,5 +840,42 @@ func TestIntegrationCutOffSearch(t *testing.T) {
 	q := Parse("port:6379")
 	if _, err := g.r.Index.FindDevices(t.Context(), "acme", q, g.now, nil); !errors.Is(err, ErrLate) {
 		t.Errorf("looking for devices: %v", err)
+	}
+}
+
+// An alert on a bare word is about devices, by what they're called and what their services say. It finds the same ones whatever sites
+// a web server has, and before Panoptes knew any.
+func TestIntegrationSitesChangeNoRule(t *testing.T) {
+	t.Parallel()
+	g := newRig(t)
+	proxy := g.dev("proxy", "", "192.0.2.7:443")
+	proxy.Services[0].HTTP = &indexer.HTTP{Status: 200, Title: "Everybody"}
+	g.store(proxy, g.dev("wiki", "", "192.0.2.8:443"))
+	texts := []string{"wiki", "wiki.example.com", "staging.example.com", "-staging", "port:443 wiki", "port:443 -staging", "port:443 staging.example.com", "service.text:staging", "-service.text:staging", "wiki OR staging", "front desk hp staging"}
+	find := func() map[string][]string {
+		all := map[string][]string{}
+		for _, text := range texts {
+			found, err := g.r.Index.Find(t.Context(), "acme", Parse(text), g.now)
+			if err != nil {
+				t.Fatalf("%s: %v", text, err)
+			}
+			for _, m := range found {
+				all[text] = append(all[text], fmt.Sprint(m.DeviceID, " ", m.Port))
+			}
+		}
+		return all
+	}
+	before := find()
+	if len(before["wiki"]) != 1 || len(before["port:443 -staging"]) != 2 {
+		t.Fatalf("before, there are %v", before)
+	}
+	proxy = g.dev("proxy", "", "192.0.2.7:443")
+	proxy.Services[0].HTTP = &indexer.HTTP{Status: 200, Title: "Everybody", Host: []string{"staging.example.com", "wiki.example.com"}}
+	g.store(proxy)
+	if after := find(); !reflect.DeepEqual(before, after) {
+		t.Errorf("rules found %v, and with its sites %v", before, after)
+	}
+	if found, err := g.r.Index.Find(t.Context(), "acme", Parse("http.host:staging.example.com"), g.now); err != nil || len(found) != 1 {
+		t.Errorf("whoever asks for the site finds %v, %v", found, err)
 	}
 }

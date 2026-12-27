@@ -4,6 +4,7 @@
 // Offsets into text are in UTF-16 units, the way JavaScript counts.
 
 import type { PageChange } from "../parts/PageChange";
+import type { SiteChange } from "../parts/SiteChange";
 import type { NotWatched } from "./watching";
 import type { Contest } from "../parts/contest";
 import type { TextRange } from "../../../text/untrusted";
@@ -438,6 +439,10 @@ export interface ServiceHit {
 export interface Service {
   /** A reverse proxy passed on this answer. The software may run elsewhere. */
   passedOn?: boolean;
+  /** The name that a web server was asked by, if its address alone got no page. */
+  askedAs?: string;
+  /** What a web server has for each of its names. Only on the device's page, and not set if there's nothing. */
+  sites?: WebSite[];
   /** Unique within the device. */
   key: string;
   port: number;
@@ -484,6 +489,21 @@ export interface Technology {
   /** Such as JavaScript libraries. Not set if nobody knows. */
   kind?: string;
   logo?: string;
+}
+
+/** What a web server has for one name. */
+export interface WebSite {
+  name: string;
+  secure: boolean;
+  status: number;
+  /** Not set if it has none. Whoever made the page chose it. */
+  title?: string;
+  /** Not set if it doesn't redirect. */
+  leadsTo?: string;
+  certificateExpires?: Date;
+  certificateForAnother: boolean;
+  /** The other addresses that have it, and whose they are if they aren't this device's. */
+  alsoAt: { ip: string; device?: Named }[];
 }
 
 /** A number that a device keeps itself, and what it calls that. Without one, it only knows that there's some left. */
@@ -857,6 +877,7 @@ export type TimelineEntry = { at: Date } & (
   /** Its versions turned out to have these, they were found to be exploited, or have become likely to be. */
   | { kind: "vulnerable" | "exploited" | "likely_exploited"; worst: FoundVulnerability[]; total: number }
   | (PageChange & { before?: string })
+  | SiteChange
   | { kind: "moved" | "vlan_changed" | "new_on_port"; move: Move }
   /** Only on the page of the switch with the port. */
   | ({ kind: "switch_on_port" } & SwitchOnPort)

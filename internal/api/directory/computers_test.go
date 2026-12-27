@@ -793,6 +793,8 @@ func TestParseADWindowsRelease(t *testing.T) {
 		{"Windows 10 Pro", "10.0 (26100)", "Windows 11 24H2", true},
 		{"Windows 11 Enterprise", "10.0 (22631)", "Windows 11 23H2", true},
 		{"Windows 11 Pro", "10.0 (26200)", "Windows 11 25H2", true},
+		{"Windows 11 Enterprise", "10.0 (26300)", "Windows 11 26H2", true},
+		{"Windows 11 Enterprise", "10.0 (28000)", "Windows 11 26H1", true},
 		{"Windows 10 Enterprise LTSC", "10.0 (19044)", "Windows 10 21H2", true},
 		{"Windows 10 Pro", "10.0 (19045)", "Windows 10 22H2", true},
 		// Server vs Client disambiguation on shared build 26100 and 17763.

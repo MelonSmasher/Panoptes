@@ -24,7 +24,7 @@ const Phase = 7
 // projection goes up whenever Project starts to make something else out of the same device.
 // That rebuilds the index, because the documents in it are at their devices' versions
 // already, and can't be replaced one by one. A change to the mapping needs nothing here.
-const projection = 32
+const projection = 33
 
 // largest is as much as the index has room for in a number. With more in any of them, OpenSearch would refuse the whole document, and nobody
 // would find the device any more. TestNumbersFitIntoTheIndex has all of them.
@@ -320,6 +320,8 @@ type Service struct {
 	Hash    *int32   `json:"hash,omitempty"`
 	// PassedOn means that a reverse proxy relayed this answer, and that the software may run elsewhere: see proxies.Elsewhere.
 	PassedOn bool `json:"passed_on,omitempty"`
+	// AskedAs is the name that the page was asked by, if the address alone got none. It's only for display.
+	AskedAs string `json:"asked_as,omitempty"`
 	// Access is open if it answers without a login, and login if it doesn't.
 	Access string `json:"access,omitempty"`
 	App    *App   `json:"app,omitempty"`

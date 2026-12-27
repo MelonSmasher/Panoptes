@@ -24,6 +24,9 @@ func Parted(ctx context.Context, tx *inventory.Tx, org identity.OrgID, from, to 
 	if _, err := tx.Exec(ctx, inventory.OpenPorts(), org, from, to); err != nil {
 		return fmt.Errorf("results: moving services to device %s: %w", to, err)
 	}
+	if _, err := tx.Exec(ctx, inventory.Sites(), org, from, to); err != nil {
+		return fmt.Errorf("results: moving the sites of web servers to device %s: %w", to, err)
+	}
 	if _, err := tx.Exec(ctx, inventory.PastWentAlong("active_service_history", "true"), org, from, to, tx.ChangedSince()); err != nil {
 		return fmt.Errorf("results: moving the history of services to device %s: %w", to, err)
 	}

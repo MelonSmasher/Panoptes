@@ -186,6 +186,10 @@ message Target {
   // A worker looks none of them up. It only says one to a port of this address that answers nobody who doesn't name a site.
   // How many there are is up to the server. Workers from before there was this don't know the field.
   repeated string names = 7;
+  // Every name that a web server at this address may have a site for, those first that weren't asked the last time. A worker asks
+  // one web server of the address by each of them, once. Written like names, and unlike there, none is a guess for another. Workers
+  // from before there was this don't know the field.
+  repeated string sites = 8;
 }
 
 // Control is an address that no device answers at.

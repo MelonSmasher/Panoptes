@@ -121,7 +121,7 @@ func TestCases(t *testing.T) {
 		},
 		"a build that's a server's too": {
 			Evidence{Services: []Service{{Port: 445, OS: "Windows 10.0.26100"}}},
-			"general purpose?: -, -, -, windows 11 24H2 or Server 2025",
+			"general purpose?: -, -, -, windows 11 24H2, 11 25H2, 11 26H2 or Server 2025",
 		},
 		"a Mac that offers to log in": {
 			Evidence{Randomized: true, MDNS: []MDNS{{Service: "_companion-link._tcp"}, {Service: "_ssh._tcp"}}},
@@ -235,6 +235,8 @@ func TestWindowsBuilds(t *testing.T) {
 		25398: "Server 23H2",
 		26100: "11 24H2 or Server 2025",
 		26200: "11 25H2",
+		26300: "11 26H2",
+		28000: "11 26H1",
 	}
 	if len(releases) != len(windowsBuilds) {
 		t.Errorf("checked %d releases for %d builds", len(releases), len(windowsBuilds))
@@ -333,6 +335,42 @@ func TestWindowsInADirectory(t *testing.T) {
 			t.Errorf("build %d and %q: %s, %+v; want %s", tt.build, tt.system, got, f, tt.want)
 		}
 	}
+	// The device says the build that its own is on top of, and the directory has the right one.
+	for _, tt := range []struct {
+		says, build int
+		system      string
+		want        string
+	}{
+		{26100, 26200, "Windows 11 Enterprise", "+11 25H2"}, {26100, 26300, "Windows 11 Pro", "+11 26H2"}, {26100, 26100, "Windows 11 Pro", "+11 24H2"},
+		{26100, 26100, "Windows Server 2025 Standard", "+Server 2025 Standard"}, {22621, 22631, "Windows 11 Pro", "+11 23H2"}, {22621, 22621, "Windows 11 Pro", "+11 22H2"},
+		{19041, 19045, "Windows 10 Pro", "+10 22H2"},
+		{26100, 28000, "Windows 11 Pro", "11 24H2, 11 25H2, 11 26H2 or Server 2025"}, {22621, 26200, "Windows 11 Pro", "11 22H2 or 11 23H2"}, {26100, 22631, "Windows 11 Pro", "11 24H2, 11 25H2, 11 26H2 or Server 2025"},
+	} {
+		f := ownSystem(Evidence{
+			Services: []Service{{Port: 445, Protocol: "smb", OS: fmt.Sprintf("Windows 10.0.%d", tt.says), Origin: Origin{Clue: "smb", At: at}}},
+			Now:      at, Directory: &Directory{System: tt.system, Build: tt.build},
+		})
+		if f == nil || f.Value != "windows" || f.Probably {
+			t.Fatalf("%d and %d is %+v", tt.says, tt.build, f)
+		}
+		got := f.Version
+		if f.Clue == ClueDirectory && f.Rule == ByDirectory {
+			got = "+" + got
+		}
+		if got != tt.want {
+			t.Errorf("it says %d, and the directory %d: %s, want %s", tt.says, tt.build, got, tt.want)
+		}
+	}
+	// Over SNMP it says its own build, and that counts whichever of the two is newer.
+	for _, smb := range []time.Time{at.Add(-time.Hour), at, at.Add(time.Hour)} {
+		f := ownSystem(Evidence{
+			SNMP: SNMP{ObjectID: windowsWorkstation, Description: "Hardware: Intel64 - Software: Windows Version 6.3 (Build 26200 Multiprocessor Free)"}, PolledAt: at, Now: at.Add(2 * time.Hour),
+			Services: []Service{{Port: 445, Protocol: "smb", OS: "Windows 10.0.26100", Origin: Origin{Clue: "smb", At: smb}}},
+		})
+		if f == nil || f.Version != "11 25H2" {
+			t.Errorf("over SNMP and SMB at %s: %+v", smb, f)
+		}
+	}
 	// The directory lags behind, or it's only probably Windows.
 	for name, e := range map[string]Evidence{
 		"another build": {Services: []Service{{Port: 445, Protocol: "smb", OS: "Windows 10.0.17763"}}, Directory: &Directory{System: "Windows Server 2016 Standard", Build: 14393}},
@@ -353,7 +391,24 @@ func TestWindowsReleases(t *testing.T) {
 			t.Errorf("%s: %q, want %q", v, got, want)
 		}
 	}
-	if OneVersion("11 24H2 or Server 2025") != "" || OneVersion("11 23H2") != "11 23H2" {
+	// What it says before a login can be the build that its own is on top of.
+	for v, want := range map[string]string{
+		"10.0.26100": "11 24H2, 11 25H2, 11 26H2 or Server 2025", "10.0.22621": "11 22H2 or 11 23H2", "10.0.17763": "10 1809 or Server 2019", "10.0.20348": "Server 2022", "10.0.99999": "", "": "",
+		"10.0.19041": "10 2004, 10 20H2, 10 21H1, 10 21H2, 10 22H2, Server 2004 or Server 20H2", "10.0.18362": "10 1903, 10 1909, Server 1903 or Server 1909",
+	} {
+		if got := releaseByChallenge(v); got != want {
+			t.Errorf("before a login, %s: %q, want %q", v, got, want)
+		}
+	}
+	for _, tt := range []struct {
+		says, build int
+		want        bool
+	}{{26100, 26100, true}, {26100, 26200, true}, {26100, 26300, true}, {26100, 28000, false}, {26200, 26100, false}, {22621, 22631, true}, {22621, 26100, false}, {99999, 99999, true}} {
+		if got := CanHaveBuild(tt.says, tt.build); got != tt.want {
+			t.Errorf("one that says %d has %d: %t", tt.says, tt.build, got)
+		}
+	}
+	if OneVersion("11 24H2, 11 25H2, 11 26H2 or Server 2025") != "" || OneVersion("11 24H2 or Server 2025") != "" || OneVersion("11 23H2") != "11 23H2" {
 		t.Error("only one version is one version")
 	}
 }

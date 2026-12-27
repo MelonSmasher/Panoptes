@@ -58,6 +58,7 @@ func TestEventTypes(t *testing.T) {
 		123: "device.vlan_changed",
 		124: "device.new_on_port",
 		125: "service.page_changed",
+		214: "service.site_changed",
 		130: "eye.offline",
 		131: "eye.online",
 		132: "eye.unapproved",

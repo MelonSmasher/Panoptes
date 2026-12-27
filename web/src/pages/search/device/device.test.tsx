@@ -903,7 +903,7 @@ test("only the service behind a proxy gets the explanation", async () => {
 
 test("a page that only a name got says which", async () => {
   const device = await createSampleApi().device("dev_02");
-  const services = device.services.map((s) => (s.port === 443 ? { ...s, fields: [...s.fields, { filter: "http.host", value: "files.example.com" }] } : s));
+  const services = device.services.map((s) => (s.port === 443 ? { ...s, askedAs: "files.example.com", fields: [...s.fields, { filter: "http.host", value: "files.example.com" }] } : s));
   renderSearch(`${tank}/services`, { device: async () => ({ ...device, services }) });
   const name = await screen.findByRole("link", { name: "files.example.com" });
   expect(name.closest("td")?.textContent).toContain("over TLS, as files.example.com");

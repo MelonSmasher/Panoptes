@@ -599,12 +599,42 @@ message Service {
   bool passed_on = 19;
   // How many other devices have the same SSH host key. Addresses and parts of the same gear don't count.
   uint32 ssh_key_others = 20;
+  // The name that a web server was asked by, because its address alone got no page. Empty if there's none.
+  string asked_as = 21;
+  // What a web server has for each of its names. Names that only get what everybody gets are left out, and so is a site that
+  // another address of the device has too: see also_at. Only on the device's page.
+  repeated WebSite sites = 22;
   // Unset if there's none.
   Screenshot screenshot = 30;
   // The name of its software's logo, at /api/v1/logos/. Empty if there's none.
   string logo = 23;
   // What its web page is made with. Only on the device's page.
   repeated WebTechnology technologies = 24;
+}
+
+// WebSite is what a web server has for one name.
+message WebSite {
+  string name = 1;
+  bool secure = 2;
+  uint32 status = 3;
+  // Whoever makes the page chooses it, so it may only ever be shown as text. Empty if it has none.
+  string title = 4;
+  // Where it redirects to. Empty if it doesn't.
+  string leads_to = 5;
+  // Unset without a certificate.
+  google.protobuf.Timestamp certificate_expires_at = 6;
+  // The certificate isn't for this name.
+  bool certificate_for_another = 7;
+  google.protobuf.Timestamp first_seen_at = 8;
+  google.protobuf.Timestamp last_seen_at = 9;
+  // The other addresses that have it.
+  repeated Address also_at = 10;
+
+  message Address {
+    string ip = 1;
+    // Unset if it's an address of this device.
+    Named device = 2;
+  }
 }
 
 // Reading is a number that a device keeps itself. It's the device's own word.

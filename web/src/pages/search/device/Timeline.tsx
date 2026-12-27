@@ -1,5 +1,6 @@
 import { Before } from "../parts/Screenshot";
 import { PageChanged } from "../parts/PageChange";
+import { SiteChanged } from "../parts/SiteChange";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -275,6 +276,8 @@ function sentence(entry: TimelineEntry): ReactNode {
       return decided(entry);
     case "page_changed":
       return <PageChanged kind={entry.kind} ip={entry.ip} port={entry.port} from={entry.from} to={entry.to} passedOn={entry.passedOn} />;
+    case "site_changed":
+      return <SiteChanged {...entry} />;
     case "moved":
     case "vlan_changed":
     case "new_on_port":

@@ -2,6 +2,7 @@ package indexer
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,8 +20,8 @@ const maxHTML = 16 << 10
 
 // HTTP is the page at "/".
 type HTTP struct {
-	// Host is the name that the page was asked by, if the address alone got none.
-	Host        string   `json:"host,omitempty"`
+	// Host has the names of the server's sites, with the one first that the page was asked by, if the address alone got none.
+	Host        Names    `json:"host,omitempty"`
 	Status      uint32   `json:"status,omitempty"`
 	Title       string   `json:"title,omitempty"`
 	TitleHash   *int32   `json:"title_hash,omitempty"`
@@ -38,6 +39,27 @@ type HTTP struct {
 	Server    string   `json:"server,omitempty"`
 	Location  string   `json:"location,omitempty"`
 	Redirects []string `json:"redirects,omitempty"`
+}
+
+// Names are several, or one that isn't in a list: that's how the index had them until projection 30, and it's searched until there's a new one.
+type Names []string
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (n *Names) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '"' {
+		var one string
+		if err := json.Unmarshal(b, &one); err != nil {
+			return err
+		}
+		*n = Names{one}
+		return nil
+	}
+	var list []string
+	if err := json.Unmarshal(b, &list); err != nil {
+		return err
+	}
+	*n = list
+	return nil
 }
 
 // Favicon is a page's icon.
@@ -243,7 +265,18 @@ func (a *activeRow) describe(found []byte, expired, expiring bool, others int) {
 	a.HasSSL = &hasSSL
 	if h := s.GetHttp(); h != nil {
 		a.HTTP = page(h)
-		a.HTTP.Host = s.GetAskedAs()
+	} else if len(a.sites) > 0 {
+		a.HTTP = &HTTP{} // it has nothing for the address alone
+	}
+	if a.AskedAs = s.GetAskedAs(); a.HTTP != nil {
+		if a.AskedAs != "" {
+			a.HTTP.Host = Names{a.AskedAs}
+		}
+		for _, name := range a.sites {
+			if name != a.AskedAs {
+				a.HTTP.Host = append(a.HTTP.Host, name)
+			}
+		}
 	}
 	hasScreenshot := s.GetScreenshot() != nil
 	a.HasScreenshot = &hasScreenshot

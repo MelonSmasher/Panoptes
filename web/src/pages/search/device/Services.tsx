@@ -24,6 +24,7 @@ import { As, Software, Speaks, unknown } from "../parts/ServiceHead";
 import { Technologies } from "../parts/Technologies";
 import { isBad } from "../results/ServiceLine";
 import { Outdated, Untried } from "./Outdated";
+import { HowManySites, Sites } from "./Sites";
 
 interface Props {
   services: Service[];
@@ -199,6 +200,7 @@ function Open({ service: s, device, vulnerabilities, was, several, here, busy, t
               </Link>
             )}
             {isBare(s) && <span className="flag">Answers without a password</span>}
+            <HowManySites of={s.sites} />
             {page?.title ? <Untrusted text={page.title} /> : page?.location && <>Leads to <Untrusted text={page.location} /></>}
           </td>
           {several && <td className="mono">{s.ip && visible(s.ip)}</td>}
@@ -268,6 +270,7 @@ function Said({ service: s, device, busy, twice }: { service: Service; device: s
   const more = [...ids, ...tls.filter(({ filter }) => !inCertificate.has(filter)), ...fingerprints];
   return (
     <section className="service" aria-label={`Port ${s.port}, ${visible(s.protocol) || unknown(s)}`}>
+      <Sites service={s} />
       <div className="service__facts">
         {s.passedOn && <p><strong>Passed on by this proxy,</strong> so it may run on another machine.</p>}
         {busy && <p>It refused the last look.</p>}

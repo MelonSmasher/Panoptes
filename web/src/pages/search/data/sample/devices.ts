@@ -1,6 +1,6 @@
 // Made-up devices on made-up networks, using only the address ranges set aside for examples.
 
-import type { Binding, Device, Facts, Kind, Named, ProbableMaker, Report, Service, Status, TimelineEntry } from "../types";
+import type { Binding, Device, Facts, Kind, Named, ProbableMaker, Report, Service, Status, TimelineEntry, WebSite } from "../types";
 import { hypervisors } from "../../parts/virtual";
 import { isNew } from "./evaluate";
 import { dns, openssh, probed, rdp, redis, rtsp, smb, toTls, web, type Probed } from "./probed";
@@ -434,7 +434,21 @@ function build(plan: Blueprint, index: number, now: number): SampleDevice {
     const page = answers.find((s) => s.port === 443)!;
     page.passedOn = true;
     page.data += "\r\nVia: 1.1 Caddy";
-    page.fields.push({ filter: "http.host", value: `${label}.example.com` });
+    page.askedAs = `${label}.example.com`;
+    const site = (name: string, title: string | undefined, more: Partial<WebSite> = {}): WebSite => ({
+      name: `${name}.example.com`, secure: true, status: 200, title, certificateExpires: new Date(now + 61 * day), certificateForAnother: false, alsoAt: [], ...more,
+    });
+    page.sites = [
+      { ...site(label!, page.page?.title), alsoAt: [{ ip: v4 + 251 }] },
+      site("wiki", "Handbook, start page"),
+      site("files", "Sign in"),
+      site("tickets", undefined, { status: 302, leadsTo: "https://sso.example.com/login" }),
+      site("builds", undefined, { status: 502 }),
+      site("status", "All systems", { certificateExpires: new Date(now - 3 * day) }),
+      site("cameras", undefined, { status: 401 }),
+      site("old-intranet", "Intranet", { certificateForAnother: true }),
+    ];
+    page.fields.push(...page.sites.map(({ name }) => ({ filter: "http.host", value: name })));
   }
   const services = [...heard, ...answers];
 

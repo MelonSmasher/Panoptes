@@ -114,6 +114,9 @@ func (p *blockFakeProber) More(context.Context, netip.AddrPort, []enrichv1.Quest
 func (p *blockFakeProber) Named(context.Context, netip.AddrPort, string, bool) (*enrichv1.Service, error) {
 	return nil, dial.ErrSilent
 }
+func (p *blockFakeProber) Site(context.Context, netip.AddrPort, string, bool) (*enrichv1.Site, error) {
+	return nil, dial.ErrSilent
+}
 func (p *blockFakeProber) UDP(context.Context, netip.Addr, enrichv1.UdpProbe) (*enrichv1.Service, error) {
 	return nil, dial.ErrSilent
 }

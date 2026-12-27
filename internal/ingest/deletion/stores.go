@@ -254,6 +254,7 @@ var Stores = append([]Store{
 	goes("screen_looks", "what came of looking at its screen", device("device_id"), "device_id", "ip"),
 	goes("own_ports", "the ports that people said are its own", device("device_id"), "device_id"),
 	goes("web_pages", "what its web pages were", device("device_id"), "device_id", "ip", "page", "other", "before"),
+	goes("web_sites", "the sites of its web servers", device("device_id"), "device_id", "ip", "name", "title", "leads_to"),
 	goes("port_questions", "what its silent ports were asked, and when", device("device_id"), "device_id"),
 	goes("questions_asked", "what it was asked, and when", device("device_id"), "device_id"),
 	goes("enrichment_schedule", "when it's scanned", device("device_id"), "device_id", "refusals", "withheld_ip"),

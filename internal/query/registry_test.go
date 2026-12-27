@@ -350,3 +350,17 @@ func TestClosest(t *testing.T) {
 		}
 	}
 }
+
+// That words look among the names of sites as well makes no query longer, and none too complex.
+func TestSitesAreOneMorePlace(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"wiki", "-wiki", "front desk hp printer room", "port:22 front desk hp", "port:22 -wiki"} {
+		without, with := Parse(text, Options{Phase: lastPhase, WindowDays: 30}), Parse(text, Options{Phase: lastPhase, WindowDays: 30, Sites: true})
+		if with.Err() != nil || !with.Sites || with.Normalized != without.Normalized || len(with.Alternatives) != len(without.Alternatives) {
+			t.Errorf("%s is %q in %d ways, %v, and without %q in %d", text, with.Normalized, len(with.Alternatives), with.Err(), without.Normalized, len(without.Alternatives))
+		}
+		if ParseStored(with.Normalized, lastPhase).Sites {
+			t.Errorf("%s has sites once it's stored", text)
+		}
+	}
+}

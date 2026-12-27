@@ -139,6 +139,9 @@ func (s *Server) device(ctx context.Context, orgID, id string) (*apiv1.Device, e
 		one.Logo, one.Technologies = s.cfg.Logos.named(sv.Product), s.cfg.Logos.technologies(sv)
 		d.Services = append(d.Services, one)
 	}
+	if err := s.addSites(ctx, orgID, d, doc.Services); err != nil {
+		return nil, err
+	}
 
 	eyes, err := s.eyes(ctx, orgID)
 	if err != nil {

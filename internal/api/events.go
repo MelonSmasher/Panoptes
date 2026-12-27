@@ -41,7 +41,7 @@ var eventTypes = []string{
 	"device.new", "device.returned", "device.stale", "device.ip_changed", "device.ip_conflict", "device.hostname_changed", "device.classified", whoseChanged,
 	"device.moved", "device.vlan_changed", "device.new_on_port",
 	"dhcp.rogue_server", "gateway.new", guessing, "dhcp.network_full", "dhcp.network_freed", "service.opened", "service.closed", "service.uncommon", "service.database_open", "service.cert_changed",
-	"service.cert_expiring", "service.hostkey_changed", "service.page_changed", "vuln.new", "vuln.kev", "vuln.named", "vuln.epss", "rule.matched", "rule.failing", "rule.works_again", "device.conflict", "device.updated", "device.merged", "device.retired",
+	"service.cert_expiring", "service.hostkey_changed", "service.page_changed", "service.site_changed", "vuln.new", "vuln.kev", "vuln.named", "vuln.epss", "rule.matched", "rule.failing", "rule.works_again", "device.conflict", "device.updated", "device.merged", "device.retired",
 	"eye.offline", "eye.online", "eye.unapproved", "eye.copied", "eye.overrun", "eye.last_watch", "eye.disagreement", "switch.claims_host", "switch.unread", "switch.read_again", "switch.on_port", "gear.question", "switch.port_errors", "switch.power_short", "switch.power_refused", "device.single_unread", "device.single_read_again", "bus.filling", "bus.set_aside", "disk.filling", "disk.freed", "search.unreliable", "search.reliable", "deletion.announced", "deletion.done",
 	"bus.suspended", "bus.unguarded", "bus.guarded", "worker.unguarded", "worker.guarded",
 	"worker.shut_out", "range.rounds_stopped", "device.rounds_off",
@@ -606,6 +606,8 @@ func (l *eventLog) describe(e *apiv1.Event, ev *eventsv1.Event) {
 			e.Detail = &apiv1.Event_NewOnPort{NewOnPort: w.NewOnPort}
 		case *apiv1.TimelineEntry_PageChanged_:
 			e.Detail = &apiv1.Event_PageChanged{PageChanged: w.PageChanged}
+		case *apiv1.TimelineEntry_SiteChanged_:
+			e.Detail = &apiv1.Event_SiteChanged{SiteChanged: w.SiteChanged}
 		case *apiv1.TimelineEntry_SwitchOnPort_:
 			e.Detail = &apiv1.Event_SwitchOnPort{SwitchOnPort: w.SwitchOnPort}
 		}
