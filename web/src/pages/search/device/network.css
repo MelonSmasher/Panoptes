@@ -207,6 +207,11 @@
   scroll-margin-bottom: var(--space-3);
 }
 
+/* When it was seen there is short, and with what each device is, there's little room. */
+.faceplate__details .table td:last-child {
+  white-space: nowrap;
+}
+
 .faceplate__details .pulled__bar {
   margin-inline: calc(-1 * var(--space-6));
   padding-inline: var(--space-6);

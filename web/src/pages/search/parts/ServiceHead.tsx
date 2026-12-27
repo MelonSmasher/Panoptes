@@ -1,4 +1,5 @@
 import type { Service } from "../data/types";
+import { Logo } from "./Logo";
 import { Pivot } from "./Pivot";
 import { protocolName, usuallyAt } from "./protocols";
 
@@ -45,10 +46,11 @@ export function As({ service }: { service: Service }) {
 }
 
 /** The software behind a service, and its version. */
-export function Software({ service: { product, version } }: { service: Service }) {
+export function Software({ service: { product, version, logo } }: { service: Service }) {
   if (!product && !version) return null;
   return (
     <span className="service-head__software">
+      <Logo of={{ logo }} boxed />
       {product && <Pivot filter="product" value={product} />} {version && <Pivot filter="version" value={version} />}
     </span>
   );

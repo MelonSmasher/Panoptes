@@ -643,6 +643,19 @@ message Neighbor {
   }
 }
 
+// Brief is what a list says about a device beside its name. What nobody knows is empty.
+message Brief {
+  // As in Hit.type.
+  string type = 1;
+  // Who made it, or else who its MAC address belongs to.
+  string maker = 2;
+  // Something speaks for that maker, and it isn't sure.
+  bool maker_probable = 3;
+  // The account of whoever has it or mainly uses it, and their full name if a directory has said it. Only for administrators.
+  string person = 4;
+  string person_full_name = 5;
+}
+
 message ListConnectedRequest {
   string device_id = 1;
 }
@@ -692,6 +705,8 @@ message ListConnectedResponse {
     // The same from other devices' sign-ins, and from access points, see Device.Location.
     repeated string learned_wifi_names = 12;
     repeated string taught_wifi_names = 13;
+    // Unset if nobody knows any of it.
+    Brief about = 14;
   }
 }
 
@@ -909,6 +924,8 @@ message GetSwitchResponse {
     google.protobuf.Timestamp last_seen_at = 5;
     // It isn't plugged in there, as in PortRef.
     bool somewhere_behind = 6;
+    // Unset if nobody knows any of it.
+    Brief about = 7;
   }
 }
 

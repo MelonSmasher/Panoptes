@@ -135,7 +135,9 @@ func (s *Server) device(ctx context.Context, orgID, id string) (*apiv1.Device, e
 		}
 	}
 	for _, sv := range doc.Services {
-		d.Services = append(d.Services, service(sv))
+		one := service(sv)
+		one.Logo, one.Technologies = s.cfg.Logos.named(sv.Product), s.cfg.Logos.technologies(sv)
+		d.Services = append(d.Services, one)
 	}
 
 	eyes, err := s.eyes(ctx, orgID)

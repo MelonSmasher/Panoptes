@@ -37,6 +37,8 @@ import (
 const (
 	// tendEvery is how often somebody looks what has come of the tries, and what's new.
 	tendEvery = 30 * time.Second
+	// eyeAsks is how often an eye sends a login to something that doesn't answer. After that, it leaves it alone until it's told of another try.
+	eyeAsks = 3
 	// answerWithin is how long an eye has to get an answer, with its own three tries, and lookWithin how long after the
 	// first answer it's waited for the rest.
 	answerWithin, lookWithin = 20 * time.Minute, 30 * time.Minute
@@ -437,7 +439,10 @@ func (t *tender) end(ctx context.Context) error {
 			return err
 		}
 	}
-	rows, _ := t.tx.Query(ctx, `SELECT try_id, eye_id FROM gear_tries WHERE org_id = $1 AND state = 'trying' AND answered_at IS NULL AND made_at < $2`, t.org, t.at.Add(-answerWithin))
+	// Once the eye has said of each of its questions that there was no answer, none is on its way any more. That takes a few minutes. If that doesn't
+	// arrive, nobody knows, and it's waited for longer.
+	rows, _ := t.tx.Query(ctx, `SELECT g.try_id, g.eye_id FROM gear_tries g WHERE g.org_id = $1 AND g.state = 'trying' AND g.answered_at IS NULL AND (g.made_at < $2
+		OR (SELECT count(*) FROM collection_runs r WHERE r.org_id = $1 AND r.target_kind = 'device' AND r.target = g.try_id AND r.method = 'snmp_system' AND r.eye_id = g.eye_id AND NOT r.complete AND r.errors -> 0 ->> 'code' = 'timeout') >= $3)`, t.org, t.at.Add(-answerWithin), eyeAsks)
 	type silent struct{ ID, Eye string }
 	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[silent])
 	if err != nil {
@@ -1347,6 +1352,9 @@ func (t *tender) move(ctx context.Context, a answeredTry, k *knownGear) error {
 		return err
 	}
 	if k.At != a.At || k.Space != a.Space {
+		if err := movedFrom(ctx, t.tx, t.org, k.ID, k.Space, k.At); err != nil {
+			return err
+		}
 		// Whatever comes to its old address, and what were other addresses of it, is something to look at again.
 		if err := t.exec(ctx, "forgetting where a device was", `DELETE FROM gear_tries WHERE org_id = $1 AND looks_like = $2 AND state IN ('done', 'joined')`, k.ID); err != nil {
 			return err

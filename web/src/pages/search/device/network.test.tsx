@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { fakeAuth } from "../../../test/render";
 import { createSampleApi } from "../data/sample";
-import type { Behind, Connected, ConnectedDevice, Location, OwnWifi, SwitchPort } from "../data/network";
+import type { Attached, Behind, Connected, ConnectedDevice, Location, OwnWifi, SwitchPort } from "../data/network";
 import type { TimelineEntry } from "../data/types";
 import { renderSearch } from "../testing";
 import { groups } from "./Faceplate";
@@ -405,6 +405,27 @@ describe("a switch", () => {
     expect(table.querySelector("i")).toBeNull();
   });
 
+  test("an open port says what each of its devices is and whose", async () => {
+    const user = userEvent.setup();
+    const front = await createSampleApi().switchPorts("dev_sw_office");
+    const on = (id: string, mac: string, about?: Attached["about"]) => ({ device: { id, name: id }, about, mac, vlan: 10, current: true, lastSeen: new Date() });
+    const ports = [
+      port("Gi1", { attached: [on("ap", "00:00:5e:00:53:01", { type: "WAP", maker: "Northgate", person: "" }), on("ws", "00:00:5e:00:53:02", { type: "computer", maker: "", person: "EXAMPLE\\lee" })], attachedCount: 2 }),
+      port("Gi2", { attached: [on("box", "00:00:5e:00:53:03")], attachedCount: 1 }),
+    ];
+    renderSearch("/device/dev_sw_office/network", { switchPorts: async () => ({ ...front, ports }) });
+    const table = async (name: string) => {
+      await user.click(await screen.findByRole("button", { name: new RegExp(`^${name}, up`) }));
+      return within(screen.getByRole("table", { name: `What's on ${name}` })).getAllByRole("row").map((r) => [...r.children].slice(0, -1).map((c) => c.textContent));
+    };
+    expect(await table("Gi1")).toEqual([
+      ["Device", "What it is", "Person", "MAC address", "VLAN"],
+      ["ap", "Access point, Northgate", "", "00:00:5e:00:53:01", "10"],
+      ["ws", "Computer", "EXAMPLE\\lee", "00:00:5e:00:53:02", "10"],
+    ]);
+    expect((await table("Gi2"))[0]).toEqual(["Device", "MAC address", "VLAN"]);
+  });
+
   test("says of each port who's there, who was, or where it leads", async () => {
     const front = await createSampleApi().switchPorts("dev_sw_office");
     const on = (id: string, mac: string, more = {}) => ({ device: { id, name: id }, mac, current: true, lastSeen: new Date(Date.now() - 3 * 86_400_000), ...more });
@@ -633,6 +654,43 @@ describe("an access point", () => {
     const lately = screen.getByRole("table", { name: "Connected through it in the last 7 days" });
     expect(within(lately).getAllByRole("row").slice(1).map((r) => r.lastChild!.textContent)).toEqual(["Through ap-east", "On 0/7 of sw-1", "On no port that anybody reads"]);
     expect(screen.queryByText(/aren't listed/)).toBeNull();
+  });
+
+  test("says what each of them is and whose, if that's known of any", async () => {
+    const evil = "Evil\u202egnp";
+    await show("/network", {
+      now: [
+        one("phone", { about: { type: "phone", maker: "Meridian", person: "EXAMPLE\\sam", personFullName: "Sam Rivers" } }),
+        one("laptop", { mac: "02:00:5e:00:53:02", about: { type: "", maker: evil, makerProbable: true, person: "" } }),
+        one("", { mac: "02:00:5e:00:53:03", device: { id: "", name: "" } }),
+      ], nowCount: 3,
+      lately: [one("tablet", { mac: "02:00:5e:00:53:04", about: { type: "", maker: "", person: "" } })], latelyCount: 1,
+    });
+    const now = await screen.findByRole("table", { name: "Connected through it now" });
+    expect(within(now).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Device", "What it is", "Person", "MAC address", "Since"]);
+    const rows = within(now).getAllByRole("row").slice(1).map((r) => [...r.children].slice(0, 3).map((c) => c.textContent));
+    expect(rows).toEqual([["phone", "Mobile phone, Meridian", "Sam Rivers"], ["laptop", "Probably Evil\\u202egnp", ""], ["Not in the inventory yet", "", ""]]);
+    const sam = within(now).getByRole("link", { name: "Sam Rivers" });
+    expect([sam.getAttribute("href"), sam.title]).toEqual(["/person?name=EXAMPLE%5Csam", "EXAMPLE\\sam"]);
+    // Nobody knows anything of the other one, so there's no column for that.
+    const lately = screen.getByRole("table", { name: "Connected through it in the last 7 days" });
+    expect(within(lately).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Device", "MAC address", "Last there", "Now"]);
+  });
+
+  test("says the VLAN once if all of them are in the same one", async () => {
+    const guests = [one("phone"), one("tablet", { mac: "02:00:5e:00:53:02" })];
+    await show("/network", { now: guests, nowCount: 2 });
+    const now = (await screen.findByRole("heading", { name: "2 devices connected through it" })).closest("section")!;
+    expect(within(now).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Device", "MAC address", "Since"]);
+    expect(now.textContent).toContain("All in VLAN 50 guests.");
+    expect(within(now).getByRole("link", { name: "50" }).getAttribute("href")).toBe("/?q=vlan%3A50");
+    cleanup();
+
+    // Nobody knows that of those that aren't listed.
+    await show("/network", { now: guests, nowCount: 700 });
+    const some = (await screen.findByRole("heading", { name: "700 devices connected through it" })).closest("section")!;
+    expect(within(some).getAllByRole("columnheader").map((th) => th.textContent)).toContain("VLAN");
+    expect(some.textContent).not.toContain("All in VLAN");
   });
 
   test("says how many aren't listed, and finds them", async () => {

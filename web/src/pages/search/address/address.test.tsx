@@ -21,21 +21,27 @@ const all = [nas, tablet, phone];
 const saying = (then: Partial<Holders>) => vi.fn((_ip: string, which?: { at?: Date; cursor?: string }) => Promise.resolve(which?.at ? { holders: [], ...then } : { holders: all }));
 const link = (when: Date) => `/address/192.0.2.7?at=${encodeURIComponent(when.toISOString())}`;
 const everybody = () => screen.findByRole("region", { name: "Everybody who had it" });
+/** What each line of the table says, cell by cell. */
+const rowsOf = (section: HTMLElement) => within(section).getAllByRole("row").slice(1).map((r) => [...r.children].map((c) => c.textContent!.replaceAll("\u202f", " ")));
+/** The lines with a plate: whoever had it at the time that was asked for. */
+const marked = (section: HTMLElement) => within(section).getAllByRole("row").filter((r) => r.getAttribute("aria-current")).map((r) => [r.children[0]!.textContent, r.children[1]!.textContent]);
+/** What's said about a doubt, above the table. */
 const answer = async () => {
-  const section = await screen.findByRole("region", { name: "Who had it at a certain time?" });
-  await waitFor(() => expect(section.querySelector(".held__answer")).not.toBeNull());
+  await screen.findByText(/^On .* at .*/, { selector: "time" });
+  const section = document.querySelector<HTMLElement>(".held__then")!;
   return { who: [...section.querySelectorAll(".held__answer")].map((p) => p.textContent), why: [...section.querySelectorAll(".held__why li")].map((li) => li.textContent!.trim()), all: section.textContent! };
 };
 
 test("everybody who had an address, the newest first, and why it was over", async () => {
   renderSearch("/address/192.0.2.7", { holders: saying({}) });
   await screen.findByRole("heading", { level: 1, name: "192.0.2.7" });
-  const rows = within(await everybody()).getAllByRole("listitem").map((li) => li.textContent);
-  expect(document.querySelector(".device__now")!.textContent).toMatch(/^It's the address of nas\s*Last seen with it/);
-  expect(rows).toHaveLength(3);
-  expect(rows[0]).toMatch(/^nas ?Has it since November 20.*last seen/);
-  expect(rows[1]).toMatch(/tablet ?Had it from November 10.* to November 15.*, then nobody answered there any more ?00:00:5e:00:53:07/);
-  expect(rows[2]).toMatch(/then another device had it, hidden by now/);
+  const rows = rowsOf(await everybody());
+  expect(document.querySelector(".device__now")!.textContent).toBe(""); // the table says who has it
+  expect(rows).toEqual([
+    ["nas", "November 20 at 12:00 PM", "Now, seen just now", "", ""],
+    ["tablet", "November 10 at 12:00 PM", "November 15 at 12:00 PM", "Nobody answered", "00:00:5e:00:53:07"],
+    [expect.stringMatching(/phone hidden$/), "November 1 at 12:00 PM", "November 9 at 12:00 PM", "Another device", ""],
+  ]);
   expect(document.body.textContent).not.toContain("\u202e");
   expect(screen.getAllByRole("link", { name: "nas" })[0]!.getAttribute("href")).toBe("/device/dev-nas");
 });
@@ -43,10 +49,9 @@ test("everybody who had an address, the newest first, and why it was over", asyn
 test("if only a router still says so, it says when anybody else saw the device", async () => {
   const quiet = { ...nas!, remembered: at(21, 14, 18) };
   renderSearch("/address/192.0.2.7", { holders: vi.fn(() => Promise.resolve({ holders: [quiet] })) });
-  const rows = within(await everybody()).getAllByRole("listitem").map((li) => li.textContent);
-  expect(document.querySelector(".device__now")!.textContent).toMatch(/^It's the address of nas\s*Only the router still says so\. Nobody has seen the device itself since November 21/);
-  expect(document.querySelector(".device__now")!.textContent).not.toMatch(/Last seen with it/);
-  expect(rows[0]).not.toMatch(/just now|seconds/);
+  const section = await everybody();
+  expect(rowsOf(section)[0]![2]).toMatch(/^Now, says only the router, seen \d+ \w+ ago$/);
+  expect(within(section).getByTitle(/^Nobody has seen the device itself since November 21/)).toBeTruthy();
 });
 
 test("a line from a log is enough, and the link can be passed on", async () => {
@@ -58,14 +63,15 @@ test("a line from a log is enough, and the link can be passed on", async () => {
   await user.click(screen.getByRole("button", { name: "Find out" }));
   const { who, why, all } = await answer();
   expect(holders).toHaveBeenLastCalledWith("192.0.2.7", { at: at(12) }, expect.anything());
-  expect(who).toEqual(["tablet"]);
-  expect(why).toEqual(["It was seen with the address 2 minutes before, and again 3 minutes after."]);
+  // It's sure, so the table says it all. Whoever can't see the plate hears it.
+  expect([who, why]).toEqual([[], []]);
+  expect(all).toContain("tablet had it.");
   expect(all).toContain("On November 12, 2026"); // whoever misread the time zone sees it
   expect(all).toContain("UTC");
   expect(app.location()).toContain("192.0.2.7");
   expect(screen.getByLabelText("The time, or a line from a log")).toHaveProperty("value", forField(at(12), false));
-  const current = within(await everybody()).getAllByRole("listitem").filter((li) => li.getAttribute("aria-current"));
-  expect(current.map((li) => li.textContent)).toEqual([expect.stringContaining("tablet")]);
+  expect(marked(await everybody())).toEqual([["tablet", "Seen 2 minutes before, 3 minutes after"]]);
+  expect(rowsOf(await everybody()).map(([name]) => name)).toEqual(["tablet", "nas", expect.stringContaining("phone")]);
 });
 
 test("a time without a zone can be in UTC", async () => {
@@ -98,6 +104,7 @@ test("what speaks against it is said: who else used it, and when nobody was look
     expect.stringMatching(/^printer used the address too, from November 12 at 11:00.AM to 1:00.PM\.$/),
     expect.stringMatching(/^No eye was looking at this address from November 12 at 9:00.AM to 2:00.PM: eye-lab was offline, or lost what it saw\.$/),
   ]);
+  expect(marked(await everybody())).toEqual([["tablet", "Seen 3 hours before, 2 hours after"], ["printer", "Used it too"]]);
 });
 
 test("after it was last seen, the next one could have been there already", async () => {
@@ -109,6 +116,7 @@ test("after it was last seen, the next one could have been there already", async
     "nas was first seen with it 3 days after.",
     "Whether an eye was looking then is only kept for three months.",
   ]);
+  expect(marked(await everybody())).toEqual([["tablet", "Probably, seen 2 days before"]]);
 });
 
 test("if nobody was seen with it, nobody knows, and it says who had it before and after", async () => {
@@ -122,8 +130,10 @@ test("the same address in two networks is two answers", async () => {
   const lab = { id: "lab", name: "Lab" };
   renderSearch(link(at(12)), { holders: saying({ holders: [{ ...tablet, certain: true }, had("printer", at(1), undefined, { space: lab })] }) });
   const { who, all } = await answer();
-  expect(who).toEqual(["tablet", "Probably printer"]);
-  expect(all).toMatch(/LAN.*tablet.*Lab.*printer/s);
+  // Only the doubtful one takes more than its line.
+  expect(who).toEqual(["Probably printer"]);
+  expect(all).toMatch(/tablet had it\..*Lab.*printer/s);
+  expect(rowsOf(await everybody()).slice(0, 2).map((r) => r.slice(0, 3))).toEqual([["tablet", expect.any(String), "LAN"], ["printer", expect.any(String), "Lab"]]);
 });
 
 test("an address that nobody ever had, and a link with a time that isn't one", async () => {
@@ -142,7 +152,7 @@ test("older ones come when they're asked for", async () => {
   const pages = (_ip: string, which?: { cursor?: string }) => Promise.resolve(which?.cursor ? { holders: all.slice(1) } : { holders: all.slice(0, 1), next: "1" });
   renderSearch("/address/192.0.2.7", { holders: pages });
   await user.click(await screen.findByRole("button", { name: "Show who had it before that" }));
-  await waitFor(async () => expect(within(await everybody()).getAllByRole("listitem")).toHaveLength(3));
+  await waitFor(async () => expect(within(await everybody()).getAllByRole("rowheader")).toHaveLength(3));
   expect(screen.queryByRole("button", { name: "Show who had it before that" })).toBeNull();
 });
 
@@ -151,7 +161,7 @@ test("a device's page says since when it has its address, and leads to who had i
   renderSearch("/device/dev_15");
   await user.click(await screen.findByRole("link", { name: /^since .*, who else had 192\.0\.2\.101$/ }));
   await screen.findByRole("heading", { level: 1, name: "192.0.2.101" });
-  expect(within(await everybody()).getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringMatching(/^ws-birch/), expect.stringMatching(/^old-laptop-1/), expect.stringMatching(/^old-laptop-2/)]);
+  expect(within(await everybody()).getAllByRole("rowheader").map((th) => th.textContent)).toEqual([expect.stringMatching(/^ws-birch/), expect.stringMatching(/^old-laptop-1/), expect.stringMatching(/^old-laptop-2/)]);
 });
 
 test("a search for an address leads to the device that has it, and says why", async () => {
@@ -232,18 +242,34 @@ test("if several use it now, the page names both with their dates, and none of t
   const minutes = (n: number) => new Date(Date.now() - n * 60_000);
   const [bench, spare] = [had("bench", at(20), undefined, { contested: true, lastSeen: minutes(2) }), had("spare", at(22), undefined, { contested: true, lastSeen: minutes(41) })];
   renderSearch("/address/192.0.2.7", { holders: async () => ({ holders: [bench, tablet], alsoUsing: [spare] }) });
-  const rows = within(await everybody()).getAllByRole("listitem").map((li) => li.textContent);
-  const now = document.querySelector(".device__now")!.textContent;
-  expect(now).toMatch(/^In use by more than one device ?bench, last seen with it 2 minutes ago ?spare, last seen with it 41 minutes ago$/);
-  expect(now).not.toContain("the address of");
-  expect(rows[0]).toMatch(/^spare ?Uses it too, since November 22.*, last seen 41 minutes ago/);
-  expect(rows).toHaveLength(3);
+  const rows = rowsOf(await everybody());
+  expect(document.querySelector(".device__now")!.textContent).toBe("In use by more than one device");
+  expect(rows.map((r) => r.slice(0, 3))).toEqual([
+    ["spareUsed twice", "November 22 at 12:00 PM", "Now, seen 41 minutes ago"],
+    ["benchUsed twice", "November 20 at 12:00 PM", "Now, seen 2 minutes ago"],
+    ["tablet", "November 10 at 12:00 PM", "November 15 at 12:00 PM"],
+  ]);
 });
 
 test("if nobody can name the other one, it says that", async () => {
   renderSearch("/address/192.0.2.7", { holders: async () => ({ holders: [had("bench", at(20), undefined, { contested: true })], alsoUsing: [] }) });
   await everybody();
-  expect(document.querySelector(".device__now")!.textContent).toMatch(/^In use by more than one device ?bench, .*Panoptes can't name the other one\.$/);
+  expect(document.querySelector(".device__now")!.textContent).toBe("In use by more than one device, one of them unknown");
+});
+
+test("an address that's in use in many networks says in how many, and only a few doubts at once", async () => {
+  const user = userEvent.setup();
+  const spaces = Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, name: `Branch ${i}` }));
+  const has = spaces.map((space, i) => had(`pc-${i}`, at(1), undefined, { space, certain: i < 4, seenBefore: at(12, 11, 58), seenAfter: at(12, 12, 3) }));
+  // Where nobody had it then, there's nothing to say as long as somebody had it elsewhere.
+  const others = [had("gone", at(1), at(5), { space: { id: "s9", name: "Branch 9" } })];
+  renderSearch(link(at(12)), { holders: async (_ip: string, which?: { at?: Date }) => (which?.at ? { holders: has, others } : { holders: [...has, ...others] }) });
+  const { who } = await answer();
+  expect(document.querySelector(".device__now")!.textContent).toBe("In use in 9 address spaces");
+  expect(who).toEqual(["Probably pc-4", "Probably pc-5", "Probably pc-6"]);
+  expect(marked(await everybody())).toHaveLength(9);
+  await user.click(screen.getByRole("button", { name: "Show 2 more doubtful answers" }));
+  expect((await answer()).who).toHaveLength(5);
 });
 
 test("nobody can know that nobody has it, only that nobody is known to", async () => {

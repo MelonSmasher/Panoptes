@@ -149,6 +149,7 @@ PANOPTES_LOGOS_DIR='/srv/panoptes-logos'
 |---|---|
 | what a device runs | `macos.png`, `debian.png`, `esxi.png` and so on, as in [systems.go](../internal/classify/systems.go) |
 | who made it | the name under "Made by" on its page, such as `ubiquiti.png` or `raspberry-pi.png` |
+| software and web technologies | the name on the device's page, such as `openssh.png`, `jquery.png` or `asp-net.png` |
 
 The first command is for a new path, and the second for new files:
 

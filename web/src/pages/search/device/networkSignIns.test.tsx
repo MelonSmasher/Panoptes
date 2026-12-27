@@ -11,10 +11,10 @@ test("the refused name stays separate from the people who signed in", async () =
   const user = userEvent.setup();
   renderSearch("/device/dev_02");
   const block = await screen.findByRole("region", { name: "Whose it is" });
-  expect(block.textContent).toContain("EXAMPLE\\sam, today, and on 8 of the last 90 days");
-  expect(block.textContent).toContain("Calls itself PC-042, but the server refused that");
-  expect(block.textContent).toMatch(/Sign-ins from .+ to .+ may be missing\./);
-  await user.click(within(block).getByText("Who else signed in (1)"));
+  expect(block.textContent).toContain("Main userEXAMPLE\\sam, today, on 8 of the last 90 days");
+  expect(block.textContent).toContain("Calls itselfPC-042, which the server refused");
+  expect(block.textContent).toMatch(/Possible gaps.*Sign-ins from .+ to /);
+  await user.click(within(block).getByText("Show it"));
   expect(within(block).getByRole("listitem").textContent).toContain("EXAMPLE\\lee");
 });
 test("what's wrong comes right after the name, then what it is, and the overview has the same order for every device", async () => {

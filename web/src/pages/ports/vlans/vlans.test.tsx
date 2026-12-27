@@ -38,7 +38,7 @@ const heading = (name: RegExp | string) => screen.findByRole("heading", { level:
 const lines = () => within(screen.getByRole("table", { name: "VLANs" })).getAllByRole("row").slice(1).map((row) => [...row.children].map((c) => c.textContent));
 
 test("every VLAN has its names, who's in it, and on how many ports and switches it is", async () => {
-  renderVlans("/ports/vlans", only(some));
+  renderVlans("/ports/vlans?who=all", only(some));
   await heading("5 VLANs");
   expect(lines()).toEqual([
     ["10", "staff", "1,200 devices", "40 ports untagged", "3 switches"],
@@ -52,9 +52,11 @@ test("every VLAN has its names, who's in it, and on how many ports and switches 
   expect(screen.getByRole("link", { name: "13 ports with VLAN 30" }).getAttribute("href")).toBe("/ports?vlan=30");
 });
 
-test("those that nobody is in are one click away", async () => {
+test("starts with those that somebody is in, and the others are one click away", async () => {
   const user = userEvent.setup();
   const { location } = renderVlans("/ports/vlans", only(some));
+  await heading("3 VLANs with somebody there");
+  expect(lines().map(([id]) => id)).toEqual(["10", "30", "77"]);
   await user.click(await screen.findByRole("button", { name: "2 with nobody there" }));
   await heading("2 VLANs with nobody there");
   expect(location()).toBe("/ports/vlans?who=nobody");
@@ -67,6 +69,7 @@ test("those that nobody is in are one click away", async () => {
   expect(screen.getByRole("button", { name: "3 with somebody there" })).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "2 with nobody there" }));
   await heading("5 VLANs");
+  expect(location()).toBe("/ports/vlans?who=all");
 });
 
 test("finds one by the start of its number, or by any of its names", async () => {
@@ -118,11 +121,11 @@ test("each name has its own network beside it, and is found by an address in tha
 
 test("a site has its own, and its ports are those of the site", async () => {
   const user = userEvent.setup();
-  const { location } = renderVlans("/ports/vlans");
+  const { location } = renderVlans("/ports/vlans?who=all");
   await heading("4 VLANs");
   await user.selectOptions(await screen.findByLabelText("Site"), "Warehouse");
   await heading("4 VLANs at Warehouse");
-  expect(location()).toBe("/ports/vlans?site=site_warehouse");
+  expect(location()).toBe("/ports/vlans?who=all&site=site_warehouse");
   await user.click(screen.getByRole("link", { name: /ports with VLAN 30$/ }));
   // As many as were promised, on the other page.
   const total = (await createSamplePorts().ports({ siteId: "site_warehouse", vlan: 30 }, {})).total;
@@ -133,7 +136,7 @@ test("another site has no number until its own is there", async () => {
   const user = userEvent.setup();
   let answer = () => {};
   const slow = new Promise<void>((done) => (answer = done));
-  renderVlans("/ports/vlans", { vlans: async (site) => (site ? slow.then(() => [some[0]!]) : some) });
+  renderVlans("/ports/vlans?who=all", { vlans: async (site) => (site ? slow.then(() => [some[0]!]) : some) });
   await heading("5 VLANs");
   await user.selectOptions(await screen.findByLabelText("Site"), "Warehouse");
   await heading("VLANs at Warehouse");
@@ -149,7 +152,7 @@ test("the numbers of ports are those of the list, in the sample as on the server
 
 test("the two lists lead to each other", async () => {
   const user = userEvent.setup();
-  const { location } = renderVlans("/ports/vlans");
+  const { location } = renderVlans("/ports/vlans?who=all");
   await heading("4 VLANs");
   const tabs = within(screen.getByRole("navigation", { name: "All switches" }));
   expect(tabs.getByRole("link", { name: "VLANs" }).getAttribute("aria-current")).toBe("page");

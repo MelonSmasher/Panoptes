@@ -43,12 +43,30 @@
     white-space: normal;
   }
 
+  .onnet .table tr {
+    display: block;
+  }
+
   .onnet .table tbody :is(th, .onnet__to) {
     display: inline;
   }
 
+  .onnet .table td {
+    display: inline-block;
+    margin-right: var(--space-4);
+  }
+
+  .onnet .table .onnet__to {
+    margin-right: 0;
+  }
+
   .onnet__to::before {
     content: " to ";
+  }
+
+  .onnet__to::after {
+    content: "";
+    display: block;
   }
 
   .onnet__to--here::before {

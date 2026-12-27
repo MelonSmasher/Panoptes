@@ -29,28 +29,41 @@ export function InDirectory({ id }: { id: string }) {
   return (
     <section className="whose" aria-labelledby="in-directory">
       <h2 id="in-directory">In Active Directory</h2>
-      <div className="whose__words">
-        <p>
-          {data.probably ? "Probably" : "It's"} the computer{" "}
+      <dl className="facts whose__facts">
+        <dt>Computer</dt>
+        <dd>
+          {data.probably && "Probably "}
           <Link to="/settings/directory-computers">
             <Untrusted text={data.cn || data.accountName || data.dnsHostName} />
           </Link>{" "}
-          in <Untrusted text={data.sourceName} />.
-          {data.disabled && " It's disabled there."}
-        </p>
+          in <Untrusted text={data.sourceName} />
+          {data.disabled && ", disabled there"}
+        </dd>
         {(data.release || data.os) && (
-          <p>
-            {data.probably ? "It probably runs" : "It runs"} <Untrusted text={data.release || data.os} />
-            {data.release && data.os && data.os !== data.release && (
-              <>
-                {" "}
-                (<Untrusted text={data.os} />)
-              </>
-            )}
-            , {data.isWindows ? <>as the directory heard{heard && <> <Ago date={heard} /></>}.</> : "as of joining the domain."}
-          </p>
+          <>
+            <dt>System</dt>
+            <dd>
+              {data.probably && "Probably "}
+              <Untrusted text={data.release || data.os} />
+              {data.release && data.os && data.os !== data.release && (
+                <>
+                  {" "}
+                  (<Untrusted text={data.os} />)
+                </>
+              )}
+              {!data.isWindows && <span className="quiet">, as of joining the domain</span>}
+            </dd>
+          </>
         )}
-      </div>
+        {data.isWindows && heard && (
+          <>
+            <dt>Last heard</dt>
+            <dd>
+              <Ago date={heard} />
+            </dd>
+          </>
+        )}
+      </dl>
     </section>
   );
 }

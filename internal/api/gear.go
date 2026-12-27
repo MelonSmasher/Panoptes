@@ -141,9 +141,10 @@ type byHand struct {
 // address its own, and only its hardware makes something that device.
 type trace struct {
 	id, name, mac string
-	// alive says that the device still answers at its own address.
-	alive bool
-	at    time.Time
+	// alive says that the device still answers at its own address, and gone that it surely isn't there any more. What's only asked now and then can be
+	// neither. See surelyGone.
+	alive, gone bool
+	at          time.Time
 	// silent says that it's read over SNMPv2c because of a management network, and has been asked in vain.
 	silent bool
 }
@@ -151,15 +152,24 @@ type trace struct {
 // moved reports whether that can be a device that has moved, and that only its hardware can say so: nobody signs anything over SNMPv2c.
 func (t *trace) moved() bool { return t != nil && t.silent }
 
+// surelyGone is an SQL condition: the device d of infrastructure_devices isn't where it's read any more. Something else is, or it has been asked in vain
+// since its last answer. If nobody has asked it, that says nothing.
+func surelyGone(d string) string {
+	return `(` + d + `.displaced_at IS NOT NULL OR EXISTS (SELECT 1 FROM collection_coverage gc WHERE gc.org_id = ` + d + `.org_id AND gc.target_kind = 'device' AND gc.target = ` + d + `.infrastructure_device_id AND gc.eye_id = ` + d + `.poller_eye_id
+		AND NOT gc.last_ok AND split_part(gc.last_error, ':', 1) IN ('timeout', 'other_device')
+		AND gc.last_started_at > coalesce((SELECT gs.answered_at FROM infrastructure_state gs WHERE gs.org_id = ` + d + `.org_id AND gs.infrastructure_device_id = ` + d + `.infrastructure_device_id), '-infinity')))`
+}
+
 // traces are the MAC addresses of known devices that eyes have seen at addresses in a network that aren't theirs.
 func (n *gearNetwork) traces(ctx context.Context, tx pgx.Tx, orgID string) (map[netip.Addr]*trace, error) {
 	rows, _ := tx.Query(ctx, `SELECT DISTINCT ON (k.ip) k.ip, k.mac::text, k.infrastructure_device_id, k.name, k.alive, k.last_at,
-			EXISTS (SELECT 1 FROM infrastructure_snmp ks JOIN infrastructure_devices kd USING (org_id, infrastructure_device_id) WHERE ks.org_id = $1 AND ks.infrastructure_device_id = k.infrastructure_device_id AND (`+mayuse.VersionInUse("ks")+`) <> 'v3' AND kd.by_network AND `+inventory.AskedInVain("kd", "$4")+`) FROM (`+inventory.Traces("$2::text", "$3::cidr", "$4::timestamptz")+`) k
+			EXISTS (SELECT 1 FROM infrastructure_snmp ks JOIN infrastructure_devices kd USING (org_id, infrastructure_device_id) WHERE ks.org_id = $1 AND ks.infrastructure_device_id = k.infrastructure_device_id AND (`+mayuse.VersionInUse("ks")+`) <> 'v3' AND kd.by_network AND `+inventory.AskedInVain("kd", "$4")+`),
+			EXISTS (SELECT 1 FROM infrastructure_devices gd WHERE gd.org_id = $1 AND gd.infrastructure_device_id = k.infrastructure_device_id AND `+surelyGone("gd")+`) FROM (`+inventory.Traces("$2::text", "$3::cidr", "$4::timestamptz")+`) k
 		ORDER BY k.ip, k.last_at DESC, k.alive, k.infrastructure_device_id COLLATE "C"`, orgID, n.space, n.cidr, n.now)
 	all := map[netip.Addr]*trace{}
 	var ip netip.Addr
 	var t trace
-	if _, err := pgx.ForEachRow(rows, []any{&ip, &t.mac, &t.id, &t.name, &t.alive, &t.at, &t.silent}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &t.mac, &t.id, &t.name, &t.alive, &t.at, &t.silent, &t.gone}, func() error {
 		is := t
 		all[ip.Unmap()] = &is
 		return nil
@@ -431,18 +441,19 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 	type recordAt struct {
 		id, name         string
 		away, own, alive bool
+		gone             bool // surely, see surelyGone
 		v2c              bool
 		port             bool // the MAC address there is one of its own, as it has said itself
 	}
 	records := map[netip.Addr]recordAt{}
-	rows, _ = tx.Query(ctx, `SELECT b.ip, x.infrastructure_device_id, x.name, `+lookedFor("x", "$4")+` AS away, `+inventory.Owns("x", "b.address_space_id", "b.ip", "$4")+`, `+inventory.AnswersNow("x", "$4")+`,
+	rows, _ = tx.Query(ctx, `SELECT b.ip, x.infrastructure_device_id, x.name, `+lookedFor("x", "$4")+` AS away, `+inventory.Owns("x", "b.address_space_id", "b.ip", "$4")+`, `+inventory.AnswersNow("x", "$4")+`, `+surelyGone("x")+`,
 			EXISTS (SELECT 1 FROM infrastructure_snmp xs WHERE xs.org_id = $1 AND xs.infrastructure_device_id = x.infrastructure_device_id AND (`+mayuse.VersionInUse("xs")+`) <> 'v3'),
 			EXISTS (SELECT 1 FROM infrastructure_interfaces xi WHERE xi.org_id = $1 AND xi.infrastructure_device_id = x.infrastructure_device_id AND xi.mac = b.mac)
 				OR EXISTS (SELECT 1 FROM infrastructure_hardware xh WHERE xh.org_id = $1 AND xh.infrastructure_device_id = x.infrastructure_device_id AND b.mac = ANY (xh.port_macs))
 		FROM infrastructure_devices x JOIN bindings b ON b.org_id = x.org_id AND b.device_id = x.device_id AND b.closed_at IS NULL
 		WHERE x.org_id = $1 AND x.out_of_service_at IS NULL AND b.address_space_id = $2 AND `+inside("b.ip", "$3")+` ORDER BY b.ip, away DESC, x.infrastructure_device_id COLLATE "C"`, orgID, space, cidr, s.now())
 	var at recordAt
-	if _, err := pgx.ForEachRow(rows, []any{&ip, &at.id, &at.name, &at.away, &at.own, &at.alive, &at.v2c, &at.port}, func() error { records[ip.Unmap()] = at; return nil }); err != nil {
+	if _, err := pgx.ForEachRow(rows, []any{&ip, &at.id, &at.name, &at.away, &at.own, &at.alive, &at.gone, &at.v2c, &at.port}, func() error { records[ip.Unmap()] = at; return nil }); err != nil {
 		return nil, fmt.Errorf("reading which gear has an address here: %w", err)
 	}
 
@@ -518,7 +529,7 @@ func (s infrastructureService) gearIn(ctx context.Context, tx pgx.Tx, orgID stri
 		if id != "" && !r.own {
 			// It has the MAC address of a device that's read elsewhere, and that one doesn't say that it's here.
 			if t := traces[ip]; t == nil || t.at.Before(seen) {
-				traces[ip] = &trace{id: id, name: record, mac: mac, alive: r.alive, at: seen}
+				traces[ip] = &trace{id: id, name: record, mac: mac, alive: r.alive, gone: r.gone, at: seen}
 			}
 			return nil
 		}

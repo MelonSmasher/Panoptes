@@ -204,7 +204,7 @@ export interface FacetRequest {
 export interface Facet {
   filter: string;
   /** Most common first. Values are spelled the way a query spells them. */
-  buckets: { value: string; devices: number }[];
+  buckets: { value: string; devices: number; /** Of software and web technologies. Not set if there's none. */ logo?: string }[];
 }
 
 export interface CountRequest {
@@ -470,6 +470,20 @@ export interface Service {
   fields: FilterValue[];
   firstSeen: Date;
   lastSeen: Date;
+  /** The logo of its software. Not set if there's none. */
+  logo?: string;
+  /** What its page is made with. Only on the device's page, and not set if nothing is known of that. */
+  technologies?: Technology[];
+}
+
+/** Something that a web page is made with. */
+export interface Technology {
+  name: string;
+  /** Not set if the page doesn't say. */
+  version?: string;
+  /** Such as JavaScript libraries. Not set if nobody knows. */
+  kind?: string;
+  logo?: string;
 }
 
 /** A number that a device keeps itself, and what it calls that. Without one, it only knows that there's some left. */

@@ -20,7 +20,7 @@ export interface Probed {
   noLogin?: boolean;
   /** The name that it was asked by, if its address alone got no answer. */
   as?: string;
-  page?: Page & { components?: [name: string, category: string][]; favicon?: string };
+  page?: Page & { components?: [name: string, category: string, version?: string][]; favicon?: string };
   screen?: Screen;
   tls?: Tls;
   ssh?: string;
@@ -87,6 +87,7 @@ export function probed(from: Probed, key: string, ip: string, now: number, first
     ["http.host", as],
     ["http.status", page?.status],
     ...(page?.components ?? []).map(([name]): [string, string] => ["http.component", name]),
+    ...(page?.components ?? []).flatMap(([name, , version]): [string, string][] => (version ? [["http.component_version", `${name} ${version}`]] : [])),
     ...[...new Set(page?.components?.map(([, category]) => category))].map((c): [string, string] => ["http.component_category", c]),
     ["http.favicon.hash", page?.favicon && hashOf(page.favicon)],
     ["http.title_hash", page?.title && hashOf(page.title)],
@@ -133,6 +134,7 @@ export function probed(from: Probed, key: string, ip: string, now: number, first
     product,
     version,
     page: page && { status: page.status, title: page.title, location: page.location },
+    technologies: page?.components?.map(([name, kind, version]) => ({ name, kind, version })),
     certificate,
     screenshot: screen && { url: screen.url, taken: lastSeen, text: screen.text },
     noLogin,
@@ -152,7 +154,7 @@ const head = (status: string, headers: Record<string, string>) =>
 
 interface Web extends Pick<Probed, "app" | "self" | "readings" | "product" | "version" | "cpe" | "os" | "screen" | "tls"> {
   title: string;
-  components?: [string, string][];
+  components?: [string, string, string?][];
   status?: string;
 }
 

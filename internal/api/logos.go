@@ -18,7 +18,10 @@ import (
 	"sync"
 	"time"
 
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/classify"
+	"github.com/melonsmasher/panoptes/internal/enrich/technologies"
+	"github.com/melonsmasher/panoptes/internal/indexer"
 )
 
 // Panoptes brings no logos of others: they're trademarks, and most companies don't allow it. Whoever runs an
@@ -26,6 +29,7 @@ import (
 //
 //	macos.png      a key of classify's systems
 //	ubiquiti.png   who made it, in small letters and digits, with a dash for anything else: raspberry-pi.png
+//	openssh.png    a service's software, and what a web page is made with, by the same rule: asp-net.png
 const (
 	maxLogos     = 4096
 	maxLogoBytes = 200_000
@@ -235,9 +239,53 @@ func (l *logos) of(maker, _, system knownFact) string {
 
 var notInLogoNames = regexp.MustCompile(`[^a-z0-9]+`)
 
-// logoName is what the logo of a maker is called: raspberry-pi for Raspberry Pi.
-func logoName(maker string) string {
-	return strings.Trim(notInLogoNames.ReplaceAllString(strings.ToLower(maker), "-"), "-")
+// logoName is what the logo of a maker, some software or a web technology is called: raspberry-pi for Raspberry Pi.
+func logoName(of string) string {
+	return strings.Trim(notInLogoNames.ReplaceAllString(strings.ToLower(of), "-"), "-")
+}
+
+// named returns the name of the logo for some software or a web technology, or nothing.
+func (l *logos) named(what string) string {
+	if l == nil {
+		return ""
+	}
+	if name := logoName(what); l.names[name] {
+		return name
+	}
+	return ""
+}
+
+// technologies are those that a service's page is made with. The index has their names and their kinds in two lists, so which belongs to which is by
+// Panoptes' own list.
+func (l *logos) technologies(s indexer.Service) []*apiv1.WebTechnology {
+	if s.HTTP == nil {
+		return nil
+	}
+	versions := map[string]string{}
+	for _, v := range s.HTTP.Versions {
+		whose := "" // "jQuery UI 1.13" is jQuery UI's, and not jQuery's
+		for _, name := range s.HTTP.Components {
+			if len(name) > len(whose) && strings.HasPrefix(v, name+" ") {
+				whose = name
+			}
+		}
+		if whose != "" {
+			versions[whose] = v[len(whose)+1:]
+		}
+	}
+	var out []*apiv1.WebTechnology
+	for _, name := range s.HTTP.Components {
+		kinds := technologies.Kinds(name)
+		if len(kinds) == 0 && len(s.HTTP.Components) == 1 {
+			kinds = s.HTTP.Categories
+		}
+		t := &apiv1.WebTechnology{Name: name, Logo: l.named(name), Version: versions[name]}
+		if len(kinds) > 0 {
+			t.Kind = kinds[0]
+		}
+		out = append(out, t)
+	}
+	return out
 }
 
 // logo serves one of them.

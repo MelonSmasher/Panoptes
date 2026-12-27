@@ -263,3 +263,15 @@ func (s infrastructureService) remember(ctx context.Context, tx pgx.Tx, orgID, n
 	}
 	return nil
 }
+
+// movedFrom forgets that whatever is at a device's old address is to be read. Somebody has said that of the device while nobody knew its MAC address, and
+// it's read elsewhere from now on. What was said after it had last answered there is about something else, and that it's to be left alone stays. Call
+// it before anything is read at the new address.
+func movedFrom(ctx context.Context, tx pgx.Tx, orgID, id, space string, at netip.Addr) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM gear_choices c USING management_networks n WHERE c.org_id = $1 AND c.wanted = 'read' AND c.mac IS NULL AND c.ip = $4
+			AND n.org_id = $1 AND n.management_network_id = c.management_network_id AND n.address_space_id = $3
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_state s WHERE s.org_id = $1 AND s.infrastructure_device_id = $2 AND s.answered_at < c.chosen_at)`, orgID, id, space, at); err != nil {
+		return fmt.Errorf("forgetting what was said about a device's old address: %w", err)
+	}
+	return nil
+}

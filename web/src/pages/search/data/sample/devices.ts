@@ -297,7 +297,7 @@ const blueprints: Blueprint[] = [
     answers: [
       openssh("tank", "9.2p1", "Debian-2+deb12u3", "Debian"),
       toTls(80, "tank.example.com", { product: "nginx", version: "1.24.0", cpe: "f5:nginx" }),
-      web(443, { title: "Tamarind Station – Sign in", app: ["Tamarind Station", "7.2"], product: "nginx", version: "1.24.0", cpe: "f5:nginx", os: "Debian", components: [["React", "JavaScript frameworks"], ["Tamarind Station", "Network storage"]], screen: screens.nas, tls: signed("tank", 12) }),
+      web(443, { title: "Tamarind Station – Sign in", app: ["Tamarind Station", "7.2"], product: "nginx", version: "1.24.0", cpe: "f5:nginx", os: "Debian", components: [["jQuery", "JavaScript libraries", "3.6.0"], ["React", "JavaScript frameworks"], ["Tamarind Station", "Network storage"]], screen: screens.nas, tls: signed("tank", 12) }),
       smb("TANK", "Samba 4.17", true),
       { port: 5432, protocol: "postgresql", product: "PostgreSQL", cpe: "postgresql:postgresql", data: "PostgreSQL\nSSL: yes", tls: { ...signed("tank", 12), versions: ["tlsv1.3"] }, otherTlsUntried: true },
     ],

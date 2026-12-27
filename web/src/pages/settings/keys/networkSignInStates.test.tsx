@@ -31,16 +31,16 @@ test("warns on a device about missing reports and counts days", async () => {
   sessionStorage.setItem("panoptes.sample-session", "full");
   renderSearch("/device/dev_02");
   const block = await screen.findByRole("region", { name: "Whose it is" });
-  expect(block.textContent).toContain("Newer sign-ins may be missing");
+  expect(block.textContent).toContain("Newer sign-ins, because a sign-in server has stopped reporting");
   expect(block.textContent).toContain("on 8 of the last 90 days");
 });
 
 test("only a refused host name is not a sign-in", async () => {
   renderSearch("/device/dev_03");
   const block = await screen.findByRole("region", { name: "Whose it is" });
-  expect(block.textContent).toContain("Calls itself PC-043, but the server refused that 2 minutes ago.");
-  expect(block.textContent).not.toContain("Last signed in");
-  expect(block.textContent).toMatch(/Sign-ins from .+ to .+ may be missing\./);
+  expect(block.textContent).toContain("Calls itselfPC-043, which the server refused 2 minutes ago");
+  expect(block.textContent).not.toContain("Last sign-in");
+  expect(block.textContent).toMatch(/Possible gapsSign-ins from .+ to .+/);
 });
 
 test("stopping reports keeps the records and shows when a limit was reached", async () => {

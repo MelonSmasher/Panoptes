@@ -308,7 +308,11 @@ func (s *Server) run(ctx context.Context, what search) (results, error) {
 		}
 		facet := &apiv1.Facet{Filter: f.Field.Name}
 		for _, b := range buckets {
-			facet.Buckets = append(facet.Buckets, &apiv1.Facet_Bucket{Value: b.Value, Devices: uint64(max(b.Devices, 0))}) //nolint:gosec // not negative
+			one := &apiv1.Facet_Bucket{Value: b.Value, Devices: uint64(max(b.Devices, 0))} //nolint:gosec // not negative
+			if f.Field.Name == "product" || f.Field.Name == "http.component" {
+				one.Logo = s.cfg.Logos.named(b.Value)
+			}
+			facet.Buckets = append(facet.Buckets, one)
 		}
 		r.facets = append(r.facets, facet)
 	}
@@ -329,6 +333,13 @@ func (s *Server) run(ctx context.Context, what search) (results, error) {
 		one := hit(h.Source, matches, marks, now)
 		one.Name = names[h.Source.DeviceID]
 		one.Logo = s.cfg.Logos.of(one.GetMaker(), one.GetModel(), one.GetSystem())
+		for _, x := range one.GetServices() {
+			for _, f := range x.GetService().GetFields() {
+				if f.GetFilter() == "product" {
+					x.Service.Logo = s.cfg.Logos.named(f.GetValue())
+				}
+			}
+		}
 		one.OpenPorts, one.MoreOpenPorts = hitOpenPorts(h.Source, matches, h.Offsets(exploitedServices), s.now())
 		one.FoundWords = words
 		r.hits = append(r.hits, one)

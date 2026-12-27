@@ -1167,6 +1167,13 @@ func (s infrastructureService) UpdateInfrastructureDevice(ctx context.Context, r
 				WHERE s.org_id = $1 AND s.infrastructure_device_id = $2`, who.orgID, d.id, approved); err != nil {
 				return fmt.Errorf("resetting the approved MACs of a device: %w", err)
 			}
+			from, err := netip.ParseAddr(was.GetAddress())
+			if err != nil {
+				return fmt.Errorf("reading a device's old address: %w", err)
+			}
+			if err := movedFrom(ctx, tx, who.orgID, d.id, was.GetAddressSpaceId(), from); err != nil {
+				return err
+			}
 		}
 		if another || says || !stored {
 			// Somebody has set just this, with the password or with credentials that they know, so it isn't up to its management network any more, and it's where they say.

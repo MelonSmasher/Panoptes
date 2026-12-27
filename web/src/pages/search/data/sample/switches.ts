@@ -1,7 +1,9 @@
-import type { Connected, ConnectedDevice, Location, SwitchPort, SwitchPorts } from "../network";
+import { sampleSignIns } from "../../../../api/whoseSample";
+import type { Brief, Connected, ConnectedDevice, Location, SwitchPort, SwitchPorts } from "../network";
 import type { Named } from "../types";
 import { says, type SampleDevice } from "./devices";
 
+const signIns = sampleSignIns();
 const minute = 60_000;
 const day = 24 * 60 * minute;
 
@@ -31,11 +33,17 @@ function roam(guest: SampleDevice, other: SampleDevice, now: number) {
   guest.timeline = [...guest.timeline, ...moves].sort((x, y) => y.at.getTime() - x.at.getTime());
 }
 
+/** What a list says about one of them. */
+function briefOf({ id, kind, facts, macs }: SampleDevice): Brief {
+  const whose = signIns[id]?.whose;
+  return { type: kind?.type ?? "", maker: facts.maker?.value || macs[0]?.vendor || "", makerProbable: facts.maker?.probably, person: whose?.person ?? "", personFullName: whose?.personFullName };
+}
+
 /** Who's connected through an access point of the sample. */
 export function connectedTo(ap: SampleDevice, devices: SampleDevice[], ports: Map<string, SwitchPorts>, now: number): Connected {
   const place = ap.locations.find((l) => !l.to);
   if (!place) return { places: [], now: [], nowCount: 0, lately: [], latelyCount: 0 };
-  const seen = (d: SampleDevice, l: Location): ConnectedDevice => ({ device: { id: d.id, name: d.name ?? d.bindings[0]?.ip ?? "" }, mac: l.mac, vlan: l.vlan, vlanName: l.vlanName, at: l.at, onRadio: false, wifiNames: l.wifiNames, learnedWifiNames: l.learnedWifiNames, since: l.from, lastSeen: l.lastSeen });
+  const seen = (d: SampleDevice, l: Location): ConnectedDevice => ({ device: { id: d.id, name: d.name ?? d.bindings[0]?.ip ?? "" }, about: briefOf(d), mac: l.mac, vlan: l.vlan, vlanName: l.vlanName, at: l.at, onRadio: false, wifiNames: l.wifiNames, learnedWifiNames: l.learnedWifiNames, since: l.from, lastSeen: l.lastSeen });
   const here = devices.flatMap((d) => d.locations.filter((l) => !l.to && l.current && l.behind?.device.id === ap.id).map((l) => seen(d, l))).sort((a, b) => b.since.getTime() - a.since.getTime());
   const left = devices
     .flatMap((d) =>
@@ -137,7 +145,7 @@ export function plugIn(devices: SampleDevice[], now: number, full = false): { sw
       const signedIn = behind.find((d) => !d.visitorSince);
       if (signedIn) signedIn.ownWifi = { name: "Guests", since: signedIn.firstSeen, last: ago(20 * 60_000), still: true, vlan: 50, vlanName: "guests", mac: signedIn.macs[0]!.mac, askedBy: { name: host.name!, address: host.bindings[0]?.ip ?? "", device: { id: host.id, name: host.name! }, accessPoint: true } };
       for (const guest of behind) guest.locations.push({ ...here, power: undefined, bitsPerSecond: undefined, duplex: undefined, written: undefined, vlan: 50, vlanName: "guests", learnedWifiNames: ["Guests"], mac: guest.macs[0]!.mac, from: guest.firstSeen, lastSeen: guest.lastSeen, neighbors, behind: { device: { id: host.id, name: host.name! }, type: "WAP", silent: false, accessPoint: true, others: [] } });
-      const attached = [host, ...behind].map((d) => ({ device: { id: d.id, name: d.name ?? d.bindings[0]?.ip ?? "" }, mac: d.macs[0]!.mac, vlan: d === host ? plan.vlan : 50, current: d !== host || current, lastSeen: d.lastSeen }));
+      const attached = [host, ...behind].map((d) => ({ device: { id: d.id, name: d.name ?? d.bindings[0]?.ip ?? "" }, about: briefOf(d), mac: d.macs[0]!.mac, vlan: d === host ? plan.vlan : 50, current: d !== host || current, lastSeen: d.lastSeen }));
       return port(name, {
         status: current ? "up" : "down",
         ...runs,

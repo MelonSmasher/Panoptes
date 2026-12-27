@@ -326,8 +326,41 @@ test("a probed service says what it is, what it shows and until when its certifi
     /^CertificateFor tank\.example\.com, tank\. Signed by Fernwood Internal CA\. It expires in 12 days\. It was issued [A-Z]\w+ \d+.*\.$/,
   );
   expect(web.textContent).toMatch(/Probed 42 minutes ago, first \d+ months ago, at 192\.0\.2\.10/);
-  // A filter with several values has them all under its name.
-  expect(within(web).getByText("Web technology").closest("div")!.textContent).toBe("Web technologyReactTamarind Station");
+});
+
+test("web technologies are by kind, on the overview and with their service, and each finds who else uses it", async () => {
+  const sample = createSampleApi();
+  const logo = "/api/v1/logos/jquery";
+  const device = async (id: string) => {
+    const it = await sample.device(id);
+    const all = it.services.map((s) => ({ ...s, logo: s.product === "nginx" ? "/api/v1/logos/nginx" : undefined }));
+    const services = all.map((s) => (s.technologies ? { ...s, technologies: [...s.technologies.map((t) => (t.name === "jQuery" ? { ...t, version: "3.6.0", logo } : t)), { name: "Lodash", kind: "JavaScript libraries" }, { name: "Something" }] } : s));
+    const [web] = services.filter((s) => s.technologies);
+    return { ...it, services: [...services, { ...web!, key: "another", port: 8443, technologies: web!.technologies!.slice(0, 1) }] };
+  };
+  const kinds = ["JavaScript frameworksReact", "JavaScript librariesjQuery 3.6.0Lodash", "Network storageTamarind Station", "OthersSomething"];
+  renderSearch(tank, { device });
+  const all = (await screen.findByRole("heading", { name: "Web technologies" })).closest("section")!;
+  expect([...all.querySelectorAll("dl > div")].map((d) => d.textContent)).toEqual(kinds); // each once, also if two services use it
+  expect(within(all).getByRole("link", { name: "jQuery" }).getAttribute("href")).toBe(`/?${new URLSearchParams({ q: "http.component:jQuery" })}`);
+  expect([...all.querySelectorAll("img")].every((i) => i.classList.contains("logo--boxed"))).toBe(true); // so the words line up
+  // The word stands without a logo as well, and nothing is in its place.
+  expect([...all.querySelectorAll("img")].map((i) => [i.getAttribute("src"), i.getAttribute("alt"), i.parentElement!.textContent])).toEqual([[logo, "", "jQuery 3.6.0"]]);
+  expect(within(all).getByRole("link", { name: "3.6.0" }).getAttribute("href")).toBe(`/?${new URLSearchParams({ q: 'http.component_version:"jQuery 3.6.0"' })}`);
+  expect(within(all).getByRole("link", { name: "Lodash" }).parentElement!.childElementCount).toBe(1);
+  expect((await screen.findAllByRole("link", { name: "nginx" }))[0]!.previousElementSibling!.getAttribute("src")).toBe("/api/v1/logos/nginx");
+  cleanup();
+
+  renderSearch(`${tank}/services`, { device });
+  const web = await screen.findByRole("region", { name: "Port 443, http" });
+  expect([...web.querySelectorAll(".technologies > div")].map((d) => d.textContent)).toEqual(kinds);
+  expect(web.querySelector(".service__name img")!.getAttribute("src")).toBe("/api/v1/logos/nginx");
+  expect(web.textContent).not.toMatch(/Web technology|Kind of/);
+  cleanup();
+
+  renderSearch(tank, { device: async (id) => ({ ...(await sample.device(id)), services: [] }) });
+  await screen.findByRole("heading", { level: 1, name: "tank" });
+  expect(screen.queryByRole("heading", { name: "Web technologies" })).toBeNull();
 });
 
 test("a key that others have too leads to all of them", async () => {

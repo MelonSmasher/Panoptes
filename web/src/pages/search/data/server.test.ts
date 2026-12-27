@@ -218,6 +218,18 @@ test("reads what kind of device it is, and why", async () => {
   expect((await api.update("d1", { type: "" })).edits.type).toBe("");
 });
 
+test("reads which logos software and web technologies have, and what isn't known about them is left out", async () => {
+  const technologies = [{ name: "jQuery", kind: "JavaScript libraries", logo: "jquery", version: "3.6.0" }, { name: "Something" }];
+  const api = apiWith(
+    { count: () => ({ facets: [{ filter: "product", buckets: [{ value: "OpenSSH", devices: 3n, logo: "openssh" }, { value: "Fern", devices: 1n }] }] }) },
+    { getDevice: () => ({ device: { deviceId: "d1", services: [{ key: "a", port: 443, logo: "nginx", technologies }, { key: "b", port: 22 }] } }) },
+  );
+  expect((await api.count({ query: "", facets: [] })).facets).toEqual([{ filter: "product", buckets: [{ value: "OpenSSH", devices: 3, logo: "/api/v1/logos/openssh" }, { value: "Fern", devices: 1, logo: undefined }] }]);
+  const [web, ssh] = (await api.device("d1")).services;
+  expect([web!.logo, web!.technologies]).toEqual(["/api/v1/logos/nginx", [{ name: "jQuery", version: "3.6.0", kind: "JavaScript libraries", logo: "/api/v1/logos/jquery" }, { name: "Something", version: undefined, kind: undefined, logo: undefined }]]);
+  expect([ssh!.logo, ssh!.technologies]).toEqual([undefined, undefined]);
+});
+
 test("reads what a device says itself, with what it doesn't say left out", async () => {
   const system = { value: "UniFi", key: "unifi", builtOn: "Linux", builtOnVersion: "3.9.8", product: true };
   const api = apiWith({}, { getDevice: () => ({ device: { deviceId: "d1", facts: { model: { several: ["A-1", "B-2"], readAt: at(2) }, serialNumber: { value: "X-77", source: "neighbor" }, assetId: { value: "A-1", source: "neighbor" }, system: { ...system, probably: true, source: "port", reasons: [{ rule: "r", type: "UniFi", because: ["x"], why: "w" }] }, logo: "unifi" } } }) });

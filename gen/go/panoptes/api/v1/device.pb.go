@@ -236,7 +236,7 @@ func (x Since_Basis) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Since_Basis.Descriptor instead.
 func (Since_Basis) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{21, 0}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{22, 0}
 }
 
 type GetSwitchResponse_Role int32
@@ -288,7 +288,7 @@ func (x GetSwitchResponse_Role) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GetSwitchResponse_Role.Descriptor instead.
 func (GetSwitchResponse_Role) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24, 0}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25, 0}
 }
 
 type LeftAlone_Why int32
@@ -355,7 +355,7 @@ func (x LeftAlone_Why) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LeftAlone_Why.Descriptor instead.
 func (LeftAlone_Why) EnumDescriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{44, 0}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{45, 0}
 }
 
 type GetDeviceRequest struct {
@@ -2024,6 +2024,87 @@ func (x *Neighbor) GetMed() *Neighbor_Med {
 	return nil
 }
 
+// Brief is what a list says about a device beside its name. What nobody knows is empty.
+type Brief struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// As in Hit.type.
+	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	// Who made it, or else who its MAC address belongs to.
+	Maker string `protobuf:"bytes,2,opt,name=maker,proto3" json:"maker,omitempty"`
+	// Something speaks for that maker, and it isn't sure.
+	MakerProbable bool `protobuf:"varint,3,opt,name=maker_probable,json=makerProbable,proto3" json:"maker_probable,omitempty"`
+	// The account of whoever has it or mainly uses it, and their full name if a directory has said it. Only for administrators.
+	Person         string `protobuf:"bytes,4,opt,name=person,proto3" json:"person,omitempty"`
+	PersonFullName string `protobuf:"bytes,5,opt,name=person_full_name,json=personFullName,proto3" json:"person_full_name,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *Brief) Reset() {
+	*x = Brief{}
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Brief) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Brief) ProtoMessage() {}
+
+func (x *Brief) ProtoReflect() protoreflect.Message {
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Brief.ProtoReflect.Descriptor instead.
+func (*Brief) Descriptor() ([]byte, []int) {
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *Brief) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *Brief) GetMaker() string {
+	if x != nil {
+		return x.Maker
+	}
+	return ""
+}
+
+func (x *Brief) GetMakerProbable() bool {
+	if x != nil {
+		return x.MakerProbable
+	}
+	return false
+}
+
+func (x *Brief) GetPerson() string {
+	if x != nil {
+		return x.Person
+	}
+	return ""
+}
+
+func (x *Brief) GetPersonFullName() string {
+	if x != nil {
+		return x.PersonFullName
+	}
+	return ""
+}
+
 type ListConnectedRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
@@ -2033,7 +2114,7 @@ type ListConnectedRequest struct {
 
 func (x *ListConnectedRequest) Reset() {
 	*x = ListConnectedRequest{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[18]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2045,7 +2126,7 @@ func (x *ListConnectedRequest) String() string {
 func (*ListConnectedRequest) ProtoMessage() {}
 
 func (x *ListConnectedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[18]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2058,7 +2139,7 @@ func (x *ListConnectedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectedRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectedRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{18}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListConnectedRequest) GetDeviceId() string {
@@ -2087,7 +2168,7 @@ type ListConnectedResponse struct {
 
 func (x *ListConnectedResponse) Reset() {
 	*x = ListConnectedResponse{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[19]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2099,7 +2180,7 @@ func (x *ListConnectedResponse) String() string {
 func (*ListConnectedResponse) ProtoMessage() {}
 
 func (x *ListConnectedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[19]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2112,7 +2193,7 @@ func (x *ListConnectedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectedResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectedResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{19}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListConnectedResponse) GetPlaces() []*ListConnectedResponse_Place {
@@ -2159,7 +2240,7 @@ type GetSwitchRequest struct {
 
 func (x *GetSwitchRequest) Reset() {
 	*x = GetSwitchRequest{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[20]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2171,7 +2252,7 @@ func (x *GetSwitchRequest) String() string {
 func (*GetSwitchRequest) ProtoMessage() {}
 
 func (x *GetSwitchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[20]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2184,7 +2265,7 @@ func (x *GetSwitchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSwitchRequest.ProtoReflect.Descriptor instead.
 func (*GetSwitchRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{20}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetSwitchRequest) GetDeviceId() string {
@@ -2210,7 +2291,7 @@ type Since struct {
 
 func (x *Since) Reset() {
 	*x = Since{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[21]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2222,7 +2303,7 @@ func (x *Since) String() string {
 func (*Since) ProtoMessage() {}
 
 func (x *Since) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[21]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2235,7 +2316,7 @@ func (x *Since) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Since.ProtoReflect.Descriptor instead.
 func (*Since) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{21}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Since) GetAfter() *timestamppb.Timestamp {
@@ -2273,7 +2354,7 @@ type PortErrors struct {
 
 func (x *PortErrors) Reset() {
 	*x = PortErrors{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[22]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2285,7 +2366,7 @@ func (x *PortErrors) String() string {
 func (*PortErrors) ProtoMessage() {}
 
 func (x *PortErrors) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[22]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2298,7 +2379,7 @@ func (x *PortErrors) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortErrors.ProtoReflect.Descriptor instead.
 func (*PortErrors) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{22}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PortErrors) GetCount() uint64 {
@@ -2341,7 +2422,7 @@ type PortPower struct {
 
 func (x *PortPower) Reset() {
 	*x = PortPower{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[23]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2353,7 +2434,7 @@ func (x *PortPower) String() string {
 func (*PortPower) ProtoMessage() {}
 
 func (x *PortPower) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[23]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2366,7 +2447,7 @@ func (x *PortPower) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortPower.ProtoReflect.Descriptor instead.
 func (*PortPower) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{23}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PortPower) GetState() string {
@@ -2436,7 +2517,7 @@ type GetSwitchResponse struct {
 
 func (x *GetSwitchResponse) Reset() {
 	*x = GetSwitchResponse{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[24]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2448,7 +2529,7 @@ func (x *GetSwitchResponse) String() string {
 func (*GetSwitchResponse) ProtoMessage() {}
 
 func (x *GetSwitchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[24]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2461,7 +2542,7 @@ func (x *GetSwitchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSwitchResponse.ProtoReflect.Descriptor instead.
 func (*GetSwitchResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetSwitchResponse) GetDevice() *Named {
@@ -2575,7 +2656,7 @@ type ListWaitingAddressesRequest struct {
 
 func (x *ListWaitingAddressesRequest) Reset() {
 	*x = ListWaitingAddressesRequest{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[25]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2587,7 +2668,7 @@ func (x *ListWaitingAddressesRequest) String() string {
 func (*ListWaitingAddressesRequest) ProtoMessage() {}
 
 func (x *ListWaitingAddressesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[25]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2600,7 +2681,7 @@ func (x *ListWaitingAddressesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWaitingAddressesRequest.ProtoReflect.Descriptor instead.
 func (*ListWaitingAddressesRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListWaitingAddressesRequest) GetRangeId() string {
@@ -2633,7 +2714,7 @@ type ListWaitingAddressesResponse struct {
 
 func (x *ListWaitingAddressesResponse) Reset() {
 	*x = ListWaitingAddressesResponse{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[26]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2645,7 +2726,7 @@ func (x *ListWaitingAddressesResponse) String() string {
 func (*ListWaitingAddressesResponse) ProtoMessage() {}
 
 func (x *ListWaitingAddressesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[26]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2658,7 +2739,7 @@ func (x *ListWaitingAddressesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWaitingAddressesResponse.ProtoReflect.Descriptor instead.
 func (*ListWaitingAddressesResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{26}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListWaitingAddressesResponse) GetTotal() uint32 {
@@ -2703,7 +2784,7 @@ type WaitingRange struct {
 
 func (x *WaitingRange) Reset() {
 	*x = WaitingRange{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[27]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2715,7 +2796,7 @@ func (x *WaitingRange) String() string {
 func (*WaitingRange) ProtoMessage() {}
 
 func (x *WaitingRange) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[27]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2728,7 +2809,7 @@ func (x *WaitingRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WaitingRange.ProtoReflect.Descriptor instead.
 func (*WaitingRange) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{27}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *WaitingRange) GetRange() *Named {
@@ -2775,7 +2856,7 @@ type WaitingRouter struct {
 
 func (x *WaitingRouter) Reset() {
 	*x = WaitingRouter{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[28]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2787,7 +2868,7 @@ func (x *WaitingRouter) String() string {
 func (*WaitingRouter) ProtoMessage() {}
 
 func (x *WaitingRouter) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[28]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2800,7 +2881,7 @@ func (x *WaitingRouter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WaitingRouter.ProtoReflect.Descriptor instead.
 func (*WaitingRouter) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{28}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *WaitingRouter) GetRouter() *Named {
@@ -2850,7 +2931,7 @@ type WaitingAddress struct {
 
 func (x *WaitingAddress) Reset() {
 	*x = WaitingAddress{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[29]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2862,7 +2943,7 @@ func (x *WaitingAddress) String() string {
 func (*WaitingAddress) ProtoMessage() {}
 
 func (x *WaitingAddress) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[29]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2875,7 +2956,7 @@ func (x *WaitingAddress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WaitingAddress.ProtoReflect.Descriptor instead.
 func (*WaitingAddress) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{29}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *WaitingAddress) GetIp() string {
@@ -2942,7 +3023,7 @@ type Report struct {
 
 func (x *Report) Reset() {
 	*x = Report{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[30]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2954,7 +3035,7 @@ func (x *Report) String() string {
 func (*Report) ProtoMessage() {}
 
 func (x *Report) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[30]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2967,7 +3048,7 @@ func (x *Report) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Report.ProtoReflect.Descriptor instead.
 func (*Report) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{30}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Report) GetMethod() string {
@@ -3025,7 +3106,7 @@ type Edits struct {
 
 func (x *Edits) Reset() {
 	*x = Edits{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[31]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3037,7 +3118,7 @@ func (x *Edits) String() string {
 func (*Edits) ProtoMessage() {}
 
 func (x *Edits) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[31]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3050,7 +3131,7 @@ func (x *Edits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Edits.ProtoReflect.Descriptor instead.
 func (*Edits) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{31}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Edits) GetName() string {
@@ -3139,7 +3220,7 @@ type GetDocumentRequest struct {
 
 func (x *GetDocumentRequest) Reset() {
 	*x = GetDocumentRequest{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[32]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3151,7 +3232,7 @@ func (x *GetDocumentRequest) String() string {
 func (*GetDocumentRequest) ProtoMessage() {}
 
 func (x *GetDocumentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[32]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3164,7 +3245,7 @@ func (x *GetDocumentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDocumentRequest.ProtoReflect.Descriptor instead.
 func (*GetDocumentRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{32}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GetDocumentRequest) GetDeviceId() string {
@@ -3184,7 +3265,7 @@ type GetDocumentResponse struct {
 
 func (x *GetDocumentResponse) Reset() {
 	*x = GetDocumentResponse{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[33]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3196,7 +3277,7 @@ func (x *GetDocumentResponse) String() string {
 func (*GetDocumentResponse) ProtoMessage() {}
 
 func (x *GetDocumentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[33]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3209,7 +3290,7 @@ func (x *GetDocumentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDocumentResponse.ProtoReflect.Descriptor instead.
 func (*GetDocumentResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{33}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetDocumentResponse) GetJson() string {
@@ -3230,7 +3311,7 @@ type ListTimelineRequest struct {
 
 func (x *ListTimelineRequest) Reset() {
 	*x = ListTimelineRequest{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[34]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3242,7 +3323,7 @@ func (x *ListTimelineRequest) String() string {
 func (*ListTimelineRequest) ProtoMessage() {}
 
 func (x *ListTimelineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[34]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3255,7 +3336,7 @@ func (x *ListTimelineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTimelineRequest.ProtoReflect.Descriptor instead.
 func (*ListTimelineRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{34}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListTimelineRequest) GetDeviceId() string {
@@ -3283,7 +3364,7 @@ type ListTimelineResponse struct {
 
 func (x *ListTimelineResponse) Reset() {
 	*x = ListTimelineResponse{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[35]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3295,7 +3376,7 @@ func (x *ListTimelineResponse) String() string {
 func (*ListTimelineResponse) ProtoMessage() {}
 
 func (x *ListTimelineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[35]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3308,7 +3389,7 @@ func (x *ListTimelineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTimelineResponse.ProtoReflect.Descriptor instead.
 func (*ListTimelineResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{35}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListTimelineResponse) GetEntries() []*TimelineEntry {
@@ -3364,7 +3445,7 @@ type TimelineEntry struct {
 
 func (x *TimelineEntry) Reset() {
 	*x = TimelineEntry{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[36]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3376,7 +3457,7 @@ func (x *TimelineEntry) String() string {
 func (*TimelineEntry) ProtoMessage() {}
 
 func (x *TimelineEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[36]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3389,7 +3470,7 @@ func (x *TimelineEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry.ProtoReflect.Descriptor instead.
 func (*TimelineEntry) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *TimelineEntry) GetAt() *timestamppb.Timestamp {
@@ -3806,7 +3887,7 @@ type UpdateDeviceRequest struct {
 
 func (x *UpdateDeviceRequest) Reset() {
 	*x = UpdateDeviceRequest{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[37]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3818,7 +3899,7 @@ func (x *UpdateDeviceRequest) String() string {
 func (*UpdateDeviceRequest) ProtoMessage() {}
 
 func (x *UpdateDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[37]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3831,7 +3912,7 @@ func (x *UpdateDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDeviceRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *UpdateDeviceRequest) GetDeviceId() string {
@@ -3941,7 +4022,7 @@ type UpdateDeviceResponse struct {
 
 func (x *UpdateDeviceResponse) Reset() {
 	*x = UpdateDeviceResponse{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[38]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3953,7 +4034,7 @@ func (x *UpdateDeviceResponse) String() string {
 func (*UpdateDeviceResponse) ProtoMessage() {}
 
 func (x *UpdateDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[38]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3966,7 +4047,7 @@ func (x *UpdateDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDeviceResponse.ProtoReflect.Descriptor instead.
 func (*UpdateDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{38}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *UpdateDeviceResponse) GetDevice() *Device {
@@ -3995,7 +4076,7 @@ type AutomaticTag struct {
 
 func (x *AutomaticTag) Reset() {
 	*x = AutomaticTag{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[39]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4007,7 +4088,7 @@ func (x *AutomaticTag) String() string {
 func (*AutomaticTag) ProtoMessage() {}
 
 func (x *AutomaticTag) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[39]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4020,7 +4101,7 @@ func (x *AutomaticTag) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomaticTag.ProtoReflect.Descriptor instead.
 func (*AutomaticTag) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{39}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AutomaticTag) GetTag() string {
@@ -4081,7 +4162,7 @@ type UpdateDevicesRequest struct {
 
 func (x *UpdateDevicesRequest) Reset() {
 	*x = UpdateDevicesRequest{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[40]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4093,7 +4174,7 @@ func (x *UpdateDevicesRequest) String() string {
 func (*UpdateDevicesRequest) ProtoMessage() {}
 
 func (x *UpdateDevicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[40]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4106,7 +4187,7 @@ func (x *UpdateDevicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDevicesRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDevicesRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{40}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *UpdateDevicesRequest) GetDeviceIds() []string {
@@ -4188,7 +4269,7 @@ type UpdateDevicesResponse struct {
 
 func (x *UpdateDevicesResponse) Reset() {
 	*x = UpdateDevicesResponse{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[41]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4200,7 +4281,7 @@ func (x *UpdateDevicesResponse) String() string {
 func (*UpdateDevicesResponse) ProtoMessage() {}
 
 func (x *UpdateDevicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[41]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4213,7 +4294,7 @@ func (x *UpdateDevicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDevicesResponse.ProtoReflect.Descriptor instead.
 func (*UpdateDevicesResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{41}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *UpdateDevicesResponse) GetBatchId() string {
@@ -4253,7 +4334,7 @@ type UndoUpdateDevicesRequest struct {
 
 func (x *UndoUpdateDevicesRequest) Reset() {
 	*x = UndoUpdateDevicesRequest{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[42]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4265,7 +4346,7 @@ func (x *UndoUpdateDevicesRequest) String() string {
 func (*UndoUpdateDevicesRequest) ProtoMessage() {}
 
 func (x *UndoUpdateDevicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[42]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4278,7 +4359,7 @@ func (x *UndoUpdateDevicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UndoUpdateDevicesRequest.ProtoReflect.Descriptor instead.
 func (*UndoUpdateDevicesRequest) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{42}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *UndoUpdateDevicesRequest) GetBatchId() string {
@@ -4299,7 +4380,7 @@ type UndoUpdateDevicesResponse struct {
 
 func (x *UndoUpdateDevicesResponse) Reset() {
 	*x = UndoUpdateDevicesResponse{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[43]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4311,7 +4392,7 @@ func (x *UndoUpdateDevicesResponse) String() string {
 func (*UndoUpdateDevicesResponse) ProtoMessage() {}
 
 func (x *UndoUpdateDevicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[43]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4324,7 +4405,7 @@ func (x *UndoUpdateDevicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UndoUpdateDevicesResponse.ProtoReflect.Descriptor instead.
 func (*UndoUpdateDevicesResponse) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{43}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *UndoUpdateDevicesResponse) GetChanged() uint32 {
@@ -4354,7 +4435,7 @@ type LeftAlone struct {
 
 func (x *LeftAlone) Reset() {
 	*x = LeftAlone{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[44]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4366,7 +4447,7 @@ func (x *LeftAlone) String() string {
 func (*LeftAlone) ProtoMessage() {}
 
 func (x *LeftAlone) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[44]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4379,7 +4460,7 @@ func (x *LeftAlone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeftAlone.ProtoReflect.Descriptor instead.
 func (*LeftAlone) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{44}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *LeftAlone) GetDevices() []*LeftAlone_One {
@@ -4407,7 +4488,7 @@ type ListSystemsResponse_System struct {
 
 func (x *ListSystemsResponse_System) Reset() {
 	*x = ListSystemsResponse_System{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[45]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4419,7 +4500,7 @@ func (x *ListSystemsResponse_System) String() string {
 func (*ListSystemsResponse_System) ProtoMessage() {}
 
 func (x *ListSystemsResponse_System) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[45]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4474,7 +4555,7 @@ type Device_Reading struct {
 
 func (x *Device_Reading) Reset() {
 	*x = Device_Reading{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[46]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4486,7 +4567,7 @@ func (x *Device_Reading) String() string {
 func (*Device_Reading) ProtoMessage() {}
 
 func (x *Device_Reading) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[46]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4618,7 +4699,7 @@ type Device_Dispute struct {
 
 func (x *Device_Dispute) Reset() {
 	*x = Device_Dispute{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[47]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4630,7 +4711,7 @@ func (x *Device_Dispute) String() string {
 func (*Device_Dispute) ProtoMessage() {}
 
 func (x *Device_Dispute) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[47]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4725,7 +4806,7 @@ type Device_SharedAddress struct {
 
 func (x *Device_SharedAddress) Reset() {
 	*x = Device_SharedAddress{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[48]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4737,7 +4818,7 @@ func (x *Device_SharedAddress) String() string {
 func (*Device_SharedAddress) ProtoMessage() {}
 
 func (x *Device_SharedAddress) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[48]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4798,7 +4879,7 @@ type Device_SearchGap struct {
 
 func (x *Device_SearchGap) Reset() {
 	*x = Device_SearchGap{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[49]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4810,7 +4891,7 @@ func (x *Device_SearchGap) String() string {
 func (*Device_SearchGap) ProtoMessage() {}
 
 func (x *Device_SearchGap) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[49]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4858,7 +4939,7 @@ type Device_Kind struct {
 
 func (x *Device_Kind) Reset() {
 	*x = Device_Kind{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[50]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4870,7 +4951,7 @@ func (x *Device_Kind) String() string {
 func (*Device_Kind) ProtoMessage() {}
 
 func (x *Device_Kind) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[50]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4939,7 +5020,7 @@ type Device_Reason struct {
 
 func (x *Device_Reason) Reset() {
 	*x = Device_Reason{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[51]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4951,7 +5032,7 @@ func (x *Device_Reason) String() string {
 func (*Device_Reason) ProtoMessage() {}
 
 func (x *Device_Reason) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[51]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5026,7 +5107,7 @@ type Device_Facts struct {
 
 func (x *Device_Facts) Reset() {
 	*x = Device_Facts{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[52]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5038,7 +5119,7 @@ func (x *Device_Facts) String() string {
 func (*Device_Facts) ProtoMessage() {}
 
 func (x *Device_Facts) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[52]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5160,7 +5241,7 @@ type Device_Fact struct {
 
 func (x *Device_Fact) Reset() {
 	*x = Device_Fact{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[53]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5172,7 +5253,7 @@ func (x *Device_Fact) String() string {
 func (*Device_Fact) ProtoMessage() {}
 
 func (x *Device_Fact) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[53]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5373,7 +5454,7 @@ type Device_Location struct {
 
 func (x *Device_Location) Reset() {
 	*x = Device_Location{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[54]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5385,7 +5466,7 @@ func (x *Device_Location) String() string {
 func (*Device_Location) ProtoMessage() {}
 
 func (x *Device_Location) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[54]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5584,7 +5665,7 @@ type Device_OwnWifi struct {
 
 func (x *Device_OwnWifi) Reset() {
 	*x = Device_OwnWifi{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[55]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5596,7 +5677,7 @@ func (x *Device_OwnWifi) String() string {
 func (*Device_OwnWifi) ProtoMessage() {}
 
 func (x *Device_OwnWifi) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[55]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5708,7 +5789,7 @@ type Device_Mac struct {
 
 func (x *Device_Mac) Reset() {
 	*x = Device_Mac{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[56]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5720,7 +5801,7 @@ func (x *Device_Mac) String() string {
 func (*Device_Mac) ProtoMessage() {}
 
 func (x *Device_Mac) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[56]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5796,7 +5877,7 @@ type Device_ProbableMaker struct {
 
 func (x *Device_ProbableMaker) Reset() {
 	*x = Device_ProbableMaker{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[57]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5808,7 +5889,7 @@ func (x *Device_ProbableMaker) String() string {
 func (*Device_ProbableMaker) ProtoMessage() {}
 
 func (x *Device_ProbableMaker) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[57]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5861,7 +5942,7 @@ type Device_Binding struct {
 
 func (x *Device_Binding) Reset() {
 	*x = Device_Binding{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[58]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5873,7 +5954,7 @@ func (x *Device_Binding) String() string {
 func (*Device_Binding) ProtoMessage() {}
 
 func (x *Device_Binding) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[58]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5943,7 +6024,7 @@ type Device_Hostname struct {
 
 func (x *Device_Hostname) Reset() {
 	*x = Device_Hostname{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[59]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5955,7 +6036,7 @@ func (x *Device_Hostname) String() string {
 func (*Device_Hostname) ProtoMessage() {}
 
 func (x *Device_Hostname) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[59]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6015,7 +6096,7 @@ type Neighbor_Med struct {
 
 func (x *Neighbor_Med) Reset() {
 	*x = Neighbor_Med{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[60]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6027,7 +6108,7 @@ func (x *Neighbor_Med) String() string {
 func (*Neighbor_Med) ProtoMessage() {}
 
 func (x *Neighbor_Med) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[60]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6121,7 +6202,7 @@ type ListConnectedResponse_Place struct {
 
 func (x *ListConnectedResponse_Place) Reset() {
 	*x = ListConnectedResponse_Place{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[61]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6133,7 +6214,7 @@ func (x *ListConnectedResponse_Place) String() string {
 func (*ListConnectedResponse_Place) ProtoMessage() {}
 
 func (x *ListConnectedResponse_Place) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[61]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6146,7 +6227,7 @@ func (x *ListConnectedResponse_Place) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectedResponse_Place.ProtoReflect.Descriptor instead.
 func (*ListConnectedResponse_Place) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{19, 0}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{20, 0}
 }
 
 func (x *ListConnectedResponse_Place) GetPort() *PortRef {
@@ -6200,13 +6281,15 @@ type ListConnectedResponse_Connected struct {
 	// The same from other devices' sign-ins, and from access points, see Device.Location.
 	LearnedWifiNames []string `protobuf:"bytes,12,rep,name=learned_wifi_names,json=learnedWifiNames,proto3" json:"learned_wifi_names,omitempty"`
 	TaughtWifiNames  []string `protobuf:"bytes,13,rep,name=taught_wifi_names,json=taughtWifiNames,proto3" json:"taught_wifi_names,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Unset if nobody knows any of it.
+	About         *Brief `protobuf:"bytes,14,opt,name=about,proto3" json:"about,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListConnectedResponse_Connected) Reset() {
 	*x = ListConnectedResponse_Connected{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[62]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6218,7 +6301,7 @@ func (x *ListConnectedResponse_Connected) String() string {
 func (*ListConnectedResponse_Connected) ProtoMessage() {}
 
 func (x *ListConnectedResponse_Connected) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[62]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6231,7 +6314,7 @@ func (x *ListConnectedResponse_Connected) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectedResponse_Connected.ProtoReflect.Descriptor instead.
 func (*ListConnectedResponse_Connected) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{19, 1}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{20, 1}
 }
 
 func (x *ListConnectedResponse_Connected) GetDevice() *Named {
@@ -6325,6 +6408,13 @@ func (x *ListConnectedResponse_Connected) GetTaughtWifiNames() []string {
 	return nil
 }
 
+func (x *ListConnectedResponse_Connected) GetAbout() *Brief {
+	if x != nil {
+		return x.About
+	}
+	return nil
+}
+
 // PowerUnit is one switch of a stack, or the only one.
 type GetSwitchResponse_PowerUnit struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -6339,7 +6429,7 @@ type GetSwitchResponse_PowerUnit struct {
 
 func (x *GetSwitchResponse_PowerUnit) Reset() {
 	*x = GetSwitchResponse_PowerUnit{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[63]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6351,7 +6441,7 @@ func (x *GetSwitchResponse_PowerUnit) String() string {
 func (*GetSwitchResponse_PowerUnit) ProtoMessage() {}
 
 func (x *GetSwitchResponse_PowerUnit) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[63]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6364,7 +6454,7 @@ func (x *GetSwitchResponse_PowerUnit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSwitchResponse_PowerUnit.ProtoReflect.Descriptor instead.
 func (*GetSwitchResponse_PowerUnit) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24, 0}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25, 0}
 }
 
 func (x *GetSwitchResponse_PowerUnit) GetUnit() uint32 {
@@ -6421,7 +6511,7 @@ type GetSwitchResponse_SpanningTree struct {
 
 func (x *GetSwitchResponse_SpanningTree) Reset() {
 	*x = GetSwitchResponse_SpanningTree{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[64]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6433,7 +6523,7 @@ func (x *GetSwitchResponse_SpanningTree) String() string {
 func (*GetSwitchResponse_SpanningTree) ProtoMessage() {}
 
 func (x *GetSwitchResponse_SpanningTree) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[64]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6446,7 +6536,7 @@ func (x *GetSwitchResponse_SpanningTree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSwitchResponse_SpanningTree.ProtoReflect.Descriptor instead.
 func (*GetSwitchResponse_SpanningTree) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24, 1}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25, 1}
 }
 
 func (x *GetSwitchResponse_SpanningTree) GetRoot() *Named {
@@ -6520,7 +6610,7 @@ type GetSwitchResponse_PortSpanningTree struct {
 
 func (x *GetSwitchResponse_PortSpanningTree) Reset() {
 	*x = GetSwitchResponse_PortSpanningTree{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[65]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6532,7 +6622,7 @@ func (x *GetSwitchResponse_PortSpanningTree) String() string {
 func (*GetSwitchResponse_PortSpanningTree) ProtoMessage() {}
 
 func (x *GetSwitchResponse_PortSpanningTree) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[65]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6545,7 +6635,7 @@ func (x *GetSwitchResponse_PortSpanningTree) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use GetSwitchResponse_PortSpanningTree.ProtoReflect.Descriptor instead.
 func (*GetSwitchResponse_PortSpanningTree) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24, 2}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25, 2}
 }
 
 func (x *GetSwitchResponse_PortSpanningTree) GetState() string {
@@ -6590,7 +6680,7 @@ type GetSwitchResponse_Unit struct {
 
 func (x *GetSwitchResponse_Unit) Reset() {
 	*x = GetSwitchResponse_Unit{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[66]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6602,7 +6692,7 @@ func (x *GetSwitchResponse_Unit) String() string {
 func (*GetSwitchResponse_Unit) ProtoMessage() {}
 
 func (x *GetSwitchResponse_Unit) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[66]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6615,7 +6705,7 @@ func (x *GetSwitchResponse_Unit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSwitchResponse_Unit.ProtoReflect.Descriptor instead.
 func (*GetSwitchResponse_Unit) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24, 3}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25, 3}
 }
 
 func (x *GetSwitchResponse_Unit) GetKind() string {
@@ -6693,7 +6783,7 @@ type GetSwitchResponse_Vlan struct {
 
 func (x *GetSwitchResponse_Vlan) Reset() {
 	*x = GetSwitchResponse_Vlan{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[67]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6705,7 +6795,7 @@ func (x *GetSwitchResponse_Vlan) String() string {
 func (*GetSwitchResponse_Vlan) ProtoMessage() {}
 
 func (x *GetSwitchResponse_Vlan) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[67]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6718,7 +6808,7 @@ func (x *GetSwitchResponse_Vlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSwitchResponse_Vlan.ProtoReflect.Descriptor instead.
 func (*GetSwitchResponse_Vlan) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24, 4}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25, 4}
 }
 
 func (x *GetSwitchResponse_Vlan) GetId() uint32 {
@@ -6754,7 +6844,7 @@ type GetSwitchResponse_VlanAddress struct {
 
 func (x *GetSwitchResponse_VlanAddress) Reset() {
 	*x = GetSwitchResponse_VlanAddress{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[68]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6766,7 +6856,7 @@ func (x *GetSwitchResponse_VlanAddress) String() string {
 func (*GetSwitchResponse_VlanAddress) ProtoMessage() {}
 
 func (x *GetSwitchResponse_VlanAddress) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[68]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6779,7 +6869,7 @@ func (x *GetSwitchResponse_VlanAddress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSwitchResponse_VlanAddress.ProtoReflect.Descriptor instead.
 func (*GetSwitchResponse_VlanAddress) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24, 5}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25, 5}
 }
 
 func (x *GetSwitchResponse_VlanAddress) GetAddress() string {
@@ -6852,7 +6942,7 @@ type GetSwitchResponse_Port struct {
 
 func (x *GetSwitchResponse_Port) Reset() {
 	*x = GetSwitchResponse_Port{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[69]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6864,7 +6954,7 @@ func (x *GetSwitchResponse_Port) String() string {
 func (*GetSwitchResponse_Port) ProtoMessage() {}
 
 func (x *GetSwitchResponse_Port) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[69]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6877,7 +6967,7 @@ func (x *GetSwitchResponse_Port) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSwitchResponse_Port.ProtoReflect.Descriptor instead.
 func (*GetSwitchResponse_Port) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24, 6}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25, 6}
 }
 
 func (x *GetSwitchResponse_Port) GetName() string {
@@ -7066,13 +7156,15 @@ type GetSwitchResponse_Attached struct {
 	LastSeenAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`
 	// It isn't plugged in there, as in PortRef.
 	SomewhereBehind bool `protobuf:"varint,6,opt,name=somewhere_behind,json=somewhereBehind,proto3" json:"somewhere_behind,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Unset if nobody knows any of it.
+	About         *Brief `protobuf:"bytes,7,opt,name=about,proto3" json:"about,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetSwitchResponse_Attached) Reset() {
 	*x = GetSwitchResponse_Attached{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[70]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7084,7 +7176,7 @@ func (x *GetSwitchResponse_Attached) String() string {
 func (*GetSwitchResponse_Attached) ProtoMessage() {}
 
 func (x *GetSwitchResponse_Attached) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[70]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7097,7 +7189,7 @@ func (x *GetSwitchResponse_Attached) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSwitchResponse_Attached.ProtoReflect.Descriptor instead.
 func (*GetSwitchResponse_Attached) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{24, 7}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{25, 7}
 }
 
 func (x *GetSwitchResponse_Attached) GetDevice() *Named {
@@ -7142,6 +7234,13 @@ func (x *GetSwitchResponse_Attached) GetSomewhereBehind() bool {
 	return false
 }
 
+func (x *GetSwitchResponse_Attached) GetAbout() *Brief {
+	if x != nil {
+		return x.About
+	}
+	return nil
+}
+
 // Another switch is at the other end of a port where devices were plugged in until then, or something else that many
 // devices are behind.
 type TimelineEntry_SwitchOnPort struct {
@@ -7163,7 +7262,7 @@ type TimelineEntry_SwitchOnPort struct {
 
 func (x *TimelineEntry_SwitchOnPort) Reset() {
 	*x = TimelineEntry_SwitchOnPort{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[71]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7175,7 +7274,7 @@ func (x *TimelineEntry_SwitchOnPort) String() string {
 func (*TimelineEntry_SwitchOnPort) ProtoMessage() {}
 
 func (x *TimelineEntry_SwitchOnPort) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[71]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7188,7 +7287,7 @@ func (x *TimelineEntry_SwitchOnPort) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_SwitchOnPort.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_SwitchOnPort) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 0}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 0}
 }
 
 func (x *TimelineEntry_SwitchOnPort) GetPort() *PortRef {
@@ -7246,7 +7345,7 @@ type TimelineEntry_PortsFound struct {
 
 func (x *TimelineEntry_PortsFound) Reset() {
 	*x = TimelineEntry_PortsFound{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[72]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7258,7 +7357,7 @@ func (x *TimelineEntry_PortsFound) String() string {
 func (*TimelineEntry_PortsFound) ProtoMessage() {}
 
 func (x *TimelineEntry_PortsFound) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[72]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7271,7 +7370,7 @@ func (x *TimelineEntry_PortsFound) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_PortsFound.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_PortsFound) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 1}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 1}
 }
 
 func (x *TimelineEntry_PortsFound) GetPorts() []*TimelineEntry_PortsFound_Port {
@@ -7307,7 +7406,7 @@ type TimelineEntry_PageChanged struct {
 
 func (x *TimelineEntry_PageChanged) Reset() {
 	*x = TimelineEntry_PageChanged{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[73]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7319,7 +7418,7 @@ func (x *TimelineEntry_PageChanged) String() string {
 func (*TimelineEntry_PageChanged) ProtoMessage() {}
 
 func (x *TimelineEntry_PageChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[73]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7332,7 +7431,7 @@ func (x *TimelineEntry_PageChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_PageChanged.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_PageChanged) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 2}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 2}
 }
 
 func (x *TimelineEntry_PageChanged) GetIp() string {
@@ -7396,7 +7495,7 @@ type TimelineEntry_Appeared struct {
 
 func (x *TimelineEntry_Appeared) Reset() {
 	*x = TimelineEntry_Appeared{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[74]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7408,7 +7507,7 @@ func (x *TimelineEntry_Appeared) String() string {
 func (*TimelineEntry_Appeared) ProtoMessage() {}
 
 func (x *TimelineEntry_Appeared) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[74]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7421,7 +7520,7 @@ func (x *TimelineEntry_Appeared) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Appeared.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Appeared) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 3}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 3}
 }
 
 func (x *TimelineEntry_Appeared) GetVisitorSince() *timestamppb.Timestamp {
@@ -7443,7 +7542,7 @@ type TimelineEntry_Classified struct {
 
 func (x *TimelineEntry_Classified) Reset() {
 	*x = TimelineEntry_Classified{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[75]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7455,7 +7554,7 @@ func (x *TimelineEntry_Classified) String() string {
 func (*TimelineEntry_Classified) ProtoMessage() {}
 
 func (x *TimelineEntry_Classified) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[75]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7468,7 +7567,7 @@ func (x *TimelineEntry_Classified) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Classified.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Classified) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 4}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 4}
 }
 
 func (x *TimelineEntry_Classified) GetFrom() string {
@@ -7496,7 +7595,7 @@ type TimelineEntry_WentStale struct {
 
 func (x *TimelineEntry_WentStale) Reset() {
 	*x = TimelineEntry_WentStale{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[76]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7508,7 +7607,7 @@ func (x *TimelineEntry_WentStale) String() string {
 func (*TimelineEntry_WentStale) ProtoMessage() {}
 
 func (x *TimelineEntry_WentStale) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[76]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7521,7 +7620,7 @@ func (x *TimelineEntry_WentStale) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_WentStale.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_WentStale) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 5}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 5}
 }
 
 func (x *TimelineEntry_WentStale) GetUnwatchedBy() []*Named {
@@ -7541,7 +7640,7 @@ type TimelineEntry_Returned struct {
 
 func (x *TimelineEntry_Returned) Reset() {
 	*x = TimelineEntry_Returned{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[77]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7553,7 +7652,7 @@ func (x *TimelineEntry_Returned) String() string {
 func (*TimelineEntry_Returned) ProtoMessage() {}
 
 func (x *TimelineEntry_Returned) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[77]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7566,7 +7665,7 @@ func (x *TimelineEntry_Returned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Returned.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Returned) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 6}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 6}
 }
 
 func (x *TimelineEntry_Returned) GetLastSeenAt() *timestamppb.Timestamp {
@@ -7586,7 +7685,7 @@ type TimelineEntry_AddressChange struct {
 
 func (x *TimelineEntry_AddressChange) Reset() {
 	*x = TimelineEntry_AddressChange{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[78]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7598,7 +7697,7 @@ func (x *TimelineEntry_AddressChange) String() string {
 func (*TimelineEntry_AddressChange) ProtoMessage() {}
 
 func (x *TimelineEntry_AddressChange) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[78]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7611,7 +7710,7 @@ func (x *TimelineEntry_AddressChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_AddressChange.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_AddressChange) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 7}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 7}
 }
 
 func (x *TimelineEntry_AddressChange) GetIp() string {
@@ -7647,7 +7746,7 @@ type TimelineEntry_AddressContested struct {
 
 func (x *TimelineEntry_AddressContested) Reset() {
 	*x = TimelineEntry_AddressContested{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[79]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7659,7 +7758,7 @@ func (x *TimelineEntry_AddressContested) String() string {
 func (*TimelineEntry_AddressContested) ProtoMessage() {}
 
 func (x *TimelineEntry_AddressContested) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[79]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7672,7 +7771,7 @@ func (x *TimelineEntry_AddressContested) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_AddressContested.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_AddressContested) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 8}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 8}
 }
 
 func (x *TimelineEntry_AddressContested) GetIp() string {
@@ -7728,7 +7827,7 @@ type TimelineEntry_HostnameChanged struct {
 
 func (x *TimelineEntry_HostnameChanged) Reset() {
 	*x = TimelineEntry_HostnameChanged{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[80]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7740,7 +7839,7 @@ func (x *TimelineEntry_HostnameChanged) String() string {
 func (*TimelineEntry_HostnameChanged) ProtoMessage() {}
 
 func (x *TimelineEntry_HostnameChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[80]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7753,7 +7852,7 @@ func (x *TimelineEntry_HostnameChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_HostnameChanged.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_HostnameChanged) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 9}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 9}
 }
 
 func (x *TimelineEntry_HostnameChanged) GetFrom() string {
@@ -7786,7 +7885,7 @@ type TimelineEntry_ServiceChange struct {
 
 func (x *TimelineEntry_ServiceChange) Reset() {
 	*x = TimelineEntry_ServiceChange{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[81]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7798,7 +7897,7 @@ func (x *TimelineEntry_ServiceChange) String() string {
 func (*TimelineEntry_ServiceChange) ProtoMessage() {}
 
 func (x *TimelineEntry_ServiceChange) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[81]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7811,7 +7910,7 @@ func (x *TimelineEntry_ServiceChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_ServiceChange.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_ServiceChange) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 10}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 10}
 }
 
 func (x *TimelineEntry_ServiceChange) GetProtocol() string {
@@ -7864,7 +7963,7 @@ type TimelineEntry_WhoseChanged struct {
 
 func (x *TimelineEntry_WhoseChanged) Reset() {
 	*x = TimelineEntry_WhoseChanged{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[82]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7876,7 +7975,7 @@ func (x *TimelineEntry_WhoseChanged) String() string {
 func (*TimelineEntry_WhoseChanged) ProtoMessage() {}
 
 func (x *TimelineEntry_WhoseChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[82]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7889,7 +7988,7 @@ func (x *TimelineEntry_WhoseChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_WhoseChanged.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_WhoseChanged) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 11}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 11}
 }
 
 func (x *TimelineEntry_WhoseChanged) GetOwnership() string {
@@ -7934,7 +8033,7 @@ type TimelineEntry_Edited struct {
 
 func (x *TimelineEntry_Edited) Reset() {
 	*x = TimelineEntry_Edited{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[83]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7946,7 +8045,7 @@ func (x *TimelineEntry_Edited) String() string {
 func (*TimelineEntry_Edited) ProtoMessage() {}
 
 func (x *TimelineEntry_Edited) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[83]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7959,7 +8058,7 @@ func (x *TimelineEntry_Edited) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Edited.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Edited) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 12}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 12}
 }
 
 func (x *TimelineEntry_Edited) GetBy() string {
@@ -8001,7 +8100,7 @@ type TimelineEntry_Together struct {
 
 func (x *TimelineEntry_Together) Reset() {
 	*x = TimelineEntry_Together{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[84]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8013,7 +8112,7 @@ func (x *TimelineEntry_Together) String() string {
 func (*TimelineEntry_Together) ProtoMessage() {}
 
 func (x *TimelineEntry_Together) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[84]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8026,7 +8125,7 @@ func (x *TimelineEntry_Together) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Together.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Together) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 13}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 13}
 }
 
 func (x *TimelineEntry_Together) GetOthers() uint32 {
@@ -8109,7 +8208,7 @@ type TimelineEntry_Merged struct {
 
 func (x *TimelineEntry_Merged) Reset() {
 	*x = TimelineEntry_Merged{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[85]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8121,7 +8220,7 @@ func (x *TimelineEntry_Merged) String() string {
 func (*TimelineEntry_Merged) ProtoMessage() {}
 
 func (x *TimelineEntry_Merged) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[85]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8134,7 +8233,7 @@ func (x *TimelineEntry_Merged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Merged.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Merged) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 14}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 14}
 }
 
 func (x *TimelineEntry_Merged) GetDeviceId() string {
@@ -8170,7 +8269,7 @@ type TimelineEntry_Decided struct {
 
 func (x *TimelineEntry_Decided) Reset() {
 	*x = TimelineEntry_Decided{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[86]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8182,7 +8281,7 @@ func (x *TimelineEntry_Decided) String() string {
 func (*TimelineEntry_Decided) ProtoMessage() {}
 
 func (x *TimelineEntry_Decided) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[86]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8195,7 +8294,7 @@ func (x *TimelineEntry_Decided) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Decided.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Decided) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 15}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 15}
 }
 
 func (x *TimelineEntry_Decided) GetBy() string {
@@ -8315,7 +8414,7 @@ type TimelineEntry_Retired struct {
 
 func (x *TimelineEntry_Retired) Reset() {
 	*x = TimelineEntry_Retired{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[87]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8327,7 +8426,7 @@ func (x *TimelineEntry_Retired) String() string {
 func (*TimelineEntry_Retired) ProtoMessage() {}
 
 func (x *TimelineEntry_Retired) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[87]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8340,7 +8439,7 @@ func (x *TimelineEntry_Retired) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Retired.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Retired) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 16}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 16}
 }
 
 // It's on another switch port, in another VLAN, or on a port for the first time.
@@ -8364,7 +8463,7 @@ type TimelineEntry_Moved struct {
 
 func (x *TimelineEntry_Moved) Reset() {
 	*x = TimelineEntry_Moved{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[88]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8376,7 +8475,7 @@ func (x *TimelineEntry_Moved) String() string {
 func (*TimelineEntry_Moved) ProtoMessage() {}
 
 func (x *TimelineEntry_Moved) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[88]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8389,7 +8488,7 @@ func (x *TimelineEntry_Moved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Moved.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Moved) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 17}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 17}
 }
 
 func (x *TimelineEntry_Moved) GetFrom() *PortRef {
@@ -8453,7 +8552,7 @@ type TimelineEntry_Vulnerabilities struct {
 
 func (x *TimelineEntry_Vulnerabilities) Reset() {
 	*x = TimelineEntry_Vulnerabilities{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[89]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8465,7 +8564,7 @@ func (x *TimelineEntry_Vulnerabilities) String() string {
 func (*TimelineEntry_Vulnerabilities) ProtoMessage() {}
 
 func (x *TimelineEntry_Vulnerabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[89]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8478,7 +8577,7 @@ func (x *TimelineEntry_Vulnerabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Vulnerabilities.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Vulnerabilities) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 18}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 18}
 }
 
 func (x *TimelineEntry_Vulnerabilities) GetVulnerabilities() []*TimelineEntry_Vulnerability {
@@ -8512,7 +8611,7 @@ type TimelineEntry_Vulnerability struct {
 
 func (x *TimelineEntry_Vulnerability) Reset() {
 	*x = TimelineEntry_Vulnerability{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[90]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8524,7 +8623,7 @@ func (x *TimelineEntry_Vulnerability) String() string {
 func (*TimelineEntry_Vulnerability) ProtoMessage() {}
 
 func (x *TimelineEntry_Vulnerability) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[90]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8537,7 +8636,7 @@ func (x *TimelineEntry_Vulnerability) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_Vulnerability.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_Vulnerability) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 19}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 19}
 }
 
 func (x *TimelineEntry_Vulnerability) GetCveId() string {
@@ -8588,7 +8687,7 @@ type TimelineEntry_PortsFound_Port struct {
 
 func (x *TimelineEntry_PortsFound_Port) Reset() {
 	*x = TimelineEntry_PortsFound_Port{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[91]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8600,7 +8699,7 @@ func (x *TimelineEntry_PortsFound_Port) String() string {
 func (*TimelineEntry_PortsFound_Port) ProtoMessage() {}
 
 func (x *TimelineEntry_PortsFound_Port) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[91]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8613,7 +8712,7 @@ func (x *TimelineEntry_PortsFound_Port) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_PortsFound_Port.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_PortsFound_Port) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 1, 0}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 1, 0}
 }
 
 func (x *TimelineEntry_PortsFound_Port) GetPort() uint32 {
@@ -8651,7 +8750,7 @@ type TimelineEntry_PageChanged_Page struct {
 
 func (x *TimelineEntry_PageChanged_Page) Reset() {
 	*x = TimelineEntry_PageChanged_Page{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[92]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8663,7 +8762,7 @@ func (x *TimelineEntry_PageChanged_Page) String() string {
 func (*TimelineEntry_PageChanged_Page) ProtoMessage() {}
 
 func (x *TimelineEntry_PageChanged_Page) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[92]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8676,7 +8775,7 @@ func (x *TimelineEntry_PageChanged_Page) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry_PageChanged_Page.ProtoReflect.Descriptor instead.
 func (*TimelineEntry_PageChanged_Page) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{36, 2, 0}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 2, 0}
 }
 
 func (x *TimelineEntry_PageChanged_Page) GetTitle() string {
@@ -8710,7 +8809,7 @@ type UpdateDeviceRequest_Disk struct {
 
 func (x *UpdateDeviceRequest_Disk) Reset() {
 	*x = UpdateDeviceRequest_Disk{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[93]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8722,7 +8821,7 @@ func (x *UpdateDeviceRequest_Disk) String() string {
 func (*UpdateDeviceRequest_Disk) ProtoMessage() {}
 
 func (x *UpdateDeviceRequest_Disk) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[93]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8735,7 +8834,7 @@ func (x *UpdateDeviceRequest_Disk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDeviceRequest_Disk.ProtoReflect.Descriptor instead.
 func (*UpdateDeviceRequest_Disk) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 0}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{38, 0}
 }
 
 func (x *UpdateDeviceRequest_Disk) GetToken() string {
@@ -8762,7 +8861,7 @@ type UpdateDeviceRequest_ChangeTags struct {
 
 func (x *UpdateDeviceRequest_ChangeTags) Reset() {
 	*x = UpdateDeviceRequest_ChangeTags{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[94]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8774,7 +8873,7 @@ func (x *UpdateDeviceRequest_ChangeTags) String() string {
 func (*UpdateDeviceRequest_ChangeTags) ProtoMessage() {}
 
 func (x *UpdateDeviceRequest_ChangeTags) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[94]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8787,7 +8886,7 @@ func (x *UpdateDeviceRequest_ChangeTags) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDeviceRequest_ChangeTags.ProtoReflect.Descriptor instead.
 func (*UpdateDeviceRequest_ChangeTags) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 1}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{38, 1}
 }
 
 func (x *UpdateDeviceRequest_ChangeTags) GetAdd() []string {
@@ -8813,7 +8912,7 @@ type UpdateDeviceRequest_Tags struct {
 
 func (x *UpdateDeviceRequest_Tags) Reset() {
 	*x = UpdateDeviceRequest_Tags{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[95]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8825,7 +8924,7 @@ func (x *UpdateDeviceRequest_Tags) String() string {
 func (*UpdateDeviceRequest_Tags) ProtoMessage() {}
 
 func (x *UpdateDeviceRequest_Tags) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[95]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8838,7 +8937,7 @@ func (x *UpdateDeviceRequest_Tags) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDeviceRequest_Tags.ProtoReflect.Descriptor instead.
 func (*UpdateDeviceRequest_Tags) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{37, 2}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{38, 2}
 }
 
 func (x *UpdateDeviceRequest_Tags) GetTags() []string {
@@ -8858,7 +8957,7 @@ type LeftAlone_One struct {
 
 func (x *LeftAlone_One) Reset() {
 	*x = LeftAlone_One{}
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[96]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8870,7 +8969,7 @@ func (x *LeftAlone_One) String() string {
 func (*LeftAlone_One) ProtoMessage() {}
 
 func (x *LeftAlone_One) ProtoReflect() protoreflect.Message {
-	mi := &file_panoptes_api_v1_device_proto_msgTypes[96]
+	mi := &file_panoptes_api_v1_device_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8883,7 +8982,7 @@ func (x *LeftAlone_One) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeftAlone_One.ProtoReflect.Descriptor instead.
 func (*LeftAlone_One) Descriptor() ([]byte, []int) {
-	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{44, 0}
+	return file_panoptes_api_v1_device_proto_rawDescGZIP(), []int{45, 0}
 }
 
 func (x *LeftAlone_One) GetDevice() *Named {
@@ -9228,9 +9327,15 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x11software_revision\x18\x06 \x01(\tR\x10softwareRevision\x12#\n" +
 	"\rserial_number\x18\a \x01(\tR\fserialNumber\x12\x19\n" +
 	"\basset_id\x18\b \x01(\tR\aassetId\x12\x17\n" +
-	"\aits_own\x18\t \x01(\bR\x06itsOwn\"3\n" +
+	"\aits_own\x18\t \x01(\bR\x06itsOwn\"\x9a\x01\n" +
+	"\x05Brief\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12\x14\n" +
+	"\x05maker\x18\x02 \x01(\tR\x05maker\x12%\n" +
+	"\x0emaker_probable\x18\x03 \x01(\bR\rmakerProbable\x12\x16\n" +
+	"\x06person\x18\x04 \x01(\tR\x06person\x12(\n" +
+	"\x10person_full_name\x18\x05 \x01(\tR\x0epersonFullName\"3\n" +
 	"\x14ListConnectedRequest\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xa3\b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xd1\b\n" +
 	"\x15ListConnectedResponse\x12D\n" +
 	"\x06places\x18\x01 \x03(\v2,.panoptes.api.v1.ListConnectedResponse.PlaceR\x06places\x12B\n" +
 	"\x03now\x18\x02 \x03(\v20.panoptes.api.v1.ListConnectedResponse.ConnectedR\x03now\x12\x1b\n" +
@@ -9241,7 +9346,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x04port\x18\x01 \x01(\v2\x18.panoptes.api.v1.PortRefR\x04port\x123\n" +
 	"\aread_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x06readAt\x12\x17\n" +
 	"\aits_own\x18\x03 \x01(\bR\x06itsOwn\x12F\n" +
-	"\x13other_access_points\x18\x04 \x03(\v2\x16.panoptes.api.v1.NamedR\x11otherAccessPoints\x1a\xa7\x04\n" +
+	"\x13other_access_points\x18\x04 \x03(\v2\x16.panoptes.api.v1.NamedR\x11otherAccessPoints\x1a\xd5\x04\n" +
 	"\tConnected\x12.\n" +
 	"\x06device\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x10\n" +
 	"\x03mac\x18\x02 \x01(\tR\x03mac\x12\x17\n" +
@@ -9259,7 +9364,8 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\n" +
 	"wifi_names\x18\v \x03(\tR\twifiNames\x12,\n" +
 	"\x12learned_wifi_names\x18\f \x03(\tR\x10learnedWifiNames\x12*\n" +
-	"\x11taught_wifi_names\x18\r \x03(\tR\x0ftaughtWifiNamesB\a\n" +
+	"\x11taught_wifi_names\x18\r \x03(\tR\x0ftaughtWifiNames\x12,\n" +
+	"\x05about\x18\x0e \x01(\v2\x16.panoptes.api.v1.BriefR\x05aboutB\a\n" +
 	"\x05_vlan\"/\n" +
 	"\x10GetSwitchRequest\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\xe9\x01\n" +
@@ -9286,7 +9392,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\x0fasks_milliwatts\x18\x05 \x01(\rH\x02R\x0easksMilliwatts\x88\x01\x01B\b\n" +
 	"\x06_classB\r\n" +
 	"\v_milliwattsB\x12\n" +
-	"\x10_asks_milliwatts\"\xa7\x19\n" +
+	"\x10_asks_milliwatts\"\xd5\x19\n" +
 	"\x11GetSwitchResponse\x12.\n" +
 	"\x06device\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x1f\n" +
 	"\vsystem_name\x18\x02 \x01(\tR\n" +
@@ -9373,7 +9479,7 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\acrowded\x18\x16 \x01(\bR\acrowded\x123\n" +
 	"\x06errors\x18\x18 \x01(\v2\x1b.panoptes.api.v1.PortErrorsR\x06errors\x120\n" +
 	"\x05power\x18\x19 \x01(\v2\x1a.panoptes.api.v1.PortPowerR\x05powerB\a\n" +
-	"\x05_pvid\x1a\xf1\x01\n" +
+	"\x05_pvid\x1a\x9f\x02\n" +
 	"\bAttached\x12.\n" +
 	"\x06device\x18\x01 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12\x10\n" +
 	"\x03mac\x18\x02 \x01(\tR\x03mac\x12\x17\n" +
@@ -9381,7 +9487,8 @@ const file_panoptes_api_v1_device_proto_rawDesc = "" +
 	"\acurrent\x18\x04 \x01(\bR\acurrent\x12<\n" +
 	"\flast_seen_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"lastSeenAt\x12)\n" +
-	"\x10somewhere_behind\x18\x06 \x01(\bR\x0fsomewhereBehindB\a\n" +
+	"\x10somewhere_behind\x18\x06 \x01(\bR\x0fsomewhereBehind\x12,\n" +
+	"\x05about\x18\a \x01(\v2\x16.panoptes.api.v1.BriefR\x05aboutB\a\n" +
 	"\x05_vlan\"<\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\r\n" +
@@ -9707,7 +9814,7 @@ func file_panoptes_api_v1_device_proto_rawDescGZIP() []byte {
 }
 
 var file_panoptes_api_v1_device_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_panoptes_api_v1_device_proto_msgTypes = make([]protoimpl.MessageInfo, 97)
+var file_panoptes_api_v1_device_proto_msgTypes = make([]protoimpl.MessageInfo, 98)
 var file_panoptes_api_v1_device_proto_goTypes = []any{
 	(DayState)(0),                              // 0: panoptes.api.v1.DayState
 	(Device_SearchGap_Lacks)(0),                // 1: panoptes.api.v1.Device.SearchGap.Lacks
@@ -9733,340 +9840,343 @@ var file_panoptes_api_v1_device_proto_goTypes = []any{
 	(*VirtualGateway)(nil),                     // 21: panoptes.api.v1.VirtualGateway
 	(*PortRef)(nil),                            // 22: panoptes.api.v1.PortRef
 	(*Neighbor)(nil),                           // 23: panoptes.api.v1.Neighbor
-	(*ListConnectedRequest)(nil),               // 24: panoptes.api.v1.ListConnectedRequest
-	(*ListConnectedResponse)(nil),              // 25: panoptes.api.v1.ListConnectedResponse
-	(*GetSwitchRequest)(nil),                   // 26: panoptes.api.v1.GetSwitchRequest
-	(*Since)(nil),                              // 27: panoptes.api.v1.Since
-	(*PortErrors)(nil),                         // 28: panoptes.api.v1.PortErrors
-	(*PortPower)(nil),                          // 29: panoptes.api.v1.PortPower
-	(*GetSwitchResponse)(nil),                  // 30: panoptes.api.v1.GetSwitchResponse
-	(*ListWaitingAddressesRequest)(nil),        // 31: panoptes.api.v1.ListWaitingAddressesRequest
-	(*ListWaitingAddressesResponse)(nil),       // 32: panoptes.api.v1.ListWaitingAddressesResponse
-	(*WaitingRange)(nil),                       // 33: panoptes.api.v1.WaitingRange
-	(*WaitingRouter)(nil),                      // 34: panoptes.api.v1.WaitingRouter
-	(*WaitingAddress)(nil),                     // 35: panoptes.api.v1.WaitingAddress
-	(*Report)(nil),                             // 36: panoptes.api.v1.Report
-	(*Edits)(nil),                              // 37: panoptes.api.v1.Edits
-	(*GetDocumentRequest)(nil),                 // 38: panoptes.api.v1.GetDocumentRequest
-	(*GetDocumentResponse)(nil),                // 39: panoptes.api.v1.GetDocumentResponse
-	(*ListTimelineRequest)(nil),                // 40: panoptes.api.v1.ListTimelineRequest
-	(*ListTimelineResponse)(nil),               // 41: panoptes.api.v1.ListTimelineResponse
-	(*TimelineEntry)(nil),                      // 42: panoptes.api.v1.TimelineEntry
-	(*UpdateDeviceRequest)(nil),                // 43: panoptes.api.v1.UpdateDeviceRequest
-	(*UpdateDeviceResponse)(nil),               // 44: panoptes.api.v1.UpdateDeviceResponse
-	(*AutomaticTag)(nil),                       // 45: panoptes.api.v1.AutomaticTag
-	(*UpdateDevicesRequest)(nil),               // 46: panoptes.api.v1.UpdateDevicesRequest
-	(*UpdateDevicesResponse)(nil),              // 47: panoptes.api.v1.UpdateDevicesResponse
-	(*UndoUpdateDevicesRequest)(nil),           // 48: panoptes.api.v1.UndoUpdateDevicesRequest
-	(*UndoUpdateDevicesResponse)(nil),          // 49: panoptes.api.v1.UndoUpdateDevicesResponse
-	(*LeftAlone)(nil),                          // 50: panoptes.api.v1.LeftAlone
-	(*ListSystemsResponse_System)(nil),         // 51: panoptes.api.v1.ListSystemsResponse.System
-	(*Device_Reading)(nil),                     // 52: panoptes.api.v1.Device.Reading
-	(*Device_Dispute)(nil),                     // 53: panoptes.api.v1.Device.Dispute
-	(*Device_SharedAddress)(nil),               // 54: panoptes.api.v1.Device.SharedAddress
-	(*Device_SearchGap)(nil),                   // 55: panoptes.api.v1.Device.SearchGap
-	(*Device_Kind)(nil),                        // 56: panoptes.api.v1.Device.Kind
-	(*Device_Reason)(nil),                      // 57: panoptes.api.v1.Device.Reason
-	(*Device_Facts)(nil),                       // 58: panoptes.api.v1.Device.Facts
-	(*Device_Fact)(nil),                        // 59: panoptes.api.v1.Device.Fact
-	(*Device_Location)(nil),                    // 60: panoptes.api.v1.Device.Location
-	(*Device_OwnWifi)(nil),                     // 61: panoptes.api.v1.Device.OwnWifi
-	(*Device_Mac)(nil),                         // 62: panoptes.api.v1.Device.Mac
-	(*Device_ProbableMaker)(nil),               // 63: panoptes.api.v1.Device.ProbableMaker
-	(*Device_Binding)(nil),                     // 64: panoptes.api.v1.Device.Binding
-	(*Device_Hostname)(nil),                    // 65: panoptes.api.v1.Device.Hostname
-	(*Neighbor_Med)(nil),                       // 66: panoptes.api.v1.Neighbor.Med
-	(*ListConnectedResponse_Place)(nil),        // 67: panoptes.api.v1.ListConnectedResponse.Place
-	(*ListConnectedResponse_Connected)(nil),    // 68: panoptes.api.v1.ListConnectedResponse.Connected
-	(*GetSwitchResponse_PowerUnit)(nil),        // 69: panoptes.api.v1.GetSwitchResponse.PowerUnit
-	(*GetSwitchResponse_SpanningTree)(nil),     // 70: panoptes.api.v1.GetSwitchResponse.SpanningTree
-	(*GetSwitchResponse_PortSpanningTree)(nil), // 71: panoptes.api.v1.GetSwitchResponse.PortSpanningTree
-	(*GetSwitchResponse_Unit)(nil),             // 72: panoptes.api.v1.GetSwitchResponse.Unit
-	(*GetSwitchResponse_Vlan)(nil),             // 73: panoptes.api.v1.GetSwitchResponse.Vlan
-	(*GetSwitchResponse_VlanAddress)(nil),      // 74: panoptes.api.v1.GetSwitchResponse.VlanAddress
-	(*GetSwitchResponse_Port)(nil),             // 75: panoptes.api.v1.GetSwitchResponse.Port
-	(*GetSwitchResponse_Attached)(nil),         // 76: panoptes.api.v1.GetSwitchResponse.Attached
-	(*TimelineEntry_SwitchOnPort)(nil),         // 77: panoptes.api.v1.TimelineEntry.SwitchOnPort
-	(*TimelineEntry_PortsFound)(nil),           // 78: panoptes.api.v1.TimelineEntry.PortsFound
-	(*TimelineEntry_PageChanged)(nil),          // 79: panoptes.api.v1.TimelineEntry.PageChanged
-	(*TimelineEntry_Appeared)(nil),             // 80: panoptes.api.v1.TimelineEntry.Appeared
-	(*TimelineEntry_Classified)(nil),           // 81: panoptes.api.v1.TimelineEntry.Classified
-	(*TimelineEntry_WentStale)(nil),            // 82: panoptes.api.v1.TimelineEntry.WentStale
-	(*TimelineEntry_Returned)(nil),             // 83: panoptes.api.v1.TimelineEntry.Returned
-	(*TimelineEntry_AddressChange)(nil),        // 84: panoptes.api.v1.TimelineEntry.AddressChange
-	(*TimelineEntry_AddressContested)(nil),     // 85: panoptes.api.v1.TimelineEntry.AddressContested
-	(*TimelineEntry_HostnameChanged)(nil),      // 86: panoptes.api.v1.TimelineEntry.HostnameChanged
-	(*TimelineEntry_ServiceChange)(nil),        // 87: panoptes.api.v1.TimelineEntry.ServiceChange
-	(*TimelineEntry_WhoseChanged)(nil),         // 88: panoptes.api.v1.TimelineEntry.WhoseChanged
-	(*TimelineEntry_Edited)(nil),               // 89: panoptes.api.v1.TimelineEntry.Edited
-	(*TimelineEntry_Together)(nil),             // 90: panoptes.api.v1.TimelineEntry.Together
-	(*TimelineEntry_Merged)(nil),               // 91: panoptes.api.v1.TimelineEntry.Merged
-	(*TimelineEntry_Decided)(nil),              // 92: panoptes.api.v1.TimelineEntry.Decided
-	(*TimelineEntry_Retired)(nil),              // 93: panoptes.api.v1.TimelineEntry.Retired
-	(*TimelineEntry_Moved)(nil),                // 94: panoptes.api.v1.TimelineEntry.Moved
-	(*TimelineEntry_Vulnerabilities)(nil),      // 95: panoptes.api.v1.TimelineEntry.Vulnerabilities
-	(*TimelineEntry_Vulnerability)(nil),        // 96: panoptes.api.v1.TimelineEntry.Vulnerability
-	(*TimelineEntry_PortsFound_Port)(nil),      // 97: panoptes.api.v1.TimelineEntry.PortsFound.Port
-	(*TimelineEntry_PageChanged_Page)(nil),     // 98: panoptes.api.v1.TimelineEntry.PageChanged.Page
-	(*UpdateDeviceRequest_Disk)(nil),           // 99: panoptes.api.v1.UpdateDeviceRequest.Disk
-	(*UpdateDeviceRequest_ChangeTags)(nil),     // 100: panoptes.api.v1.UpdateDeviceRequest.ChangeTags
-	(*UpdateDeviceRequest_Tags)(nil),           // 101: panoptes.api.v1.UpdateDeviceRequest.Tags
-	(*LeftAlone_One)(nil),                      // 102: panoptes.api.v1.LeftAlone.One
-	(*Named)(nil),                              // 103: panoptes.api.v1.Named
-	(*timestamppb.Timestamp)(nil),              // 104: google.protobuf.Timestamp
-	(Status)(0),                                // 105: panoptes.api.v1.Status
-	(*FilterValue)(nil),                        // 106: panoptes.api.v1.FilterValue
-	(*Service)(nil),                            // 107: panoptes.api.v1.Service
-	(*NotWatched)(nil),                         // 108: panoptes.api.v1.NotWatched
-	(*durationpb.Duration)(nil),                // 109: google.protobuf.Duration
-	(*Behind)(nil),                             // 110: panoptes.api.v1.Behind
+	(*Brief)(nil),                              // 24: panoptes.api.v1.Brief
+	(*ListConnectedRequest)(nil),               // 25: panoptes.api.v1.ListConnectedRequest
+	(*ListConnectedResponse)(nil),              // 26: panoptes.api.v1.ListConnectedResponse
+	(*GetSwitchRequest)(nil),                   // 27: panoptes.api.v1.GetSwitchRequest
+	(*Since)(nil),                              // 28: panoptes.api.v1.Since
+	(*PortErrors)(nil),                         // 29: panoptes.api.v1.PortErrors
+	(*PortPower)(nil),                          // 30: panoptes.api.v1.PortPower
+	(*GetSwitchResponse)(nil),                  // 31: panoptes.api.v1.GetSwitchResponse
+	(*ListWaitingAddressesRequest)(nil),        // 32: panoptes.api.v1.ListWaitingAddressesRequest
+	(*ListWaitingAddressesResponse)(nil),       // 33: panoptes.api.v1.ListWaitingAddressesResponse
+	(*WaitingRange)(nil),                       // 34: panoptes.api.v1.WaitingRange
+	(*WaitingRouter)(nil),                      // 35: panoptes.api.v1.WaitingRouter
+	(*WaitingAddress)(nil),                     // 36: panoptes.api.v1.WaitingAddress
+	(*Report)(nil),                             // 37: panoptes.api.v1.Report
+	(*Edits)(nil),                              // 38: panoptes.api.v1.Edits
+	(*GetDocumentRequest)(nil),                 // 39: panoptes.api.v1.GetDocumentRequest
+	(*GetDocumentResponse)(nil),                // 40: panoptes.api.v1.GetDocumentResponse
+	(*ListTimelineRequest)(nil),                // 41: panoptes.api.v1.ListTimelineRequest
+	(*ListTimelineResponse)(nil),               // 42: panoptes.api.v1.ListTimelineResponse
+	(*TimelineEntry)(nil),                      // 43: panoptes.api.v1.TimelineEntry
+	(*UpdateDeviceRequest)(nil),                // 44: panoptes.api.v1.UpdateDeviceRequest
+	(*UpdateDeviceResponse)(nil),               // 45: panoptes.api.v1.UpdateDeviceResponse
+	(*AutomaticTag)(nil),                       // 46: panoptes.api.v1.AutomaticTag
+	(*UpdateDevicesRequest)(nil),               // 47: panoptes.api.v1.UpdateDevicesRequest
+	(*UpdateDevicesResponse)(nil),              // 48: panoptes.api.v1.UpdateDevicesResponse
+	(*UndoUpdateDevicesRequest)(nil),           // 49: panoptes.api.v1.UndoUpdateDevicesRequest
+	(*UndoUpdateDevicesResponse)(nil),          // 50: panoptes.api.v1.UndoUpdateDevicesResponse
+	(*LeftAlone)(nil),                          // 51: panoptes.api.v1.LeftAlone
+	(*ListSystemsResponse_System)(nil),         // 52: panoptes.api.v1.ListSystemsResponse.System
+	(*Device_Reading)(nil),                     // 53: panoptes.api.v1.Device.Reading
+	(*Device_Dispute)(nil),                     // 54: panoptes.api.v1.Device.Dispute
+	(*Device_SharedAddress)(nil),               // 55: panoptes.api.v1.Device.SharedAddress
+	(*Device_SearchGap)(nil),                   // 56: panoptes.api.v1.Device.SearchGap
+	(*Device_Kind)(nil),                        // 57: panoptes.api.v1.Device.Kind
+	(*Device_Reason)(nil),                      // 58: panoptes.api.v1.Device.Reason
+	(*Device_Facts)(nil),                       // 59: panoptes.api.v1.Device.Facts
+	(*Device_Fact)(nil),                        // 60: panoptes.api.v1.Device.Fact
+	(*Device_Location)(nil),                    // 61: panoptes.api.v1.Device.Location
+	(*Device_OwnWifi)(nil),                     // 62: panoptes.api.v1.Device.OwnWifi
+	(*Device_Mac)(nil),                         // 63: panoptes.api.v1.Device.Mac
+	(*Device_ProbableMaker)(nil),               // 64: panoptes.api.v1.Device.ProbableMaker
+	(*Device_Binding)(nil),                     // 65: panoptes.api.v1.Device.Binding
+	(*Device_Hostname)(nil),                    // 66: panoptes.api.v1.Device.Hostname
+	(*Neighbor_Med)(nil),                       // 67: panoptes.api.v1.Neighbor.Med
+	(*ListConnectedResponse_Place)(nil),        // 68: panoptes.api.v1.ListConnectedResponse.Place
+	(*ListConnectedResponse_Connected)(nil),    // 69: panoptes.api.v1.ListConnectedResponse.Connected
+	(*GetSwitchResponse_PowerUnit)(nil),        // 70: panoptes.api.v1.GetSwitchResponse.PowerUnit
+	(*GetSwitchResponse_SpanningTree)(nil),     // 71: panoptes.api.v1.GetSwitchResponse.SpanningTree
+	(*GetSwitchResponse_PortSpanningTree)(nil), // 72: panoptes.api.v1.GetSwitchResponse.PortSpanningTree
+	(*GetSwitchResponse_Unit)(nil),             // 73: panoptes.api.v1.GetSwitchResponse.Unit
+	(*GetSwitchResponse_Vlan)(nil),             // 74: panoptes.api.v1.GetSwitchResponse.Vlan
+	(*GetSwitchResponse_VlanAddress)(nil),      // 75: panoptes.api.v1.GetSwitchResponse.VlanAddress
+	(*GetSwitchResponse_Port)(nil),             // 76: panoptes.api.v1.GetSwitchResponse.Port
+	(*GetSwitchResponse_Attached)(nil),         // 77: panoptes.api.v1.GetSwitchResponse.Attached
+	(*TimelineEntry_SwitchOnPort)(nil),         // 78: panoptes.api.v1.TimelineEntry.SwitchOnPort
+	(*TimelineEntry_PortsFound)(nil),           // 79: panoptes.api.v1.TimelineEntry.PortsFound
+	(*TimelineEntry_PageChanged)(nil),          // 80: panoptes.api.v1.TimelineEntry.PageChanged
+	(*TimelineEntry_Appeared)(nil),             // 81: panoptes.api.v1.TimelineEntry.Appeared
+	(*TimelineEntry_Classified)(nil),           // 82: panoptes.api.v1.TimelineEntry.Classified
+	(*TimelineEntry_WentStale)(nil),            // 83: panoptes.api.v1.TimelineEntry.WentStale
+	(*TimelineEntry_Returned)(nil),             // 84: panoptes.api.v1.TimelineEntry.Returned
+	(*TimelineEntry_AddressChange)(nil),        // 85: panoptes.api.v1.TimelineEntry.AddressChange
+	(*TimelineEntry_AddressContested)(nil),     // 86: panoptes.api.v1.TimelineEntry.AddressContested
+	(*TimelineEntry_HostnameChanged)(nil),      // 87: panoptes.api.v1.TimelineEntry.HostnameChanged
+	(*TimelineEntry_ServiceChange)(nil),        // 88: panoptes.api.v1.TimelineEntry.ServiceChange
+	(*TimelineEntry_WhoseChanged)(nil),         // 89: panoptes.api.v1.TimelineEntry.WhoseChanged
+	(*TimelineEntry_Edited)(nil),               // 90: panoptes.api.v1.TimelineEntry.Edited
+	(*TimelineEntry_Together)(nil),             // 91: panoptes.api.v1.TimelineEntry.Together
+	(*TimelineEntry_Merged)(nil),               // 92: panoptes.api.v1.TimelineEntry.Merged
+	(*TimelineEntry_Decided)(nil),              // 93: panoptes.api.v1.TimelineEntry.Decided
+	(*TimelineEntry_Retired)(nil),              // 94: panoptes.api.v1.TimelineEntry.Retired
+	(*TimelineEntry_Moved)(nil),                // 95: panoptes.api.v1.TimelineEntry.Moved
+	(*TimelineEntry_Vulnerabilities)(nil),      // 96: panoptes.api.v1.TimelineEntry.Vulnerabilities
+	(*TimelineEntry_Vulnerability)(nil),        // 97: panoptes.api.v1.TimelineEntry.Vulnerability
+	(*TimelineEntry_PortsFound_Port)(nil),      // 98: panoptes.api.v1.TimelineEntry.PortsFound.Port
+	(*TimelineEntry_PageChanged_Page)(nil),     // 99: panoptes.api.v1.TimelineEntry.PageChanged.Page
+	(*UpdateDeviceRequest_Disk)(nil),           // 100: panoptes.api.v1.UpdateDeviceRequest.Disk
+	(*UpdateDeviceRequest_ChangeTags)(nil),     // 101: panoptes.api.v1.UpdateDeviceRequest.ChangeTags
+	(*UpdateDeviceRequest_Tags)(nil),           // 102: panoptes.api.v1.UpdateDeviceRequest.Tags
+	(*LeftAlone_One)(nil),                      // 103: panoptes.api.v1.LeftAlone.One
+	(*Named)(nil),                              // 104: panoptes.api.v1.Named
+	(*timestamppb.Timestamp)(nil),              // 105: google.protobuf.Timestamp
+	(Status)(0),                                // 106: panoptes.api.v1.Status
+	(*FilterValue)(nil),                        // 107: panoptes.api.v1.FilterValue
+	(*Service)(nil),                            // 108: panoptes.api.v1.Service
+	(*NotWatched)(nil),                         // 109: panoptes.api.v1.NotWatched
+	(*durationpb.Duration)(nil),                // 110: google.protobuf.Duration
+	(*Behind)(nil),                             // 111: panoptes.api.v1.Behind
 }
 var file_panoptes_api_v1_device_proto_depIdxs = []int32{
 	9,   // 0: panoptes.api.v1.ListHiddenDevicesResponse.devices:type_name -> panoptes.api.v1.HiddenDevice
-	103, // 1: panoptes.api.v1.HiddenDevice.device:type_name -> panoptes.api.v1.Named
-	103, // 2: panoptes.api.v1.HiddenDevice.address_space:type_name -> panoptes.api.v1.Named
-	104, // 3: panoptes.api.v1.HiddenDevice.last_seen_at:type_name -> google.protobuf.Timestamp
-	104, // 4: panoptes.api.v1.HiddenDevice.hidden_at:type_name -> google.protobuf.Timestamp
-	103, // 5: panoptes.api.v1.PreviewDeletionResponse.device:type_name -> panoptes.api.v1.Named
-	104, // 6: panoptes.api.v1.PreviewDeletionResponse.first_seen_at:type_name -> google.protobuf.Timestamp
-	104, // 7: panoptes.api.v1.PreviewDeletionResponse.last_seen_at:type_name -> google.protobuf.Timestamp
-	103, // 8: panoptes.api.v1.PreviewDeletionResponse.parts:type_name -> panoptes.api.v1.Named
-	51,  // 9: panoptes.api.v1.ListSystemsResponse.systems:type_name -> panoptes.api.v1.ListSystemsResponse.System
+	104, // 1: panoptes.api.v1.HiddenDevice.device:type_name -> panoptes.api.v1.Named
+	104, // 2: panoptes.api.v1.HiddenDevice.address_space:type_name -> panoptes.api.v1.Named
+	105, // 3: panoptes.api.v1.HiddenDevice.last_seen_at:type_name -> google.protobuf.Timestamp
+	105, // 4: panoptes.api.v1.HiddenDevice.hidden_at:type_name -> google.protobuf.Timestamp
+	104, // 5: panoptes.api.v1.PreviewDeletionResponse.device:type_name -> panoptes.api.v1.Named
+	105, // 6: panoptes.api.v1.PreviewDeletionResponse.first_seen_at:type_name -> google.protobuf.Timestamp
+	105, // 7: panoptes.api.v1.PreviewDeletionResponse.last_seen_at:type_name -> google.protobuf.Timestamp
+	104, // 8: panoptes.api.v1.PreviewDeletionResponse.parts:type_name -> panoptes.api.v1.Named
+	52,  // 9: panoptes.api.v1.ListSystemsResponse.systems:type_name -> panoptes.api.v1.ListSystemsResponse.System
 	0,   // 10: panoptes.api.v1.GetDeviceDaysResponse.days:type_name -> panoptes.api.v1.DayState
 	19,  // 11: panoptes.api.v1.GetDeviceResponse.device:type_name -> panoptes.api.v1.Device
-	52,  // 12: panoptes.api.v1.Device.readings:type_name -> panoptes.api.v1.Device.Reading
-	105, // 13: panoptes.api.v1.Device.status:type_name -> panoptes.api.v1.Status
-	103, // 14: panoptes.api.v1.Device.site:type_name -> panoptes.api.v1.Named
-	104, // 15: panoptes.api.v1.Device.first_seen_at:type_name -> google.protobuf.Timestamp
-	104, // 16: panoptes.api.v1.Device.last_seen_at:type_name -> google.protobuf.Timestamp
-	37,  // 17: panoptes.api.v1.Device.edits:type_name -> panoptes.api.v1.Edits
-	62,  // 18: panoptes.api.v1.Device.macs:type_name -> panoptes.api.v1.Device.Mac
-	64,  // 19: panoptes.api.v1.Device.bindings:type_name -> panoptes.api.v1.Device.Binding
-	65,  // 20: panoptes.api.v1.Device.hostnames:type_name -> panoptes.api.v1.Device.Hostname
-	106, // 21: panoptes.api.v1.Device.dhcp:type_name -> panoptes.api.v1.FilterValue
-	107, // 22: panoptes.api.v1.Device.services:type_name -> panoptes.api.v1.Service
-	60,  // 23: panoptes.api.v1.Device.locations:type_name -> panoptes.api.v1.Device.Location
-	61,  // 24: panoptes.api.v1.Device.own_wifi:type_name -> panoptes.api.v1.Device.OwnWifi
-	104, // 25: panoptes.api.v1.Device.hidden_at:type_name -> google.protobuf.Timestamp
-	104, // 26: panoptes.api.v1.Device.visitor_since:type_name -> google.protobuf.Timestamp
-	104, // 27: panoptes.api.v1.Device.joined_at:type_name -> google.protobuf.Timestamp
-	104, // 28: panoptes.api.v1.Device.remembered_since:type_name -> google.protobuf.Timestamp
-	104, // 29: panoptes.api.v1.Device.goes_at:type_name -> google.protobuf.Timestamp
-	56,  // 30: panoptes.api.v1.Device.kind:type_name -> panoptes.api.v1.Device.Kind
-	58,  // 31: panoptes.api.v1.Device.facts:type_name -> panoptes.api.v1.Device.Facts
-	45,  // 32: panoptes.api.v1.Device.automatic_tags:type_name -> panoptes.api.v1.AutomaticTag
-	103, // 33: panoptes.api.v1.Device.unwatched_by:type_name -> panoptes.api.v1.Named
-	53,  // 34: panoptes.api.v1.Device.disputes:type_name -> panoptes.api.v1.Device.Dispute
+	53,  // 12: panoptes.api.v1.Device.readings:type_name -> panoptes.api.v1.Device.Reading
+	106, // 13: panoptes.api.v1.Device.status:type_name -> panoptes.api.v1.Status
+	104, // 14: panoptes.api.v1.Device.site:type_name -> panoptes.api.v1.Named
+	105, // 15: panoptes.api.v1.Device.first_seen_at:type_name -> google.protobuf.Timestamp
+	105, // 16: panoptes.api.v1.Device.last_seen_at:type_name -> google.protobuf.Timestamp
+	38,  // 17: panoptes.api.v1.Device.edits:type_name -> panoptes.api.v1.Edits
+	63,  // 18: panoptes.api.v1.Device.macs:type_name -> panoptes.api.v1.Device.Mac
+	65,  // 19: panoptes.api.v1.Device.bindings:type_name -> panoptes.api.v1.Device.Binding
+	66,  // 20: panoptes.api.v1.Device.hostnames:type_name -> panoptes.api.v1.Device.Hostname
+	107, // 21: panoptes.api.v1.Device.dhcp:type_name -> panoptes.api.v1.FilterValue
+	108, // 22: panoptes.api.v1.Device.services:type_name -> panoptes.api.v1.Service
+	61,  // 23: panoptes.api.v1.Device.locations:type_name -> panoptes.api.v1.Device.Location
+	62,  // 24: panoptes.api.v1.Device.own_wifi:type_name -> panoptes.api.v1.Device.OwnWifi
+	105, // 25: panoptes.api.v1.Device.hidden_at:type_name -> google.protobuf.Timestamp
+	105, // 26: panoptes.api.v1.Device.visitor_since:type_name -> google.protobuf.Timestamp
+	105, // 27: panoptes.api.v1.Device.joined_at:type_name -> google.protobuf.Timestamp
+	105, // 28: panoptes.api.v1.Device.remembered_since:type_name -> google.protobuf.Timestamp
+	105, // 29: panoptes.api.v1.Device.goes_at:type_name -> google.protobuf.Timestamp
+	57,  // 30: panoptes.api.v1.Device.kind:type_name -> panoptes.api.v1.Device.Kind
+	59,  // 31: panoptes.api.v1.Device.facts:type_name -> panoptes.api.v1.Device.Facts
+	46,  // 32: panoptes.api.v1.Device.automatic_tags:type_name -> panoptes.api.v1.AutomaticTag
+	104, // 33: panoptes.api.v1.Device.unwatched_by:type_name -> panoptes.api.v1.Named
+	54,  // 34: panoptes.api.v1.Device.disputes:type_name -> panoptes.api.v1.Device.Dispute
 	20,  // 35: panoptes.api.v1.Device.speaks_for_others:type_name -> panoptes.api.v1.SpeaksForOthers
-	54,  // 36: panoptes.api.v1.Device.shared_addresses:type_name -> panoptes.api.v1.Device.SharedAddress
-	108, // 37: panoptes.api.v1.Device.not_watched:type_name -> panoptes.api.v1.NotWatched
-	55,  // 38: panoptes.api.v1.Device.search_gap:type_name -> panoptes.api.v1.Device.SearchGap
+	55,  // 36: panoptes.api.v1.Device.shared_addresses:type_name -> panoptes.api.v1.Device.SharedAddress
+	109, // 37: panoptes.api.v1.Device.not_watched:type_name -> panoptes.api.v1.NotWatched
+	56,  // 38: panoptes.api.v1.Device.search_gap:type_name -> panoptes.api.v1.Device.SearchGap
 	2,   // 39: panoptes.api.v1.SpeaksForOthers.how:type_name -> panoptes.api.v1.SpeaksForOthers.How
-	103, // 40: panoptes.api.v1.SpeaksForOthers.device:type_name -> panoptes.api.v1.Named
-	103, // 41: panoptes.api.v1.SpeaksForOthers.address_space:type_name -> panoptes.api.v1.Named
-	103, // 42: panoptes.api.v1.SpeaksForOthers.eye:type_name -> panoptes.api.v1.Named
-	104, // 43: panoptes.api.v1.SpeaksForOthers.since:type_name -> google.protobuf.Timestamp
-	104, // 44: panoptes.api.v1.SpeaksForOthers.last_at:type_name -> google.protobuf.Timestamp
-	103, // 45: panoptes.api.v1.PortRef.device:type_name -> panoptes.api.v1.Named
+	104, // 40: panoptes.api.v1.SpeaksForOthers.device:type_name -> panoptes.api.v1.Named
+	104, // 41: panoptes.api.v1.SpeaksForOthers.address_space:type_name -> panoptes.api.v1.Named
+	104, // 42: panoptes.api.v1.SpeaksForOthers.eye:type_name -> panoptes.api.v1.Named
+	105, // 43: panoptes.api.v1.SpeaksForOthers.since:type_name -> google.protobuf.Timestamp
+	105, // 44: panoptes.api.v1.SpeaksForOthers.last_at:type_name -> google.protobuf.Timestamp
+	104, // 45: panoptes.api.v1.PortRef.device:type_name -> panoptes.api.v1.Named
 	22,  // 46: panoptes.api.v1.Neighbor.device:type_name -> panoptes.api.v1.PortRef
-	104, // 47: panoptes.api.v1.Neighbor.last_seen_at:type_name -> google.protobuf.Timestamp
-	103, // 48: panoptes.api.v1.Neighbor.known:type_name -> panoptes.api.v1.Named
-	66,  // 49: panoptes.api.v1.Neighbor.med:type_name -> panoptes.api.v1.Neighbor.Med
-	67,  // 50: panoptes.api.v1.ListConnectedResponse.places:type_name -> panoptes.api.v1.ListConnectedResponse.Place
-	68,  // 51: panoptes.api.v1.ListConnectedResponse.now:type_name -> panoptes.api.v1.ListConnectedResponse.Connected
-	68,  // 52: panoptes.api.v1.ListConnectedResponse.lately:type_name -> panoptes.api.v1.ListConnectedResponse.Connected
-	104, // 53: panoptes.api.v1.Since.after:type_name -> google.protobuf.Timestamp
-	104, // 54: panoptes.api.v1.Since.by:type_name -> google.protobuf.Timestamp
+	105, // 47: panoptes.api.v1.Neighbor.last_seen_at:type_name -> google.protobuf.Timestamp
+	104, // 48: panoptes.api.v1.Neighbor.known:type_name -> panoptes.api.v1.Named
+	67,  // 49: panoptes.api.v1.Neighbor.med:type_name -> panoptes.api.v1.Neighbor.Med
+	68,  // 50: panoptes.api.v1.ListConnectedResponse.places:type_name -> panoptes.api.v1.ListConnectedResponse.Place
+	69,  // 51: panoptes.api.v1.ListConnectedResponse.now:type_name -> panoptes.api.v1.ListConnectedResponse.Connected
+	69,  // 52: panoptes.api.v1.ListConnectedResponse.lately:type_name -> panoptes.api.v1.ListConnectedResponse.Connected
+	105, // 53: panoptes.api.v1.Since.after:type_name -> google.protobuf.Timestamp
+	105, // 54: panoptes.api.v1.Since.by:type_name -> google.protobuf.Timestamp
 	3,   // 55: panoptes.api.v1.Since.basis:type_name -> panoptes.api.v1.Since.Basis
-	104, // 56: panoptes.api.v1.PortErrors.since:type_name -> google.protobuf.Timestamp
-	104, // 57: panoptes.api.v1.PortPower.read_at:type_name -> google.protobuf.Timestamp
-	103, // 58: panoptes.api.v1.GetSwitchResponse.device:type_name -> panoptes.api.v1.Named
-	104, // 59: panoptes.api.v1.GetSwitchResponse.answered_at:type_name -> google.protobuf.Timestamp
-	104, // 60: panoptes.api.v1.GetSwitchResponse.ports_read_at:type_name -> google.protobuf.Timestamp
-	104, // 61: panoptes.api.v1.GetSwitchResponse.hosts_read_at:type_name -> google.protobuf.Timestamp
-	75,  // 62: panoptes.api.v1.GetSwitchResponse.ports:type_name -> panoptes.api.v1.GetSwitchResponse.Port
-	73,  // 63: panoptes.api.v1.GetSwitchResponse.vlans:type_name -> panoptes.api.v1.GetSwitchResponse.Vlan
-	104, // 64: panoptes.api.v1.GetSwitchResponse.started_at:type_name -> google.protobuf.Timestamp
-	72,  // 65: panoptes.api.v1.GetSwitchResponse.units:type_name -> panoptes.api.v1.GetSwitchResponse.Unit
-	69,  // 66: panoptes.api.v1.GetSwitchResponse.power_units:type_name -> panoptes.api.v1.GetSwitchResponse.PowerUnit
-	70,  // 67: panoptes.api.v1.GetSwitchResponse.spanning_tree:type_name -> panoptes.api.v1.GetSwitchResponse.SpanningTree
-	33,  // 68: panoptes.api.v1.ListWaitingAddressesResponse.ranges:type_name -> panoptes.api.v1.WaitingRange
-	34,  // 69: panoptes.api.v1.ListWaitingAddressesResponse.routers:type_name -> panoptes.api.v1.WaitingRouter
-	35,  // 70: panoptes.api.v1.ListWaitingAddressesResponse.addresses:type_name -> panoptes.api.v1.WaitingAddress
-	103, // 71: panoptes.api.v1.WaitingRange.range:type_name -> panoptes.api.v1.Named
-	103, // 72: panoptes.api.v1.WaitingRange.address_space:type_name -> panoptes.api.v1.Named
-	103, // 73: panoptes.api.v1.WaitingRange.routers:type_name -> panoptes.api.v1.Named
-	103, // 74: panoptes.api.v1.WaitingRouter.router:type_name -> panoptes.api.v1.Named
-	104, // 75: panoptes.api.v1.WaitingRouter.last_read_at:type_name -> google.protobuf.Timestamp
-	103, // 76: panoptes.api.v1.WaitingAddress.address_space:type_name -> panoptes.api.v1.Named
-	104, // 77: panoptes.api.v1.WaitingAddress.since:type_name -> google.protobuf.Timestamp
-	104, // 78: panoptes.api.v1.WaitingAddress.last_answered_at:type_name -> google.protobuf.Timestamp
-	104, // 79: panoptes.api.v1.WaitingAddress.until:type_name -> google.protobuf.Timestamp
-	103, // 80: panoptes.api.v1.WaitingAddress.routers:type_name -> panoptes.api.v1.Named
-	103, // 81: panoptes.api.v1.Report.reporter:type_name -> panoptes.api.v1.Named
-	104, // 82: panoptes.api.v1.Report.first_seen_at:type_name -> google.protobuf.Timestamp
-	104, // 83: panoptes.api.v1.Report.last_seen_at:type_name -> google.protobuf.Timestamp
-	42,  // 84: panoptes.api.v1.ListTimelineResponse.entries:type_name -> panoptes.api.v1.TimelineEntry
-	104, // 85: panoptes.api.v1.TimelineEntry.at:type_name -> google.protobuf.Timestamp
-	80,  // 86: panoptes.api.v1.TimelineEntry.appeared:type_name -> panoptes.api.v1.TimelineEntry.Appeared
-	82,  // 87: panoptes.api.v1.TimelineEntry.went_stale:type_name -> panoptes.api.v1.TimelineEntry.WentStale
-	83,  // 88: panoptes.api.v1.TimelineEntry.returned:type_name -> panoptes.api.v1.TimelineEntry.Returned
-	84,  // 89: panoptes.api.v1.TimelineEntry.address_gained:type_name -> panoptes.api.v1.TimelineEntry.AddressChange
-	84,  // 90: panoptes.api.v1.TimelineEntry.address_lost:type_name -> panoptes.api.v1.TimelineEntry.AddressChange
-	85,  // 91: panoptes.api.v1.TimelineEntry.address_contested:type_name -> panoptes.api.v1.TimelineEntry.AddressContested
-	86,  // 92: panoptes.api.v1.TimelineEntry.hostname_changed:type_name -> panoptes.api.v1.TimelineEntry.HostnameChanged
-	87,  // 93: panoptes.api.v1.TimelineEntry.service_started:type_name -> panoptes.api.v1.TimelineEntry.ServiceChange
-	87,  // 94: panoptes.api.v1.TimelineEntry.service_ended:type_name -> panoptes.api.v1.TimelineEntry.ServiceChange
-	89,  // 95: panoptes.api.v1.TimelineEntry.edited:type_name -> panoptes.api.v1.TimelineEntry.Edited
-	91,  // 96: panoptes.api.v1.TimelineEntry.merged:type_name -> panoptes.api.v1.TimelineEntry.Merged
-	93,  // 97: panoptes.api.v1.TimelineEntry.retired:type_name -> panoptes.api.v1.TimelineEntry.Retired
-	94,  // 98: panoptes.api.v1.TimelineEntry.moved:type_name -> panoptes.api.v1.TimelineEntry.Moved
-	94,  // 99: panoptes.api.v1.TimelineEntry.vlan_changed:type_name -> panoptes.api.v1.TimelineEntry.Moved
-	94,  // 100: panoptes.api.v1.TimelineEntry.new_on_port:type_name -> panoptes.api.v1.TimelineEntry.Moved
-	95,  // 101: panoptes.api.v1.TimelineEntry.vulnerable:type_name -> panoptes.api.v1.TimelineEntry.Vulnerabilities
-	95,  // 102: panoptes.api.v1.TimelineEntry.exploited:type_name -> panoptes.api.v1.TimelineEntry.Vulnerabilities
-	95,  // 103: panoptes.api.v1.TimelineEntry.likely_exploited:type_name -> panoptes.api.v1.TimelineEntry.Vulnerabilities
-	81,  // 104: panoptes.api.v1.TimelineEntry.classified:type_name -> panoptes.api.v1.TimelineEntry.Classified
-	92,  // 105: panoptes.api.v1.TimelineEntry.decided:type_name -> panoptes.api.v1.TimelineEntry.Decided
-	79,  // 106: panoptes.api.v1.TimelineEntry.page_changed:type_name -> panoptes.api.v1.TimelineEntry.PageChanged
-	78,  // 107: panoptes.api.v1.TimelineEntry.ports_found:type_name -> panoptes.api.v1.TimelineEntry.PortsFound
-	88,  // 108: panoptes.api.v1.TimelineEntry.whose_changed:type_name -> panoptes.api.v1.TimelineEntry.WhoseChanged
-	77,  // 109: panoptes.api.v1.TimelineEntry.switch_on_port:type_name -> panoptes.api.v1.TimelineEntry.SwitchOnPort
-	101, // 110: panoptes.api.v1.UpdateDeviceRequest.tags:type_name -> panoptes.api.v1.UpdateDeviceRequest.Tags
-	99,  // 111: panoptes.api.v1.UpdateDeviceRequest.disk:type_name -> panoptes.api.v1.UpdateDeviceRequest.Disk
-	100, // 112: panoptes.api.v1.UpdateDeviceRequest.change_tags:type_name -> panoptes.api.v1.UpdateDeviceRequest.ChangeTags
+	105, // 56: panoptes.api.v1.PortErrors.since:type_name -> google.protobuf.Timestamp
+	105, // 57: panoptes.api.v1.PortPower.read_at:type_name -> google.protobuf.Timestamp
+	104, // 58: panoptes.api.v1.GetSwitchResponse.device:type_name -> panoptes.api.v1.Named
+	105, // 59: panoptes.api.v1.GetSwitchResponse.answered_at:type_name -> google.protobuf.Timestamp
+	105, // 60: panoptes.api.v1.GetSwitchResponse.ports_read_at:type_name -> google.protobuf.Timestamp
+	105, // 61: panoptes.api.v1.GetSwitchResponse.hosts_read_at:type_name -> google.protobuf.Timestamp
+	76,  // 62: panoptes.api.v1.GetSwitchResponse.ports:type_name -> panoptes.api.v1.GetSwitchResponse.Port
+	74,  // 63: panoptes.api.v1.GetSwitchResponse.vlans:type_name -> panoptes.api.v1.GetSwitchResponse.Vlan
+	105, // 64: panoptes.api.v1.GetSwitchResponse.started_at:type_name -> google.protobuf.Timestamp
+	73,  // 65: panoptes.api.v1.GetSwitchResponse.units:type_name -> panoptes.api.v1.GetSwitchResponse.Unit
+	70,  // 66: panoptes.api.v1.GetSwitchResponse.power_units:type_name -> panoptes.api.v1.GetSwitchResponse.PowerUnit
+	71,  // 67: panoptes.api.v1.GetSwitchResponse.spanning_tree:type_name -> panoptes.api.v1.GetSwitchResponse.SpanningTree
+	34,  // 68: panoptes.api.v1.ListWaitingAddressesResponse.ranges:type_name -> panoptes.api.v1.WaitingRange
+	35,  // 69: panoptes.api.v1.ListWaitingAddressesResponse.routers:type_name -> panoptes.api.v1.WaitingRouter
+	36,  // 70: panoptes.api.v1.ListWaitingAddressesResponse.addresses:type_name -> panoptes.api.v1.WaitingAddress
+	104, // 71: panoptes.api.v1.WaitingRange.range:type_name -> panoptes.api.v1.Named
+	104, // 72: panoptes.api.v1.WaitingRange.address_space:type_name -> panoptes.api.v1.Named
+	104, // 73: panoptes.api.v1.WaitingRange.routers:type_name -> panoptes.api.v1.Named
+	104, // 74: panoptes.api.v1.WaitingRouter.router:type_name -> panoptes.api.v1.Named
+	105, // 75: panoptes.api.v1.WaitingRouter.last_read_at:type_name -> google.protobuf.Timestamp
+	104, // 76: panoptes.api.v1.WaitingAddress.address_space:type_name -> panoptes.api.v1.Named
+	105, // 77: panoptes.api.v1.WaitingAddress.since:type_name -> google.protobuf.Timestamp
+	105, // 78: panoptes.api.v1.WaitingAddress.last_answered_at:type_name -> google.protobuf.Timestamp
+	105, // 79: panoptes.api.v1.WaitingAddress.until:type_name -> google.protobuf.Timestamp
+	104, // 80: panoptes.api.v1.WaitingAddress.routers:type_name -> panoptes.api.v1.Named
+	104, // 81: panoptes.api.v1.Report.reporter:type_name -> panoptes.api.v1.Named
+	105, // 82: panoptes.api.v1.Report.first_seen_at:type_name -> google.protobuf.Timestamp
+	105, // 83: panoptes.api.v1.Report.last_seen_at:type_name -> google.protobuf.Timestamp
+	43,  // 84: panoptes.api.v1.ListTimelineResponse.entries:type_name -> panoptes.api.v1.TimelineEntry
+	105, // 85: panoptes.api.v1.TimelineEntry.at:type_name -> google.protobuf.Timestamp
+	81,  // 86: panoptes.api.v1.TimelineEntry.appeared:type_name -> panoptes.api.v1.TimelineEntry.Appeared
+	83,  // 87: panoptes.api.v1.TimelineEntry.went_stale:type_name -> panoptes.api.v1.TimelineEntry.WentStale
+	84,  // 88: panoptes.api.v1.TimelineEntry.returned:type_name -> panoptes.api.v1.TimelineEntry.Returned
+	85,  // 89: panoptes.api.v1.TimelineEntry.address_gained:type_name -> panoptes.api.v1.TimelineEntry.AddressChange
+	85,  // 90: panoptes.api.v1.TimelineEntry.address_lost:type_name -> panoptes.api.v1.TimelineEntry.AddressChange
+	86,  // 91: panoptes.api.v1.TimelineEntry.address_contested:type_name -> panoptes.api.v1.TimelineEntry.AddressContested
+	87,  // 92: panoptes.api.v1.TimelineEntry.hostname_changed:type_name -> panoptes.api.v1.TimelineEntry.HostnameChanged
+	88,  // 93: panoptes.api.v1.TimelineEntry.service_started:type_name -> panoptes.api.v1.TimelineEntry.ServiceChange
+	88,  // 94: panoptes.api.v1.TimelineEntry.service_ended:type_name -> panoptes.api.v1.TimelineEntry.ServiceChange
+	90,  // 95: panoptes.api.v1.TimelineEntry.edited:type_name -> panoptes.api.v1.TimelineEntry.Edited
+	92,  // 96: panoptes.api.v1.TimelineEntry.merged:type_name -> panoptes.api.v1.TimelineEntry.Merged
+	94,  // 97: panoptes.api.v1.TimelineEntry.retired:type_name -> panoptes.api.v1.TimelineEntry.Retired
+	95,  // 98: panoptes.api.v1.TimelineEntry.moved:type_name -> panoptes.api.v1.TimelineEntry.Moved
+	95,  // 99: panoptes.api.v1.TimelineEntry.vlan_changed:type_name -> panoptes.api.v1.TimelineEntry.Moved
+	95,  // 100: panoptes.api.v1.TimelineEntry.new_on_port:type_name -> panoptes.api.v1.TimelineEntry.Moved
+	96,  // 101: panoptes.api.v1.TimelineEntry.vulnerable:type_name -> panoptes.api.v1.TimelineEntry.Vulnerabilities
+	96,  // 102: panoptes.api.v1.TimelineEntry.exploited:type_name -> panoptes.api.v1.TimelineEntry.Vulnerabilities
+	96,  // 103: panoptes.api.v1.TimelineEntry.likely_exploited:type_name -> panoptes.api.v1.TimelineEntry.Vulnerabilities
+	82,  // 104: panoptes.api.v1.TimelineEntry.classified:type_name -> panoptes.api.v1.TimelineEntry.Classified
+	93,  // 105: panoptes.api.v1.TimelineEntry.decided:type_name -> panoptes.api.v1.TimelineEntry.Decided
+	80,  // 106: panoptes.api.v1.TimelineEntry.page_changed:type_name -> panoptes.api.v1.TimelineEntry.PageChanged
+	79,  // 107: panoptes.api.v1.TimelineEntry.ports_found:type_name -> panoptes.api.v1.TimelineEntry.PortsFound
+	89,  // 108: panoptes.api.v1.TimelineEntry.whose_changed:type_name -> panoptes.api.v1.TimelineEntry.WhoseChanged
+	78,  // 109: panoptes.api.v1.TimelineEntry.switch_on_port:type_name -> panoptes.api.v1.TimelineEntry.SwitchOnPort
+	102, // 110: panoptes.api.v1.UpdateDeviceRequest.tags:type_name -> panoptes.api.v1.UpdateDeviceRequest.Tags
+	100, // 111: panoptes.api.v1.UpdateDeviceRequest.disk:type_name -> panoptes.api.v1.UpdateDeviceRequest.Disk
+	101, // 112: panoptes.api.v1.UpdateDeviceRequest.change_tags:type_name -> panoptes.api.v1.UpdateDeviceRequest.ChangeTags
 	19,  // 113: panoptes.api.v1.UpdateDeviceResponse.device:type_name -> panoptes.api.v1.Device
-	104, // 114: panoptes.api.v1.AutomaticTag.since:type_name -> google.protobuf.Timestamp
-	109, // 115: panoptes.api.v1.AutomaticTag.missed:type_name -> google.protobuf.Duration
-	50,  // 116: panoptes.api.v1.UpdateDevicesResponse.left_alone:type_name -> panoptes.api.v1.LeftAlone
-	50,  // 117: panoptes.api.v1.UndoUpdateDevicesResponse.left_alone:type_name -> panoptes.api.v1.LeftAlone
-	102, // 118: panoptes.api.v1.LeftAlone.devices:type_name -> panoptes.api.v1.LeftAlone.One
-	104, // 119: panoptes.api.v1.Device.Reading.observed_at:type_name -> google.protobuf.Timestamp
-	103, // 120: panoptes.api.v1.Device.Dispute.address_space:type_name -> panoptes.api.v1.Named
-	103, // 121: panoptes.api.v1.Device.Dispute.other:type_name -> panoptes.api.v1.Named
-	103, // 122: panoptes.api.v1.Device.Dispute.eye:type_name -> panoptes.api.v1.Named
-	103, // 123: panoptes.api.v1.Device.Dispute.other_eye:type_name -> panoptes.api.v1.Named
-	104, // 124: panoptes.api.v1.Device.Dispute.since:type_name -> google.protobuf.Timestamp
-	104, // 125: panoptes.api.v1.Device.Dispute.last_at:type_name -> google.protobuf.Timestamp
-	103, // 126: panoptes.api.v1.Device.SharedAddress.address_space:type_name -> panoptes.api.v1.Named
-	103, // 127: panoptes.api.v1.Device.SharedAddress.other:type_name -> panoptes.api.v1.Named
-	104, // 128: panoptes.api.v1.Device.SharedAddress.since:type_name -> google.protobuf.Timestamp
+	105, // 114: panoptes.api.v1.AutomaticTag.since:type_name -> google.protobuf.Timestamp
+	110, // 115: panoptes.api.v1.AutomaticTag.missed:type_name -> google.protobuf.Duration
+	51,  // 116: panoptes.api.v1.UpdateDevicesResponse.left_alone:type_name -> panoptes.api.v1.LeftAlone
+	51,  // 117: panoptes.api.v1.UndoUpdateDevicesResponse.left_alone:type_name -> panoptes.api.v1.LeftAlone
+	103, // 118: panoptes.api.v1.LeftAlone.devices:type_name -> panoptes.api.v1.LeftAlone.One
+	105, // 119: panoptes.api.v1.Device.Reading.observed_at:type_name -> google.protobuf.Timestamp
+	104, // 120: panoptes.api.v1.Device.Dispute.address_space:type_name -> panoptes.api.v1.Named
+	104, // 121: panoptes.api.v1.Device.Dispute.other:type_name -> panoptes.api.v1.Named
+	104, // 122: panoptes.api.v1.Device.Dispute.eye:type_name -> panoptes.api.v1.Named
+	104, // 123: panoptes.api.v1.Device.Dispute.other_eye:type_name -> panoptes.api.v1.Named
+	105, // 124: panoptes.api.v1.Device.Dispute.since:type_name -> google.protobuf.Timestamp
+	105, // 125: panoptes.api.v1.Device.Dispute.last_at:type_name -> google.protobuf.Timestamp
+	104, // 126: panoptes.api.v1.Device.SharedAddress.address_space:type_name -> panoptes.api.v1.Named
+	104, // 127: panoptes.api.v1.Device.SharedAddress.other:type_name -> panoptes.api.v1.Named
+	105, // 128: panoptes.api.v1.Device.SharedAddress.since:type_name -> google.protobuf.Timestamp
 	1,   // 129: panoptes.api.v1.Device.SearchGap.lacks:type_name -> panoptes.api.v1.Device.SearchGap.Lacks
-	104, // 130: panoptes.api.v1.Device.SearchGap.since:type_name -> google.protobuf.Timestamp
-	57,  // 131: panoptes.api.v1.Device.Kind.reasons:type_name -> panoptes.api.v1.Device.Reason
-	59,  // 132: panoptes.api.v1.Device.Facts.maker:type_name -> panoptes.api.v1.Device.Fact
-	59,  // 133: panoptes.api.v1.Device.Facts.model:type_name -> panoptes.api.v1.Device.Fact
-	59,  // 134: panoptes.api.v1.Device.Facts.firmware:type_name -> panoptes.api.v1.Device.Fact
-	59,  // 135: panoptes.api.v1.Device.Facts.system:type_name -> panoptes.api.v1.Device.Fact
-	59,  // 136: panoptes.api.v1.Device.Facts.serial_number:type_name -> panoptes.api.v1.Device.Fact
-	59,  // 137: panoptes.api.v1.Device.Facts.asset_id:type_name -> panoptes.api.v1.Device.Fact
-	59,  // 138: panoptes.api.v1.Device.Facts.virtual:type_name -> panoptes.api.v1.Device.Fact
-	59,  // 139: panoptes.api.v1.Device.Facts.reverse_proxy:type_name -> panoptes.api.v1.Device.Fact
-	104, // 140: panoptes.api.v1.Device.Fact.read_at:type_name -> google.protobuf.Timestamp
-	57,  // 141: panoptes.api.v1.Device.Fact.reasons:type_name -> panoptes.api.v1.Device.Reason
+	105, // 130: panoptes.api.v1.Device.SearchGap.since:type_name -> google.protobuf.Timestamp
+	58,  // 131: panoptes.api.v1.Device.Kind.reasons:type_name -> panoptes.api.v1.Device.Reason
+	60,  // 132: panoptes.api.v1.Device.Facts.maker:type_name -> panoptes.api.v1.Device.Fact
+	60,  // 133: panoptes.api.v1.Device.Facts.model:type_name -> panoptes.api.v1.Device.Fact
+	60,  // 134: panoptes.api.v1.Device.Facts.firmware:type_name -> panoptes.api.v1.Device.Fact
+	60,  // 135: panoptes.api.v1.Device.Facts.system:type_name -> panoptes.api.v1.Device.Fact
+	60,  // 136: panoptes.api.v1.Device.Facts.serial_number:type_name -> panoptes.api.v1.Device.Fact
+	60,  // 137: panoptes.api.v1.Device.Facts.asset_id:type_name -> panoptes.api.v1.Device.Fact
+	60,  // 138: panoptes.api.v1.Device.Facts.virtual:type_name -> panoptes.api.v1.Device.Fact
+	60,  // 139: panoptes.api.v1.Device.Facts.reverse_proxy:type_name -> panoptes.api.v1.Device.Fact
+	105, // 140: panoptes.api.v1.Device.Fact.read_at:type_name -> google.protobuf.Timestamp
+	58,  // 141: panoptes.api.v1.Device.Fact.reasons:type_name -> panoptes.api.v1.Device.Reason
 	22,  // 142: panoptes.api.v1.Device.Location.port:type_name -> panoptes.api.v1.PortRef
-	104, // 143: panoptes.api.v1.Device.Location.from:type_name -> google.protobuf.Timestamp
-	104, // 144: panoptes.api.v1.Device.Location.to:type_name -> google.protobuf.Timestamp
-	104, // 145: panoptes.api.v1.Device.Location.last_seen_at:type_name -> google.protobuf.Timestamp
+	105, // 143: panoptes.api.v1.Device.Location.from:type_name -> google.protobuf.Timestamp
+	105, // 144: panoptes.api.v1.Device.Location.to:type_name -> google.protobuf.Timestamp
+	105, // 145: panoptes.api.v1.Device.Location.last_seen_at:type_name -> google.protobuf.Timestamp
 	23,  // 146: panoptes.api.v1.Device.Location.neighbors:type_name -> panoptes.api.v1.Neighbor
-	110, // 147: panoptes.api.v1.Device.Location.behind:type_name -> panoptes.api.v1.Behind
-	29,  // 148: panoptes.api.v1.Device.Location.power:type_name -> panoptes.api.v1.PortPower
-	104, // 149: panoptes.api.v1.Device.OwnWifi.since:type_name -> google.protobuf.Timestamp
-	104, // 150: panoptes.api.v1.Device.OwnWifi.last_at:type_name -> google.protobuf.Timestamp
-	103, // 151: panoptes.api.v1.Device.OwnWifi.asked_by:type_name -> panoptes.api.v1.Named
-	36,  // 152: panoptes.api.v1.Device.Mac.reports:type_name -> panoptes.api.v1.Report
-	63,  // 153: panoptes.api.v1.Device.Mac.probable_maker:type_name -> panoptes.api.v1.Device.ProbableMaker
-	103, // 154: panoptes.api.v1.Device.Binding.address_space:type_name -> panoptes.api.v1.Named
-	104, // 155: panoptes.api.v1.Device.Binding.from:type_name -> google.protobuf.Timestamp
-	104, // 156: panoptes.api.v1.Device.Binding.to:type_name -> google.protobuf.Timestamp
-	36,  // 157: panoptes.api.v1.Device.Binding.reports:type_name -> panoptes.api.v1.Report
-	36,  // 158: panoptes.api.v1.Device.Hostname.reports:type_name -> panoptes.api.v1.Report
+	111, // 147: panoptes.api.v1.Device.Location.behind:type_name -> panoptes.api.v1.Behind
+	30,  // 148: panoptes.api.v1.Device.Location.power:type_name -> panoptes.api.v1.PortPower
+	105, // 149: panoptes.api.v1.Device.OwnWifi.since:type_name -> google.protobuf.Timestamp
+	105, // 150: panoptes.api.v1.Device.OwnWifi.last_at:type_name -> google.protobuf.Timestamp
+	104, // 151: panoptes.api.v1.Device.OwnWifi.asked_by:type_name -> panoptes.api.v1.Named
+	37,  // 152: panoptes.api.v1.Device.Mac.reports:type_name -> panoptes.api.v1.Report
+	64,  // 153: panoptes.api.v1.Device.Mac.probable_maker:type_name -> panoptes.api.v1.Device.ProbableMaker
+	104, // 154: panoptes.api.v1.Device.Binding.address_space:type_name -> panoptes.api.v1.Named
+	105, // 155: panoptes.api.v1.Device.Binding.from:type_name -> google.protobuf.Timestamp
+	105, // 156: panoptes.api.v1.Device.Binding.to:type_name -> google.protobuf.Timestamp
+	37,  // 157: panoptes.api.v1.Device.Binding.reports:type_name -> panoptes.api.v1.Report
+	37,  // 158: panoptes.api.v1.Device.Hostname.reports:type_name -> panoptes.api.v1.Report
 	22,  // 159: panoptes.api.v1.ListConnectedResponse.Place.port:type_name -> panoptes.api.v1.PortRef
-	104, // 160: panoptes.api.v1.ListConnectedResponse.Place.read_at:type_name -> google.protobuf.Timestamp
-	103, // 161: panoptes.api.v1.ListConnectedResponse.Place.other_access_points:type_name -> panoptes.api.v1.Named
-	103, // 162: panoptes.api.v1.ListConnectedResponse.Connected.device:type_name -> panoptes.api.v1.Named
+	105, // 160: panoptes.api.v1.ListConnectedResponse.Place.read_at:type_name -> google.protobuf.Timestamp
+	104, // 161: panoptes.api.v1.ListConnectedResponse.Place.other_access_points:type_name -> panoptes.api.v1.Named
+	104, // 162: panoptes.api.v1.ListConnectedResponse.Connected.device:type_name -> panoptes.api.v1.Named
 	22,  // 163: panoptes.api.v1.ListConnectedResponse.Connected.port:type_name -> panoptes.api.v1.PortRef
-	104, // 164: panoptes.api.v1.ListConnectedResponse.Connected.since:type_name -> google.protobuf.Timestamp
-	104, // 165: panoptes.api.v1.ListConnectedResponse.Connected.last_seen_at:type_name -> google.protobuf.Timestamp
+	105, // 164: panoptes.api.v1.ListConnectedResponse.Connected.since:type_name -> google.protobuf.Timestamp
+	105, // 165: panoptes.api.v1.ListConnectedResponse.Connected.last_seen_at:type_name -> google.protobuf.Timestamp
 	22,  // 166: panoptes.api.v1.ListConnectedResponse.Connected.now_on:type_name -> panoptes.api.v1.PortRef
-	110, // 167: panoptes.api.v1.ListConnectedResponse.Connected.now_behind:type_name -> panoptes.api.v1.Behind
-	104, // 168: panoptes.api.v1.GetSwitchResponse.PowerUnit.read_at:type_name -> google.protobuf.Timestamp
-	103, // 169: panoptes.api.v1.GetSwitchResponse.SpanningTree.root:type_name -> panoptes.api.v1.Named
-	104, // 170: panoptes.api.v1.GetSwitchResponse.SpanningTree.topology_changed_at:type_name -> google.protobuf.Timestamp
-	104, // 171: panoptes.api.v1.GetSwitchResponse.SpanningTree.read_at:type_name -> google.protobuf.Timestamp
-	104, // 172: panoptes.api.v1.GetSwitchResponse.PortSpanningTree.since:type_name -> google.protobuf.Timestamp
-	74,  // 173: panoptes.api.v1.GetSwitchResponse.Vlan.addresses:type_name -> panoptes.api.v1.GetSwitchResponse.VlanAddress
-	4,   // 174: panoptes.api.v1.GetSwitchResponse.Port.role:type_name -> panoptes.api.v1.GetSwitchResponse.Role
-	103, // 175: panoptes.api.v1.GetSwitchResponse.Port.leads_to:type_name -> panoptes.api.v1.Named
-	23,  // 176: panoptes.api.v1.GetSwitchResponse.Port.neighbors:type_name -> panoptes.api.v1.Neighbor
-	76,  // 177: panoptes.api.v1.GetSwitchResponse.Port.attached:type_name -> panoptes.api.v1.GetSwitchResponse.Attached
-	27,  // 178: panoptes.api.v1.GetSwitchResponse.Port.link_since:type_name -> panoptes.api.v1.Since
-	27,  // 179: panoptes.api.v1.GetSwitchResponse.Port.admin_status_since:type_name -> panoptes.api.v1.Since
-	71,  // 180: panoptes.api.v1.GetSwitchResponse.Port.spanning_tree:type_name -> panoptes.api.v1.GetSwitchResponse.PortSpanningTree
-	28,  // 181: panoptes.api.v1.GetSwitchResponse.Port.errors:type_name -> panoptes.api.v1.PortErrors
-	29,  // 182: panoptes.api.v1.GetSwitchResponse.Port.power:type_name -> panoptes.api.v1.PortPower
-	103, // 183: panoptes.api.v1.GetSwitchResponse.Attached.device:type_name -> panoptes.api.v1.Named
-	104, // 184: panoptes.api.v1.GetSwitchResponse.Attached.last_seen_at:type_name -> google.protobuf.Timestamp
-	22,  // 185: panoptes.api.v1.TimelineEntry.SwitchOnPort.port:type_name -> panoptes.api.v1.PortRef
-	103, // 186: panoptes.api.v1.TimelineEntry.SwitchOnPort.leads_to:type_name -> panoptes.api.v1.Named
-	97,  // 187: panoptes.api.v1.TimelineEntry.PortsFound.ports:type_name -> panoptes.api.v1.TimelineEntry.PortsFound.Port
-	103, // 188: panoptes.api.v1.TimelineEntry.PageChanged.address_space:type_name -> panoptes.api.v1.Named
-	98,  // 189: panoptes.api.v1.TimelineEntry.PageChanged.old:type_name -> panoptes.api.v1.TimelineEntry.PageChanged.Page
-	98,  // 190: panoptes.api.v1.TimelineEntry.PageChanged.new:type_name -> panoptes.api.v1.TimelineEntry.PageChanged.Page
-	104, // 191: panoptes.api.v1.TimelineEntry.Appeared.visitor_since:type_name -> google.protobuf.Timestamp
-	103, // 192: panoptes.api.v1.TimelineEntry.WentStale.unwatched_by:type_name -> panoptes.api.v1.Named
-	104, // 193: panoptes.api.v1.TimelineEntry.Returned.last_seen_at:type_name -> google.protobuf.Timestamp
-	103, // 194: panoptes.api.v1.TimelineEntry.AddressChange.address_space:type_name -> panoptes.api.v1.Named
-	103, // 195: panoptes.api.v1.TimelineEntry.AddressContested.address_space:type_name -> panoptes.api.v1.Named
-	103, // 196: panoptes.api.v1.TimelineEntry.AddressContested.others:type_name -> panoptes.api.v1.Named
-	21,  // 197: panoptes.api.v1.TimelineEntry.AddressContested.gateways:type_name -> panoptes.api.v1.VirtualGateway
-	103, // 198: panoptes.api.v1.TimelineEntry.AddressContested.polled:type_name -> panoptes.api.v1.Named
-	90,  // 199: panoptes.api.v1.TimelineEntry.Edited.together:type_name -> panoptes.api.v1.TimelineEntry.Together
-	103, // 200: panoptes.api.v1.TimelineEntry.Decided.merged:type_name -> panoptes.api.v1.Named
-	103, // 201: panoptes.api.v1.TimelineEntry.Decided.merged_into:type_name -> panoptes.api.v1.Named
-	103, // 202: panoptes.api.v1.TimelineEntry.Decided.split_off:type_name -> panoptes.api.v1.Named
-	103, // 203: panoptes.api.v1.TimelineEntry.Decided.split_from:type_name -> panoptes.api.v1.Named
-	103, // 204: panoptes.api.v1.TimelineEntry.Decided.kept_apart:type_name -> panoptes.api.v1.Named
-	22,  // 205: panoptes.api.v1.TimelineEntry.Moved.from:type_name -> panoptes.api.v1.PortRef
-	22,  // 206: panoptes.api.v1.TimelineEntry.Moved.to:type_name -> panoptes.api.v1.PortRef
-	103, // 207: panoptes.api.v1.TimelineEntry.Moved.from_access_point:type_name -> panoptes.api.v1.Named
-	103, // 208: panoptes.api.v1.TimelineEntry.Moved.to_access_point:type_name -> panoptes.api.v1.Named
-	96,  // 209: panoptes.api.v1.TimelineEntry.Vulnerabilities.vulnerabilities:type_name -> panoptes.api.v1.TimelineEntry.Vulnerability
-	103, // 210: panoptes.api.v1.LeftAlone.One.device:type_name -> panoptes.api.v1.Named
-	5,   // 211: panoptes.api.v1.LeftAlone.One.why:type_name -> panoptes.api.v1.LeftAlone.Why
-	6,   // 212: panoptes.api.v1.DeviceService.GetDevice:input_type -> panoptes.api.v1.GetDeviceRequest
-	38,  // 213: panoptes.api.v1.DeviceService.GetDocument:input_type -> panoptes.api.v1.GetDocumentRequest
-	26,  // 214: panoptes.api.v1.DeviceService.GetSwitch:input_type -> panoptes.api.v1.GetSwitchRequest
-	24,  // 215: panoptes.api.v1.DeviceService.ListConnected:input_type -> panoptes.api.v1.ListConnectedRequest
-	31,  // 216: panoptes.api.v1.DeviceService.ListWaitingAddresses:input_type -> panoptes.api.v1.ListWaitingAddressesRequest
-	16,  // 217: panoptes.api.v1.DeviceService.GetDeviceDays:input_type -> panoptes.api.v1.GetDeviceDaysRequest
-	14,  // 218: panoptes.api.v1.DeviceService.ListSystems:input_type -> panoptes.api.v1.ListSystemsRequest
-	40,  // 219: panoptes.api.v1.DeviceService.ListTimeline:input_type -> panoptes.api.v1.ListTimelineRequest
-	7,   // 220: panoptes.api.v1.DeviceService.ListHiddenDevices:input_type -> panoptes.api.v1.ListHiddenDevicesRequest
-	10,  // 221: panoptes.api.v1.DeviceService.PreviewDeletion:input_type -> panoptes.api.v1.PreviewDeletionRequest
-	12,  // 222: panoptes.api.v1.DeviceService.DeleteDevice:input_type -> panoptes.api.v1.DeleteDeviceRequest
-	43,  // 223: panoptes.api.v1.DeviceService.UpdateDevice:input_type -> panoptes.api.v1.UpdateDeviceRequest
-	46,  // 224: panoptes.api.v1.DeviceService.UpdateDevices:input_type -> panoptes.api.v1.UpdateDevicesRequest
-	48,  // 225: panoptes.api.v1.DeviceService.UndoUpdateDevices:input_type -> panoptes.api.v1.UndoUpdateDevicesRequest
-	18,  // 226: panoptes.api.v1.DeviceService.GetDevice:output_type -> panoptes.api.v1.GetDeviceResponse
-	39,  // 227: panoptes.api.v1.DeviceService.GetDocument:output_type -> panoptes.api.v1.GetDocumentResponse
-	30,  // 228: panoptes.api.v1.DeviceService.GetSwitch:output_type -> panoptes.api.v1.GetSwitchResponse
-	25,  // 229: panoptes.api.v1.DeviceService.ListConnected:output_type -> panoptes.api.v1.ListConnectedResponse
-	32,  // 230: panoptes.api.v1.DeviceService.ListWaitingAddresses:output_type -> panoptes.api.v1.ListWaitingAddressesResponse
-	17,  // 231: panoptes.api.v1.DeviceService.GetDeviceDays:output_type -> panoptes.api.v1.GetDeviceDaysResponse
-	15,  // 232: panoptes.api.v1.DeviceService.ListSystems:output_type -> panoptes.api.v1.ListSystemsResponse
-	41,  // 233: panoptes.api.v1.DeviceService.ListTimeline:output_type -> panoptes.api.v1.ListTimelineResponse
-	8,   // 234: panoptes.api.v1.DeviceService.ListHiddenDevices:output_type -> panoptes.api.v1.ListHiddenDevicesResponse
-	11,  // 235: panoptes.api.v1.DeviceService.PreviewDeletion:output_type -> panoptes.api.v1.PreviewDeletionResponse
-	13,  // 236: panoptes.api.v1.DeviceService.DeleteDevice:output_type -> panoptes.api.v1.DeleteDeviceResponse
-	44,  // 237: panoptes.api.v1.DeviceService.UpdateDevice:output_type -> panoptes.api.v1.UpdateDeviceResponse
-	47,  // 238: panoptes.api.v1.DeviceService.UpdateDevices:output_type -> panoptes.api.v1.UpdateDevicesResponse
-	49,  // 239: panoptes.api.v1.DeviceService.UndoUpdateDevices:output_type -> panoptes.api.v1.UndoUpdateDevicesResponse
-	226, // [226:240] is the sub-list for method output_type
-	212, // [212:226] is the sub-list for method input_type
-	212, // [212:212] is the sub-list for extension type_name
-	212, // [212:212] is the sub-list for extension extendee
-	0,   // [0:212] is the sub-list for field type_name
+	111, // 167: panoptes.api.v1.ListConnectedResponse.Connected.now_behind:type_name -> panoptes.api.v1.Behind
+	24,  // 168: panoptes.api.v1.ListConnectedResponse.Connected.about:type_name -> panoptes.api.v1.Brief
+	105, // 169: panoptes.api.v1.GetSwitchResponse.PowerUnit.read_at:type_name -> google.protobuf.Timestamp
+	104, // 170: panoptes.api.v1.GetSwitchResponse.SpanningTree.root:type_name -> panoptes.api.v1.Named
+	105, // 171: panoptes.api.v1.GetSwitchResponse.SpanningTree.topology_changed_at:type_name -> google.protobuf.Timestamp
+	105, // 172: panoptes.api.v1.GetSwitchResponse.SpanningTree.read_at:type_name -> google.protobuf.Timestamp
+	105, // 173: panoptes.api.v1.GetSwitchResponse.PortSpanningTree.since:type_name -> google.protobuf.Timestamp
+	75,  // 174: panoptes.api.v1.GetSwitchResponse.Vlan.addresses:type_name -> panoptes.api.v1.GetSwitchResponse.VlanAddress
+	4,   // 175: panoptes.api.v1.GetSwitchResponse.Port.role:type_name -> panoptes.api.v1.GetSwitchResponse.Role
+	104, // 176: panoptes.api.v1.GetSwitchResponse.Port.leads_to:type_name -> panoptes.api.v1.Named
+	23,  // 177: panoptes.api.v1.GetSwitchResponse.Port.neighbors:type_name -> panoptes.api.v1.Neighbor
+	77,  // 178: panoptes.api.v1.GetSwitchResponse.Port.attached:type_name -> panoptes.api.v1.GetSwitchResponse.Attached
+	28,  // 179: panoptes.api.v1.GetSwitchResponse.Port.link_since:type_name -> panoptes.api.v1.Since
+	28,  // 180: panoptes.api.v1.GetSwitchResponse.Port.admin_status_since:type_name -> panoptes.api.v1.Since
+	72,  // 181: panoptes.api.v1.GetSwitchResponse.Port.spanning_tree:type_name -> panoptes.api.v1.GetSwitchResponse.PortSpanningTree
+	29,  // 182: panoptes.api.v1.GetSwitchResponse.Port.errors:type_name -> panoptes.api.v1.PortErrors
+	30,  // 183: panoptes.api.v1.GetSwitchResponse.Port.power:type_name -> panoptes.api.v1.PortPower
+	104, // 184: panoptes.api.v1.GetSwitchResponse.Attached.device:type_name -> panoptes.api.v1.Named
+	105, // 185: panoptes.api.v1.GetSwitchResponse.Attached.last_seen_at:type_name -> google.protobuf.Timestamp
+	24,  // 186: panoptes.api.v1.GetSwitchResponse.Attached.about:type_name -> panoptes.api.v1.Brief
+	22,  // 187: panoptes.api.v1.TimelineEntry.SwitchOnPort.port:type_name -> panoptes.api.v1.PortRef
+	104, // 188: panoptes.api.v1.TimelineEntry.SwitchOnPort.leads_to:type_name -> panoptes.api.v1.Named
+	98,  // 189: panoptes.api.v1.TimelineEntry.PortsFound.ports:type_name -> panoptes.api.v1.TimelineEntry.PortsFound.Port
+	104, // 190: panoptes.api.v1.TimelineEntry.PageChanged.address_space:type_name -> panoptes.api.v1.Named
+	99,  // 191: panoptes.api.v1.TimelineEntry.PageChanged.old:type_name -> panoptes.api.v1.TimelineEntry.PageChanged.Page
+	99,  // 192: panoptes.api.v1.TimelineEntry.PageChanged.new:type_name -> panoptes.api.v1.TimelineEntry.PageChanged.Page
+	105, // 193: panoptes.api.v1.TimelineEntry.Appeared.visitor_since:type_name -> google.protobuf.Timestamp
+	104, // 194: panoptes.api.v1.TimelineEntry.WentStale.unwatched_by:type_name -> panoptes.api.v1.Named
+	105, // 195: panoptes.api.v1.TimelineEntry.Returned.last_seen_at:type_name -> google.protobuf.Timestamp
+	104, // 196: panoptes.api.v1.TimelineEntry.AddressChange.address_space:type_name -> panoptes.api.v1.Named
+	104, // 197: panoptes.api.v1.TimelineEntry.AddressContested.address_space:type_name -> panoptes.api.v1.Named
+	104, // 198: panoptes.api.v1.TimelineEntry.AddressContested.others:type_name -> panoptes.api.v1.Named
+	21,  // 199: panoptes.api.v1.TimelineEntry.AddressContested.gateways:type_name -> panoptes.api.v1.VirtualGateway
+	104, // 200: panoptes.api.v1.TimelineEntry.AddressContested.polled:type_name -> panoptes.api.v1.Named
+	91,  // 201: panoptes.api.v1.TimelineEntry.Edited.together:type_name -> panoptes.api.v1.TimelineEntry.Together
+	104, // 202: panoptes.api.v1.TimelineEntry.Decided.merged:type_name -> panoptes.api.v1.Named
+	104, // 203: panoptes.api.v1.TimelineEntry.Decided.merged_into:type_name -> panoptes.api.v1.Named
+	104, // 204: panoptes.api.v1.TimelineEntry.Decided.split_off:type_name -> panoptes.api.v1.Named
+	104, // 205: panoptes.api.v1.TimelineEntry.Decided.split_from:type_name -> panoptes.api.v1.Named
+	104, // 206: panoptes.api.v1.TimelineEntry.Decided.kept_apart:type_name -> panoptes.api.v1.Named
+	22,  // 207: panoptes.api.v1.TimelineEntry.Moved.from:type_name -> panoptes.api.v1.PortRef
+	22,  // 208: panoptes.api.v1.TimelineEntry.Moved.to:type_name -> panoptes.api.v1.PortRef
+	104, // 209: panoptes.api.v1.TimelineEntry.Moved.from_access_point:type_name -> panoptes.api.v1.Named
+	104, // 210: panoptes.api.v1.TimelineEntry.Moved.to_access_point:type_name -> panoptes.api.v1.Named
+	97,  // 211: panoptes.api.v1.TimelineEntry.Vulnerabilities.vulnerabilities:type_name -> panoptes.api.v1.TimelineEntry.Vulnerability
+	104, // 212: panoptes.api.v1.LeftAlone.One.device:type_name -> panoptes.api.v1.Named
+	5,   // 213: panoptes.api.v1.LeftAlone.One.why:type_name -> panoptes.api.v1.LeftAlone.Why
+	6,   // 214: panoptes.api.v1.DeviceService.GetDevice:input_type -> panoptes.api.v1.GetDeviceRequest
+	39,  // 215: panoptes.api.v1.DeviceService.GetDocument:input_type -> panoptes.api.v1.GetDocumentRequest
+	27,  // 216: panoptes.api.v1.DeviceService.GetSwitch:input_type -> panoptes.api.v1.GetSwitchRequest
+	25,  // 217: panoptes.api.v1.DeviceService.ListConnected:input_type -> panoptes.api.v1.ListConnectedRequest
+	32,  // 218: panoptes.api.v1.DeviceService.ListWaitingAddresses:input_type -> panoptes.api.v1.ListWaitingAddressesRequest
+	16,  // 219: panoptes.api.v1.DeviceService.GetDeviceDays:input_type -> panoptes.api.v1.GetDeviceDaysRequest
+	14,  // 220: panoptes.api.v1.DeviceService.ListSystems:input_type -> panoptes.api.v1.ListSystemsRequest
+	41,  // 221: panoptes.api.v1.DeviceService.ListTimeline:input_type -> panoptes.api.v1.ListTimelineRequest
+	7,   // 222: panoptes.api.v1.DeviceService.ListHiddenDevices:input_type -> panoptes.api.v1.ListHiddenDevicesRequest
+	10,  // 223: panoptes.api.v1.DeviceService.PreviewDeletion:input_type -> panoptes.api.v1.PreviewDeletionRequest
+	12,  // 224: panoptes.api.v1.DeviceService.DeleteDevice:input_type -> panoptes.api.v1.DeleteDeviceRequest
+	44,  // 225: panoptes.api.v1.DeviceService.UpdateDevice:input_type -> panoptes.api.v1.UpdateDeviceRequest
+	47,  // 226: panoptes.api.v1.DeviceService.UpdateDevices:input_type -> panoptes.api.v1.UpdateDevicesRequest
+	49,  // 227: panoptes.api.v1.DeviceService.UndoUpdateDevices:input_type -> panoptes.api.v1.UndoUpdateDevicesRequest
+	18,  // 228: panoptes.api.v1.DeviceService.GetDevice:output_type -> panoptes.api.v1.GetDeviceResponse
+	40,  // 229: panoptes.api.v1.DeviceService.GetDocument:output_type -> panoptes.api.v1.GetDocumentResponse
+	31,  // 230: panoptes.api.v1.DeviceService.GetSwitch:output_type -> panoptes.api.v1.GetSwitchResponse
+	26,  // 231: panoptes.api.v1.DeviceService.ListConnected:output_type -> panoptes.api.v1.ListConnectedResponse
+	33,  // 232: panoptes.api.v1.DeviceService.ListWaitingAddresses:output_type -> panoptes.api.v1.ListWaitingAddressesResponse
+	17,  // 233: panoptes.api.v1.DeviceService.GetDeviceDays:output_type -> panoptes.api.v1.GetDeviceDaysResponse
+	15,  // 234: panoptes.api.v1.DeviceService.ListSystems:output_type -> panoptes.api.v1.ListSystemsResponse
+	42,  // 235: panoptes.api.v1.DeviceService.ListTimeline:output_type -> panoptes.api.v1.ListTimelineResponse
+	8,   // 236: panoptes.api.v1.DeviceService.ListHiddenDevices:output_type -> panoptes.api.v1.ListHiddenDevicesResponse
+	11,  // 237: panoptes.api.v1.DeviceService.PreviewDeletion:output_type -> panoptes.api.v1.PreviewDeletionResponse
+	13,  // 238: panoptes.api.v1.DeviceService.DeleteDevice:output_type -> panoptes.api.v1.DeleteDeviceResponse
+	45,  // 239: panoptes.api.v1.DeviceService.UpdateDevice:output_type -> panoptes.api.v1.UpdateDeviceResponse
+	48,  // 240: panoptes.api.v1.DeviceService.UpdateDevices:output_type -> panoptes.api.v1.UpdateDevicesResponse
+	50,  // 241: panoptes.api.v1.DeviceService.UndoUpdateDevices:output_type -> panoptes.api.v1.UndoUpdateDevicesResponse
+	228, // [228:242] is the sub-list for method output_type
+	214, // [214:228] is the sub-list for method input_type
+	214, // [214:214] is the sub-list for extension type_name
+	214, // [214:214] is the sub-list for extension extendee
+	0,   // [0:214] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_device_proto_init() }
@@ -10076,8 +10186,8 @@ func file_panoptes_api_v1_device_proto_init() {
 	}
 	file_panoptes_api_v1_search_proto_init()
 	file_panoptes_api_v1_device_proto_msgTypes[1].OneofWrappers = []any{}
-	file_panoptes_api_v1_device_proto_msgTypes[23].OneofWrappers = []any{}
-	file_panoptes_api_v1_device_proto_msgTypes[36].OneofWrappers = []any{
+	file_panoptes_api_v1_device_proto_msgTypes[24].OneofWrappers = []any{}
+	file_panoptes_api_v1_device_proto_msgTypes[37].OneofWrappers = []any{
 		(*TimelineEntry_Appeared_)(nil),
 		(*TimelineEntry_WentStale_)(nil),
 		(*TimelineEntry_Returned_)(nil),
@@ -10103,40 +10213,40 @@ func file_panoptes_api_v1_device_proto_init() {
 		(*TimelineEntry_WhoseChanged_)(nil),
 		(*TimelineEntry_SwitchOnPort_)(nil),
 	}
-	file_panoptes_api_v1_device_proto_msgTypes[37].OneofWrappers = []any{}
-	file_panoptes_api_v1_device_proto_msgTypes[40].OneofWrappers = []any{
+	file_panoptes_api_v1_device_proto_msgTypes[38].OneofWrappers = []any{}
+	file_panoptes_api_v1_device_proto_msgTypes[41].OneofWrappers = []any{
 		(*UpdateDevicesRequest_AddTag)(nil),
 		(*UpdateDevicesRequest_RemoveTag)(nil),
 		(*UpdateDevicesRequest_Known)(nil),
 	}
-	file_panoptes_api_v1_device_proto_msgTypes[46].OneofWrappers = []any{}
-	file_panoptes_api_v1_device_proto_msgTypes[54].OneofWrappers = []any{}
+	file_panoptes_api_v1_device_proto_msgTypes[47].OneofWrappers = []any{}
 	file_panoptes_api_v1_device_proto_msgTypes[55].OneofWrappers = []any{}
-	file_panoptes_api_v1_device_proto_msgTypes[62].OneofWrappers = []any{}
-	file_panoptes_api_v1_device_proto_msgTypes[64].OneofWrappers = []any{}
-	file_panoptes_api_v1_device_proto_msgTypes[69].OneofWrappers = []any{}
+	file_panoptes_api_v1_device_proto_msgTypes[56].OneofWrappers = []any{}
+	file_panoptes_api_v1_device_proto_msgTypes[63].OneofWrappers = []any{}
+	file_panoptes_api_v1_device_proto_msgTypes[65].OneofWrappers = []any{}
 	file_panoptes_api_v1_device_proto_msgTypes[70].OneofWrappers = []any{}
-	file_panoptes_api_v1_device_proto_msgTypes[84].OneofWrappers = []any{
+	file_panoptes_api_v1_device_proto_msgTypes[71].OneofWrappers = []any{}
+	file_panoptes_api_v1_device_proto_msgTypes[85].OneofWrappers = []any{
 		(*TimelineEntry_Together_TagAdded)(nil),
 		(*TimelineEntry_Together_TagRemoved)(nil),
 		(*TimelineEntry_Together_Known)(nil),
 	}
-	file_panoptes_api_v1_device_proto_msgTypes[86].OneofWrappers = []any{
+	file_panoptes_api_v1_device_proto_msgTypes[87].OneofWrappers = []any{
 		(*TimelineEntry_Decided_Merged)(nil),
 		(*TimelineEntry_Decided_MergedInto)(nil),
 		(*TimelineEntry_Decided_SplitOff)(nil),
 		(*TimelineEntry_Decided_SplitFrom)(nil),
 		(*TimelineEntry_Decided_KeptApart)(nil),
 	}
-	file_panoptes_api_v1_device_proto_msgTypes[88].OneofWrappers = []any{}
-	file_panoptes_api_v1_device_proto_msgTypes[90].OneofWrappers = []any{}
+	file_panoptes_api_v1_device_proto_msgTypes[89].OneofWrappers = []any{}
+	file_panoptes_api_v1_device_proto_msgTypes[91].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_panoptes_api_v1_device_proto_rawDesc), len(file_panoptes_api_v1_device_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   97,
+			NumMessages:   98,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

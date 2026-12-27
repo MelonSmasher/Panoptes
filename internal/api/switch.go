@@ -453,8 +453,21 @@ func (s *Server) ports(ctx context.Context, orgID, polledID string, stpFresh boo
 		return fmt.Errorf("reading what's on a switch's ports: %w", err)
 	}
 	all := make([]onSwitch, len(resp.GetPorts()))
+	var ids []string
 	for i, p := range resp.GetPorts() {
 		all[i] = onSwitch{polledID, p.GetName()}
+		for _, a := range p.GetAttached() {
+			ids = append(ids, a.GetDevice().GetId())
+		}
+	}
+	about, err := inBrief(ctx, s.pool, orgID, ids, caller(ctx).role == roleAdmin)
+	if err != nil {
+		return err
+	}
+	for _, p := range resp.GetPorts() {
+		for _, a := range p.GetAttached() {
+			a.About = about[a.GetDevice().GetId()]
+		}
 	}
 	known, err := s.portHealth(ctx, orgID, all)
 	for at, h := range known {

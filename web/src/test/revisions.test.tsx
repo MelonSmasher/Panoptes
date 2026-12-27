@@ -98,7 +98,7 @@ const forms: Record<string, () => Contested | Promise<Contested>> = {
       ...all, channels: all.channels.map((c) => ({ ...c, revision, settings: theirs ? { ...c.settings, name: "Theirs", enabled: !c.settings.enabled, target: { kind: "webhook", url: "https://theirs.example.com", plainHttp: true } } : c.settings })),
     })),
   "who's told": () =>
-    monitor("/monitor/alerts", "notifications", "subscribe", 2, "Change Device not seen any more", "Save", (all, revision, theirs) => ({
+    monitor("/monitor/alerts", "notifications", "subscribe", 2, "Device not seen any more", "Save", (all, revision, theirs) => ({
       ...all, triggers: all.triggers.map((t) => ({ ...t, revision, to: theirs ? [{ channelId: all.channels[0]!.id, randomized: "ignore" }] : t.to })),
     })),
   "alert rule": () =>
@@ -386,7 +386,7 @@ test("chosen options for an alert can still be unticked after the channel and si
   };
   const subscribe = vi.fn<typeof sample.subscribe>().mockRejectedValue(new ConnectError("somebody has changed this since you opened it", Code.Aborted));
   const page = renderMonitor("/monitor/alerts", { api: { notifications, subscribe }, settings: { network } });
-  await user.click(await screen.findByRole("button", { name: "Change Device not seen any more" }));
+  await user.click(await screen.findByRole("button", { name: "Device not seen any more" }));
   await user.click(screen.getByLabelText("On call"));
   await user.selectOptions(screen.getByLabelText("Where"), "some");
   await user.click(screen.getByLabelText("Lab"));

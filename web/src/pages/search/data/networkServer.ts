@@ -1,6 +1,7 @@
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import {
+  type Brief as ApiBrief,
   GetSwitchResponse_Role as Role,
   type Device_Location,
   type Device_OwnWifi,
@@ -97,8 +98,12 @@ export const switchOnPort = ({ port, byCrowd, wasType, computer, leadsTo, unaske
   ...(unasked && { unasked }),
 });
 
+const brief = (from?: ApiBrief): t.Brief | undefined =>
+  from && { type: from.type, maker: from.maker, makerProbable: from.makerProbable, person: from.person, personFullName: from.personFullName || undefined };
+
 const connectedDevice = (from: ListConnectedResponse_Connected): t.ConnectedDevice => ({
   device: named(from.device),
+  about: brief(from.about),
   mac: from.mac,
   vlan: from.vlan,
   vlanName: from.vlanName,
@@ -164,7 +169,7 @@ export const switchPorts = (from: GetSwitchResponse): t.SwitchPorts => ({
     leadsOn: p.leadsOn,
     crowded: p.crowded,
     neighbors: p.neighbors.map(neighbor),
-    attached: p.attached.map(({ device, mac, vlan, current, lastSeenAt, somewhereBehind }) => ({ device: named(device), mac, vlan, current, lastSeen: date(lastSeenAt), ...(somewhereBehind && { somewhereBehind }) })),
+    attached: p.attached.map(({ device, about, mac, vlan, current, lastSeenAt, somewhereBehind }) => ({ device: named(device), about: brief(about), mac, vlan, current, lastSeen: date(lastSeenAt), ...(somewhereBehind && { somewhereBehind }) })),
     attachedCount: p.attachedCount,
     spanningTree: p.spanningTree?.state
       ? { state: portStpState(p.spanningTree.state), since: maybeDate(p.spanningTree.since), rootPort: p.spanningTree.rootPort }

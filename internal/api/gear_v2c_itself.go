@@ -482,6 +482,11 @@ func (t *tender) moveV2C(ctx context.Context, d, o *v2cGear) error {
 		address_approved_at = $4, pressed_attached = $5, contest_held_at = NULL WHERE org_id = $1 AND infrastructure_device_id = $2`, o.id, d.mac, t.at, d.attached); err != nil {
 		return err
 	}
+	if o.at != d.at || o.space != d.space { // what's back after it was out of service can be where it was
+		if err := movedFrom(ctx, t.tx, t.org, o.id, o.space, o.at); err != nil {
+			return err
+		}
+	}
 	if o.out != nil {
 		return nil
 	}

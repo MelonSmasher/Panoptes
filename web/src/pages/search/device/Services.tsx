@@ -15,6 +15,7 @@ import { Expiry, PageLine } from "../parts/Page";
 import { Pivot } from "../parts/Pivot";
 import { Thumbnail, Words, pictured } from "../parts/Screenshot";
 import { As, Software, Speaks, unknown } from "../parts/ServiceHead";
+import { Technologies } from "../parts/Technologies";
 import { isBad } from "../results/ServiceLine";
 import { Outdated, Untried } from "./Outdated";
 
@@ -148,6 +149,7 @@ function Details({ service, device, bad, busy, twice }: { service: Service; devi
       {!twice && <Outdated service={service} />}
       <SameKey service={service} />
       <Fields groups={about} />
+      <Technologies of={[service]} />
       <Banner data={service.data} />
       {service.certificate && <CertificateDetails certificate={service.certificate} />}
       {(tls.length > 0 || fingerprints.length > 0) && (

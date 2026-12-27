@@ -69,15 +69,16 @@ export interface Holder {
   remembered?: Date;
 }
 
+/** What came after somebody had the address. */
 export const endings = {
-  taken: "then another device had it",
-  claimed: "then another device had it",
-  absent: "then nobody answered there any more",
-  unwatched: "then nobody looked there any more",
-  contest_over: "several had used it, and then it was another one's",
-  retired: "then it was forgotten, because nobody had seen it for a while",
-  late: "that only turned out later",
-  contested: "another device had it",
+  taken: "Another device",
+  claimed: "Another device",
+  absent: "Nobody answered",
+  unwatched: "Nobody looked",
+  contest_over: "Another of several",
+  retired: "Forgotten",
+  late: "Found out later",
+  contested: "Another device",
 } as const;
 
 export type Ended = keyof typeof endings;

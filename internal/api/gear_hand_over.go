@@ -66,7 +66,7 @@ func (n *gearNetwork) handOverKey(f *find) string {
 // says that it doesn't go on now, whether for good or until somebody has seen to something. Then somebody can press again.
 func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 	const asBefore = ", so it's still read with its own"
-	refused, silent := map[string]bool{}, 0
+	refused, silent, inVain, other := map[string]bool{}, map[string]int{}, 0, 0
 	var last *gearTry
 	for _, t := range n.tries[f.readAt] { // the last one first
 		if t.handOver != f.GetRecord().GetId() || t.made.Before(f.byHand.pressed) {
@@ -80,8 +80,13 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 			for _, l := range n.logins {
 				refused[l.id] = refused[l.id] || l.id == t.login && l.entered.Equal(t.entered)
 			}
-		case "silent", "other":
-			silent++
+		case "silent":
+			if n.asEntered(t) {
+				silent[t.login]++
+				inVain++
+			}
+		case "other":
+			other++
 		}
 	}
 	if last != nil && last.state == "trying" {
@@ -98,10 +103,17 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 		f.Why, f.Help = deleted+asBefore, ""
 		return true
 	}
-	// The login that it's read with comes first, if the network has it. That one works, so nothing else has to be sent there.
-	i := slices.IndexFunc(n.logins, func(l gearLogin) bool { return l.v3 && !refused[l.id] && l.id == f.byHand.login })
-	if i < 0 {
-		i = slices.IndexFunc(n.logins, func(l gearLogin) bool { return l.v3 && !refused[l.id] })
+	// The login that it's read with comes first, if the network has it. That one works. If it says nothing to that, each of the others gets a turn
+	// before any gets a second one.
+	var login *gearLogin
+	for i := range n.logins {
+		l := &n.logins[i]
+		if !l.v3 || refused[l.id] {
+			continue
+		}
+		if login == nil || silent[l.id] < silent[login.id] || silent[l.id] == silent[login.id] && l.id == f.byHand.login {
+			login = l
+		}
 	}
 	a.Login, a.Port, a.Pressed, a.Network = mayuse.V3, mayuse.Port, true, &mayuse.Network{HasLogin: true, HasEye: true}
 	answers := slices.Clone(f.answers)
@@ -118,11 +130,11 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 		}
 	}
 	switch {
-	case i < 0:
+	case login == nil:
 		f.Why, f.Help = "it refused every login of the network"+asBefore, "enter the network's user and passphrases on the device, and it's looked after with the next change of the network"
 		return true
-	case silent >= maxSilent:
-		f.Why, f.Help = "it hasn't answered with the network's login"+asBefore, "check on the device whether that user may read it, with encryption, and it's looked after with the next change of the network"
+	case other >= maxSilent, silent[login.id] > 0 && inVain+other >= maxSilent:
+		f.Why, f.Help = "it hasn't answered with "+n.named(silent)+asBefore, "check on the device whether that user may read it, with encryption, and it's looked after with the next change of the network"
 		return true
 	case why != mayuse.Yes:
 		f.Why, f.Help = why.Because(mayuse.About{})+asBefore, why.Help(mayuse.About{})
@@ -138,7 +150,7 @@ func (n *gearNetwork) tryHandOver(f *find, a mayuse.Asked) (over bool) {
 		next := last.ended.Add(betweenTries)
 		f.Why, f.NextTryAt = "it gets the network's login again in a few minutes"+asBefore, timestamp(&next)
 	default:
-		f.login, f.pressed, f.handOver = n.logins[i].id, true, true
+		f.login, f.pressed, f.handOver = login.id, true, true
 		f.Why = "it gets the network's login within a minute" + asBefore
 	}
 	return false

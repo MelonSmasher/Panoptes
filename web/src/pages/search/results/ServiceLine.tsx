@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { Service } from "../data/types";
 import { elsewhere } from "../parts/affected";
 import { isExpiring, expiry } from "../parts/expiry";
+import { Logo } from "../parts/Logo";
 import { LeadsTo, NarrowsQuery, Pivot } from "../parts/Pivot";
 import { protocolName, usuallyAt } from "../parts/protocols";
 import { askedAs, Names } from "../parts/ServiceHead";
@@ -50,10 +51,11 @@ export function about(service: Service, besideProxy = false): ReactNode[] {
 
 /** What a service is called: its software if that's known, or else what it speaks. */
 export function ServiceName({ service }: { service: Service }) {
-  const { product, version, protocol } = service;
+  const { product, version, protocol, logo } = service;
   if (product) {
     return (
       <>
+        <Logo of={{ logo }} boxed />
         <Pivot filter="product" value={product} />
         {version && (
           <>

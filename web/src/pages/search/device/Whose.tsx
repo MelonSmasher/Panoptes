@@ -95,58 +95,69 @@ export function Whose({ id }: { id: string }) {
         Whose it is
       </h2>
       {!nothing && (
-        <div className="whose__words">
-          <Why whose={data} counted={once} />
-          {reportsMissing && <p>Newer sign-ins may be missing, because a sign-in server has stopped reporting.</p>}
+        <dl className="facts whose__facts">
           {last && (
-            <p>
-              {!once && "Last signed in: "}
-              <Account entry={last} leftOut={data.leftOut} main={once} />
-            </p>
+            <Fact name={once ? "Main user" : "Last sign-in"}>
+              <Account entry={last} leftOut={data.leftOut} />
+            </Fact>
           )}
           {others.length > 0 && (
-            <details>
-              <summary>Who else signed in ({others.length})</summary>
-              <ul>
-                {others.map((e, i) => (
-                  <li key={i}>
-                    <Account entry={e} leftOut={data.leftOut} />
-                  </li>
-                ))}
-              </ul>
-            </details>
+            <Fact name="Others">
+              <details>
+                <summary>{others.length === 1 ? "Show it" : `Show all ${others.length}`}</summary>
+                <ul>
+                  {others.map((e, i) => (
+                    <li key={i}>
+                      <Account entry={e} leftOut={data.leftOut} />
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </Fact>
           )}
+          <Why whose={data} counted={once} />
           {hint?.kind === "uncertain" && (
-            <p>
-              It may be the computer <Untrusted text={hint.account} />: something signed in under that name <Ago date={hint.last} />.
-            </p>
+            <Fact name="Maybe">
+              <Untrusted text={hint.account} />, a computer that signed in under that name <Ago date={hint.last} />
+            </Fact>
           )}
           {hint?.kind === "hint" && (
-            <p>
-              Calls itself <Untrusted text={hint.account} />, but the server refused that <Ago date={hint.last} />.
-            </p>
+            <Fact name="Calls itself">
+              <Untrusted text={hint.account} />, which the server refused <Ago date={hint.last} />
+            </Fact>
           )}
           {data.namesake && (
-            <p>
-              It has the name of the computer that signs in on{" "}
+            <Fact name="Same name">
               <Link to={`/device/${data.namesake.id}`}>
-                <Untrusted text={data.namesake.name || "another device"} />
+                <Untrusted text={data.namesake.name || "Another device"} />
               </Link>
-              . They may be one.
-            </p>
+              , which may be the same one
+            </Fact>
           )}
-          {all.length > 0 && gap && (
-            <p className="quiet">
-              Sign-ins from <At date={gap.since} /> to <At date={gap.until} /> may be missing.
-            </p>
+          {(reportsMissing || (all.length > 0 && gap)) && (
+            <Fact name="Possible gaps">
+              {reportsMissing && <p>Newer sign-ins, because a sign-in server has stopped reporting</p>}
+              {all.length > 0 && gap && (
+                <p>
+                  Sign-ins from <At date={gap.since} /> to <At date={gap.until} />
+                </p>
+              )}
+            </Fact>
           )}
-        </div>
+        </dl>
       )}
       <div className="whose__buttons">{buttons}</div>
       <Keep onForms={onForms} gone={false}>{panel}</Keep>
     </section>
   );
 }
+
+const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
+  <>
+    <dt>{name}</dt>
+    <dd>{children}</dd>
+  </>
+);
 
 /** Whose it is and who has it, in one short line. How sure that is comes further down the page. */
 function Summary({ whose }: { whose: Answer }) {
@@ -215,11 +226,11 @@ function Why({ whose, counted }: { whose: Answer; counted: boolean }) {
   if (lastDay && Date.now() - lastDay.getTime() > old * 86_400_000) parts.push(<>That's from the last sign-in, {dayOf(lastDay)}.</>);
   if (parts.length === 0) return null;
   return (
-    <p>
+    <Fact name="Why">
       {parts.map((part, i) => (
-        <span key={i}>{i > 0 && " "}{part}</span>
+        <p key={i}>{part}</p>
       ))}
-    </p>
+    </Fact>
   );
 }
 
@@ -232,13 +243,12 @@ const by = ({ by, at }: ByHand) => (
 /** A computer's account without its domain and the dollar sign, as people know it. */
 const short = (account: string) => <Untrusted text={account.replace(/^.*[\\/]/, "").replace(/\$$/, "")} />;
 
-function Account({ entry: { account, fullName, last, days }, leftOut, main = false }: { entry: SignIn; leftOut: string[]; main?: boolean }) {
+function Account({ entry: { account, fullName, last, days }, leftOut }: { entry: SignIn; leftOut: string[] }) {
   const today = last.toDateString() === new Date().toDateString();
   return (
     <>
       <PersonLink name={account} fullName={fullName} />, <Ago date={last} words={today ? "today" : dayWords(last)} />
-      <span className="quiet">, {main && "and "}on {days} of the last 90 days</span>
-      {leftOut.includes(account) && <span className="quiet">. That account is left out.</span>}
+      <span className="quiet">, on {days} of the last 90 days{leftOut.includes(account) && ", left out"}</span>
     </>
   );
 }

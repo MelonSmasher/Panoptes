@@ -194,8 +194,9 @@ test("deleting one takes it off the alerts page too", async () => {
   await user.click(screen.getByRole("button", { name: "Delete the rule" }));
   await screen.findByText("Deleted Certificates to renew.");
   await user.click(within(screen.getByRole("navigation", { name: "Monitor" })).getByRole("link", { name: "Alerts" }));
-  expect((await row("Cameras at the warehouse")).textContent).toContain("Something matches the rule of that name.");
-  expect(screen.queryByRole("heading", { name: "Certificates to renew" })).toBeNull();
+  await user.click(await screen.findByRole("button", { name: "Cameras at the warehouse" }));
+  expect(screen.getByRole("group", { name: "Cameras at the warehouse" }).textContent).toContain("Something matches the rule of that name.");
+  expect(screen.queryByRole("button", { name: "Certificates to renew" })).toBeNull();
 });
 
 test("what devices say about themselves is only text", async () => {

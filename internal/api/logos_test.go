@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	"github.com/melonsmasher/panoptes/internal/indexer"
 )
 
 func pngOf(t *testing.T, side int) []byte {
@@ -159,6 +160,46 @@ func TestWhichLogo(t *testing.T) {
 	}
 	if got := logoName("  AVM GmbH & Co. "); got != "avm-gmbh-co" {
 		t.Errorf("a maker's logo is called %q", got)
+	}
+	have := folder("asp-net", "vue-js", "openssh", "apache-httpd")
+	for name, want := range map[string]string{"ASP.NET": "asp-net", "Vue.js": "vue-js", "OpenSSH": "openssh", "Apache httpd": "apache-httpd", "Apache": "", "Dropbear sshd": "", "../openssh": "openssh", "": "", "...": ""} {
+		if got := have.named(want); want != "" && got != want {
+			t.Errorf("the logo %s isn't found by its own name: %q", want, got)
+		}
+		if got := have.named(name); got != want {
+			t.Errorf("the logo of %q is %q, want %q", name, got, want)
+		}
+		if got := (*logos)(nil).named(name); got != "" {
+			t.Errorf("without a folder, %q has the logo %q", name, got)
+		}
+	}
+}
+
+func TestWebTechnologiesHaveTheirKind(t *testing.T) {
+	t.Parallel()
+	l := &logos{names: map[string]bool{"jquery": true}}
+	page := func(names, kinds []string) indexer.Service {
+		return indexer.Service{HTTP: &indexer.HTTP{Components: names, Categories: kinds}}
+	}
+	with := func(s indexer.Service, versions ...string) indexer.Service { s.HTTP.Versions = versions; return s }
+	for what, tt := range map[string]struct {
+		s    indexer.Service
+		want string
+	}{
+		"no web page":                 {indexer.Service{}, ""},
+		"nothing":                     {page(nil, nil), ""},
+		"two":                         {page([]string{"PHP", "jQuery"}, []string{"JavaScript libraries", "Programming languages"}), "PHP: Programming languages, ; jQuery: JavaScript libraries, jquery"},
+		"one of a list that's gone":   {page([]string{"Oldie"}, []string{"Games"}), "Oldie: Games, "},
+		"nobody can tell which it is": {page([]string{"Oldie", "PHP"}, []string{"Games", "Programming languages"}), "Oldie: , ; PHP: Programming languages, "},
+		"versions":                    {with(page([]string{"jQuery", "jQuery UI", "PHP"}, nil), "jQuery 3.6.0", "jQuery UI 1.13.2", "Something 7"), "jQuery 3.6.0: JavaScript libraries, jquery; jQuery UI 1.13.2: , ; PHP: Programming languages, "},
+	} {
+		var got []string
+		for _, x := range l.technologies(tt.s) {
+			got = append(got, strings.TrimSpace(x.GetName()+" "+x.GetVersion())+": "+x.GetKind()+", "+x.GetLogo())
+		}
+		if strings.Join(got, "; ") != tt.want {
+			t.Errorf("%s: %q, want %q", what, strings.Join(got, "; "), tt.want)
+		}
 	}
 }
 

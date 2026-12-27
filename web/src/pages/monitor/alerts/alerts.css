@@ -3,19 +3,104 @@
   white-space: nowrap;
 }
 
-/* It's a part of a sentence, so the whole line gets the mark. */
-.alerts__broken {
-  font-weight: var(--strong);
+.alerts :is(th, td) {
+  vertical-align: top;
 }
 
-p:has(> .alerts__broken)::before,
-li:has(> .alerts__broken)::before {
-  content: "";
-  display: inline-block;
-  width: 0.625rem;
-  height: 0.625rem;
-  margin-right: var(--space-2);
-  background: var(--look);
+.alerts thead .flag {
+  margin-left: var(--space-1);
+  white-space: nowrap;
+}
+
+/* The names stay in one line, and what a channel is told for takes what's left. */
+@media (min-width: 62.51rem) {
+  .alerts thead th {
+    white-space: nowrap;
+  }
+
+  .alerts tbody th {
+    min-width: 17rem;
+  }
+}
+
+@media (min-width: 43.76rem) and (max-width: 62.5rem) {
+  .alerts tbody th {
+    min-width: 11rem;
+  }
+}
+
+/* What it's told for stands beside the mark. */
+.alerts__channel > div {
+  display: flex;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+}
+
+.alerts__open {
+  gap: var(--space-4);
+  max-width: 57.5rem;
+}
+
+/* In the list, there's no table around it that gives it room. */
+.alerts__nobody .alerts__open {
+  padding-block: var(--space-2) var(--space-4);
+}
+
+/* Solid is told. Hollow is meant to be, and nothing gets there. */
+.alerts__mark {
+  flex: none;
+  position: relative;
+  top: 0.125rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  background: var(--solid);
+}
+
+.alerts__mark--broken {
+  background: none;
+  box-shadow: var(--hollow);
+}
+
+/* On a phone, the names of the columns are gone, so each line says it itself. */
+.alerts__state {
+  display: none;
+}
+
+/* As many beside each other as there's room for. The one that's open takes the whole width. */
+.alerts__nobody {
+  display: grid;
+  grid-auto-flow: dense;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0 var(--space-8);
+  border-top: var(--rule);
+}
+
+.alerts__nobody > li {
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border-bottom: var(--line);
+  cursor: default;
+}
+
+.alerts__nobody .opening__name {
+  font-weight: 700;
+}
+
+/* A name that wraps goes on below its first letter, and not below the triangle. */
+:is(.alerts, .alerts__nobody) .opening__name {
+  padding-left: var(--space-4);
+}
+
+:is(.alerts, .alerts__nobody) .opening__name::before {
+  margin-left: calc(-1 * var(--space-4));
+}
+
+.alerts__nobody > .opening--open {
+  grid-column: 1 / -1;
+}
+
+.alerts__add {
+  margin-top: var(--space-6);
 }
 
 .alerts__details {
@@ -58,6 +143,27 @@ li:has(> .alerts__broken)::before {
 }
 
 @media (max-width: 43.75rem) {
+  .alerts__mark {
+    display: none;
+  }
+
+  .alerts__state {
+    display: inline;
+  }
+
+  .alerts__channel > div {
+    display: inline;
+  }
+
+  .alerts td.alerts__channel {
+    flex: 0 0 100%;
+  }
+
+  .alerts td.alerts__channel::before {
+    margin-right: var(--space-2);
+    color: var(--ink);
+  }
+
   .alerts__pick {
     grid-template-columns: minmax(0, 1fr);
     justify-items: stretch;

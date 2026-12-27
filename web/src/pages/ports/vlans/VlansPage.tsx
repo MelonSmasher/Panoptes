@@ -27,16 +27,18 @@ const most = 300;
 
 const isEmpty = (v: Vlan) => v.devices === 0;
 
-/** The VLANs of all switches: what they're called, on how many ports they are, and which of them nobody is in. */
+/** The VLANs of all switches: what they're called, on how many ports they are, and which of them nobody is in. Those in use come first. */
 export default function VlansPage() {
   const admin = useSession().session.role === "admin";
   const [{ site, find, who: whoever }, choose] = useChoices("site", "find", "who");
-  const who = whoever === "nobody" || whoever === "somebody" ? whoever : "";
   const { data: sites } = useQuery(sitesQuery(useMapApi()));
   const { data, error, refetch, isPlaceholderData } = useQuery(vlansQuery(usePortsApi(), site));
   const [all, setAll] = useState(false);
   useTitle("VLANs");
   const found = data?.filter((v) => fits(v, find));
+  // Switches know hundreds that nobody is in, so it starts with the others. Whoever looks for one finds it among all of them.
+  const first = !find && found?.some((v) => !isEmpty(v)) ? "somebody" : "";
+  const who = whoever === "nobody" || whoever === "somebody" ? whoever : whoever === "all" ? "" : first;
   const listed = found?.filter((v) => !who || isEmpty(v) === (who === "nobody")) ?? [];
   const read = sites?.filter((s) => s.polled > 0 || s.id === site) ?? [];
   const chose = Boolean(site || find || who);
@@ -70,7 +72,7 @@ export default function VlansPage() {
         }
         below={
           chose && (
-            <button className="portspage__all" type="button" onClick={() => choose({ site: "", find: "", who: "" })}>
+            <button className="portspage__all" type="button" onClick={() => choose({ site: "", find: "", who: "all" })}>
               Show every VLAN
             </button>
           )
@@ -88,7 +90,7 @@ export default function VlansPage() {
             }
             chosen={who || undefined}
             pressed={who || undefined}
-            onPress={(name) => choose({ who: name === who ? "" : name })}
+            onPress={(name) => choose({ who: name === who ? "all" : name })}
           />
           <form className="vlans__find" role="search" aria-label="Find a VLAN" onSubmit={(event) => event.preventDefault()}>
             <SettledField label="Find a VLAN" name="find" placeholder="Its number, a name or an address" value={find} onChange={(find) => choose({ find })} />

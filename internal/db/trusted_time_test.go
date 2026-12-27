@@ -96,6 +96,7 @@ var byTheClockAlone = map[string]string{
 	"function leave_deleted_gear":                          "it notes when gear went out of service, on the way back to an older version. Nothing goes because of its age",
 	"internal/results/last_known.go device_last_services":  "what a device ran at an address that it had before the one where something was found since, however long ago that is",
 	"internal/api/gear_tries.go infrastructure_hardware":   "how many serial numbers and ports a device has named, when it has moved",
+	"internal/api/read_gear.go gear_choices":               "whether somebody has said that before a device last answered at its old address, and so about that one. That compares two times that are written down, and it isn't about their age",
 	"internal/api/same_device.go addresses":                "how many devices still contest an address, once two were made one",
 	"internal/indexer/postgres.go search_gaps":             "a version",
 	"internal/outbox/eyeconfig.go eye_configs":             "all but the ten newest versions",

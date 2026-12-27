@@ -89,14 +89,15 @@ test("addresses that wait for a router", () => {
 test("who's connected through an access point", () => {
   const from = create(ListConnectedResponseSchema, {
     places: [{ port, readAt: when, otherAccessPoints: [{ id: "b", name: "ap-barn" }] }],
-    now: [{ device: { id: "p", name: "phone" }, mac: "02:00:5e:00:53:01", vlan: 50, vlanName: "guests", port, onRadio: true, wifiNames: ["Guests"], since: when, lastSeenAt: when }], nowCount: 7,
+    now: [{ device: { id: "p", name: "phone" }, about: { type: "phone", maker: "Meridian", makerProbable: true, person: "sam" }, mac: "02:00:5e:00:53:01", vlan: 50, vlanName: "guests", port, onRadio: true, wifiNames: ["Guests"], since: when, lastSeenAt: when }], nowCount: 7,
     lately: [{ device: { id: "t", name: "tablet" }, port, since: when, lastSeenAt: when, nowOn: port, nowBehind: { device: { id: "e", name: "ap-east" }, accessPoint: true } }], latelyCount: 1,
   });
   const read = connected(from);
   expect(read).toMatchObject({
     places: [{ at: port, read: at, own: false, others: [{ id: "b", name: "ap-barn" }] }],
-    now: [{ device: { id: "p", name: "phone" }, vlan: 50, vlanName: "guests", at: port, onRadio: true, wifiNames: ["Guests"], since: at, lastSeen: at }], nowCount: 7,
+    now: [{ device: { id: "p", name: "phone" }, about: { type: "phone", maker: "Meridian", makerProbable: true, person: "sam" }, vlan: 50, vlanName: "guests", at: port, onRadio: true, wifiNames: ["Guests"], since: at, lastSeen: at }], nowCount: 7,
     lately: [{ device: { id: "t", name: "tablet" }, vlan: undefined, nowAt: port, nowBehind: { device: { id: "e", name: "ap-east" }, accessPoint: true } }], latelyCount: 1,
   });
   expect(read.now[0]!.nowAt).toBeUndefined();
+  expect(read.lately[0]!.about).toBeUndefined();
 });

@@ -185,9 +185,15 @@ func (s deviceService) ListConnected(ctx context.Context, req *connect.Request[a
 		return nil, err
 	}
 	var on []vlanAt
+	var ids []string
 	all := slices.Concat(resp.GetNow(), resp.GetLately())
 	for _, c := range all {
 		on = append(on, vlanAt{c.GetPort().GetDevice().GetId(), c.GetVlan()})
+		ids = append(ids, c.GetDevice().GetId())
+	}
+	about, err := inBrief(ctx, s.pool, orgID, ids, caller(ctx).role == roleAdmin)
+	if err != nil {
+		return nil, err
 	}
 	wifi, err := s.wifiNames(ctx, orgID, on...)
 	if err != nil {
@@ -199,7 +205,7 @@ func (s deviceService) ListConnected(ctx context.Context, req *connect.Request[a
 	}
 	for _, c := range all {
 		called := wifi[vlanAt{c.GetPort().GetDevice().GetId(), c.GetVlan()}].only(itself)
-		c.WifiNames, c.LearnedWifiNames, c.TaughtWifiNames = called.said, called.learned, called.taught
+		c.WifiNames, c.LearnedWifiNames, c.TaughtWifiNames, c.About = called.said, called.learned, called.taught, about[c.GetDevice().GetId()]
 	}
 	for _, c := range resp.GetLately() {
 		if c.GetNowOn() != nil {

@@ -21,6 +21,7 @@ export const sidebar = [
   { filter: "port.speed", title: "Switch port speeds" },
   { filter: "port", title: "Ports" },
   { filter: "product", title: "Products" },
+  { filter: "http.component", title: "Web technologies" },
   { filter: "os", title: "Operating systems" },
   { filter: "status", title: "Status" },
   { filter: "tag", title: "Tags" },

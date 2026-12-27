@@ -40,18 +40,20 @@
   background: var(--look);
 }
 
-.held__last {
-  font-weight: 400;
-}
-
-.held__at {
-  padding: var(--space-8) 0 var(--space-2);
-}
-
-.held__one-space + .held__one-space {
-  margin-top: var(--space-8);
+.held__then {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
   padding-top: var(--space-6);
-  border-top: var(--rule);
+}
+
+.held__then > * {
+  min-width: 0;
+}
+
+.held__one-space {
+  width: 100%;
+  padding-bottom: var(--space-4);
 }
 
 .held__answer {
@@ -209,26 +211,88 @@
   margin-left: -0.375rem;
 }
 
-.held__list {
+.held .table {
   margin-top: var(--space-4);
 }
 
-.held__list li {
-  display: grid;
-  grid-template-columns: minmax(10rem, 20rem) minmax(0, 1fr) auto;
-  gap: 0 var(--space-6);
-  align-items: baseline;
-  padding: var(--space-3) 0;
-  border-top: var(--rule);
+.held .table a {
+  text-decoration: none;
 }
 
-.held__list li > * {
-  overflow-wrap: anywhere;
+.held .table a:hover {
+  text-decoration: var(--pointed);
 }
 
-.held__list strong {
-  font-size: 1rem;
-  font-weight: 700;
+.held .table tbody th {
+  min-width: 9rem;
+}
+
+/* A day and a time below each other, at least. */
+.held .held__when-exactly {
+  min-width: 7.75rem;
+}
+
+/* Why somebody hasn't got it any more is the first to give way. On a phone, there's room again. */
+@media (min-width: 43.76rem) and (max-width: 75rem) {
+  .held__ends :is(th, td):nth-last-child(2) {
+    display: none;
+  }
+}
+
+/* With a time, there are too many columns for a tablet, so each line becomes a block, as on a phone. */
+@media (min-width: 43.76rem) and (max-width: 62.5rem) {
+  .held .held__asked thead {
+    display: none;
+  }
+
+  .held .held__asked :is(table, tbody) {
+    display: block;
+    margin-top: 0;
+  }
+
+  .held .held__asked tbody {
+    margin-top: var(--space-4);
+    border-top: var(--rule);
+  }
+
+  .held .held__asked tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+    padding: var(--space-2) 0;
+    border-bottom: var(--line);
+  }
+
+  .held .held__asked :is(th, td) {
+    min-width: 0;
+    padding: 0.125rem 0;
+    border: 0;
+  }
+
+  .held .held__asked th {
+    flex: 0 0 100%;
+  }
+
+  .held .held__asked td:empty {
+    display: none;
+  }
+
+  .held .held__asked td[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--quiet);
+  }
+}
+
+/* Whoever had it at the time that was asked for. */
+.held__plate {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.held .flag {
+  margin-left: var(--space-2);
 }
 
 .held__more {
@@ -263,10 +327,5 @@
 @media (max-width: 43.75rem) {
   .held__answer {
     font-size: var(--size-port);
-  }
-
-  .held__list li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
   }
 }

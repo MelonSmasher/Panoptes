@@ -80,8 +80,8 @@ func TestAFirstLookGivesUp(t *testing.T) {
 				}
 				b.apply(1, d)
 				time.Sleep(3 * 24 * time.Hour)
-				_, codes := counted(b.taken())
-				if len(codes) != test.tries {
+				runs, codes := counted(b.taken())
+				if len(codes) != test.tries || runs["system"] != test.tries { // the server counts these, and ends a silent one after the third: see eyeAsks in internal/api
 					t.Fatalf("it was tried %d times, want %d: %v", len(codes), test.tries, codes)
 				}
 				for _, c := range codes {

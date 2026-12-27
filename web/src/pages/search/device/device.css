@@ -274,7 +274,8 @@ section + .facts {
   margin-top: var(--space-6);
 }
 
-.facts + section {
+.facts + section,
+.made-with + section {
   padding: var(--space-4) 0;
   border-top: var(--rule);
 }
@@ -816,13 +817,13 @@ p + .answer__said {
 .whose {
   overflow-wrap: anywhere;
 }
-.whose__words {
-  display: grid;
-  gap: var(--space-2);
+.device .whose__facts {
+  margin: 0;
+  padding: var(--space-1) 0 var(--space-3);
+  border: 0;
 }
-/* Without buttons below, the next part's rule is as far from them as from any other text. */
-.whose__words:last-child {
-  padding-bottom: var(--space-4);
+.whose__facts dd {
+  font-weight: 400;
 }
 /* Lines up the words on the button with the text above. */
 .whose__buttons {

@@ -8,15 +8,15 @@ vi.hoisted(() => vi.stubEnv("VITE_SAMPLE", "true"));
 test("a device's page says which computer it is in the directory, and how sure that is", async () => {
   renderSearch("/device/dev_15");
   const sure = (await screen.findByRole("heading", { name: "In Active Directory" })).closest("section")!;
-  expect(sure.textContent).toContain("It's the computer WS-BIRCH in Office AD.");
-  expect(sure.textContent).toContain("It runs Windows 11 24H2 (Windows 11 Pro), as the directory heard 2 hours ago.");
+  const facts = (section: HTMLElement) => [...section.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling!.textContent]);
+  expect(facts(sure)).toEqual([["Computer", "WS-BIRCH in Office AD"], ["System", "Windows 11 24H2 (Windows 11 Pro)"], ["Last heard", "2 hours ago"]]);
 });
 
 test("by its name alone, both the computer and its system are only probable", async () => {
   renderSearch("/device/dev_1b");
   const maybe = (await screen.findByRole("heading", { name: "In Active Directory" })).closest("section")!;
-  expect(maybe.textContent).toContain("Probably the computer WS-MAPLE in Office AD.");
-  expect(maybe.textContent).toContain("It probably runs Windows 10 21H2 (Windows 10 Enterprise LTSC)");
+  expect(maybe.textContent).toContain("Probably WS-MAPLE in Office AD");
+  expect(maybe.textContent).toContain("Probably Windows 10 21H2 (Windows 10 Enterprise LTSC)");
 });
 
 test("a device that no directory has says nothing about it", async () => {

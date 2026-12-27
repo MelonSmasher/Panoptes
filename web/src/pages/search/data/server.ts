@@ -359,7 +359,7 @@ function count(from: CountResponse | SearchResponse): t.Count {
     devices: Number(from.devices),
     facets: from.facets.map(({ filter, buckets }) => ({
       filter,
-      buckets: buckets.map((b) => ({ value: b.value, devices: Number(b.devices) })),
+      buckets: buckets.map((b) => ({ value: b.value, devices: Number(b.devices), logo: logo(b.logo) })),
     })),
   };
 }
@@ -479,6 +479,8 @@ function service(from: ApiService): t.Service {
     fields: from.fields.map(value),
     firstSeen: date(from.firstSeenAt),
     lastSeen: date(from.lastSeenAt),
+    logo: logo(from.logo),
+    technologies: from.technologies.length > 0 ? from.technologies.map((t) => ({ name: t.name, version: t.version || undefined, kind: t.kind || undefined, logo: logo(t.logo) })) : undefined,
   };
 }
 

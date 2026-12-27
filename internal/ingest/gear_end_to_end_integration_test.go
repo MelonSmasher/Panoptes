@@ -215,7 +215,8 @@ func (l *lab) reads() {
 		}
 		if u := d.GetCredentials().GetUser(); u != nil {
 			device.FirstLook = d.GetFirstLook()
-			device.Credentials.User = &snmp.User{Name: u.GetName(), Auth: snmp.AuthSHA256, AuthPassphrase: snmp.NewSecret(u.GetAuthPassphrase()), Priv: snmp.PrivAES128, PrivPassphrase: snmp.NewSecret(u.GetPrivPassphrase())}
+			priv := map[enrollv1.SnmpPrivProtocol]snmp.PrivProtocol{enrollv1.SnmpPrivProtocol_SNMP_PRIV_PROTOCOL_AES128: snmp.PrivAES128, enrollv1.SnmpPrivProtocol_SNMP_PRIV_PROTOCOL_AES256: snmp.PrivAES256}[u.GetPrivProtocol()]
+			device.Credentials.User = &snmp.User{Name: u.GetName(), Auth: snmp.AuthSHA256, AuthPassphrase: snmp.NewSecret(u.GetAuthPassphrase()), Priv: priv, PrivPassphrase: snmp.NewSecret(u.GetPrivPassphrase())}
 		} else {
 			device.Credentials.Community = snmp.NewSecret(d.GetCredentials().GetCommunity().GetCommunity())
 		}
@@ -402,6 +403,52 @@ func aDeletedSwitchThatWasOnlyHeard(t *testing.T, newer bool) {
 	l.want(t, "another one has its address", `SELECT mac AS a, state AS b FROM gear_tries`, "00:00:5e:00:13:01 trying")
 	deletes()
 	l.want(t, "what's known of both", noted, "00:00:5e:00:12:01", "00:00:5e:00:13:01")
+}
+
+// A network has gear of two makers. All of it has the same user and the same passphrases, one maker's encrypts with AES-128 and the other's with AES-256,
+// and neither says anything to a message that it can't decrypt. Whichever of the two logins comes first, each gets the one that it takes, and no
+// more than three messages with the other one.
+func TestIntegrationOneUserAndTwoKindsOfEncryption(t *testing.T) {
+	t.Parallel()
+	for name, order := range map[string][2]int{"AES-128 first": {0, 1}, "AES-256 first": {1, 0}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l := newLab(t, true)
+			sealed, err := server.NewDeviceSecrets(l.configs.Secrets).SealLogin(&enrollv1.SnmpCredentials{Kind: &enrollv1.SnmpCredentials_User{User: &enrollv1.SnmpUser{
+				Name: "reader", AuthProtocol: enrollv1.SnmpAuthProtocol_SNMP_AUTH_PROTOCOL_SHA256, AuthPassphrase: labAuth, PrivProtocol: enrollv1.SnmpPrivProtocol_SNMP_PRIV_PROTOCOL_AES256, PrivPassphrase: labPriv,
+			}}}, "acme", "m")
+			if err != nil {
+				t.Fatal(err)
+			}
+			l.exec(t, `INSERT INTO snmp_logins (org_id, login_id, name, credentials, version, username, auth_protocol, priv_protocol) VALUES ('acme', 'm', 'AES-256', $1, 'v3', 'reader', 'sha256', 'aes256')`, sealed)
+			l.exec(t, `DELETE FROM management_network_logins`)
+			l.exec(t, `INSERT INTO management_network_logins (org_id, management_network_id, login_id, place) VALUES ('acme', 'gear', 'l', $1), ('acme', 'gear', 'm', $2)`, order[0], order[1])
+			agents := map[string]*snmptest.Agent{}
+			for n, priv := range []string{snmptest.AES128, snmptest.AES256} {
+				ip, name := fmt.Sprintf("192.0.2.%d", 11+n), []string{"attic", "core"}[n]
+				agents[name] = l.puts(ip, name, n+1, name, labAuth, ip)
+				agents[name].SetLogin("", true, snmptest.User{Name: "reader", Auth: snmptest.SHA256, AuthPassphrase: labAuth, Priv: priv, PrivPassphrase: labPriv})
+			}
+			l.exec(t, `UPDATE management_networks SET reads_since = now()`)
+			l.tend()
+			for range 3 { // an eye asks three times within minutes
+				l.want(t, "nobody gives up before that", `SELECT count(*) AS a FROM gear_tries WHERE state = 'silent'`, "0")
+				l.reads()
+				l.tend()
+			}
+			l.want(t, "one of them is silent", `SELECT count(*) AS a FROM gear_tries WHERE state = 'silent'`, "1")
+			l.exec(t, `UPDATE gear_tries SET made_at = made_at - interval '6 minutes', ended_at = ended_at - interval '6 minutes' WHERE state = 'silent'`)
+			for range 3 {
+				l.tend()
+				l.reads()
+			}
+			l.is("both are read", "attic 192.0.2.11 attic there", "core 192.0.2.12 core there")
+			l.want(t, "each with its own", `SELECT d.name AS a, s.login_id AS b FROM infrastructure_devices d JOIN infrastructure_snmp s USING (org_id, infrastructure_device_id) ORDER BY d.name`, "attic l", "core m")
+			if a, c := len(agents["attic"].Wrong()), len(agents["core"].Wrong()); a+c != 3 || a*c != 0 {
+				t.Errorf("one got %d messages with a login that isn't its own, and the other one %d", a, c)
+			}
+		})
+	}
 }
 
 // From the press to the history, with simulated agents: gear is found, tried and read, a host that only acts like a switch

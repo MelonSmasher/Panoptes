@@ -512,6 +512,64 @@ func TestIntegrationATickIsForWhoWasThere(t *testing.T) {
 	})
 }
 
+// The same for a device that's read at another address by now, whoever has moved it.
+func TestIntegrationATickEndsWithAMove(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		byHand, since, leave bool
+		tried                []string
+	}{
+		"it was found at another address":            {},
+		"somebody has entered the other address":     {byHand: true},
+		"somebody has ticked the address since":      {since: true, tried: []string{homeOf(1)}},
+		"that, and somebody enters the other one":    {byHand: true, since: true, tried: []string{homeOf(1)}},
+		"the address is to be left alone, by itself": {leave: true},
+		"the address is to be left alone, by hand":   {byHand: true, leave: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			y := pinned(t, 1)
+			y.exec(`UPDATE gear_choices SET about = host(ip), mac = NULL`)
+			if test.leave {
+				y.exec(`UPDATE gear_choices SET wanted = 'leave'`)
+			}
+			y.clock.advance(time.Minute)
+			y.answered()
+			y.clock.advance(3 * time.Hour)
+			if test.since {
+				y.exec(`UPDATE gear_choices SET chosen_at = $1`, y.clock.now())
+				y.clock.advance(time.Minute)
+			}
+			if test.byHand {
+				y.again()
+				d := call(t, y.s.ListInfrastructureDevices, &apiv1.ListInfrastructureDevicesRequest{}).GetDevices()[0]
+				d.Settings.Address = homeOf(5)
+				call(t, y.s.UpdateInfrastructureDevice, &apiv1.UpdateInfrastructureDeviceRequest{InfrastructureDeviceId: d.GetInfrastructureDeviceId(), Settings: d.GetSettings()})
+			} else {
+				y.exec(`UPDATE infrastructure_devices SET displaced_at = $1, other_at = $1`, y.clock.now())
+				y.there(1, homeOf(5), true)
+				y.answers(homeOf(5), engineNo(1))
+				y.exec(`DELETE FROM engine_answers WHERE host(ip) = $1`, homeOf(1))
+				y.tend()
+				y.says(1, homeOf(5), homeOf(5))
+				y.tend()
+			}
+			if at := y.one(`SELECT host(address) FROM infrastructure_devices`); at != homeOf(5) {
+				t.Fatalf("it's read at %s", at)
+			}
+			// Until the next reading, it still lists its old address, and nobody else is looked at there.
+			y.exec(`UPDATE infrastructure_addresses SET ip = $1`, homeOf(5))
+			y.there(9, homeOf(1), false)
+			y.answers(homeOf(1), "\x80\x00\x00\x09\x01\x0a\x00\x00\x01") // Cisco's number, so it's in the list
+			y.tend()
+			y.tries(name, test.tried...)
+			if left := y.one(`SELECT count(*)::text FROM gear_choices WHERE wanted = 'leave' AND mac IS NULL`); (left == "1") != test.leave {
+				t.Errorf("%s choices to leave it alone are kept", left)
+			}
+		})
+	}
+}
+
 // A switch behind a router has another engine, and its eye can't see whether it's the same one. Somebody says that it was replaced, with the
 // password. Then it's for whoever answers there, and it's still the same record.
 func TestIntegrationASwitchWasReplaced(t *testing.T) {
@@ -626,4 +684,79 @@ func TestIntegrationTheNewLoginIsTied(t *testing.T) {
 	}
 	// Until then, the string is for nobody without one, and the new login would be for whoever is there.
 	refused(t, "the last one, while the string is in use", s.RemoveInfrastructureMac, &apiv1.RemoveInfrastructureMacRequest{InfrastructureDeviceId: id, Mac: "00:00:5e:00:53:01"}, connect.CodeFailedPrecondition, "at least one approved")
+}
+
+// The network's login is paused, because too many have turned it down. A device that has signed with it is looked at all the same, where it was read
+// and wherever it turns up. If somebody has entered other passphrases since, it hasn't signed with those, though it's still known which engine it
+// has. And as long as nobody has asked in vain for it where it's read, somebody else only shows its MAC address.
+func TestIntegrationAPauseSparesKnownGear(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		at                int
+		changed, answered bool
+		alive             bool // it's still read where it was
+		hourly            bool // and that was an hour ago, because nobody has asked it since
+		vain              bool // it has been asked in vain since
+		tried             bool
+	}{
+		"it's looked at anew where it was":           {at: 1, tried: true},
+		"it has moved":                               {at: 5, tried: true},
+		"it still answers where it was":              {at: 5, alive: true},
+		"it's read once an hour where it was":        {at: 5, alive: true, hourly: true},
+		"it doesn't answer any more where it was":    {at: 5, alive: true, hourly: true, vain: true, tried: true},
+		"other passphrases, where it was":            {at: 1, changed: true},
+		"other passphrases, and it has moved":        {at: 5, changed: true},
+		"it has signed with those, where it was":     {at: 1, changed: true, answered: true, tried: true},
+		"it has signed with those, and it has moved": {at: 5, changed: true, answered: true, tried: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			y := pinned(t, 1)
+			y.exec(`DELETE FROM gear_choices`)                              // whoever presses for something gets past a pause
+			y.exec(`UPDATE infrastructure_devices SET device_id = 'dev-1'`) // ingest knows that after the first reading
+			read := func() {
+				y.clock.advance(time.Minute)
+				y.exec(`UPDATE infrastructure_state SET answered_at = $1`, y.clock.now())
+			}
+			read()
+			y.clock.advance(time.Hour)
+			y.again()
+			if test.changed {
+				others := longV3()
+				others.GetUser().AuthPassphrase += ", and another one"
+				call(t, y.s.UpdateSnmpLogin, &apiv1.UpdateSnmpLoginRequest{LoginId: y.login, Name: "Gear", Access: others})
+			}
+			if test.answered || test.alive {
+				read()
+			}
+			if test.hourly {
+				y.clock.advance(57 * time.Minute)
+			}
+			if test.vain {
+				y.exec(`INSERT INTO collection_coverage (org_id, eye_id, method, target_kind, target, since, last_started_at, last_completed_at, last_ok, last_error) SELECT org_id, poller_eye_id, 'snmp_system', 'device', infrastructure_device_id, $1, $1, $1, false, 'timeout: no answer' FROM infrastructure_devices`, y.clock.now())
+			}
+			if test.answered { // and its eye has said with which one, see settleLogins
+				y.exec(`UPDATE infrastructure_snmp SET login_change_id = NULL, login_changed_at = NULL, old_credentials = NULL, old_version = NULL, old_priv_protocol = NULL`)
+			}
+			y.clock.advance(time.Minute)
+			if known := y.one(`SELECT (engine_id IS NOT NULL)::text FROM infrastructure_snmp`); known != "true" {
+				t.Errorf("which engine it has is known: %s", known)
+			}
+			y.exec(`INSERT INTO gear_pauses (org_id, management_network_id, login_id, since, until, times, refused_by) SELECT org_id, management_network_id, login_id, $1, $2, 1, 5 FROM management_network_logins`, y.clock.now(), y.clock.now().Add(24*time.Hour))
+			if !test.alive {
+				y.exec(`UPDATE infrastructure_devices SET displaced_at = $1, other_at = CASE WHEN $2 THEN $1::timestamptz END`, y.clock.now(), test.at != 1)
+			}
+			y.exec(`DELETE FROM engine_answers`) // of two with one engine ID, one waits
+			if test.at != 1 {
+				y.there(1, homeOf(test.at), true)
+			}
+			y.answers(homeOf(test.at), engineNo(1))
+			y.tend()
+			if test.tried {
+				y.tries(name, homeOf(test.at))
+			} else {
+				y.tries(name)
+			}
+		})
+	}
 }

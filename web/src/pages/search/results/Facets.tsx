@@ -6,6 +6,7 @@ import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
 import { countQuery, shownValues, sidebar } from "../data/queries";
 import type { Facet } from "../data/types";
+import { Logo } from "../parts/Logo";
 import { nameFor } from "../parts/names";
 import { LeadsTo, NarrowsQuery } from "../parts/Pivot";
 import { hasTerm, narrow, termFor } from "../query/build";
@@ -49,10 +50,11 @@ function FacetList({ title, facet, devices, counted }: { title: string; facet: F
     <section className="facet" aria-labelledby={titleId}>
       <h2 id={titleId}>{title}</h2>
       <ul className={open ? "facet__values facet__values--open" : "facet__values"}>
-        {buckets.map(({ value, devices: n }) => {
+        {buckets.map(({ value, devices: n, logo }) => {
           const row = (
             <>
               <span className="facet__value">
+                <Logo of={{ logo }} boxed />
                 <Untrusted text={nameFor(facet.filter, value)} />
               </span>
               <span className="facet__count">{n.toLocaleString("en")}</span>

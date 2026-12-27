@@ -134,6 +134,7 @@ export const filters: SampleFilter[] = [
   filter("service", "http.host", "name", "gitlab.example.com", "The name that the web page was asked by, or a domain it's in"),
   filter("service", "http.status", "int", "200", "The HTTP status code", one),
   filter("service", "http.component", "keyword", "bootstrap", "A web technology the page uses"),
+  filter("service", "http.component_version", "keyword", "jquery 3.6.0", "A web technology the page uses, with its version or what that begins with: \"jquery 3\" finds 3.6.0 too"),
   filter("service", "http.component_category", "keyword", "cms", "The category of a web technology the page uses"),
   filter("service", "http.favicon.hash", "int", "1201100143", "The hash of the favicon, the same as Shodan's", one),
   filter("service", "http.title_hash", "int", "1201100143", "The hash of the page title", one),

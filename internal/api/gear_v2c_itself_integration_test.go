@@ -477,3 +477,52 @@ func TestIntegrationAnnouncedByWhoeverIsThere(t *testing.T) {
 	p.exec(`UPDATE bindings SET mac = $2 WHERE ip = $1`, at, unheard+"61")
 	p.is("it's back", at, "10.0.0.62", "10.0.0.63")
 }
+
+// A network has two logins for SNMPv3 and a community string. One of the two is paused, and a switch says nothing to the other one. The string isn't
+// encrypted, so it only follows once the switch has had both.
+func TestIntegrationNoCommunityStringBeforeAPausedLogin(t *testing.T) {
+	t.Parallel()
+	p := newItself(t)
+	var logins []string
+	for _, user := range []string{"first", "second"} {
+		logins = append(logins, call(t, p.b.infrastructure().CreateSnmpLogin, &apiv1.CreateSnmpLoginRequest{Name: user, Access: v3(user)}).GetLogin().GetLoginId())
+	}
+	p.set.LoginIds = append(logins, p.login)
+	p.save(true)
+	p.exec(`UPDATE management_networks SET reads_since = $1`, p.clock.now())
+	ip, until := p.there("31", extreme+"31", "switch", true), p.clock.now().Add(time.Hour)
+	p.exec(`INSERT INTO engine_answers (org_id, address_space_id, ip, eye_id, engine_id, boots, started_at, first_at, answered_at) VALUES ('acme', 'lan', $1, 'east', $2, 3, $3, $3, $3)`, ip, []byte(engineNo(1)), p.clock.now())
+	p.exec(`INSERT INTO gear_pauses (org_id, management_network_id, login_id, since, until, times, refused_by) VALUES ('acme', $1, $2, $3, $4, 1, 5)`, p.network, logins[0], p.clock.now(), until)
+	gets := func(what, want string) {
+		t.Helper()
+		if err := p.srv.TendGear(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		got := "nothing"
+		for _, d := range p.east.config().GetInfrastructureDevices() {
+			if c := d.GetCredentials(); c.GetCommunity() != nil {
+				got = "the community string"
+			} else if c != nil {
+				got = c.GetUser().GetName()
+			}
+		}
+		if got != want {
+			t.Errorf("%s, it gets %s, want %s", what, got, want)
+		}
+	}
+	silent := func() {
+		p.exec(`UPDATE gear_tries SET state = 'silent', ended_at = $1 WHERE state = 'trying'`, p.clock.now())
+		p.clock.advance(betweenTries + time.Minute)
+	}
+	gets("while the first login is paused", "second")
+	silent()
+	gets("it hasn't had the first one yet", "nothing")
+	g := call(t, p.b.infrastructure().ListGear, &apiv1.ListGearRequest{ManagementNetworkId: p.network}).GetGear()[0]
+	if g.GetState() != apiv1.GearState_GEAR_STATE_WAITS || g.GetWhy() != "it hasn't answered with the login second, so first is next once that isn't paused any more" || !g.GetNextTryAt().AsTime().Equal(until) {
+		t.Errorf("it's %v because %q, until %v", g.GetState(), g.GetWhy(), g.GetNextTryAt().AsTime())
+	}
+	p.clock.advance(time.Hour)
+	gets("the pause is over", "first")
+	silent()
+	gets("it has had both", "the community string")
+}

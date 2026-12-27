@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
+import { PersonLink } from "../../../parts/PersonLink";
 import { Table } from "../../../parts/Table";
 import { called, counted, list } from "../../../parts/words";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
@@ -11,6 +12,7 @@ import { connectedQuery } from "../data/queries";
 import type { Device } from "../data/types";
 import { Point } from "../parts/accessPoints";
 import { Ago, shortTime } from "../parts/Ago";
+import { columnsOf, whatItIs } from "../parts/brief";
 import { Pivot } from "../parts/Pivot";
 import { onPort, Port } from "../parts/ports";
 import { searchPath, termFor } from "../query/build";
@@ -43,15 +45,19 @@ export function ConnectedDevices({ device }: { device: Device }) {
   if (!data) return error ? <ErrorNotice error={error} onRetry={() => void refetch()} /> : <p role="status">Loading who's connected through it…</p>;
   if (data.places.length === 0) return <NoPlace device={device} />;
   const { now, nowCount, lately, latelyCount } = data;
+  // Most have all of their devices in one VLAN, and that's said above them.
+  const one = now.length > 1 && now.length >= nowCount && now.every((d) => d.vlan !== undefined && d.vlan === now[0]!.vlan && d.vlanName === now[0]!.vlanName) ? now[0] : undefined;
+  const same = one !== undefined && lately.every((d) => d.vlan === one.vlan);
+  const [here, left] = [{ ...columnsOf(now), vlan: !one }, { ...columnsOf(lately), vlan: !same }];
   return (
     <>
       <section className="network">
         <h2>{nowCount === 0 ? "No device is connected through it" : `${counted(nowCount, "device")} connected through it`}</h2>
-        <HowKnown data={data} />
+        <HowKnown data={data} one={one} />
         {now.length > 0 && (
-          <Table label="Connected through it now" columns={["Device", "VLAN", "MAC address", "Since"]}>
+          <Table label="Connected through it now" columns={[...headsOf(here), "MAC address", "Since"]}>
             {now.map((d) => (
-              <Row key={`${d.mac} ${d.vlan}`} device={d}>
+              <Row key={`${d.mac} ${d.vlan}`} device={d} has={here}>
                 <td data-label="Since">
                   <time dateTime={d.since.toISOString()}>{shortTime(d.since)}</time>
                   {d.onRadio && ", on Wi-Fi"}
@@ -67,9 +73,9 @@ export function ConnectedDevices({ device }: { device: Device }) {
       {lately.length > 0 && (
         <section className="network">
           <h2>{nowCount > 0 ? `${latelyCount.toLocaleString("en")} more` : counted(latelyCount, "device")} in the last 7 days</h2>
-          <Table label="Connected through it in the last 7 days" columns={["Device", "VLAN", "MAC address", "Last there", "Now"]}>
+          <Table label="Connected through it in the last 7 days" columns={[...headsOf(left), "MAC address", "Last there", "Now"]}>
             {lately.map((d) => (
-              <Row key={`${d.mac} ${d.vlan}`} device={d}>
+              <Row key={`${d.mac} ${d.vlan}`} device={d} has={left}>
                 <td data-label="Last there">
                   <Ago date={d.lastSeen} />
                 </td>
@@ -84,7 +90,12 @@ export function ConnectedDevices({ device }: { device: Device }) {
   );
 }
 
-function Row({ device: { device, mac, vlan, vlanName }, children }: { device: ConnectedDevice; children: ReactNode }) {
+/** Which columns there are besides those that every list has. */
+type Has = ReturnType<typeof columnsOf> & { vlan: boolean };
+
+const headsOf = ({ what, person, vlan }: Has) => ["Device", what && "What it is", person && "Person", vlan && "VLAN"].filter((x) => x !== false);
+
+function Row({ device: { device, about, mac, vlan, vlanName }, has, children }: { device: ConnectedDevice; has: Has; children: ReactNode }) {
   return (
     <tr>
       <th scope="row">
@@ -96,10 +107,14 @@ function Row({ device: { device, mac, vlan, vlanName }, children }: { device: Co
           "Not in the inventory yet"
         )}
       </th>
-      <td data-label="VLAN">
-        {vlan === undefined ? "Not known" : <Pivot filter="vlan" value={String(vlan)} />}
-        {vlanName && <Untrusted text={` ${vlanName}`} />}
-      </td>
+      {has.what && <td>{whatItIs(about) && <Untrusted text={whatItIs(about)} />}</td>}
+      {has.person && <td>{about?.person && <PersonLink name={about.person} fullName={about.personFullName} short />}</td>}
+      {has.vlan && (
+        <td data-label="VLAN">
+          {vlan === undefined ? "Not known" : <Pivot filter="vlan" value={String(vlan)} />}
+          {vlanName && <Untrusted text={` ${vlanName}`} />}
+        </td>
+      )}
       <td>
         <Pivot filter="mac" value={mac} />
       </td>
@@ -108,19 +123,19 @@ function Row({ device: { device, mac, vlan, vlanName }, children }: { device: Co
   );
 }
 
-/** "Northgate in VLAN 10 and 20", for each Wi-Fi. */
-function byWifi(all: [name: string, vlan: number][]): string[] {
+/** "Northgate in VLAN 10 and 20", for each Wi-Fi, or only their names. */
+function byWifi(all: [name: string, vlan: number][], vlansToo: boolean): string[] {
   const vlans = Map.groupBy(all, ([name]) => name);
-  return [...vlans].sort(([a], [b]) => a.localeCompare(b)).map(([name, of]) => `${name} in VLAN ${list([...new Set(of.map(([, vlan]) => vlan))].sort((a, b) => a - b).map(String))}`);
+  return [...vlans].sort(([a], [b]) => a.localeCompare(b)).map(([name, of]) => !vlansToo ? name : `${name} in VLAN ${list([...new Set(of.map(([, vlan]) => vlan))].sort((a, b) => a - b).map(String))}`);
 }
 
 /** Where all of this is from, how old it is, and what it doesn't say. */
-function HowKnown({ data }: { data: Connected }) {
+function HowKnown({ data, one }: { data: Connected; /** Set if all of them are in the VLAN of this one. */ one?: ConnectedDevice }) {
   const own = data.places.filter((p) => p.own);
   const ports = data.places.filter((p) => !p.own);
   const others = [...new Map(ports.flatMap((p) => p.others).map((o) => [o.id, o])).values()];
   const [read] = readTimes(data);
-  const wifi = byWifi(data.now.flatMap(({ vlan, wifiNames = [], learnedWifiNames = [], taughtWifiNames = [] }) => (vlan === undefined ? [] : [...learnedWifiNames, ...taughtWifiNames, ...wifiNames].map((name): [string, number] => [name, vlan]))));
+  const wifi = byWifi(data.now.flatMap(({ vlan, wifiNames = [], learnedWifiNames = [], taughtWifiNames = [] }) => (vlan === undefined ? [] : [...learnedWifiNames, ...taughtWifiNames, ...wifiNames].map((name): [string, number] => [name, vlan]))), one === undefined);
   return (
     <p className="network__aside">
       {own.length > 0 && "The access point has them in its own table"}
@@ -139,6 +154,12 @@ function HowKnown({ data }: { data: Connected }) {
         </>
       )}
       {wifi.length > 0 && <Untrusted text={` The Wi-Fi is ${wifi.join(", ")}.`} />}
+      {one && (
+        <>
+          {" "}All in VLAN <Pivot filter="vlan" value={String(one.vlan)} />
+          {one.vlanName && <Untrusted text={` ${one.vlanName}`} />}.
+        </>
+      )}
     </p>
   );
 }

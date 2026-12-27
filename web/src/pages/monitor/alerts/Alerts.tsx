@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { CheckField, Checks, SelectField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
-import { useKeptOptions } from "../../../parts/Kept";
-import { Entries, Entry, Section, useDone } from "../../../parts/Section";
+import { Keep, useKeptOptions } from "../../../parts/Kept";
+import { useOpeningRow } from "../../../parts/OpeningRow";
+import { Part, Section, useDone } from "../../../parts/Section";
 import { called, list } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
+import { visible } from "../../../text/untrusted";
 import { Untrusted } from "../../../text/Untrusted";
 import { Loaded } from "../../settings/parts";
 import { partQuery, switchesQuery, useSettingsApi } from "../../settings/data/source";
@@ -15,64 +17,235 @@ import type { Channel, Named, Randomized, Subscription, SubscriptionPort, Trigge
 import { about } from "./about";
 import { formatPortName, PortNames, PortsField } from "./Ports";
 import { useOpened } from "../../../parts/useOpened";
+import "../../../parts/table.css";
 import "./alerts.css";
 
 /** Who's told about what. */
 export function Alerts() {
   const { data: network } = useQuery(partQuery(useSettingsApi(), "network"));
   return (
-    <Section title="Alerts" intro="What somebody is told about right away, and how.">
+    <Section title="Alerts">
       <Loaded query={notificationsQuery(useMonitorApi())} what="the alerts">
-        {({ channels, triggers }) => (
-          <>
-            <Entries
-              empty={
-                channels.length === 0 && (
-                  <Notice
-                    title="There's nowhere to send alerts yet"
-                    actions={
-                      <Link className="button" to="/monitor/channels/add">
-                        Add a channel
-                      </Link>
-                    }
-                  >
-                    <p>A channel is a chat, a mailbox or a program of yours.</p>
-                  </Notice>
-                )
+        {({ channels, triggers }) =>
+          channels.length === 0 ? (
+            <Notice
+              title="There's nowhere to send alerts yet"
+              actions={
+                <Link className="button" to="/monitor/channels/add">
+                  Add a channel
+                </Link>
               }
             >
-              {channels.length > 0 && triggers.map((trigger) => <TriggerEntry key={trigger.id} trigger={trigger} channels={channels} sites={network?.sites} />)}
-            </Entries>
-            {channels.length > 0 && (
-              <p>
-                <Link to="/monitor/rules/add">Add a rule for a saved search</Link>
-              </p>
-            )}
-          </>
-        )}
+              <p>A channel is a chat, a mailbox or a program of yours.</p>
+            </Notice>
+          ) : (
+            <All triggers={triggers} channels={channels} sites={network?.sites} />
+          )
+        }
       </Loaded>
     </Section>
   );
 }
 
-interface TriggerProps {
-  trigger: Trigger;
+interface Known {
   channels: Channel[];
   /** Not set until they're loaded. */
   sites?: Named[];
 }
 
-function TriggerEntry({ trigger, channels, sites }: TriggerProps) {
-  const { when, event } = about[trigger.id] ?? {};
+interface RowProps extends Known {
+  trigger: Trigger;
+  /** Says that it's open, or not any more. */
+  onOpen(trigger: Trigger, open: boolean): void;
+}
+
+/** More channels than that have no room beside each other. */
+const mostColumns = 5;
+
+const noForms = () => {};
+
+const reaches = ({ to }: Trigger, channels: Channel[]) => to.some((s) => channels.some((c) => c.id === s.channelId));
+
+/** Those that somebody is told about, with a column for each channel, and then the others. */
+function All({ triggers, channels, sites }: Known & { triggers: Trigger[] }) {
+  // One that's open stays where it is, whatever somebody else does to it meanwhile. Otherwise, its form would be gone.
+  const [open, setOpen] = useState(new Map<string, { trigger: Trigger; told: boolean }>());
+  const onOpen = useCallback(
+    (trigger: Trigger, is: boolean) =>
+      setOpen((before) => {
+        const next = new Map(before);
+        if (is) next.set(trigger.id, { trigger, told: reaches(trigger, channels) });
+        else next.delete(trigger.id);
+        return next;
+      }),
+    [channels],
+  );
+  const all = [...triggers, ...[...open.values()].map((o) => o.trigger).filter((t) => !triggers.some(({ id }) => id === t.id))];
+  const isTold = (t: Trigger) => open.get(t.id)?.told ?? reaches(t, channels);
+  const [told, nobody] = [all.filter(isTold), all.filter((t) => !isTold(t))];
+  const used = channels.filter((c) => told.some(({ to }) => to.some((s) => s.channelId === c.id)));
+  const several = used.length <= mostColumns;
+  // A form that's open says so if somebody has deleted what it's about.
+  const kept = (trigger: Trigger, row: ReactNode) => (
+    <Keep key={trigger.id} gone={!triggers.some(({ id }) => id === trigger.id)} onForms={noForms}>
+      {row}
+    </Keep>
+  );
   return (
-    <Entry
-      name={trigger.name}
-      actions={
-        sites
-          ? [{ name: "Change", panel: (close) => <ChangeTrigger trigger={trigger} channels={channels} sites={sites} close={close} /> }]
-          : []
-      }
-    >
+    <>
+      {told.length > 0 && (
+        <table className="table alerts" aria-label="Who's told">
+          <thead>
+            <tr>
+              <th scope="col">Alert</th>
+              {several ? (
+                used.map((c) => (
+                  <th key={c.id} scope="col">
+                    <Untrusted text={c.settings.name} /> <State of={c} />
+                  </th>
+                ))
+              ) : (
+                <th scope="col">Who's told</th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {told.map((trigger) => kept(trigger, <Told trigger={trigger} channels={channels} used={several ? used : undefined} sites={sites} onOpen={onOpen} />))}
+          </tbody>
+        </table>
+      )}
+      {nobody.length > 0 && (
+        <Part title="Nobody is told">
+          <ul className="alerts__nobody">
+            {nobody.map((trigger) => kept(trigger, <Untold trigger={trigger} channels={channels} sites={sites} onOpen={onOpen} />))}
+          </ul>
+        </Part>
+      )}
+      <p className="alerts__add">
+        <Link to="/monitor/rules/add">Add a rule for a saved search</Link>
+      </p>
+    </>
+  );
+}
+
+const broken = ({ settings, failingSince }: Channel) => (!settings.enabled ? "Turned off" : failingSince ? "Nothing gets through" : "");
+
+/** What's in the way of a channel. */
+const State = ({ of }: { of: Channel }) => (broken(of) ? <span className="flag">{broken(of)}</span> : null);
+
+/** An alert that opens, and tells the list so. */
+function useAlert(trigger: Trigger, onOpen: RowProps["onOpen"]) {
+  const row = useOpeningRow();
+  const button = useRef<HTMLButtonElement>(null);
+  const tell = useEffectEvent((open: boolean) => onOpen(trigger, open));
+  useEffect(() => {
+    if (!row.open) return;
+    tell(true);
+    return () => tell(false);
+  }, [row.open]);
+  const close = () => {
+    row.button.onClick();
+    button.current?.focus();
+  };
+  // Right after it has opened, the focus is still here, and not in what opened.
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && row.open) close();
+  };
+  return { ...row, button: { ...row.button, ref: button, className: "opening__name", onKeyDown }, close };
+}
+
+/** One line of the table: a mark for each channel that's told, and what for if that isn't all. */
+function Told({ trigger, channels, used, sites, onOpen }: RowProps & { /** Those with a column. Not set if there are too many. */ used?: Channel[] }) {
+  const { open, id, button, onRow, close } = useAlert(trigger, onOpen);
+  const of = (channel: Channel) => trigger.to.find((s) => s.channelId === channel.id);
+  return (
+    <>
+      <tr className={open ? "opening opening--open" : "opening"} onClick={onRow}>
+        <th scope="row">
+          <button {...button}>
+            <Untrusted text={trigger.name} name />
+          </button>
+        </th>
+        {used ? (
+          used.map((channel) => {
+            const subscription = of(channel);
+            return (
+              <td key={channel.id} className="alerts__channel" data-label={subscription && visible(channel.settings.name)}>
+                {subscription && (
+                  <div>
+                    <span className={broken(channel) ? "alerts__mark alerts__mark--broken" : "alerts__mark"}>
+                      <span className="visually-hidden">Told</span>
+                    </span>
+                    <OnlyFor subscription={subscription} sites={sites} />
+                    <span className="alerts__state">
+                      <State of={channel} />
+                    </span>
+                  </div>
+                )}
+              </td>
+            );
+          })
+        ) : (
+          <td>
+            <ul>
+              {channels.map((channel) => {
+                const subscription = of(channel);
+                return (
+                  subscription && (
+                    <li key={channel.id}>
+                      <strong>
+                        <Untrusted text={channel.settings.name} />
+                      </strong>{" "}
+                      <State of={channel} /> <OnlyFor subscription={subscription} sites={sites} />
+                    </li>
+                  )
+                );
+              })}
+            </ul>
+          </td>
+        )}
+      </tr>
+      {open && (
+        <tr className="opened" id={id}>
+          <td colSpan={1 + (used?.length ?? 1)}>
+            <Opened trigger={trigger} channels={channels} sites={sites} close={close} />
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+/** One of those that nobody is told about: only its name, until somebody opens it. */
+function Untold({ trigger, channels, sites, onOpen }: RowProps) {
+  const { open, id, button, close } = useAlert(trigger, onOpen);
+  return (
+    <li className={open ? "opening opening--open" : "opening"}>
+      <button {...button}>
+        <Untrusted text={trigger.name} name />
+      </button>
+      {open && (
+        <div id={id}>
+          <Opened trigger={trigger} channels={channels} sites={sites} close={close} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** When it goes off, and the choice of who's told. */
+function Opened({ trigger, channels, sites, close }: Known & { trigger: Trigger; close(): void }) {
+  const { when, event } = about[trigger.id] ?? {};
+  const shown = useRef<HTMLDivElement>(null);
+  // On a phone, the row is often at the lower edge, and nobody would see that something has opened below it.
+  useEffect(() => shown.current?.scrollIntoView?.({ block: "nearest" }), []);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    close();
+  };
+  return (
+    <div ref={shown} className="opened__rest alerts__open" role="group" aria-label={visible(trigger.name)} onKeyDown={onKeyDown}>
       {trigger.ruleId && (
         <p>
           Something matches the <Link to="/monitor/rules">rule of that name</Link>.
@@ -86,58 +259,41 @@ function TriggerEntry({ trigger, channels, sites }: TriggerProps) {
           </Link>
         </p>
       )}
-      {trigger.to.length === 0 ? (
-        <p className="entry__aside">Nobody is told</p>
-      ) : (
-        <ul>
-          {trigger.to.map((s) => (
-            <li key={s.channelId}>
-              <Goes subscription={s} channel={channels.find((c) => c.id === s.channelId)} sites={sites} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </Entry>
+      {sites && <ChangeTrigger trigger={trigger} channels={channels} sites={sites} close={close} />}
+    </div>
   );
 }
 
 const randomizedWords: Record<Randomized, string> = {
   digest: "",
-  alert: ", one by one for randomized devices too",
-  ignore: ", without randomized devices",
+  alert: "each randomized device by itself",
+  ignore: "without randomized devices",
 };
 
-/** Where alerts go, in a line. */
-function Goes({ subscription, channel, sites }: { subscription: Subscription; channel?: Channel; sites?: Named[] }) {
-  const { siteIds, randomized } = subscription;
+/** What a channel is told if that isn't all, in a few words. */
+function OnlyFor({ subscription: { siteIds, ports, roaming, randomized }, sites }: { subscription: Subscription; sites?: Named[] }) {
   const names = siteIds?.map((id) => called(sites?.find((site) => site.id === id) ?? {}, "site"));
+  if (names?.length === 0) return <span className="flag">Its sites are gone</span>;
+  if (ports?.length === 0) return <span className="flag">Its switches aren't read any more</span>;
+  const said: ReactNode[] = [
+    names && <>only <Untrusted text={list(names)} /></>,
+    ports && <>only <PortNames ports={ports} /></>,
+    roaming && "also between access points",
+    randomizedWords[randomized],
+  ].filter(Boolean);
   return (
-    <>
-      To{" "}
-      <strong>
-        <Untrusted text={channel?.settings.name ?? subscription.channelId} />
-      </strong>
-      {names && names.length > 0 && (
-        <>
-          , only for <Untrusted text={list(names)} />
-        </>
-      )}
-      {subscription.ports && subscription.ports.length > 0 && (
-        <>
-          , only on <PortNames ports={subscription.ports} />
-        </>
-      )}
-      {subscription.roaming && ", also when a device goes from one access point to another"}
-      {randomizedWords[randomized]}
-      {subscription.ports?.length === 0 && <strong className="alerts__broken">, but the switches that it was for aren't read any more</strong>}
-      {names?.length === 0 && <strong className="alerts__broken">, but the sites that it was for are gone</strong>}
-      {channel && !channel.settings.enabled && <strong className="alerts__broken">, which is turned off</strong>}
-      {channel?.settings.enabled && channel.failingSince && <strong className="alerts__broken">, where nothing gets through</strong>}
-    </>
+    <span className="quiet">
+      {said.map((one, i) => (
+        <Fragment key={i}>
+          {i > 0 && ", "}
+          {one}
+        </Fragment>
+      ))}
+    </span>
   );
 }
 
-function ChangeTrigger({ trigger, channels: available, sites: places, close }: Required<TriggerProps> & { close: () => void }) {
+function ChangeTrigger({ trigger, channels: available, sites: places, close }: Required<Known> & { trigger: Trigger; close: () => void }) {
   const channels = useKeptOptions(available);
   const sites = useKeptOptions(places, trigger.to.flatMap((s) => s.siteIds ?? []).map((id) => ({ id, name: called({}, "site") })));
   const subscribe = useMonitorChange((api, trigger: string, to: Subscription[], revision?: string) => api.subscribe(trigger, to, revision));

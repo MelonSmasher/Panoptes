@@ -173,6 +173,8 @@ message Facet {
     // Spelled the way a query spells it.
     string value = 1;
     uint64 devices = 2;
+    // For product and http.component: the name of the logo, at /api/v1/logos/. Empty if there's none.
+    string logo = 3;
   }
 }
 
@@ -599,6 +601,10 @@ message Service {
   uint32 ssh_key_others = 20;
   // Unset if there's none.
   Screenshot screenshot = 30;
+  // The name of its software's logo, at /api/v1/logos/. Empty if there's none.
+  string logo = 23;
+  // What its web page is made with. Only on the device's page.
+  repeated WebTechnology technologies = 24;
 }
 
 // Reading is a number that a device keeps itself. It's the device's own word.
@@ -643,6 +649,17 @@ message Certificate {
   // The whole subject and issuer, such as CN=nas.example,O=Example.
   string subject = 4;
   string issuer = 5;
+}
+
+// WebTechnology is something that a web page is made with. http.component finds whoever else uses it.
+message WebTechnology {
+  string name = 1;
+  // Such as JavaScript libraries. Empty if nobody knows.
+  string kind = 2;
+  // The name of its logo, at /api/v1/logos/. Empty if there's none.
+  string logo = 3;
+  // Empty if the page doesn't say. http.component_version finds others with it, by the name and the version.
+  string version = 4;
 }
 
 // FilterValue is a value, and the filter that finds it.

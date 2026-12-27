@@ -17,7 +17,7 @@ export interface Group {
 }
 
 /** These have places of their own on the page. */
-const elsewhere = new Set(["product", "version", "app", "app.version", "self.maker", "self.model", "self.serial", "self.firmware", "http.title", "http.host", "http.status", "has_ssl", "ssh.weak", "ssh.shared"]);
+const elsewhere = new Set(["product", "version", "app", "app.version", "self.maker", "self.model", "self.serial", "self.firmware", "http.title", "http.host", "http.status", "http.component", "http.component_category", "http.component_version", "has_ssl", "ssh.weak", "ssh.shared"]);
 
 const fingerprints = new Set([
   "hash",
@@ -39,8 +39,6 @@ const fingerprints = new Set([
 const words: Record<string, string> = {
   cpe: "Software ID (CPE)",
   hash: "Banner hash",
-  "http.component": "Web technology",
-  "http.component_category": "Kind of web technology",
   "http.favicon.hash": "Favicon hash",
   "http.headers_hash": "HTTP header hash",
   "http.html_hash": "Page hash",

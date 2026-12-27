@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useSession } from "../../../auth/SessionGate";
 import { frontOf } from "../../../parts/Face";
 import { errorsSaid, powerSaid } from "../../../parts/portHealth";
+import { PersonLink } from "../../../parts/PersonLink";
 import { FactList, Table } from "../../../parts/Table";
 import { useArrival, useShown } from "../../../parts/useShown";
 import { called, counted, speed } from "../../../parts/words";
@@ -16,6 +17,7 @@ import { portsQuery } from "../data/queries";
 import { PullButton, PulledAnswer, usePull } from "../../map/Pulled";
 import { Ago, shortTime } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
+import { columnsOf, whatItIs } from "../parts/brief";
 import { otherEnds } from "../parts/otherEnds";
 import { onPort } from "../parts/ports";
 import { troubleOn, useDevicesOn, type Trouble } from "../parts/trouble";
@@ -284,6 +286,7 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
   const several = (ids: number[]) => `${ids.slice(0, mostVlans).map(named).join(", ")}${ids.length > mostVlans ? ` and ${ids.length - mostVlans} more` : ""}`;
   const untagged = untaggedOn(port);
   const why = reasons[port.roleReason];
+  const has = columnsOf(port.attached);
   const power = port.power && powerSaid(port.power);
   return (
     <section {...useArrival(close)} className="faceplate__details" aria-label={`Port ${visible(port.name)}`}>
@@ -344,7 +347,7 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
       />
       {port.neighbors.length > 0 && <Neighbors neighbors={port.neighbors} />}
       {port.attached.length > 0 ? (
-        <Table label={`What's on ${visible(port.name)}`} columns={["Device", "MAC address", "VLAN", "Seen there"]}>
+        <Table label={`What's on ${visible(port.name)}`} columns={["Device", ...(has.what ? ["What it is"] : []), ...(has.person ? ["Person"] : []), "MAC address", "VLAN", "Seen there"]}>
           {port.attached.map((a) => (
             <tr key={`${a.mac} ${a.vlan}`} className={a.current ? undefined : "facts__past"}>
               <th scope="row">
@@ -357,6 +360,8 @@ function Details({ id, port, trouble, vlans, multipleTrees, pull, close }: { id:
                 )}
                 {a.somewhereBehind && ", somewhere behind it"}
               </th>
+              {has.what && <td>{whatItIs(a.about) && <Untrusted text={whatItIs(a.about)} />}</td>}
+              {has.person && <td>{a.about?.person && <PersonLink name={a.about.person} fullName={a.about.personFullName} short />}</td>}
               <td>
                 <Pivot filter="mac" value={a.mac} />
               </td>

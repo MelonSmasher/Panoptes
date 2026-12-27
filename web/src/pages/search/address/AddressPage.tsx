@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { dayWords, momentWords, whenWords } from "../../../parts/dates";
-import { called, duration, list } from "../../../parts/words";
+import { dayWords, momentWords } from "../../../parts/dates";
+import { Table } from "../../../parts/Table";
+import { called, capital, duration, list } from "../../../parts/words";
 import { ErrorNotice } from "../../../shell/Notice";
 import { TopBar } from "../../../shell/TopBar";
 import { useTitle } from "../../../shell/useTitle";
@@ -37,6 +38,7 @@ export default function AddressPage() {
   });
   const holders = data?.pages.flatMap((p) => p.holders) ?? [];
   const rivals = data?.pages[0]?.alsoUsing ?? [];
+  const then = useQuery({ queryKey: ["holders", ip, "at", at?.getTime()], queryFn: ({ signal }) => api.holders(ip, { at }, signal), enabled: at !== undefined, retry: false });
   return (
     <>
       <TopBar>
@@ -52,11 +54,14 @@ export default function AddressPage() {
         <p role="status">Looking for who had it…</p>
       ) : (
         <>
-          <When ip={ip} at={at} />
+          <When at={at} />
+          <div aria-live="polite">
+            {then.error ? <ErrorNotice error={then.error} onRetry={() => void then.refetch()} /> : at && then.data && <Answers at={at} said={then.data} />}
+          </div>
           {holders.length === 0 ? (
             <p className="held__nobody">Nobody was ever seen with this address.</p>
           ) : (
-            <Everybody holders={holders} rivals={rivals} at={at} />
+            <Everybody holders={holders} rivals={rivals} at={at} then={then.data} />
           )}
           {hasNextPage && (
             <button className="word held__more" type="button" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
@@ -75,51 +80,37 @@ const DeviceLink = ({ device }: { device: Named }) => (
   </Link>
 );
 
-/** Who has it now, for those who only want to know that. If several use it, none of them is the one. */
+/** What's special about who has it now. Who that is stands in the table. */
 function Now({ holders, rivals }: { holders: Holder[]; rivals: Holder[] }) {
   const now = holders.filter((h) => !h.to);
-  const spaces = new Map(now.map((h) => [h.space.id, h.space]));
+  const spaces = [...new Map(now.map((h) => [h.space.id, h.space])).values()];
   if (now.length === 0) return <p className="device__now">Nobody is known to have it now</p>;
+  const several = spaces.flatMap((space) => {
+    const all = [...now, ...rivals].filter((h) => h.space.id === space.id);
+    return all.length > 1 || all.some((h) => h.contested) ? [{ space, unknown: all.length === 1 }] : [];
+  });
   return (
     <div className="device__now">
-      {[...spaces.values()].map((space) => {
-        const all = [...now, ...rivals].filter((h) => h.space.id === space.id);
-        const contested = all.length > 1 || all.some((h) => h.contested);
-        const where = spaces.size > 1 && <> in <Untrusted text={called(space, "address space")} /></>;
-        if (!contested) {
-          return (
-            <p key={space.id}>
-              It's the address of <DeviceLink device={all[0]!.device} />{where}
-              {all[0]!.remembered ? <span className="quiet">Only the router still says so. {notItself(all[0]!.remembered)}</span> : <span className="quiet">Last seen with it <Ago date={all[0]!.lastSeen} /></span>}
-            </p>
-          );
-        }
-        return (
-          <div key={space.id}>
-            <p className="held__several">In use by more than one device{where}</p>
-            {all.map((h) => (
-              <p key={h.device.id}>
-                <DeviceLink device={h.device} />, <span className="held__last quiet">last seen with it <Ago date={h.remembered ?? h.lastSeen} /></span>
-              </p>
-            ))}
-            {all.length === 1 && <p className="quiet">Panoptes can't name the other one.</p>}
-          </div>
-        );
-      })}
+      {spaces.length > 1 && <p>In use in {spaces.length.toLocaleString("en")} address spaces</p>}
+      {several.map(({ space, unknown }) => (
+        <p key={space.id} className="held__several">
+          In use by more than one device
+          {spaces.length > 1 && <> in <Untrusted text={called(space, "address space")} /></>}
+          {unknown && ", one of them unknown"}
+        </p>
+      ))}
     </div>
   );
 }
 
 const zoneName = () => new Intl.DateTimeFormat("en", { timeZoneName: "short" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value ?? "";
 
-/** Asks who had it at some time, and says so. */
-function When({ ip, at }: { ip: string; at?: Date }) {
-  const api = useSearchApi();
+/** Asks who had it at some time. */
+function When({ at }: { at?: Date }) {
   const id = useId();
   const [, setParams] = useSearchParams();
   const [utc, setUtc] = useState(false);
   const [mistake, setMistake] = useState<string>();
-  const { data, error, refetch } = useQuery({ queryKey: ["holders", ip, "at", at?.getTime()], queryFn: ({ signal }) => api.holders(ip, { at }, signal), enabled: at !== undefined, retry: false });
 
   function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -150,9 +141,6 @@ function When({ ip, at }: { ip: string; at?: Date }) {
         <button className="button" type="submit">Find out</button>
         {mistake && <p id={`${id}-mistake`} className="held__mistake" role="alert">{mistake}</p>}
       </form>
-      <div aria-live="polite">
-        {error ? <ErrorNotice error={error} onRetry={() => void refetch()} /> : at && data && <Answers at={at} said={data} />}
-      </div>
     </section>
   );
 }
@@ -160,25 +148,46 @@ function When({ ip, at }: { ip: string; at?: Date }) {
 const exact = new Intl.DateTimeFormat("en", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" });
 const inUtc = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 
-/** One answer for each address space that has something to say. They're different networks, so it isn't one or the other. */
+/** So many doubtful answers are shown at once. */
+const mostDoubts = 3;
+
+/** One of them had it, somebody was looking, and nobody else used it. */
+const isSure = (holders: Holder[], others: Holder[]) => holders.length === 1 && holders[0]!.certain && !others.some((o) => o.ended === "contested");
+
+/**
+ * Whoever surely had it is marked in the table, and that's all there is to say. Where there's a doubt, this says which. Address spaces
+ * are different networks, so each has an answer of its own.
+ */
 function Answers({ at, said: { holders, others = [], unwatched = [], forgotten = false } }: { at: Date; said: Holders }) {
+  const [all, setAll] = useState(false);
   const spaces = [...new Map([...holders, ...others, ...unwatched].map(({ space }) => [space.id, space])).values()];
-  const of = <T extends { space: Named }>(all: T[], space: Named) => all.filter((x) => x.space.id === space.id);
+  const of = <T extends { space: Named }>(some: T[], space: Named) => some.filter((x) => x.space.id === space.id);
+  const known = spaces.filter((space) => of(holders, space).length > 0);
+  const sure = known.filter((space) => isSure(of(holders, space), of(others, space)));
+  // Where nobody had it doesn't matter as long as somebody had it elsewhere.
+  const doubtful = known.length > 0 ? known.filter((space) => !sure.includes(space)) : spaces;
+  const shown = all ? doubtful : doubtful.slice(0, mostDoubts);
   return (
-    <>
-      <p className="held__at quiet">
+    <div className="held__then">
+      <p className="quiet">
         <time dateTime={at.toISOString()}>On {exact.format(at)}</time>, which is {inUtc.format(at)} UTC
       </p>
+      {sure.length > 0 && <p className="visually-hidden">{list(sure.map((space) => visible(called(of(holders, space)[0]!.device))))} had it.</p>}
       {spaces.length === 0 && (
         <>
           <p className="held__answer">Nobody knows</p>
           <p>Nobody was seen with it then.</p>
         </>
       )}
-      {spaces.map((space) => (
+      {shown.map((space) => (
         <Answer key={space.id} at={at} space={spaces.length > 1 ? space : undefined} holders={of(holders, space)} others={of(others, space)} unwatched={of(unwatched, space)[0]} forgotten={forgotten} />
       ))}
-    </>
+      {shown.length < doubtful.length && (
+        <button className="word" type="button" onClick={() => setAll(true)}>
+          Show {(doubtful.length - shown.length).toLocaleString("en")} more doubtful answers
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -193,6 +202,15 @@ export function seen({ from, lastSeen, to, seenBefore, seenAfter }: Holder, at: 
   if (seenAfter) return `It was seen with the address ${apart(seenAfter, at)} after.`;
   if (lastSeen >= at) return `It was seen with the address from ${momentWords(from)} on, and last on ${momentWords(lastSeen)}.`;
   return `It was last seen with the address on ${momentWords(lastSeen)}, ${apart(at, lastSeen)} before.`;
+}
+
+/** The same in the few words that a table has room for. */
+export function seenShort({ from, lastSeen, to, seenBefore, seenAfter }: Holder, at: Date): string {
+  if (sameMinute(seenBefore, at) || sameMinute(seenAfter, at)) return "seen in that minute";
+  if (seenBefore && seenAfter) return `seen ${apart(at, seenBefore)} before, ${apart(seenAfter, at)} after`;
+  if (seenBefore) return `seen ${apart(at, seenBefore)} before, ${to ? "never again" : "not since"}`;
+  if (seenAfter) return `seen ${apart(seenAfter, at)} after`;
+  return lastSeen >= at && from <= at ? "had it" : `seen ${apart(at, lastSeen)} before`;
 }
 
 interface About {
@@ -270,13 +288,20 @@ export function missed({ from, to, eyes }: Unwatched): string {
 }
 
 const hadThen = ({ from, to }: Holder, at?: Date) => at === undefined || (from <= at && (!to || to >= at));
+const keyOf = (h: Holder) => `${h.space.id} ${h.device.id} ${h.from.getTime()}`;
 
-/** Everybody who had it: one band for the time, and a line for each. Whoever had it at the time that was asked for stays black. */
-function Everybody({ holders, rivals, at }: { holders: Holder[]; rivals: Holder[]; at?: Date }) {
+/** Everybody who had it, a line each. Whoever had it at the time that was asked for comes first, with a plate. */
+function Everybody({ holders, rivals, at, then: said }: { holders: Holder[]; rivals: Holder[]; at?: Date; then?: Holders }) {
   const now = Date.now();
   const start = Math.min(...holders.map((h) => h.from.getTime()));
   const place = (t: number) => (100 * (Math.min(Math.max(t, start), now) - start)) / Math.max(1, now - start);
-  const spaces = new Set(holders.map((h) => h.space.id)).size;
+  // They can be from so long ago that they aren't in the list yet.
+  const too = said?.others?.filter((o) => o.ended === "contested") ?? [];
+  const then = [...(said?.holders ?? []), ...too];
+  const spaces = new Set([...holders, ...then].map((h) => h.space.id)).size;
+  const had = new Set(then.map(keyOf));
+  const rows = [...then, ...[...rivals, ...holders].filter((h) => !had.has(keyOf(h)))];
+  const over = rows.some((h) => h.ended && h.to);
   return (
     <section className="held" aria-labelledby="everybody">
       <h2 id="everybody">Everybody who had it</h2>
@@ -295,29 +320,37 @@ function Everybody({ holders, rivals, at }: { holders: Holder[]; rivals: Holder[
           </p>
         </div>
       )}
-      <ul className="held__list">
-        {rivals.map((h) => (
-          <li key={`${h.space.id} ${h.device.id} too`}>
-            <strong><DeviceLink device={h.device} /></strong>
-            <span>
-              Uses it too, since {whenWords(h.from).replace(/^(at|on) /, "")}, last seen <Ago date={h.lastSeen} />
-              {spaces > 1 && <>, in <Untrusted text={called(h.space, "address space")} /></>}
-            </span>
-            <span className="mono">{h.mac && visible(h.mac)}</span>
-          </li>
-        ))}
-        {holders.map((h) => (
-          <li key={`${h.space.id} ${h.device.id} ${h.from.getTime()}`} aria-current={at && hadThen(h, at) ? "true" : undefined}>
-            <strong><DeviceLink device={h.device} /></strong>
-            <span>
-              {h.to ? <>Had it {span(h.from, h.lastSeen)}</> : <>Has it since {whenWords(h.from).replace(/^(at|on) /, "")}, last seen <Ago date={h.remembered ?? h.lastSeen} /></>}
-              {spaces > 1 && <>, in <Untrusted text={called(h.space, "address space")} /></>}
-              <span className="quiet">{[h.ended && endings[h.ended], h.contested && "another device uses it too", h.retired && "hidden by now"].filter(Boolean).map((w) => `, ${w}`)}</span>
-            </span>
-            <span className="mono">{h.mac && visible(h.mac)}</span>
-          </li>
-        ))}
-      </ul>
+      <div className={[over && "held__ends", at && "held__asked"].filter(Boolean).join(" ")}>
+        <Table label="Everybody who had it" columns={["Device", ...(at ? ["At that time"] : []), ...(spaces > 1 ? ["Address space"] : []), "From", "Until", ...(over ? ["After that"] : []), "MAC address"]}>
+          {rows.map((h, i) => (
+            <tr key={`${keyOf(h)} ${rivals.includes(h)}`} aria-current={i < then.length ? "true" : undefined}>
+              <th scope="row">
+                <span className={i < then.length ? "held__plate" : undefined}>
+                  <DeviceLink device={h.device} />
+                </span>
+                {!h.to && (h.contested || rivals.includes(h)) && <span className="flag">Used twice</span>}
+                {h.retired && <span className="quiet"> hidden</span>}
+              </th>
+              {at && <td>{too.includes(h) ? "Used it too" : i < then.length && (h.certain || too.length > 0 ? capital(seenShort(h, at)) : `Probably, ${seenShort(h, at)}`)}</td>}
+              {spaces > 1 && <td><Untrusted text={called(h.space, "address space")} /></td>}
+              <td className="held__when-exactly" data-label="From">{momentWords(h.from)}</td>
+              <td className="held__when-exactly" data-label="Until">{h.to ? momentWords(h.lastSeen) : <Still of={h} />}</td>
+              {over && <td data-label="After that">{h.to && h.ended && endings[h.ended]}</td>}
+              <td className="mono">{h.mac && visible(h.mac)}</td>
+            </tr>
+          ))}
+        </Table>
+      </div>
     </section>
   );
 }
+
+/** Whoever still has it, and when it was last seen. If only the router says so, nobody has seen the device itself since. */
+const Still = ({ of: { remembered, lastSeen } }: { of: Holder }) => (
+  <>
+    <strong>Now</strong>
+    <span className="quiet">
+      , {remembered ? <span title={notItself(remembered)}>says only the router, </span> : ""}seen <Ago date={remembered ?? lastSeen} />
+    </span>
+  </>
+);

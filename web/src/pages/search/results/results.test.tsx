@@ -347,7 +347,7 @@ test("an answer says where in the network it is", async () => {
 test("the values to narrow it down start with the site and the type", async () => {
   renderSearch(resultsFor(""));
   const facets = within(await screen.findByRole("complementary", { name: "Narrow the search" }));
-  expect(facets.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Sites", "Types", "Makers", "Vendors", "Switches", "Access points", "Switch port speeds", "Ports", "Products", "Operating systems", "Status", "Tags"]);
+  expect(facets.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Sites", "Types", "Makers", "Vendors", "Switches", "Access points", "Switch port speeds", "Ports", "Products", "Web technologies", "Operating systems", "Status", "Tags"]);
 });
 
 test.each(["192.0.2.52", "ip:192.0.2.52"])("a search for %s says that more than one device uses it, whatever else is wrong with the one that's found", async (query) => {

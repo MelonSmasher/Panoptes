@@ -131,6 +131,20 @@ p .pivot:not(.mono) {
   background: var(--ink);
 }
 
+/* In front of the name of some software, one below the other. */
+.logo--boxed {
+  width: 1.25rem;
+  max-width: none;
+  height: 1.125rem;
+  margin-right: 0.375rem;
+  object-fit: contain;
+  vertical-align: -0.1875rem;
+}
+
+:root[data-theme="dark"] .logo--boxed {
+  padding: 1px;
+}
+
 .logo--was {
   opacity: 0.5;
   filter: grayscale(1);

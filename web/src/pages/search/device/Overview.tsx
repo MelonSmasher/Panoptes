@@ -18,6 +18,7 @@ import { isHere } from "../parts/presence";
 import { protocolName } from "../parts/protocols";
 import type { Deciding } from "../parts/Same";
 import { Thumbnail, pictured } from "../parts/Screenshot";
+import { Technologies } from "../parts/Technologies";
 import { about, isBad, PortPlate, ServiceName } from "../results/ServiceLine";
 import { Belongs } from "./Belongs";
 import { ConnectedInShort } from "./Connected";
@@ -58,6 +59,7 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
           <Readings device={device} trouble={snmp.first} />
           {!device.readings?.length && snmp.first}
           <Facts device={device} title={title} />
+          <MadeWith services={device.services} />
           <Whose id={device.id} />
           <RefusedLately deviceId={device.id} />
           <InDirectory id={device.id} />
@@ -80,6 +82,17 @@ export function Overview({ device, title, exploited, deciding }: { device: Devic
       </div>
       <Provenance device={device} />
     </>
+  );
+}
+
+/** What its web pages are made with, all of them together. */
+function MadeWith({ services }: { services: Service[] }) {
+  if (!services.some((s) => s.technologies)) return null;
+  return (
+    <section className="made-with" aria-labelledby="made-with">
+      <h2 id="made-with">Web technologies</h2>
+      <Technologies of={services} />
+    </section>
   );
 }
 

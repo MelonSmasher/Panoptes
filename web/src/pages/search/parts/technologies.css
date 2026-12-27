@@ -1,0 +1,36 @@
+.technologies {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.technologies div {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 0 var(--space-4);
+}
+
+.technologies dt {
+  color: var(--quiet);
+}
+
+.technologies dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.overview__about .technologies div {
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 0 var(--space-2);
+}
+
+.overview__about .technologies dd {
+  font-weight: var(--strong);
+}
+
+@media (max-width: 43.75rem) {
+  .service .technologies div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

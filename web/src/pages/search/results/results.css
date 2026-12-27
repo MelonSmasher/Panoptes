@@ -343,6 +343,13 @@ p.result__also.quiet {
   container-type: inline-size;
 }
 
+/* A logo, a name and a version stay in one line. */
+@container (min-width: 26rem) {
+  .result table:has(.logo) td:nth-child(2) {
+    width: 10.5rem;
+  }
+}
+
 .result__shots {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(10rem, 13rem));

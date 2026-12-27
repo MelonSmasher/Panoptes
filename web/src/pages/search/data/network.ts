@@ -121,9 +121,21 @@ export interface ConnectedPlace {
   others: Named[];
 }
 
+/** What a list says about a device beside its name. What nobody knows is empty. */
+export interface Brief {
+  type: string;
+  maker: string;
+  /** Something speaks for that maker, and it isn't sure. */
+  makerProbable?: boolean;
+  /** The account of whoever has it or mainly uses it. Only administrators get to see that. */
+  person: string;
+  personFullName?: string;
+}
+
 export interface ConnectedDevice {
   /** The ID is empty if it isn't in the inventory yet. */
   device: Named;
+  about?: Brief;
   mac: string;
   vlan?: number;
   vlanName: string;
@@ -269,6 +281,7 @@ export interface SwitchPort {
 export interface Attached {
   /** The ID is empty if it isn't in the inventory yet. */
   device: Named;
+  about?: Brief;
   mac: string;
   vlan?: number;
   current: boolean;

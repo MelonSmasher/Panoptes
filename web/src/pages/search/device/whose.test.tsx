@@ -25,9 +25,9 @@ beforeEach(() => vi.clearAllMocks());
 
 test.each<[string, Partial<Whose>, string, string]>([
   ["a laptop", { ownership: "company", person: "EXAMPLE\\sam", use: "main", personDays: 18, days: 20, computer: "EXAMPLE\\PC-042$", lastDay: ago(0) }, "The company's, mainly used by EXAMPLE\\sam.",
-    "The computer PC-042 from the company's domain signed in.EXAMPLE\\sam, today, and on 1 of the last 90 days"],
-  ["a phone", { ownership: "personal", person: "EXAMPLE\\sam", use: "early", personDays: 1, days: 1, lastDay: ago(0) }, "Personal, EXAMPLE\\sam's.", "Everybody signed in through a policy that's only for personal devices. EXAMPLE\\sam was the first to sign in on it."],
-  ["one policy for everything", { person: "EXAMPLE\\sam", use: "main", personDays: 6, days: 6, lastDay: ago(0) }, "Mainly used by EXAMPLE\\sam.", "EXAMPLE\\sam, today, and on 1 of the last 90 days"],
+    "Main userEXAMPLE\\sam, today, on 1 of the last 90 daysWhyThe computer PC-042 from the company's domain signed in."],
+  ["a phone", { ownership: "personal", person: "EXAMPLE\\sam", use: "early", personDays: 1, days: 1, lastDay: ago(0) }, "Personal, EXAMPLE\\sam's.", "Everybody signed in through a policy that's only for personal devices.EXAMPLE\\sam was the first to sign in on it."],
+  ["one policy for everything", { person: "EXAMPLE\\sam", use: "main", personDays: 6, days: 6, lastDay: ago(0) }, "Mainly used by EXAMPLE\\sam.", "Main userEXAMPLE\\sam, today, on 1 of the last 90 days"],
   ["a room", { ownership: "company", use: "shared", days: 20, computer: "PC-1$", lastDay: ago(0) }, "The company's, and several people use it.", "Nobody signed in much more often than the others."],
   ["too early", { use: "early", days: 3, lastDay: ago(0) }, "Nobody knows yet whose it is.", "It's too early to say who mainly uses it, with 3 of 5 days that have a sign-in."],
   ["a dock", { ownership: "company", use: "adapter", computers: 2 }, "The company's, an adapter that 2 computers use.", "The company's computers signed in on it with their own accounts."],
@@ -77,9 +77,10 @@ test("who signed in stays apart from who it belongs to, and a refused name from 
     { kind: "hint", account: "PC-042", last: ago(0), days: 1 },
   ]);
   const here = await block();
-  expect(here.textContent).toContain("Last signed in: EXAMPLE\\sam, today, on 2 of the last 90 days");
-  expect(here.textContent).toContain("Calls itself PC-042, but the server refused that");
-  await user.click(within(here).getByText("Who else signed in (1)"));
+  expect(here.textContent).toContain("Last sign-inEXAMPLE\\sam, today, on 2 of the last 90 days");
+  expect(here.textContent).toContain("Calls itselfPC-042, which the server refused");
+  expect(within(here).getByText("Others").nextElementSibling!.textContent).toMatch(/^Show it/);
+  await user.click(within(here).getByText("Show it"));
   expect(within(here).getByRole("listitem").textContent).toContain("EXAMPLE\\lee");
 });
 
@@ -89,8 +90,8 @@ test("an account that's left out doesn't count, and says so", async () => {
     { kind: "person", account: "EXAMPLE\\sam", last: ago(1), days: 6 },
   ]);
   const here = await block();
-  expect(here.textContent).toContain("Last signed in: EXAMPLE\\help-desk, today, on 2 of the last 90 days. That account is left out.");
-  // Somebody else was the last one, so the main user's days have a sentence of their own.
+  expect(here.textContent).toContain("Last sign-inEXAMPLE\\help-desk, today, on 2 of the last 90 days, left out");
+  // Somebody else was the last one, so the main user's days are said on their own.
   expect(here.textContent).toContain("EXAMPLE\\sam signed in on 6 of the last 6 days with a sign-in.");
   expect(within(here).getByRole("listitem", { hidden: true }).textContent).not.toContain("left out");
 });
@@ -98,14 +99,14 @@ test("an account that's left out doesn't count, and says so", async () => {
 test("a name that may be a computer's isn't called refused", async () => {
   show({}, [{ kind: "uncertain", account: "PC-050", last: ago(0), days: 1 }]);
   const text = (await block()).textContent;
-  expect(text).toContain("It may be the computer PC-050");
+  expect(text).toContain("MaybePC-050, a computer that signed in under that name");
   expect(text).not.toContain("refused");
 });
 
 test("asks whether two are one, and what they're called is only text", async () => {
   show({ namesake: { id: "dev_05", name: "<img src=x>\u202e" }, person: "<b>x</b>", use: "main", personDays: 5, days: 5, lastDay: ago(0) });
   const here = await block();
-  expect(here.textContent).toContain("They may be one");
+  expect(here.textContent).toContain("which may be the same one");
   expect(within(here).getByRole("link", { name: /<img src=x>/ }).getAttribute("href")).toBe("/device/dev_05");
   expect(strayImages()).toEqual([]);
   expect(here.querySelector("b")).toBeNull();
@@ -142,7 +143,7 @@ test("a device on which nobody signs in only has the button", async () => {
 
 test("says if a server has stopped reporting, but not on a device that nobody signs in on", async () => {
   show({ person: "EXAMPLE\\sam", use: "main", personDays: 5, days: 5, lastDay: ago(0) }, [], "admin", true);
-  expect((await block()).textContent).toContain("Newer sign-ins may be missing");
+  expect((await block()).textContent).toContain("Possible gapsNewer sign-ins, because a sign-in server has stopped reporting");
 });
 
 test("members don't see any of it", async () => {
