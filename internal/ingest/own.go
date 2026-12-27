@@ -196,11 +196,15 @@ func (e *evidence) checkClaims(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+// Both the saved-poll preview and the authoritative release use this
+// exact owner and host predicate.
+var letHosts = `bindings b JOIN devices h USING (org_id, device_id)
+		WHERE a.org_id = $1 AND b.org_id = $1 AND b.address_space_id = a.address_space_id AND b.ip = a.ip AND b.closed_at IS NULL AND h.kind = 'mac'
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_devices d WHERE d.org_id = $1 AND d.device_id = a.router_device_id AND d.address_space_id = a.address_space_id AND d.address = a.ip AND ` + inventory.InService("d") + `)`
+
 // letGo takes the addresses from a polled device that go with MACs that aren't its own after all.
 func letGo(ctx context.Context, tx pgx.Tx, org, device string) error {
-	if _, err := tx.Exec(ctx, `UPDATE addresses a SET router_device_id = NULL FROM bindings b JOIN devices h USING (org_id, device_id)
-		WHERE a.org_id = $1 AND a.router_device_id = $2 AND b.org_id = $1 AND b.address_space_id = a.address_space_id AND b.ip = a.ip AND b.closed_at IS NULL AND h.kind = 'mac'
-			AND NOT EXISTS (SELECT 1 FROM infrastructure_devices d WHERE d.org_id = $1 AND d.device_id = $2 AND d.address_space_id = a.address_space_id AND d.address = a.ip AND `+inventory.InService("d")+`)`, org, device); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE addresses a SET router_device_id = NULL FROM `+letHosts+` AND a.router_device_id = $2`, org, device); err != nil {
 		return fmt.Errorf("ingest: taking addresses from a device: %w", err)
 	}
 	return nil

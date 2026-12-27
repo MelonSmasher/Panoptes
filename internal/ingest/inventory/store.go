@@ -112,9 +112,11 @@ func retry(err error) bool {
 // who changes devices or addresses goes through here, so they take turns.
 type Tx struct {
 	pgx.Tx
-	org identity.OrgID
-	cfg Config
-	out outbox.Batch
+	// Set only across saved poll settlement and its lookup correlation.
+	lookups *Polls
+	org     identity.OrgID
+	cfg     Config
+	out     outbox.Batch
 	// events go into the events log and to out, at the end: whether anybody should hear of them can depend on what
 	// the transaction does after them.
 	events []*eventsv1.Event
@@ -148,6 +150,9 @@ func (t *Tx) Touch(id identity.DeviceID) { t.touched[string(id)] = true }
 
 // finish writes what was collected along the way.
 func (t *Tx) finish(ctx context.Context) error {
+	if t.lookups != nil {
+		return identity.ErrBindingsChanged
+	}
 	var ids []string
 	for id := range t.touched {
 		if !t.reindexed[id] {

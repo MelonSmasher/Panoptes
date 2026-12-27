@@ -134,7 +134,20 @@ func (t *Tx) Addresses(ctx context.Context, keys identity.Keys) ([]identity.Addr
 	addrs := slices.Clone(keys.Addrs)
 	slices.SortFunc(addrs, identity.AddrKey.Compare)
 	c := columnsOf(addrs)
-	if len(addrs) > 0 {
+	lock := "FOR UPDATE OF a"
+	planned := t.lookups
+	if planned != nil {
+		if !planned.reading || keys.Timer || len(keys.Tables)+len(keys.Sweeps)+len(keys.Chances) != 0 {
+			return nil, identity.ErrBindingsChanged
+		}
+		// Every explicit key must have been reserved in the sorted
+		// batch. Don't insert anything or wait for a newly due claim
+		// while holding device locks. Check the fresh selection below.
+		if err := planned.Check(append(addrs, planned.assigned...)...); err != nil {
+			return nil, err
+		}
+		lock = ""
+	} else if len(addrs) > 0 {
 		if _, err := t.Exec(ctx, `INSERT INTO addresses (org_id, address_space_id, ip)
 			SELECT $1::text, k.space, k.ip FROM unnest($2::text[], $3::inet[]) AS k (space, ip) ON CONFLICT DO NOTHING`, t.org, c.spaces, c.ips); err != nil {
 			return nil, fmt.Errorf("inventory: adding addresses: %w", err)
@@ -170,10 +183,18 @@ func (t *Tx) Addresses(ctx context.Context, keys identity.Keys) ([]identity.Addr
 			a.claim_baseline, a.provisional_device_id, a.contests, a.waiting_lookups, a.apart_lookups, a.applied_lookups
 		FROM wanted w JOIN addresses a ON a.org_id = $1 AND a.address_space_id = w.address_space_id AND a.ip = w.ip
 		ORDER BY a.address_space_id COLLATE "C", a.ip
-		FOR UPDATE OF a`, t.org, c.spaces, c.ips, keys.DueBy, keys.Timer, spaces, nets, started, claimSpaces, claimNets, claimed)
+		`+lock, t.org, c.spaces, c.ips, keys.DueBy, keys.Timer, spaces, nets, started, claimSpaces, claimNets, claimed)
 	list, err := collect(rows, err, "addresses", scanAddress)
 	if err != nil {
 		return nil, err
+	}
+	if planned != nil {
+		for _, a := range list {
+			if _, ok := planned.rows[a.Key]; !ok {
+				return nil, identity.ErrBindingsChanged
+			}
+		}
+		t.lookups = nil
 	}
 	list = slices.DeleteFunc(list, func(a identity.Address) bool {
 		_, asked := slices.BinarySearchFunc(addrs, a.Key, identity.AddrKey.Compare)

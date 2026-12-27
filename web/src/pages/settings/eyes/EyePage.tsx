@@ -19,6 +19,7 @@ import { Loaded } from "../parts";
 import { RangeList } from "../ranges/Ranges";
 import { Enrollment } from "./AddEye";
 import { eyeWords, EyeStatusMark, saysWhen } from "./EyeStatusMark";
+import { Problems, Report } from "./Problems";
 import { useOpened } from "../../../parts/useOpened";
 import "./eyes.css";
 
@@ -65,15 +66,7 @@ function Details({ eye }: { eye: Eye }) {
         </p>
       }
     >
-      {!revoked && eye.problems.length > 0 && (
-        <ul className="problems" aria-label="Problems">
-          {eye.problems.map((problem) => (
-            <li key={problem}>
-              <Untrusted text={problem} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {!revoked && <Problems problems={eye.problems} name={eye.name} banner />}
       <Manage eye={eye} network={network.data} />
       {(!revoked || rangeForms > 0) && (
         <Keep onForms={onRangeForms} gone={revoked}>
@@ -289,7 +282,18 @@ function RevokeEye({ eye, close }: { eye: Eye; close: () => void }) {
 const states: Record<Collector["state"], string> = { ok: "Fine", warning: "Needs a look", error: "Doesn't work", disabled: "Off" };
 
 /** Listening for something, and nothing to say about it. There are many of those. */
-const quiet = (c: Collector) => c.intervalMinutes === 0 && c.state === "ok" && !c.message && !c.range;
+const quiet = (c: Collector) => c.intervalMinutes === 0 && c.state === "ok" && !c.message && !c.range && !c.device && !!c.interface;
+
+function target(c: Collector): string {
+  if (c.device) return c.device.name && c.device.name !== c.device.id ? c.device.name : "A device without a name";
+  return c.range?.name || c.interface || "Unknown";
+}
+
+function collectorKey(c: Collector, index: number): string {
+  // Old servers could send several rows with no target at all.
+  const target = c.range?.id || c.device?.id || c.interface;
+  return JSON.stringify([c.method, c.range?.id, c.device?.id, c.interface, target ? null : index]);
+}
 
 function Collectors({ collectors, past }: { collectors: Collector[]; past: boolean }) {
   const listening = Map.groupBy(collectors.filter(quiet), (c) => c.interface);
@@ -306,11 +310,11 @@ function Collectors({ collectors, past }: { collectors: Collector[]; past: boole
           <td>{states.ok}</td>
         </tr>
       ))}
-      {collectors.filter((c) => !quiet(c)).map((c) => (
-        <tr key={`${c.method} ${c.range?.id} ${c.interface}`}>
+      {collectors.filter((c) => !quiet(c)).map((c, index) => (
+        <tr key={collectorKey(c, index)}>
           <th scope="row">{capital(methodName(c.method))}</th>
           <td>
-            {c.range ? <span className="collector__range"><Pivot filter="net" value={c.range.name} /></span> : <Untrusted text={c.interface} />}
+            {c.range ? <span className="collector__range"><Pivot filter="net" value={c.range.name} /></span> : <Untrusted text={target(c)} name />}
             {c.egress && (
               <>
                 {" through "}
@@ -324,18 +328,15 @@ function Collectors({ collectors, past }: { collectors: Collector[]; past: boole
           </td>
           <td>
             <span className={c.state === "error" || c.state === "warning" ? "entry__alarm" : undefined}>{states[c.state]}</span>
-            {c.message && (
-              <>
-                {": "}
-                <Untrusted text={c.message} />
-              </>
-            )}
-            {c.state !== "ok" && c.since && (
-              <span className="entry__aside">
-                {" "}
-                since <Ago date={c.since} />
-              </span>
-            )}
+            {c.message && ": "}
+            <Report text={c.message} name={target(c)}>
+              {c.state !== "ok" && c.since && (
+                <span className="entry__aside">
+                  {" "}
+                  since <Ago date={c.since} />
+                </span>
+              )}
+            </Report>
           </td>
         </tr>
       ))}

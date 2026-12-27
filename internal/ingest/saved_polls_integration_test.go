@@ -133,7 +133,7 @@ func TestIntegrationSavedPollAnswer(t *testing.T) {
 				t.Fatal("the preview must cover both devices")
 			}
 			for _, id := range ids {
-				if err := s.enroll(ctx, s.devices[id], plan, false); err != nil {
+				if err := s.enroll(ctx, s.devices[id], plan, nil); err != nil {
 					return err
 				}
 			}

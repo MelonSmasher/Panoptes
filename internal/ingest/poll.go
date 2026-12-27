@@ -45,6 +45,8 @@ type switches struct {
 	net      *network
 	engine   *identity.Engine
 	evidence *evidence
+	// An absence decision after correlation can still need more addresses.
+	hasAbsence bool
 
 	devices map[string]*polled
 	// ports are those that are something else than they were: who's behind them has to be looked
@@ -1439,7 +1441,7 @@ func (s *switches) settle(ctx context.Context) error {
 		if p.answered.IsZero() {
 			continue
 		}
-		if err := s.enroll(ctx, p, loader, claims != nil); err != nil {
+		if err := s.enroll(ctx, p, loader, claims); err != nil {
 			return err
 		}
 		if p == last && claims == nil {
@@ -1462,7 +1464,9 @@ func (s *switches) settle(ctx context.Context) error {
 		if err := claims.write(ctx, s); err != nil {
 			return err
 		}
-		if err := plan.Check(claims.assign.keys...); err != nil {
+		if claims.checkLookups {
+			plan.ExpectLookups(claims.assign.keys)
+		} else if err := plan.Check(claims.assign.keys...); err != nil {
 			return err
 		}
 	} else if err := claimAddresses(ctx, s.Tx, s.org, s.evidence.batch.Now); err != nil {
@@ -1479,14 +1483,18 @@ func (p *polled) canEnroll() bool {
 	return p.Device != "" || !p.FirstLook && p.ports != nil && (!p.readAt["addresses_at"].IsZero() || p.again)
 }
 
-func (s *switches) enroll(ctx context.Context, p *polled, loader identity.Loader, claimsPlanned bool) error {
-	if !p.canEnroll() {
-		return nil
-	}
-	poll := identity.Poll{
+func (s *switches) ownerPoll(p *polled) identity.Poll {
+	return identity.Poll{
 		Address: identity.AddrKey{Space: identity.SpaceID(p.Space), IP: p.Address}, Org: identity.OrgID(s.org), Device: identity.DeviceID(p.Device), MACs: p.macs,
 		Space: identity.SpaceID(p.Space), Site: identity.SiteID(p.Site), At: p.answered, Reporter: p.ID, Baseline: p.baseline(p.answered),
 	}
+}
+
+func (s *switches) enroll(ctx context.Context, p *polled, loader identity.Loader, claims *claimPlan) error {
+	if !p.canEnroll() {
+		return nil
+	}
+	poll := s.ownerPoll(p)
 	listed, err := s.judged(ctx, p, &poll)
 	if err != nil {
 		return err
@@ -1501,7 +1509,7 @@ func (s *switches) enroll(ctx context.Context, p *polled, loader identity.Loader
 	}
 	// A concurrent merge or split can change another device as well.
 	// Replan before letGo could touch an unreserved address.
-	if claimsPlanned && (string(device) != p.Device || len(ch.Devices) > 1) {
+	if claims != nil && (string(device) != p.Device || (len(ch.Devices) > 1) != (claims.earlyOwner == p.Device)) {
 		return identity.ErrBindingsChanged
 	}
 	if err := s.Write(ctx, ch); err != nil {
@@ -1522,7 +1530,11 @@ func (s *switches) enroll(ctx context.Context, p *polled, loader identity.Loader
 	}
 	if p.Device != "" && len(ch.Devices) > 1 { // or the other way round
 		s.renamed = true
-		if err := letGo(ctx, s.Tx, s.org, p.Device); err != nil {
+		if claims != nil {
+			if err := claims.early.apply(ctx, s, earlyTargets, false, p.Device); err != nil {
+				return err
+			}
+		} else if err := letGo(ctx, s.Tx, s.org, p.Device); err != nil {
 			return err
 		}
 	}

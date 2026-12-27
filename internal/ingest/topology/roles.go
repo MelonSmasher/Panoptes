@@ -350,7 +350,9 @@ func Carried(runs []Run, owner func(identity.MAC) string) map[string][]string {
 			}
 			current[device][r.Port] = true
 		}
-		if have, ok := newest[device]; !ok || r.newer(have) {
+		// If two tables last saw the same entry for the same span, use the later
+		// reading to measure how long the entry has been gone.
+		if have, ok := newest[device]; !ok || r.newer(have) || (r.Polled.After(have.Polled) && !have.newer(r)) {
 			newest[device] = r
 		}
 	}

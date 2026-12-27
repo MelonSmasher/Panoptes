@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Untrusted } from "../../../text/Untrusted";
+import { Problems } from "./Problems";
 
 interface Props {
   what: "eye" | "worker";
@@ -38,12 +39,7 @@ export function Arrival({ what, one, expires, again, next }: Props) {
             </p>
           )}
         </div>
-        {here &&
-          one.problems?.map((problem) => (
-            <p key={problem} className="entry__alarm">
-              <Untrusted text={problem} />
-            </p>
-          ))}
+        {here && one.problems && <Problems problems={one.problems} name={one.name} />}
         {here && next}
         {expired && again}
       </div>

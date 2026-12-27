@@ -3,7 +3,7 @@ import type { Eye, EyeState } from "../data/types";
 
 const looks: Record<EyeState, { eye: Look; words: string }> = {
   online: { eye: "open", words: "Online" },
-  degraded: { eye: "half", words: "Something's wrong" },
+  degraded: { eye: "half", words: "Problem reported" },
   waiting: { eye: "half", words: "Enrolled, not heard from yet" },
   offline: { eye: "closed", words: "Offline" },
   revoked: { eye: "closed", words: "Revoked" },

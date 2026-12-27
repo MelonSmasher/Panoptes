@@ -366,6 +366,7 @@ const collectorStates = ["ok", "warning", "error", "disabled"] as const;
 export const collector = (c: EyeStatus_Collector): t.Collector => ({
   method: c.method,
   range: c.range && named(c.range),
+  device: c.device && named(c.device),
   interface: c.interface,
   // One that this app doesn't know is worth a look.
   state: collectorStates.find((state) => state === c.state) ?? "warning",

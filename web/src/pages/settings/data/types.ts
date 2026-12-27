@@ -756,12 +756,13 @@ export interface EyeStatus {
   conntrack?: { entries: number; max: number };
 }
 
-/** One way of collecting, on one range or interface. */
+/** One way of collecting, on one range, interface or device. */
 export interface Collector {
   /** Such as arp_sweep, or for a protocol that it listens for, mdns. */
   method: string;
   /** The range that it's about, whose name is the network. */
   range?: Named;
+  device?: Named;
   interface: string;
   state: "ok" | "warning" | "error" | "disabled";
   message: string;

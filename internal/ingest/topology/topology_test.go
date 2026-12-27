@@ -393,6 +393,32 @@ func TestWhatOnlyTheOtherEndSays(t *testing.T) {
 	}
 }
 
+// The table for the whole switch and the table for one VLAN can have the same
+// sighting and be read again at different times.
+func TestCarriedSameSpanInTwoTables(t *testing.T) {
+	t.Parallel()
+	owner := func(identity.MAC) string { return "access" }
+	a := Run{Entry: Entry{MAC: hw(1), VLAN: 10, Port: "p1"}, Span: Span{at(0), at(0)}, Polled: at(30)}
+	b := a
+	check := func(what string, want ...string) {
+		t.Helper()
+		for _, runs := range [][]Run{{a, b}, {b, a}} {
+			if got := Carried(runs, owner)["access"]; !slices.Equal(got, want) {
+				t.Errorf("%s, first table read at %v, got %v, want %v", what, runs[0].Polled, got, want)
+			}
+		}
+	}
+	b.Polled = at(60)
+	check("quiet for exactly one hour", "p1")
+	b.Polled = at(61)
+	check("quiet for over an hour")
+	b.Port = "p2"
+	check("the port name decides between different ports", "p1")
+	b.Port, b.Polled, b.Current = "p1", b.Last, true
+	a.Polled = at(90)
+	check("still in one table", "p1")
+}
+
 func TestCarried(t *testing.T) {
 	t.Parallel()
 	run := func(mac int, port string, first, last int) Run {

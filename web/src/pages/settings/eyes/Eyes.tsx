@@ -10,6 +10,7 @@ import { eyesQuery, partQuery, useChange, useSettingsApi } from "../data/source"
 import type { EnrollmentToken, Eye } from "../data/types";
 import { Loaded } from "../parts";
 import { eyeWords, EyeStatusMark, saysWhen } from "./EyeStatusMark";
+import { Problems } from "./Problems";
 import { Until } from "./Until";
 import "./eyes.css";
 
@@ -81,14 +82,9 @@ function EyeEntry({ eye }: { eye: Eye }) {
     >
       <p>
         {eyeWords(eye.state)} at <Untrusted text={eye.site.name} />
-        {!revoked && <>, with {eye.ranges === 0 ? "nothing to scan yet" : counted(eye.ranges, "range")}</>}
       </p>
-      {!revoked &&
-        eye.problems.map((problem) => (
-          <p key={problem} className="entry__alarm">
-            <Untrusted text={problem} />
-          </p>
-        ))}
+      {!revoked && <p className="entry__aside">{eye.ranges ? `${counted(eye.ranges, "range")} assigned` : "No ranges assigned"}</p>}
+      {!revoked && <Problems problems={eye.problems} name={eye.name} />}
       {!saysWhen(eye) && (
         <p className="entry__aside">
           {revoked && eye.revoked ? (

@@ -335,6 +335,7 @@ test("eyes, and what they say about themselves", async () => {
               collectors: [
                 { method: "arp_sweep", range: { id: "r1", name: "192.0.2.0/24" }, state: "error", message: "gone", intervalMinutes: 30 },
                 { method: "mdns", interface: "vlan10", state: "from the future" },
+                { method: "snmp_fdb", device: { id: "s1", name: "ExampleSwitch" }, state: "error" },
               ],
               backlog: { messages: 3n, bytes: 4096n, maxBytes: 1n << 29n },
             },
@@ -352,7 +353,9 @@ test("eyes, and what they say about themselves", async () => {
   expect(status!.collectors.map((c) => [c.method, c.range?.name, c.interface, c.state])).toEqual([
     ["arp_sweep", "192.0.2.0/24", "", "error"],
     ["mdns", undefined, "vlan10", "warning"],
+    ["snmp_fdb", undefined, "", "error"],
   ]);
+  expect(status!.collectors[2]!.device).toEqual({ id: "s1", name: "ExampleSwitch" });
   expect(status!.backlog).toMatchObject({ messages: 3, bytes: 4096, maxBytes: 2 ** 29 });
   expect(status!.conntrack).toBeUndefined();
 });

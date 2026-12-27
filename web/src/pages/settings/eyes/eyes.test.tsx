@@ -11,11 +11,52 @@ const row = async (name: string) => (await screen.findByRole("heading", { name }
 describe("the list", () => {
   test("says how each eye is doing, in words", async () => {
     renderSettings("/settings/eyes");
-    expect((await row("eye-office")).textContent).toContain("Online at Office, with 3 ranges");
+    const office = await row("eye-office");
+    expect(office.querySelector("p")!.textContent).toBe("Online at Office");
+    expect(within(office).getByText("3 ranges assigned")).toBeTruthy();
     expect((await row("eye-warehouse")).textContent).toContain("the anchor 203.0.113.1 doesn't answer");
     expect((await row("eye-lab")).textContent).toContain("It hasn't been heard from for 3 hours.");
     expect(screen.queryByText(/^Heard from/)).toBeNull(); // it's said by then
     expect(screen.getByText("Revoked eyes (1)")).toBeTruthy();
+  });
+
+  test("distinguishes assigned ranges from reports and keeps the saved text", async () => {
+    const user = userEvent.setup();
+    const eye = await createSampleSettings().eye("eye_eye-warehouse");
+    const clause = "the device doesn't let these credentials read it";
+    const prefix = "snmp_fdb of ExampleSwitch fails: ";
+    const clipped = prefix + Array(46).fill(clause).join("; ").slice(0, 500) + "...";
+    const sweeps = Array.from({ length: 27 }, (_, i) => `ip_sweep fails: 192.0.2.${i + 1} didn't answer before the sweep, so the range wasn't swept`);
+    const different = prefix + [...Array(9).fill(clause), "a different problem", clause].join("; ");
+    const other = "ip_sweep fails: interface missing";
+    const problems = [clipped, ...sweeps, different, other];
+    renderSettings("/settings/eyes", { api: { eyes: async () => [{ ...eye, ranges: 81, problems }] } });
+    const entry = await row(eye.name);
+    expect(entry.querySelector("p")!.textContent).toBe("Problem reported at Warehouse");
+    expect(within(entry).getByText("81 ranges assigned")).toBeTruthy();
+    for (const text of [prefix + clause, sweeps[0]!, different, other]) {
+      expect(within(entry).getByText(text).closest("details")).toBeNull();
+    }
+    const details = [...entry.querySelectorAll("details")];
+    expect(details).toHaveLength(2);
+    expect(details[1]!.querySelector("summary")!.textContent).toContain("26 more IP sweep reports");
+    for (const d of details) {
+      expect(d.open).toBe(false);
+      await user.click(d.querySelector("summary")!);
+      expect(d.open).toBe(true);
+    }
+    expect(details.flatMap((d) => [...d.querySelectorAll("p")].map((p) => p.textContent))).toEqual([clipped, ...sweeps.slice(1)]);
+  });
+
+  test("keeps separate saved reports for different devices and all copies of a repeated warning", async () => {
+    const eye = await createSampleSettings().eye("eye_eye-warehouse");
+    const reports = ["First", "Second"].map((name) => `snmp_fdb of ${name} fails: ` + Array(60).fill("not available").join("; "));
+    const problems = [...reports, "missing", "missing"];
+    renderSettings("/settings/eyes/eye_eye-warehouse", { api: { eye: async () => ({ ...eye, problems }) } });
+    const list = await screen.findByRole("list", { name: "Problems" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect([...list.querySelectorAll("details p")].map((p) => p.textContent)).toEqual([...reports, "missing"]);
+    expect(within(list).getByText("1 more identical report")).toBeTruthy();
   });
 
   test("leads to the first eye when there's none", async () => {
@@ -144,6 +185,28 @@ describe("adding an eye", () => {
 });
 
 describe("one eye", () => {
+  test("keeps checks on different devices separate, including older reports with no target", async () => {
+    const eye = await createSampleSettings().eye("eye_eye-warehouse");
+    const check = { method: "snmp_fdb", interface: "", intervalMinutes: 0, state: "ok", message: "", running: false, egress: "" } as const;
+    const collectors = [
+      { ...check, device: { id: "s1", name: "First" }, state: "error" as const, message: "refused; refused" },
+      { ...check, device: { id: "s2", name: "Second" } },
+      { ...check, device: { id: "s3", name: "s3" } },
+      check, check,
+    ];
+    const errors = vi.spyOn(console, "error");
+    try {
+      renderSettings("/settings/eyes/eye_eye-warehouse", { api: { eye: async () => ({ ...eye, status: { ...eye.status!, collectors } }) } });
+      const rows = within(await screen.findByRole("table", { name: "What it collects" })).getAllByRole("row").slice(1);
+      expect(rows.map((r) => r.querySelector("td")!.textContent)).toEqual(["First", "Second", "A device without a name", "Unknown", "Unknown"]);
+      expect(within(rows[0]!).getByText("refused").closest("details")).toBeNull();
+      expect(rows[0]!.querySelector("details p")!.textContent).toBe("refused; refused");
+      expect(errors.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   test("has its problems, its ranges, its collectors and its host", async () => {
     renderSettings("/settings/eyes/eye_eye-warehouse");
     await screen.findByRole("heading", { level: 1, name: "eye-warehouse" });

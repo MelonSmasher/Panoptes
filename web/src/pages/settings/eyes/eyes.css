@@ -75,6 +75,10 @@
 }
 
 @media (max-width: 43.75rem) {
+  .eye-report > summary {
+    min-height: var(--control-height-small);
+  }
+
   .addeye__steps li {
     grid-template-columns: 2rem minmax(0, 1fr);
   }

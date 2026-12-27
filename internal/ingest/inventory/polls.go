@@ -2,11 +2,65 @@ package inventory
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/melonsmasher/panoptes/internal/identity"
 )
+
+// splitPreview is a read-only LoadPoll for one already enrolled
+// device with no new interface MACs. Its possible second change is
+// determined by the stored devices and their current bindings.
+type splitPreview struct {
+	*Tx
+	owner identity.DeviceID
+}
+
+func (p splitPreview) Devices(ctx context.Context, org identity.OrgID, macs []identity.MAC, ids []identity.DeviceID) ([]identity.Device, error) {
+	if len(macs) > 0 {
+		others, err := p.PlanPollOwners(ctx, org, macs)
+		if err != nil {
+			return nil, err
+		}
+		// LoadDevices keeps its first read in memory. If the owner
+		// lost its last MAC before this pass, its stale copy could
+		// appear to hold the same MAC as the new owner.
+		if !slices.Contains(others, p.owner) {
+			return nil, identity.ErrBindingsChanged
+		}
+		ids = append(ids, others...)
+	}
+	return p.existingDevices(ctx, org, texts(ids))
+}
+
+func (splitPreview) Addresses(context.Context, identity.Keys) ([]identity.Address, error) {
+	// LoadDevices supplies blank address records. With an explicit
+	// owner and no interface MACs ApplyPoll never places an address.
+	// The reverse names come from CurrentBindings, not these rows.
+	return nil, nil
+}
+
+// ChangesSibling predicts whether this saved poll will also update a
+// second device. Nothing from the preview may be used for actual writes.
+func (t *Tx) ChangesSibling(ctx context.Context, e *identity.Engine, p identity.Poll, now time.Time) (bool, error) {
+	if p.Device == "" || len(p.MACs) > 0 {
+		return false, identity.ErrBindingsChanged
+	}
+	st, err := e.LoadPoll(ctx, splitPreview{Tx: t, owner: p.Device}, p)
+	if err != nil {
+		return false, err
+	}
+	owner, ch, err := e.ApplyPoll(st, p, now)
+	if err != nil {
+		return false, err
+	}
+	if owner != p.Device {
+		return false, identity.ErrBindingsChanged
+	}
+	return len(ch.Devices) > 1, nil
+}
 
 // Polls loads a sequence of polls whose binding addresses can be
 // determined together. Check it after the last poll and
@@ -14,7 +68,9 @@ import (
 type Polls struct {
 	*Tx
 	// A newly inserted row stays true until a poll or claim needs it.
-	rows map[identity.AddrKey]bool
+	rows     map[identity.AddrKey]bool
+	assigned []identity.AddrKey
+	reading  bool
 }
 
 // PlanPolls reserves the binding addresses of the given devices
@@ -80,6 +136,24 @@ func (p *Polls) Addresses(ctx context.Context, keys identity.Keys) ([]identity.A
 		p.rows[k] = false
 	}
 	return p.Tx.Addresses(ctx, keys)
+}
+
+// ExpectLookups delays Check until the authoritative loader asks for
+// the lookup keys. An abandoned plan cannot commit its blank rows.
+func (p *Polls) ExpectLookups(assigned []identity.AddrKey) {
+	p.assigned = assigned
+	p.Tx.lookups = p
+}
+
+// PlannedLookups reads only the batch following a saved poll plan.
+// The ordinary loader keeps its direct call to Addresses.
+func (t *Tx) PlannedLookups(ctx context.Context, keys identity.Keys) ([]identity.Address, bool, error) {
+	if t.lookups == nil {
+		return nil, false, nil
+	}
+	t.lookups.reading = true
+	rows, err := t.Addresses(ctx, keys)
+	return rows, true, err
 }
 
 // Check abandons an overestimate that would leave blank rows behind.

@@ -109,6 +109,7 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 		var received time.Time
 		if len(t.polls) > 0 || due != nil {
 			sw = newSwitches(tx, org, n, i.engineFor(n), t.evidence)
+			sw.hasAbsence = len(t.runs) > 0
 			if due != nil {
 				received, err = sw.releaseVLANs(ctx, due)
 				if err != nil || received.IsZero() {
@@ -500,6 +501,9 @@ func (l loader) Addresses(ctx context.Context, keys identity.Keys) ([]identity.A
 	keys.Addrs = slices.AppendSeq(slices.Clone(keys.Addrs), maps.Keys(l.extra))
 	slices.SortFunc(keys.Addrs, identity.AddrKey.Compare)
 	keys.Addrs = slices.Compact(keys.Addrs)
+	if rows, planned, err := l.Tx.PlannedLookups(ctx, keys); planned {
+		return rows, err
+	}
 	return l.Tx.Addresses(ctx, keys)
 }
 
