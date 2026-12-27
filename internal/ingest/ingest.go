@@ -441,7 +441,8 @@ func passing(err error) bool {
 	}
 	var ne net.Error
 	var ce *pgconn.ConnectError
-	return errors.Is(err, inventory.ErrConflict) || errors.As(err, &ne) || errors.As(err, &ce) ||
+	return errors.Is(err, inventory.ErrConflict) || errors.Is(err, identity.ErrBindingsChanged) ||
+		errors.As(err, &ne) || errors.As(err, &ce) ||
 		pgconn.SafeToRetry(err) || errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "conn closed") ||
 		strings.Contains(err.Error(), "unexpected EOF") || strings.Contains(err.Error(), "closed pool")
 }

@@ -5,6 +5,7 @@ package ingest
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,6 +102,43 @@ func TestIntegrationOnlyWhoCanEndIsLoaded(t *testing.T) {
 		}
 		return ids
 	}
+	// An empty turn must contribute nothing, and must still leave the
+	// ordinary quiet bindings in the result, just like a round without turns.
+	if err := i.store.Try(t.Context(), "acme", func(ctx context.Context, tx *inventory.Tx) error {
+		for _, tc := range []struct {
+			q     absence.Query
+			count int
+		}{{absence.Query{Org: "acme", QuietSince: now, Most: 100}, len(hosts)}, {absence.Query{Org: "acme", QuietSince: ago(1)}, 0}} {
+			q := tc.q
+			ordinary, err := tx.Absence(now).Bindings(ctx, q)
+			if err != nil {
+				return err
+			}
+			if len(ordinary) != tc.count {
+				t.Errorf("without turns got %d bindings, want %d", len(ordinary), tc.count)
+			}
+			q.ListedSince = now.Add(-absence.StillThere)
+			l := tx.Absence(now)
+			for range 2 {
+				got, err := l.Bindings(ctx, q)
+				if err != nil {
+					return err
+				}
+				if len(got) != len(ordinary) {
+					t.Errorf("an empty turn gave %d bindings, want %d", len(got), len(ordinary))
+					continue
+				}
+				for j, b := range got {
+					if b.Device != ordinary[j].Device {
+						t.Errorf("an empty turn gave %q, want %q", b.Device, ordinary[j].Device)
+					}
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if got := loads(inventory.NewTurn(), 100); !slices.Equal(got, want) {
 		t.Errorf("a round loads %q, want %q", got, want)
 	}
@@ -171,8 +209,47 @@ func TestIntegrationWhoHasLeftEndsInTime(t *testing.T) {
 	insert(`INSERT INTO router_listings (org_id, listing_id, infrastructure_device_id, address_space_id, ip, mac, first_at, poll_interval, stated_from) SELECT 'acme', id, 'r', 'lan', ip, mac, $3::timestamptz, '5 minutes', $3 FROM hosts`, since)
 	rulesSince(t, d, since)
 	i := w.ingest(t, Config{})
+	// Force a retry, then abandon that round. The next one retries and
+	// succeeds. Each call must advance the cursor by exactly one batch.
+	if _, err := d.Owner(t).Exec(t.Context(), `CREATE SEQUENCE absence_attempt;
+		CREATE FUNCTION retry_absence() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+		DECLARE attempt bigint := nextval('public.absence_attempt');
+		BEGIN
+			IF attempt IN (1, 3) THEN RAISE serialization_failure; END IF;
+			IF attempt = 2 THEN RAISE EXCEPTION 'abandoned absence round'; END IF;
+			RETURN NULL;
+		END $$;
+		CREATE TRIGGER retry_absence BEFORE INSERT ON bindings FOR EACH STATEMENT EXECUTE FUNCTION retry_absence()`); err != nil {
+		t.Fatal(err)
+	}
+	turn := &inventory.Turn{}
+	i.turns = map[string]*inventory.Turn{"acme": turn}
+	want := *turn
+	for _, fail := range []bool{true, false} {
+		if err := i.store.Try(t.Context(), "acme", func(ctx context.Context, tx *inventory.Tx) error {
+			rows, err := tx.AbsenceInTurn(now, &want).Bindings(ctx, absence.Query{Org: "acme", QuietSince: now.Add(-time.Hour), ListedSince: now.Add(-absence.StillThere), Most: atOnce})
+			if err == nil && len(rows) != atOnce {
+				t.Errorf("expected a full turn, got %d", len(rows))
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		err := i.noticeQuiet(t.Context(), "acme", now)
+		if fail {
+			if err == nil || !strings.Contains(err.Error(), "abandoned absence round") {
+				t.Fatalf("wanted the forced failure, got %v", err)
+			}
+			w.want(t, "the failed round left every binding open", `SELECT count(*) FROM bindings WHERE closed_at IS NULL`, "1700")
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if *turn != want {
+			t.Errorf("after the round (failed %t) the cursor is %v, want %v", fail, *turn, want)
+		}
+	}
 	const rounds = (left + kept + atOnce - 1) / atOnce
-	for n := range rounds {
+	for n := 1; n < rounds; n++ {
 		if err := i.noticeQuiet(t.Context(), "acme", now.Add(time.Duration(n)*time.Second)); err != nil {
 			t.Fatal(err)
 		}

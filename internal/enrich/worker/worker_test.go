@@ -718,6 +718,18 @@ func TestAWorkerWithSites(t *testing.T) {
 		j.ForSiteId = site
 		p.publish(t, wire.EnrichSubject("acme", natsauth.SiteLane("home", site), j.GetDeviceId()), j)
 	}
+	// Take delivery before the worker starts so its own pending pull can't get
+	// this job. Leave it in flight until the worker hears of its other site.
+	at("late", "harbor")
+	var got *nats.Msg
+	var sub *nats.Subscription
+	eventually(t, "the harbor job is in flight", func() bool {
+		got, err = r.next(t.Context(), &sub, harbor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got != nil
+	})
 	next := p.results(t)
 	at("any", "")
 	at("harbor", "harbor")
@@ -726,33 +738,29 @@ func TestAWorkerWithSites(t *testing.T) {
 	if res := next(); res.GetJobId() != "harbor" || res.AddressSpaceID != "home" {
 		t.Errorf("it did %+v", res)
 	}
-	time.Sleep(300 * time.Millisecond)
-	if n := p.waiting(t); n != 2 {
-		t.Errorf("%d jobs are left, want the two that aren't its site's", n)
-	}
+	// The two jobs that aren't its site's and the one in flight are left.
+	eventually(t, "only the first harbor job is done", func() bool { return p.waiting(t) == 3 })
 
 	// It hears of its other site, and its JWT isn't for that one yet: it does nothing meanwhile.
 	r.setSites([]string{"mill"})
-	eventually(t, "it has let go of its old site", func() bool { return len(r.lanes()) == 0 })
-	time.Sleep(300 * time.Millisecond)
-	at("late", "harbor")
-	msg, err := p.admin.Consumer(t.Context(), relay.StreamEnrich, natsauth.EnrichConsumer("acme", harbor))
+	eventually(t, "it has let go of its old site", func() bool { return len(r.lanes()) == 0 && r.pulling.Load() == 0 })
+	r.do(t.Context(), lane{"home", "harbor"}, got)
+
+	// A pending acknowledgement alone wouldn't tell us it gave the job back.
+	consumer, err := p.admin.Consumer(t.Context(), relay.StreamEnrich, natsauth.EnrichConsumer("acme", harbor))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// One that has arrived just before that is given back.
-	got, err := lookPatiently(t.Context(), r, new(*nats.Subscription), harbor)
-	if err != nil || got == nil {
-		t.Fatalf("the job didn't come: %v, %v", got, err)
+	back, err := consumer.Next(jetstream.FetchMaxWait(30 * time.Second))
+	if err != nil {
+		t.Fatalf("the job didn't come back: %v", err)
 	}
-	r.do(t.Context(), lane{"home", "harbor"}, got)
-	eventually(t, "the job is back on the bus", func() bool {
-		info, err := msg.Info(t.Context())
-		return err == nil && info.NumRedelivered+int(info.NumPending)+info.NumAckPending > 0
-	})
+	if back.Subject() != got.Subject {
+		t.Errorf("got %q back, want %q", back.Subject(), got.Subject)
+	}
 	mu.Lock()
-	if slices.Contains(did, "late") {
-		t.Error("it did a job of a site that it isn't for any more")
+	if !slices.Equal(did, []string{"harbor"}) {
+		t.Errorf("before it can work at mill it did %v, want only harbor", did)
 	}
 	mu.Unlock()
 	a.mu.Lock()

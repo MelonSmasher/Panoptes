@@ -500,6 +500,48 @@ func TestIntegrationUpdatesFactsOfOnlyReportDevices(t *testing.T) {
 	}
 }
 
+// The inventory's shorter query must agree with the effective type and facts even
+// while a person's choice is still being applied or has just been taken back.
+func TestIntegrationUpdatesRespectDeviceChoices(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.load(w.record("CVE-2024-0001", "server", "2.0", "high"))
+	w.has("one", "server:1.4")
+	w.is("one", "switch", "Extreme", true)
+	w.exos("one")
+	w.device("part")
+	w.exec(`UPDATE devices SET status = 'merged', merged_into = 'one' WHERE device_id = 'part'`)
+	w.exec(`INSERT INTO device_aliases (org_id, old_device_id, new_device_id, merged_at) VALUES ('acme', 'part', 'one', $1)`, w.now)
+	w.drain()
+	check := func(typ, maker string, probably bool, system string) {
+		t.Helper()
+		list, err := likelyOn(w.ctx, w.pool, "acme", w.now, w.now.AddDate(0, 0, -30))
+		if err != nil || len(list) != 1 {
+			t.Fatalf("expected one device, got %d, error %v", len(list), err)
+		}
+		d := list[0]
+		if d.id != "one" || d.typ != typ || d.maker != maker || d.probably != probably || d.system != system {
+			t.Fatalf("got %q %q %q %t %q, want one %q %q %t %q", d.id, d.typ, d.maker, d.probably, d.system, typ, maker, probably, system)
+		}
+	}
+	check("switch", "Extreme", true, "exos")
+	w.exec(`UPDATE device_facts SET probably = true WHERE fact = 'os'`)
+	check("switch", "Extreme", true, "")
+	w.exec(`INSERT INTO device_type_choices (org_id, device_id, type, chosen_by, chosen_at) VALUES ('acme', 'one', 'router', 'u1', $1)`, w.now)
+	check("router", "Extreme", true, "")
+	w.exec(`DELETE FROM device_type_choices`)
+	w.exec(`INSERT INTO device_fact_choices (org_id, device_id, fact, value, chosen_by, chosen_at) VALUES ('acme', 'part', 'maker', 'Juniper', 'u1', $1)`, w.now)
+	check("switch", "Juniper", false, "")
+	w.exec(`UPDATE device_fact_choices SET set_aside = true`)
+	check("switch", "Extreme", true, "")
+	w.exec(`DELETE FROM device_fact_choices`)
+	w.exec(`INSERT INTO device_fact_choices (org_id, device_id, fact, value, chosen_by, chosen_at) VALUES ('acme', 'one', 'os', 'junos', 'u1', $1)`, w.now)
+	check("switch", "Extreme", true, "junos")
+	w.exec(`UPDATE device_facts SET clue = 'user', probably = false`)
+	w.exec(`DELETE FROM device_fact_choices`)
+	check("switch", "", false, "")
+}
+
 // undoOnSuppression splits the merged device between reading its software and reading its suppressions.
 type undoOnSuppression struct{ undo func() }
 

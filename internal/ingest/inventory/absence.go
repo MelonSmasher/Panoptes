@@ -15,19 +15,20 @@ import (
 	"github.com/melonsmasher/panoptes/internal/identity"
 )
 
-// Absence returns the loader of the absence rules. It locks the bindings and devices that it
-// returns, so that nobody can hear from them between a decision and its execution.
+// Absence previews one batch without taking row locks. Before applying a decision,
+// load and lock the affected addresses and devices, then recheck with this loader.
 func (t *Tx) Absence(now time.Time) absence.Loader { return t.AbsenceInTurn(now, NewTurn()) }
 
 // AbsenceInTurn is the same for the timer, which goes on where its last round stopped.
 func (t *Tx) AbsenceInTurn(now time.Time, turn *Turn) absence.Loader {
-	return absenceLoader{t, now, turn}
+	return &absenceLoader{Tx: t, now: now, turn: turn}
 }
 
 type absenceLoader struct {
 	*Tx
-	now  time.Time
-	turn *Turn
+	now    time.Time
+	turn   *Turn
+	listed []string // the same turn on the second read, even when empty
 }
 
 // Pair is a pair that an ARP refresh asked about, as collection_runs has it.
@@ -78,12 +79,15 @@ var unreached = `SELECT c.binding_id, c.pos FROM (
 
 // next returns the bindings whose turn it is. It moves on even if the round fails afterwards, so that one that can't be worked on doesn't hold
 // up the others.
-func (l absenceLoader) next(ctx context.Context, q absence.Query) ([]string, error) {
+func (l *absenceLoader) next(ctx context.Context, q absence.Query) ([]string, error) {
 	if q.ListedSince.IsZero() {
 		return nil, nil
 	}
+	if l.listed != nil {
+		return l.listed, nil
+	}
 	rows, _ := l.Query(ctx, unreached, l.org, q.QuietSince, q.ListedSince, l.now, q.Most, l.turn.after)
-	var ids []string
+	ids := []string{}
 	var id string
 	var pos int64
 	if _, err := pgx.ForEachRow(rows, []any{&id, &pos}, func() error { ids = append(ids, id); return nil }); err != nil {
@@ -92,11 +96,12 @@ func (l absenceLoader) next(ctx context.Context, q absence.Query) ([]string, err
 	if len(ids) > 0 {
 		l.turn.after = pos
 	}
+	l.listed = ids
 	return ids, nil
 }
 
 // Bindings implements absence.Loader.
-func (l absenceLoader) Bindings(ctx context.Context, q absence.Query) ([]identity.Binding, error) {
+func (l *absenceLoader) Bindings(ctx context.Context, q absence.Query) ([]identity.Binding, error) {
 	listed, err := l.next(ctx, q)
 	if err != nil {
 		return nil, err
@@ -116,7 +121,7 @@ func (l absenceLoader) Bindings(ctx context.Context, q absence.Query) ([]identit
 					AND o.closed_at IS NULL AND family(o.ip) = 4)
 				AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.sources) s WHERE s ->> 'method' <> 'snmp_neighbors' AND (s ->> 'last')::timestamptz > $2)
 			OR b.binding_id = ANY ($6::text[]))
-		ORDER BY b.binding_id COLLATE "C" FOR UPDATE OF b`, l.org, timeOrNull(q.QuietSince), spaces, nets, started, listed)
+		ORDER BY b.binding_id COLLATE "C"`, l.org, timeOrNull(q.QuietSince), spaces, nets, started, listed)
 	list, err := collect(rows, err, "bindings", scanBinding)
 	return slices.DeleteFunc(list, func(b identity.Binding) bool { return !q.Selects(b) }), err
 }
@@ -132,7 +137,7 @@ func (l absenceLoader) Devices(ctx context.Context, org identity.OrgID, ids []id
 		}
 		ids = slices.Concat(ids, quiet)
 	}
-	return l.Tx.Devices(ctx, org, nil, ids)
+	return l.Tx.existingDevices(ctx, org, texts(ids))
 }
 
 // Glimpses implements absence.GlimpseLoader.

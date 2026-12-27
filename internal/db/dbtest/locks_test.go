@@ -63,8 +63,9 @@ func TestLockOrder(t *testing.T) {
 func TestLockExceptionNeedsCaller(t *testing.T) {
 	const leaf = "ingest/inventory.(*Tx).Devices:10"
 	if knownOrder("bindings", "ingest/inventory.absenceLoader.Bindings:2", "devices", leaf+" <- ingest.other:1") ||
-		!knownOrder("bindings", "ingest/inventory.absenceLoader.Bindings:2", "devices", leaf+" <- ingest/inventory.absenceLoader.Devices:1") {
-		t.Fatal("wrong absence caller exemption")
+		knownOrder("bindings", "ingest/inventory.absenceLoader.Bindings:2", "devices", leaf+" <- ingest/inventory.absenceLoader.Devices:1") ||
+		knownOrder("devices", leaf+" <- ingest/inventory.absenceLoader.Devices:1", "addresses", "ingest/inventory.(*Tx).Addresses:1 <- identity.(*Engine).LoadAbsence:1") {
+		t.Fatal("absence must lock addresses before devices and bindings")
 	}
 	const pollDev = leaf + " <- identity.(*Engine).LoadPoll:241 <- ingest.(*switches).enroll:1081"
 	const corrAddr = "ingest/inventory.(*Tx).Addresses:97 <- identity.(*Engine).Load:240 <- ingest.(*Ingest).correlate:391"
@@ -75,9 +76,9 @@ func TestLockExceptionNeedsCaller(t *testing.T) {
 	}
 	const loadDev = leaf + " <- identity.(*State).fetchDevices:509 <- identity.(*Engine).loadDevices:70"
 	const pass2Addr = "ingest/inventory.(*Tx).Addresses:97 <- identity.(*State).fetchAddresses:278 <- identity.(*Engine).loadDevices.func1:56"
-	if !knownOrder("devices", loadDev, "addresses", pass2Addr) ||
+	if knownOrder("devices", loadDev, "addresses", pass2Addr) ||
 		knownOrder("devices", leaf+" <- ingest.other:1", "addresses", pass2Addr) ||
 		knownOrder("devices", loadDev, "addresses", "ingest/inventory.(*Tx).Addresses:97 <- ingest.other:1") {
-		t.Fatal("wrong LoadDevices pass 2 exemption")
+		t.Fatal("late address locks must fail even on the second pass")
 	}
 }

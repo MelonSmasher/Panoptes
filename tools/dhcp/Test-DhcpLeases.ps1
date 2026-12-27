@@ -124,17 +124,30 @@ function Start-Reader($before, $arguments, $after) {
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $process = [Diagnostics.Process]::Start($start)
     $output = $process.StandardOutput.ReadToEndAsync()
     $itself = $process.WaitForExit(20000)
+    $timer.Stop()
     if (-not $itself) { $process.Kill(); $process.WaitForExit() }
-    return @{ Itself = $itself; Code = $process.ExitCode; Output = $output.Result }
+    return @{ Itself = $itself; Code = $process.ExitCode; Output = $output.Result; ElapsedMs = $timer.ElapsedMilliseconds }
+}
+function Assert-WatchdogExit($reader, $during) {
+    if (-not $reader.Itself) {
+        throw "Parent timeout while $during. The parent killed the reader after $($reader.ElapsedMs) ms (exit code after kill $($reader.Code))."
+    }
+    if ($reader.Code -eq 0) {
+        throw "Unexpected success while $during. The reader exited with code 0 after $($reader.ElapsedMs) ms."
+    }
 }
 $scope = "function Get-DhcpServerv4Scope { [pscustomobject]@{ ScopeId = '192.0.2.0'; SubnetMask = '255.255.255.0'; StartRange = '192.0.2.10'; EndRange = '192.0.2.250'; State = 'Active' } }"
 $hangs = Start-Reader "$scope; function Get-DhcpServerv4Lease { param(`$ScopeId) [Threading.Thread]::Sleep(60000) }" '-CountOnly -MostSeconds 3' ''
-if (-not $hangs.Itself -or $hangs.Code -eq 0) { throw 'It stayed while a command hung' }
+Assert-WatchdogExit $hangs 'a DHCP command was blocked'
 $asks = Start-Reader "$scope; function Get-DhcpServerv4Lease { param(`$ScopeId) }" '-MostSeconds 3' ''
-if (-not $asks.Itself -or $asks.Code -eq 0 -or $asks.Output -notmatch '0 leases in 1 networks') { throw "It stayed while it waited for a key: $($asks.Output)" }
+Assert-WatchdogExit $asks 'waiting for a key'
+if ($asks.Output -notmatch '0 leases in 1 networks') {
+    throw "The reader did not report the empty lease count before the key prompt (exit code $($asks.Code) after $($asks.ElapsedMs) ms)."
+}
 # Once it's done, the limit is over, too. Otherwise it would end the window of whoever has run it.
 $done = Start-Reader "$scope; function Get-DhcpServerv4Lease { param(`$ScopeId) }" '-CountOnly -MostSeconds 3' "[Threading.Thread]::Sleep(5000); 'still here'"
 if ($done.Code -ne 0 -or $done.Output -notmatch 'still here') { throw "It ended the session that ran it: $($done.Code)" }

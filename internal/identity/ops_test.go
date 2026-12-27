@@ -1,6 +1,7 @@
 package identity_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -150,5 +151,25 @@ func TestUserSplitsAClonedMAC(t *testing.T) {
 	l.want("last seen in s2", l.byID(made).LastSeen, at(31))
 	if _, _, err := l.split(made, macA, "s2", 40); !errors.Is(err, identity.ErrLastMAC) {
 		t.Errorf("splitting it off again: %v, want ErrLastMAC", err)
+	}
+}
+
+// A concurrent edit can introduce a binding after the preview.
+type emptyBindingPlan struct{ identity.Loader }
+
+func (emptyBindingPlan) PlanDeviceBindings(context.Context, []identity.DeviceID) ([]identity.Binding, error) {
+	return nil, nil
+}
+
+func TestNewAddressAfterDevicePlan(t *testing.T) {
+	t.Parallel()
+	l := newLab(t)
+	l.apply(arp(0, ip1, phone))
+	id := l.device(phone).ID
+	if _, err := l.eng.LoadDevices(t.Context(), emptyBindingPlan{l.store}, "org1", id); !errors.Is(err, identity.ErrBindingsChanged) {
+		t.Fatalf("new address after preview: got %v, want a retry", err)
+	}
+	if _, err := l.eng.LoadDevices(t.Context(), l.store, "org1", id); err != nil {
+		t.Fatal(err)
 	}
 }

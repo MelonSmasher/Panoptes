@@ -139,16 +139,8 @@ func acquisitions(q string, args []any, writes bool) []string {
 // Both ends matter. A new caller of the same inventory helpers must
 // still fail. Strict mode also reports these known discovery paths.
 func knownOrder(held, where, name, site string) bool {
-	if held == "bindings" && strings.HasPrefix(where, "ingest/inventory.absenceLoader.Bindings:") {
-		return name == "devices" && strings.Contains(site, " <- ingest/inventory.absenceLoader.Devices:") ||
-			(name == "devices" || name == "addresses") && strings.Contains(site, " <- identity.(*Engine).LoadAbsence:")
-	}
 	if held != "devices" || name != "addresses" {
 		return false
-	}
-	// Absence discovery loads devices before LoadAbsence locks newly found addresses; both sides retry.
-	if strings.Contains(where, " <- ingest/inventory.absenceLoader.Devices:") && strings.Contains(site, " <- identity.(*Engine).LoadAbsence:") {
-		return true
 	}
 	// Polled switch settlement (LoadPoll) locks MAC owners' devices before LoadPoll or correlate
 	// (Engine.Load) locks addresses in the same ingest.apply transaction; both sides retry
@@ -158,10 +150,7 @@ func knownOrder(held, where, name, site string) bool {
 			strings.Contains(site, " <- identity.(*Engine).Load:") && strings.Contains(site, " <- ingest.(*Ingest).correlate:")) {
 		return true
 	}
-	// LoadDevices pass 2 locks addresses of aliases or MAC-siblings discovered after fetchDevices
-	// locked devices; both sides retry (Store.Update / writeLockedAgain).
-	return strings.Contains(where, " <- identity.(*Engine).loadDevices:") &&
-		strings.Contains(site, " <- identity.(*Engine).loadDevices.func1:")
+	return false
 }
 
 func (s lockSet) take(name, site string, waits, strict bool, report func(string, ...any)) {

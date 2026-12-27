@@ -32,21 +32,38 @@ var (
 	ErrLastMAC = errors.New("identity: can't split off a device's only MAC")
 )
 
+// ErrBindingsChanged asks the caller to restart the transaction. A binding appeared
+// outside the set of addresses locked before the first device.
+var ErrBindingsChanged = errors.New("identity: the devices' addresses changed while locking them")
+
+// A loader with row locks discovers aliases and other owners of the same
+// MACs before it takes any device lock. An in-memory loader needs no locks.
+type bindingPlanner interface {
+	PlanDeviceBindings(ctx context.Context, ids []DeviceID) ([]Binding, error)
+}
+
 // LoadDevices reads what Merge and Split need.
 func (e *Engine) LoadDevices(ctx context.Context, l Loader, org OrgID, ids ...DeviceID) (*State, error) {
 	st := newState(org)
-	if err := e.loadDevices(ctx, l, st, ids...); err != nil {
+	if err := e.loadDevices(ctx, l, st, nil, ids...); err != nil {
 		return nil, err
 	}
 	return st, st.check()
 }
 
-func (e *Engine) loadDevices(ctx context.Context, l Loader, st *State, ids ...DeviceID) error {
+func (e *Engine) loadDevices(ctx context.Context, l Loader, st *State, recorded map[AddrKey]bool, ids ...DeviceID) error {
 	org := st.org
-	// A loader locks what it returns. Load has the addresses before the devices, so those that are known already
-	// come first here too: otherwise the two would wait for each other.
-	addresses := func(rows []Binding) error {
-		addrs := map[AddrKey]bool{}
+	plan, locks := l.(bindingPlanner)
+	preview := l.CurrentBindings
+	if locks {
+		preview = plan.PlanDeviceBindings
+	}
+	// An undo may already have found addresses in the merge record. Take
+	// the sorted union once, before any of the devices, as a batch would.
+	addresses := func(rows []Binding, addrs map[AddrKey]bool, afterDevices bool) error {
+		if addrs == nil {
+			addrs = map[AddrKey]bool{}
+		}
 		for _, b := range rows {
 			if st.addrs[b.Addr] == nil {
 				addrs[b.Addr] = true
@@ -55,13 +72,16 @@ func (e *Engine) loadDevices(ctx context.Context, l Loader, st *State, ids ...De
 		if len(addrs) == 0 {
 			return nil
 		}
+		if afterDevices && locks {
+			return ErrBindingsChanged
+		}
 		return st.fetchAddresses(ctx, l, Keys{Org: org, Addrs: slices.SortedFunc(maps.Keys(addrs), AddrKey.Compare)})
 	}
-	rows, err := l.CurrentBindings(ctx, slices.Sorted(slices.Values(ids)))
+	rows, err := preview(ctx, slices.Sorted(slices.Values(ids)))
 	if err != nil {
 		return fmt.Errorf("identity: load the devices' bindings: %w", err)
 	}
-	if err := addresses(rows); err != nil {
+	if err := addresses(rows, recorded, false); err != nil {
 		return err
 	}
 
@@ -87,7 +107,7 @@ func (e *Engine) loadDevices(ctx context.Context, l Loader, st *State, ids ...De
 		return fmt.Errorf("identity: load the devices' bindings: %w", err)
 	}
 	st.putBindings(rows, false)
-	if err := addresses(rows); err != nil {
+	if err := addresses(rows, nil, true); err != nil {
 		return err
 	}
 	return nil

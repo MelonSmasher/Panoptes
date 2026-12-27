@@ -89,7 +89,7 @@ func (s *Store) update(ctx context.Context, org identity.OrgID, fn func(ctx cont
 
 // retry reports whether a transaction failed only because of another one.
 func retry(err error) bool {
-	if errors.Is(err, ErrConflict) {
+	if errors.Is(err, ErrConflict) || errors.Is(err, identity.ErrBindingsChanged) {
 		return true
 	}
 	var pe *pgconn.PgError

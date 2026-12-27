@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"reflect"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -85,15 +86,27 @@ func (i *Ingest) decideAbsence(ctx context.Context, tx *inventory.Tx, loader abs
 	if err := tx.QueryRow(ctx, `SELECT max(since) FILTER (WHERE rule = 'remembered'), max(since) FILTER (WHERE rule = 'reached') FROM rules_since`).Scan(&since, &states); err != nil {
 		return fmt.Errorf("ingest: reading since when a router's cache is no sign of a host: %w", err)
 	}
-	gone, err := i.rules.Decide(ctx, loader, absence.Batch{Org: identity.OrgID(org), Now: now, Runs: runs, RuleSince: timeOf(since), StatesSince: timeOf(states)})
+	batch := absence.Batch{Org: identity.OrgID(org), Now: now, Runs: runs, RuleSince: timeOf(since), StatesSince: timeOf(states)}
+	gone, err := i.rules.Decide(ctx, loader, batch)
 	if err != nil || len(gone.Closed)+len(gone.Stale) == 0 {
 		return err
 	}
-	if err := byEye(ctx, tx, &gone); err != nil {
-		return err
-	}
+	// Only the decision tells us which addresses to lock, including IPv6
+	// addresses left behind at a router. Take those locks before the devices.
 	st, err := i.engine.LoadAbsence(ctx, tx, gone)
 	if err != nil {
+		return err
+	}
+	// The first read could have missed evidence while waiting for the locks.
+	// Never apply it, or extend the locked set, if the decision has changed.
+	checked, err := i.rules.Decide(ctx, loader, batch)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(gone, checked) {
+		return inventory.ErrConflict
+	}
+	if err := byEye(ctx, tx, &gone); err != nil {
 		return err
 	}
 	ch, err := i.engine.ApplyAbsence(st, gone, now)

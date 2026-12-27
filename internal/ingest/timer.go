@@ -180,6 +180,10 @@ func (i *Ingest) noticeQuiet(ctx context.Context, org string, now time.Time) err
 	if i.turns[org] == nil {
 		i.turns[org] = inventory.NewTurn()
 	}
+	// Every attempt of this round starts at the same host. Keep the final
+	// cursor even on failure so a broken batch can't starve the other hosts.
+	turn := i.turns[org]
+	start := *turn
 	return i.store.Update(ctx, identity.OrgID(org), func(ctx context.Context, tx *inventory.Tx) error {
 		n, err := loadNetwork(ctx, tx, org)
 		if err != nil {
@@ -191,7 +195,8 @@ func (i *Ingest) noticeQuiet(ctx context.Context, org string, now time.Time) err
 		if err := tx.TellDisagreements(ctx, now); err != nil {
 			return err
 		}
-		return i.decideAbsence(ctx, tx, tx.AbsenceInTurn(now, i.turns[org]), org, now, nil)
+		*turn = start
+		return i.decideAbsence(ctx, tx, tx.AbsenceInTurn(now, turn), org, now, nil)
 	})
 }
 

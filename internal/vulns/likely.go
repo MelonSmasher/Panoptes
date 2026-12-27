@@ -80,7 +80,9 @@ type onPorts struct {
 	cves, endless                                  []string
 }
 
-func scanOnPorts(row pgx.CollectableRow) (x onPorts, err error) {
+// Collect pointers so growing or filtering the result slice never copies a whole service.
+func scanOnPorts(row pgx.CollectableRow) (*onPorts, error) {
+	x := &onPorts{}
 	return x, row.Scan(&x.device, &x.cpe, &x.os, &x.says, &x.product, &x.version, &x.space, &x.ip, &x.port, &x.cves, &x.endless)
 }
 
@@ -114,7 +116,7 @@ type lastKnown struct {
 	family        int
 }
 
-func (x onPorts) family() int {
+func (x *onPorts) family() int {
 	switch {
 	case x.ip == nil:
 		return 0
@@ -142,7 +144,6 @@ func likelyOn(ctx context.Context, pool *pgxpool.Pool, org string, now, recently
 }
 
 func readInventory(ctx context.Context, q pgx.Tx, org string, now, recently time.Time) ([]*foundDevice, error) {
-	about := map[string]*foundDevice{}
 	suppressed := map[suppressedCVE][]int{} // on these ports, or on all if it's 0
 	rows, _ := q.Query(ctx, liveOnPorts, org, recently)
 	live, err := pgx.CollectRows(rows, scanOnPorts)
@@ -170,7 +171,7 @@ func readInventory(ctx context.Context, q pgx.Tx, org string, now, recently time
 
 	inUse := set[lastKnown]{}
 	inUse.add(known...)
-	live = slices.DeleteFunc(live, func(x onPorts) bool {
+	live = slices.DeleteFunc(live, func(x *onPorts) bool {
 		_, ok := inUse[lastKnown{x.device, x.space, x.family()}]
 		return ok
 	})
@@ -184,12 +185,30 @@ func readInventory(ctx context.Context, q pgx.Tx, org string, now, recently time
 		candidates.add(x.device)
 	}
 
+	// With no type, maker or OS choices anywhere in the organization, the views only
+	// return the stored values, except those left over from withdrawn choices. Avoid
+	// consulting the choice tables per device in that case. Even one choice (including
+	// one on a merged device) sends the whole request through the usual views.
 	rows, _ = q.Query(ctx, `
+		WITH picked AS MATERIALIZED (
+			SELECT d.org_id, d.device_id FROM devices d
+			WHERE d.org_id = $1 AND d.device_id = ANY ($3) AND `+recentDevice+`
+				AND NOT (d.visitor_since IS NOT NULL AND is_visitor(d.org_id, d.device_id))),
+		choices AS MATERIALIZED (
+			SELECT EXISTS (SELECT FROM device_type_choices WHERE org_id = $1)
+				OR EXISTS (SELECT FROM device_fact_choices WHERE org_id = $1 AND fact IN ('maker', 'os')) AS present)
 		SELECT d.device_id, coalesce(t.type, ''), coalesce(m.value, ''), coalesce(m.probably, false), coalesce(o.value, '')
-		FROM devices d LEFT JOIN device_types_now t USING (org_id, device_id)
+		FROM picked d LEFT JOIN device_types_now t USING (org_id, device_id)
 		LEFT JOIN device_facts_now m ON m.org_id = d.org_id AND m.device_id = d.device_id AND m.fact = 'maker'
 		LEFT JOIN device_facts_now o ON o.org_id = d.org_id AND o.device_id = d.device_id AND o.fact = 'os' AND NOT o.probably
-		WHERE d.org_id = $1 AND d.device_id = ANY ($3) AND `+recentDevice+` AND NOT (d.visitor_since IS NOT NULL AND is_visitor(d.org_id, d.device_id))`, org, recently, slices.Collect(maps.Keys(candidates)))
+		WHERE d.org_id = $1 AND (SELECT present FROM choices)
+		UNION ALL
+		SELECT d.device_id, coalesce(t.type, ''), coalesce(m.value, ''), coalesce(m.probably, false), coalesce(o.value, '')
+		FROM picked d LEFT JOIN device_types t USING (org_id, device_id)
+		LEFT JOIN device_facts m ON m.org_id = d.org_id AND m.device_id = d.device_id AND m.fact = 'maker' AND m.clue <> 'user'
+		LEFT JOIN device_facts o ON o.org_id = d.org_id AND o.device_id = d.device_id AND o.fact = 'os' AND o.clue <> 'user' AND NOT o.probably
+		WHERE d.org_id = $1 AND NOT (SELECT present FROM choices)`, org, recently, slices.Collect(maps.Keys(candidates)))
+	about := make(map[string]*foundDevice, len(candidates))
 	var d foundDevice
 	_, err = pgx.ForEachRow(rows, []any{&d.id, &d.typ, &d.maker, &d.probably, &d.system}, func() error {
 		one := d
@@ -236,7 +255,7 @@ func readInventory(ctx context.Context, q pgx.Tx, org string, now, recently time
 		return nil, err
 	}
 	// Both kinds of service must belong to a device in this snapshot before any reporting.
-	all = slices.DeleteFunc(all, func(x onPorts) bool { return about[x.device] == nil })
+	all = slices.DeleteFunc(all, func(x *onPorts) bool { return about[x.device] == nil })
 	cves, err := aboutCVEs(ctx, q, all)
 	if err != nil {
 		return nil, err
@@ -266,7 +285,7 @@ func readInventory(ctx context.Context, q pgx.Tx, org string, now, recently time
 }
 
 // aboutCVEs reads how bad these are. Many devices have the same ones.
-func aboutCVEs(ctx context.Context, q db.Querier, all []onPorts) (map[string]*foundCVE, error) {
+func aboutCVEs(ctx context.Context, q db.Querier, all []*onPorts) (map[string]*foundCVE, error) {
 	cves := map[string]*foundCVE{}
 	for _, x := range all {
 		for _, id := range x.cves {
@@ -287,13 +306,13 @@ func aboutCVEs(ctx context.Context, q db.Querier, all []onPorts) (map[string]*fo
 }
 
 // gatherSoftware puts what's on several ports of a device together, if it's the same.
-func gatherSoftware(all []onPorts, about map[string]*foundDevice, cves map[string]*foundCVE, suppressed map[suppressedCVE][]int) {
+func gatherSoftware(all []*onPorts, about map[string]*foundDevice, cves map[string]*foundCVE, suppressed map[suppressedCVE][]int) {
 	type key struct{ device, cpe, os, says string }
 	type parts struct {
 		*deviceSoftware
 		has set[*foundCVE]
 	}
-	found := map[key]*parts{}
+	found := make(map[key]*parts, len(about))
 	for _, x := range all {
 		d := about[x.device]
 		k := key{x.device, x.cpe, x.os, x.says}
@@ -308,6 +327,7 @@ func gatherSoftware(all []onPorts, about map[string]*foundDevice, cves map[strin
 			}
 			if s == nil {
 				s = &parts{&deviceSoftware{cpe: x.cpe, os: x.os, says: x.says, product: x.product, version: x.version, own: true}, set[*foundCVE]{}}
+				s.cves = make([]*foundCVE, 0, len(x.cves))
 				found[k] = s
 				d.software = append(d.software, s.deviceSoftware)
 			}

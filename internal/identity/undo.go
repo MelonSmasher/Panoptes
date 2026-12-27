@@ -59,22 +59,23 @@ func (e *Engine) LoadUnmerge(ctx context.Context, l UndoLoader, org OrgID, from,
 				addrs[b.Addr] = true
 			}
 		}
-		if len(addrs) > 0 {
-			err = st.fetchAddresses(ctx, l, Keys{Org: org, Addrs: slices.SortedFunc(maps.Keys(addrs), AddrKey.Compare)})
-			clear(addrs)
-		}
-		return current, archived, err
+		return current, archived, nil
 	}
 	if _, _, err := read(); err != nil {
 		return nil, err
 	}
-	if err := e.loadDevices(ctx, l, st, from, old); err != nil {
+	if err := e.loadDevices(ctx, l, st, addrs, from, old); err != nil {
 		return nil, err
 	}
-	// They could have changed until everything was locked.
+	// Recheck archived and closed bindings too. A new one requires a
+	// fresh transaction, never a wait for an address after a device.
+	clear(addrs)
 	current, archived, err := read()
 	if err != nil {
 		return nil, err
+	}
+	if len(addrs) > 0 {
+		return nil, ErrBindingsChanged
 	}
 	st.putBindings(current, false)
 	st.putBindings(archived, false)

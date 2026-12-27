@@ -203,14 +203,17 @@ func DevicesOf(ctx context.Context, q db.Querier, org string, u Update, most int
 
 // gather puts what one device has where it belongs. remedies are those for its software.
 func gather(all map[updateKey]*gathered, d *foundDevice, remedies []Remedy) {
-	list := make([]needed, len(d.software))
-	system, withFirmware, exploited := -1, false, false
+	var rows [mostOnDevice]needed
+	list := rows[:len(d.software)]
+	var system updateKey
+	var withFirmware, exploited bool
 	for i, s := range d.software {
 		r := remedies[i]
 		n := needed{key: updateKey{kind: SoftwareUpdate, name: nameOf(s.cpe), atLeast: r.Version, later: r.Later}, part: partKey{product: s.product, version: s.version}, deviceSoftware: s, ends: s.cves}
 		switch {
 		case s.own:
-			n.key.kind, system = SystemUpdate, i
+			n.key.kind = SystemUpdate
+			system = n.key
 		case r.Firmware == classify.WithFirmware:
 			n.key, withFirmware = updateKey{kind: FirmwareUpdate, maker: d.maker, typ: d.typ}, true
 			exploited = exploited || slices.ContainsFunc(s.cves, (*foundCVE).isExploited)
@@ -219,7 +222,7 @@ func gather(all map[updateKey]*gathered, d *foundDevice, remedies []Remedy) {
 		case r.Firmware == classify.MaybeWithFirmware:
 			n.key.kind = StorageUpdate
 		}
-		if r.Version != "" {
+		if r.Version != "" && len(r.Stays) > 0 {
 			stays := set[string]{}
 			stays.add(r.Stays...)
 			n.ends, n.stays = nil, nil
@@ -235,13 +238,13 @@ func gather(all map[updateKey]*gathered, d *foundDevice, remedies []Remedy) {
 	}
 	// What comes with the firmware is in the line of the device's own system, if that needs an update as well. Nobody says that this repairs it, too.
 	// One that attackers use stays by itself, whatever it comes in.
-	if withFirmware && system >= 0 && !exploited {
+	if withFirmware && system.kind == SystemUpdate && !exploited {
 		for i := range list {
 			if list[i].key.kind != FirmwareUpdate {
 				continue
 			}
-			list[i].key, list[i].part.included = list[system].key, true
-			if list[system].key.atLeast != "" {
+			list[i].key, list[i].part.included = system, true
+			if system.atLeast != "" {
 				list[i].ends, list[i].stays = nil, list[i].cves
 			}
 		}

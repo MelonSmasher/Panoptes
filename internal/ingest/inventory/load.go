@@ -293,6 +293,33 @@ func (t *Tx) BindingsAt(ctx context.Context, addrs []identity.AddrSince) ([]iden
 	return collect(rows, err, "bindings", scanBinding)
 }
 
+// PlanDeviceBindings previews the two calls to fetchDevices in LoadDevices.
+// Follow merges from the given IDs, include the other owners of those MACs
+// once, then follow their merges too. UNION also terminates on an alias cycle.
+// No rows are locked here. LoadDevices rechecks after taking the device locks.
+func (t *Tx) PlanDeviceBindings(ctx context.Context, ids []identity.DeviceID) ([]identity.Binding, error) {
+	rows, err := t.Query(ctx, `WITH RECURSIVE
+		original(id) AS (
+			SELECT unnest($2::text[])
+			UNION SELECT d.merged_into FROM original o JOIN devices d ON d.org_id = $1 AND d.device_id = o.id
+			WHERE d.merged_into IS NOT NULL
+		), macs(mac) AS (
+			SELECT DISTINCT a.mac FROM original o JOIN device_macs a ON a.org_id = $1 AND a.device_id = o.id
+		), related(id) AS (
+			SELECT id FROM original
+			UNION SELECT b.device_id FROM macs a JOIN device_macs b ON b.org_id = $1 AND b.mac = a.mac
+		), all_ids(id) AS (
+			SELECT id FROM related
+			UNION SELECT d.merged_into FROM all_ids a JOIN devices d ON d.org_id = $1 AND d.device_id = a.id
+			WHERE d.merged_into IS NOT NULL
+		) SELECT id FROM all_ids ORDER BY id COLLATE "C"`, t.org, texts(ids))
+	all, err := collect(rows, err, "devices sharing addresses", pgx.RowTo[identity.DeviceID])
+	if err != nil {
+		return nil, err
+	}
+	return t.CurrentBindings(ctx, all)
+}
+
 // CurrentBindings implements identity.Loader.
 func (t *Tx) CurrentBindings(ctx context.Context, ids []identity.DeviceID) ([]identity.Binding, error) {
 	rows, err := t.Query(ctx, `
@@ -417,6 +444,12 @@ func (t *Tx) Devices(ctx context.Context, org identity.OrgID, macs []identity.MA
 		}
 		want = append(want, more...)
 	}
+	return t.existingDevices(ctx, org, want)
+}
+
+// existingDevices also serves an unlocked absence preview. A concurrent deletion
+// must still restart the transaction.
+func (t *Tx) existingDevices(ctx context.Context, org identity.OrgID, want []string) ([]identity.Device, error) {
 	if len(want) == 0 {
 		return nil, nil
 	}

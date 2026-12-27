@@ -203,3 +203,32 @@ test("a name that a switch gives stays text", async () => {
   await heading("1 VLAN");
   expect(document.body.textContent).not.toContain("\u202e");
 });
+
+test("a VLAN is found by the switch name beside its network even when the names list omits it", async () => {
+  const user = userEvent.setup();
+  renderVlans("/ports/vlans", only([vlan(4001, {
+    names: Array.from({ length: 20 }, (_, i) => `building-${i}`),
+    moreNames: 1,
+    networks: [{ cidr: "198.51.100.16/29", name: "West wing" }],
+  })]));
+  await heading("1 VLAN");
+  expect(screen.getByText("West wing")).toBeTruthy();
+  expect(lines()[0]![1]).not.toContain("and 1 more");
+  await user.type(screen.getByRole("searchbox", { name: "Find a VLAN" }), "WEST");
+  await heading("1 VLAN, with “WEST”");
+  expect(lines().map(([id]) => id)).toEqual(["4001"]);
+});
+
+test("a name shared by two networks reduces the hidden count only once", async () => {
+  renderVlans("/ports/vlans", only([vlan(4001, {
+    names: Array.from({ length: 20 }, (_, i) => `building-${i}`),
+    moreNames: 2,
+    networks: [
+      { cidr: "198.51.100.16/29", name: "West wing" },
+      { cidr: "198.51.100.32/29", name: "West wing" },
+    ],
+  })]));
+  await heading("1 VLAN");
+  expect(lines()[0]![1]).toContain("and 1 more");
+  expect(screen.getAllByText("West wing")).toHaveLength(1);
+});

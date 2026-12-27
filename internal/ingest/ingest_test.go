@@ -11,6 +11,7 @@ import (
 	"github.com/nats-io/nats.go"
 
 	"github.com/melonsmasher/panoptes/internal/db"
+	"github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
 
@@ -62,6 +63,7 @@ func TestPassingFailures(t *testing.T) {
 		"a database that's damaged":     {pg("XX001"), true},
 		"an index that's damaged":       {pg("XX002"), true},
 		"any other internal error":      {pg("XX000"), false},
+		"bindings changed":              {fmt.Errorf("x: %w", identity.ErrBindingsChanged), true},
 		"others kept getting in":        {fmt.Errorf("x: %w", inventory.ErrConflict), true},
 		"text the database won't take":  {pg("22021"), false},
 		"a constraint":                  {pg("23514"), false},

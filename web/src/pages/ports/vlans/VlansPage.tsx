@@ -175,9 +175,9 @@ function fits({ id, names, wifiNames, networks }: Vlan, find: string): boolean {
     String(id).startsWith(text) ||
     names.some((name) => name.toLowerCase().includes(text)) ||
     wifiNames.some((name) => name.toLowerCase().includes(text)) ||
-    networks.some(({ cidr }) => {
+    networks.some(({ cidr, name }) => {
       const network = address && parseNetwork(cidr);
-      return cidr.startsWith(text) || Boolean(network && contains(network, address));
+      return name.toLowerCase().includes(text) || cidr.startsWith(text) || Boolean(network && contains(network, address));
     })
   );
 }
@@ -198,8 +198,11 @@ function namesOf({ names, networks }: Vlan): { name: string; others: string[]; n
 }
 
 function Line({ vlan, site, networks, largest, pull }: { vlan: Vlan; site: string; /** Whether any of them has a network. */ networks: boolean; /** How many devices are in the fullest one. Not set if that isn't shown. */ largest?: number; pull: Asking }) {
-  const { id, moreNames, moreNetworks, untaggedPorts, taggedPorts, switches, devices, query } = vlan;
+  const { id, moreNetworks, untaggedPorts, taggedPorts, switches, devices, query } = vlan;
   const lines = namesOf(vlan);
+  // The list of names is capped separately. A name beside a network is already visible.
+  const shown = lines.filter(({ name }) => name && !vlan.names.includes(name)).length;
+  const moreNames = Math.max(0, vlan.moreNames - shown);
   const ports = untaggedPorts + taggedPorts;
   return (
     <tr className="vlans__line">

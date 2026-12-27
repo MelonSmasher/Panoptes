@@ -50,9 +50,9 @@ package db
 // of a fresh ID doesn't wait on that ID, but an upsert may. FK KEY SHARE blocks
 // deletion and FOR UPDATE, even when compatible with NO KEY UPDATE.
 //
-// Existing exceptions include absence decisions (bindings first), polled
-// inventory and late version bumps in inventory.Tx.finish. Keep retries at
-// the outer transaction boundary until those paths can prelock their sets.
+// Existing exceptions include polled inventory and late version bumps in
+// inventory.Tx.finish. Keep retries at the outer transaction boundary until
+// those paths can prelock their sets.
 // Another one is a batch of bindings or addresses that ends several
 // single_approvals: triggers take them in the order of the batch, and the eye
 // after the first. Taking them beforehand would cost every batch of every
