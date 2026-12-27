@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { counted } from "../../../parts/words";
+import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import type { DataSource, VulnerabilityData } from "../data/vulnerabilities";
 import { Ago } from "./Ago";
@@ -13,6 +14,15 @@ const names: Record<string, string> = { endoflife: "Support dates from endoflife
 
 /** Whether there's anything to compare devices with. */
 export const hasData = (data: VulnerabilityData): boolean => data.sources.some((s) => s.name === "nvd" && s.asOf !== undefined);
+
+/** What to do if there isn't. */
+export const NothingToCompare = () => (
+  <Notice title="There's nothing to compare it with yet">
+    <p>
+      <code>setup.sh --vulnerabilities</code> fetches the known vulnerabilities from the internet.
+    </p>
+  </Notice>
+);
 
 /** What's wrong with one of them, if something is. An update that failed is no trouble yet while the data is fresh. */
 function trouble({ asOf, problem, old, quiet }: DataSource): ReactNode {

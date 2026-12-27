@@ -78,6 +78,8 @@ var readsToTry = map[string]string{
 
 	"VulnerabilityService/GetVulnerabilityOverview":  `{}`,
 	"VulnerabilityService/ListDeviceVulnerabilities": "{\"deviceId\": \"dev\"}\n{\"deviceId\": \"theirs\"}",
+	"VulnerabilityService/ListUpdates":               `{}`,
+	"VulnerabilityService/ListUpdateDevices":         `{"updateId": "0011223344556677", "all": true}`,
 	"VulnerabilityService/ListVulnerabilitiesByName": "{\"deviceId\": \"dev\"}\n{\"deviceId\": \"theirs\"}",
 
 	"TopologyService/ListTopologySites": `{}`,

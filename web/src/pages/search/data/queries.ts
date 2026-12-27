@@ -112,6 +112,18 @@ export const likelySameQuery = (api: SearchApi, ids: string[]) =>
 export const decisionsQuery = (api: SearchApi, id: string) =>
   queryOptions({ queryKey: ["decisions", id], queryFn: ({ signal }) => api.decisions(id, signal) });
 
+/** Recommended updates across the organization, in priority order. */
+export const updatesQuery = (api: SearchApi) =>
+  queryOptions({ queryKey: ["updates"], queryFn: ({ signal }) => api.updates(signal), refetchInterval: 5 * 60_000 });
+
+/** A fresh summary can have the same count but different devices. Keep the first page only when expanding this same summary. */
+export const updateDevicesQuery = (api: SearchApi, id: string, all: boolean, summaryAt: number) =>
+  queryOptions({
+    queryKey: ["updates", id, all, summaryAt],
+    queryFn: ({ signal }) => api.updateDevices(id, all, signal),
+    placeholderData: (previous, query) => query?.queryKey[3] === summaryAt ? previous : undefined,
+  });
+
 /** Where the data about vulnerabilities is from, and how old it is. */
 export const vulnerabilityDataQuery = (api: SearchApi) =>
   queryOptions({ queryKey: ["vulnerability-data"], queryFn: ({ signal }) => api.vulnerabilityData(signal), staleTime: 60_000 });

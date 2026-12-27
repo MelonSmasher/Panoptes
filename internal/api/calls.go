@@ -166,6 +166,8 @@ var calls = map[string]rule{
 	apiv1connect.VulnerabilityServiceGetVulnerabilityOverviewProcedure:  {least: viewers},
 	apiv1connect.VulnerabilityServiceListDeviceVulnerabilitiesProcedure: {least: viewers},
 	apiv1connect.VulnerabilityServiceListVulnerabilitiesByNameProcedure: {least: viewers},
+	apiv1connect.VulnerabilityServiceListUpdatesProcedure:               {least: viewers},
+	apiv1connect.VulnerabilityServiceListUpdateDevicesProcedure:         {least: viewers},
 	apiv1connect.VulnerabilityServiceSuppressVulnerabilityProcedure:     {least: editors, changes: true},
 	apiv1connect.VulnerabilityServiceUnsuppressVulnerabilityProcedure:   {least: editors, changes: true},
 

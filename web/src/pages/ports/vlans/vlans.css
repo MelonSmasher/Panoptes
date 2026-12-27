@@ -114,11 +114,13 @@
 }
 
 .vlans__off {
-  width: 8.5rem;
+  width: 11.5rem;
 }
 
 .vlans__off .word {
   font: inherit;
+  text-align: left;
+  white-space: normal;
   text-decoration-thickness: 1px;
 }
 

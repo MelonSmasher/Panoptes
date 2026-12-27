@@ -121,9 +121,9 @@ func hasVagueRange(caveats []Caveat) bool {
 	})
 }
 
-// Repair returns the version of a distribution's package that has everything it has repaired by now, and how many of these CVEs that ends.
+// Repair returns the version of a distribution's package that has everything it has repaired by now, and which of these CVEs that ends.
 // It's empty if there's nothing newer than what's there, or if that ends none of them.
-func (pf PackageFixes) Repair(p cpe.DistroPackage, cves []string) (version string, ends int) {
+func (pf PackageFixes) Repair(p cpe.DistroPackage, cves []string) (version string, ends []string) {
 	running := p.Epoch() + ":" + p.Version
 	repairs := func(f PackageFix) bool {
 		epoch, _, _ := cpe.DPKGEpoch(f.FixedVersion)
@@ -136,11 +136,11 @@ func (pf PackageFixes) Repair(p cpe.DistroPackage, cves []string) (version strin
 	}
 	for _, cve := range cves {
 		if repairs(pf.ByCVE[cve]) {
-			ends++
+			ends = append(ends, cve)
 		}
 	}
-	if pf.Epoch != p.Epoch() || ends == 0 {
-		return "", 0
+	if pf.Epoch != p.Epoch() || len(ends) == 0 {
+		return "", nil
 	}
 	return version, ends
 }

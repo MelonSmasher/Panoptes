@@ -9,7 +9,7 @@ import { Ago } from "../parts/Ago";
 /** What a switch says about itself, beside each other. */
 export function SwitchFacts({ of: { description, location, contact, portsRead, hostsRead, spanningTree, ports, powerUnits } }: { of: SwitchPorts }) {
   const facts: [name: string, value: ReactNode][] = [
-    ["System", description && <Untrusted text={description} />],
+    ["System", description && <Untrusted text={description} multiline />],
     ["Place", location && <Untrusted text={location} />],
     ["Contact", contact && <Untrusted text={contact} />],
     ["Power given", powerUnits && powerUnits.length > 0 && <Power units={powerUnits} />],

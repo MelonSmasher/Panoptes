@@ -228,6 +228,7 @@ test("the list says which one went out of service by itself", async () => {
 });
 
 test("one whose address other hardware has says so, and isn't taken for that one", async () => {
+  const user = userEvent.setup();
   const api = createSampleSettings();
   const [old] = await api.outOfService();
   const used = await api.switches();
@@ -238,12 +239,17 @@ test("one whose address other hardware has says so, and isn't taken for that one
   const unknown = { ...old!, id: "switch_unknown", deviceId: "dev_unknown", settings: { ...old!.settings, name: "sw-unknown", address: second.settings.address } };
   renderSettings(out, { api: { ...api, switches: async () => [...used, second], outOfService: async () => [replaced, unknown] } });
   await within(await row("sw-unknown")).findByRole("link", { name: "Is it the same device?" });
-  expect((await row("sw-unknown")).textContent).not.toContain("other hardware");
+  expect((await row("sw-unknown")).textContent).not.toContain("now uses its address");
   const one = await row(old!.settings.name);
-  expect(one.textContent).toContain("Out of service for 12 days, because other hardware is at its address");
-  expect(within(one).getByRole("link", { name: "other hardware" }).getAttribute("href")).toBe(`/settings/switches/edit/${next.id}`);
+  expect(one.textContent).toContain("Out of service for 12 days");
+  expect(one.textContent).toContain(`${next.settings.name} now uses its address.`);
+  const replacement = within(one).getByRole("link", { name: next.settings.name });
+  expect(replacement.getAttribute("href")).toBe(`/settings/switches/edit/${next.id}`);
   expect(within(one).queryByRole("link", { name: "Is it the same device?" })).toBeNull();
   expect(within(one).getByRole("link", { name: /^It's the same device as another one/ })).toBeTruthy();
+  replacement.focus();
+  await user.keyboard("{Enter}");
+  expect((await screen.findByLabelText<HTMLInputElement>("Name")).value).toBe(next.settings.name);
 });
 
 test("nor is the other hardware taken for the one whose address it has", async () => {

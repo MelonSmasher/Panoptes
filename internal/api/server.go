@@ -42,6 +42,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 	"github.com/melonsmasher/panoptes/internal/notifier/channel"
 	"github.com/melonsmasher/panoptes/internal/notifier/outbound"
+	"github.com/melonsmasher/panoptes/internal/vulns"
 )
 
 const (
@@ -174,6 +175,8 @@ type Server struct {
 
 	// whose gets a word when whose devices are is to be worked out right away.
 	whose chan struct{}
+	// repairsKnown remembers which versions repair some software.
+	repairsKnown *vulns.Repairs
 	// keepAway writes down what a restore has to bring back.
 	keepAway *noter
 	// wifi does the same for the names of Wi-Fi: see learnWifi.
@@ -291,6 +294,8 @@ func New(cfg Config) (*Server, error) {
 		untouched:   newLimiter(1, time.Minute, cfg.now),
 		trips:       newLimiter(20, 10*time.Second, cfg.now),
 		changed:     newLimiter(maxChanges, time.Second, cfg.now),
+
+		repairsKnown: vulns.NewRepairs(),
 	}
 	s.computerWake = make(chan struct{}, 1)
 	var err error

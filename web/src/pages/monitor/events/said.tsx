@@ -220,8 +220,8 @@ export function said({ type, device, site, detail }: Event): Said {
         ),
       };
     case "eyes":
-      if (type === "eye.elsewhere") return { who: eyesOf(detail.eyes), what: "Is in another network than before, so nothing is read there" };
-      if (type === "eye.back") return { who: eyesOf(detail.eyes), what: "Is back" };
+      if (type === "eye.elsewhere") return { who: eyesOf(detail.eyes), what: "Is on a different network. Device readings are paused" };
+      if (type === "eye.back") return { who: eyesOf(detail.eyes), what: "Is back on its original network" };
       return { who: eyesOf(detail.eyes), what: type === "eye.unapproved" ? unapproved : type === "eye.copied" ? copied : type === "eye.online" ? <Back {...detail} /> : <Offline {...detail} site={site} /> };
     case "overrun":
       return { who: eyeOf(detail.eye), what: <TooMuch {...detail} /> };

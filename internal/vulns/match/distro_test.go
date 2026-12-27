@@ -190,7 +190,7 @@ func TestRepairOfAPackage(t *testing.T) {
 	} {
 		p := cpe.DistroPackage{DistroKey: cpe.DistroKey{Distro: "ubuntu", Release: "noble", Package: "openssh"}, Version: tt.has}
 		version, ends := BuildPackageFixes(rows, false).Repair(p, tt.cves)
-		if got := fmt.Sprint(version, " ends ", ends); got != tt.want {
+		if got := fmt.Sprint(version, " ends ", len(ends)); got != tt.want {
 			t.Errorf("%s: %q, want %q", name, got, tt.want)
 		}
 	}

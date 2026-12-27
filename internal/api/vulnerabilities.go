@@ -184,27 +184,98 @@ func (s vulnerabilityService) ListVulnerabilitiesByName(ctx context.Context, req
 	return connect.NewResponse(resp), nil
 }
 
-// saysItsPackage is an SQL expression: what SSH says about a service s, if that names a distribution. Two of them can have the same version and
-// be repaired in different ways.
-const saysItsPackage = `CASE WHEN s.protocol = 'ssh' AND s.data ~ '^SSH-\S+ (Debian|Raspbian|Ubuntu)-' THEN split_part(s.data, E'\n', 1) ELSE '' END AS said`
-
 // maxRepairs is for how many pieces of software an answer says what to update.
 const maxRepairs = 10
+
+var updateKinds = map[vulns.UpdateKind]apiv1.NeededUpdate_Kind{
+	vulns.SoftwareUpdate: apiv1.NeededUpdate_KIND_SOFTWARE, vulns.PackageUpdate: apiv1.NeededUpdate_KIND_PACKAGE, vulns.SystemUpdate: apiv1.NeededUpdate_KIND_SYSTEM,
+	vulns.FirmwareUpdate: apiv1.NeededUpdate_KIND_FIRMWARE, vulns.StorageUpdate: apiv1.NeededUpdate_KIND_STORAGE,
+}
+
+var without = map[vulns.Without]apiv1.NeededUpdate_Without{
+	vulns.NotYet: apiv1.NeededUpdate_WITHOUT_NOT_YET, vulns.NoMore: apiv1.NeededUpdate_WITHOUT_NO_MORE,
+}
+
+const (
+	// firstNeeding is how many devices of an update somebody sees at first, and mostNeeding how many there are at most.
+	firstNeeding = 20
+	mostNeeding  = 1000
+)
+
+// updates returns what to update for whoever asks.
+func (s vulnerabilityService) updates(ctx context.Context) ([]vulns.Update, error) {
+	now := s.now()
+	return vulns.Updates(ctx, s.pool, s.repairsKnown, caller(ctx).orgID, now, now.AddDate(0, 0, -s.cfg.WindowDays))
+}
+
+func updateParts(parts []vulns.UpdatePart) []*apiv1.NeededUpdate_Part {
+	var out []*apiv1.NeededUpdate_Part
+	for _, p := range parts {
+		out = append(out, &apiv1.NeededUpdate_Part{Product: p.Product, Version: p.Version, Devices: asCount(p.Devices), AtLeast: p.AtLeast, Included: p.Included})
+	}
+	return out
+}
+
+// ListUpdates implements the service.
+func (s vulnerabilityService) ListUpdates(ctx context.Context, _ *connect.Request[apiv1.ListUpdatesRequest]) (*connect.Response[apiv1.ListUpdatesResponse], error) {
+	list, err := s.updates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListUpdatesResponse{}
+	for _, u := range list {
+		resp.Updates = append(resp.Updates, &apiv1.NeededUpdate{
+			UpdateId: u.ID, Kind: updateKinds[u.Kind], Name: u.Name, AtLeast: u.AtLeast, Later: u.Later, Distribution: u.Distribution, Without: without[u.Without], Maker: u.Maker, DeviceType: u.Type,
+			Devices: asCount(u.Devices), DevicesProbably: asCount(u.Probably), Vulnerabilities: asCount(u.Vulnerabilities), Critical: asCount(u.Critical), High: asCount(u.High), Exploited: asCount(u.Exploited),
+			Open: asCount(u.Open), OpenExploited: asCount(u.OpenExploited), HereSince: timestamp(&u.Since), Parts: updateParts(u.Parts),
+		})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// ListUpdateDevices implements the service.
+func (s vulnerabilityService) ListUpdateDevices(ctx context.Context, req *connect.Request[apiv1.ListUpdateDevicesRequest]) (*connect.Response[apiv1.ListUpdateDevicesResponse], error) {
+	list, err := s.updates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(list, func(u vulns.Update) bool { return u.ID == req.Msg.GetUpdateId() })
+	if i < 0 {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no device needs that any more"))
+	}
+	most := firstNeeding
+	if req.Msg.GetAll() {
+		most = mostNeeding
+	}
+	devices, err := vulns.DevicesOf(ctx, s.pool, caller(ctx).orgID, list[i], most)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListUpdateDevicesResponse{Total: asCount(list[i].Devices)}
+	for _, d := range devices {
+		resp.Devices = append(resp.Devices, &apiv1.ListUpdateDevicesResponse_Device{DeviceId: d.ID, Name: d.Name, Ip: d.IP, LastKnownIp: d.LastKnownIP, Parts: updateParts(d.Parts)})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+var firmwares = map[classify.Comes]apiv1.VulnerabilityFirmware{
+	classify.WithFirmware: apiv1.VulnerabilityFirmware_VULNERABILITY_FIRMWARE_YES, classify.MaybeWithFirmware: apiv1.VulnerabilityFirmware_VULNERABILITY_FIRMWARE_MAYBE,
+}
 
 // repairs returns what to update on a device, the worst first.
 func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, suppressions []*apiv1.Suppression) ([]*apiv1.VulnerabilityRepair, error) {
 	cves, ports := suppressedOf(suppressions)
 	rows, _ := s.pool.Query(ctx, `
 		SELECT m.cpe, m.os, min(m.product), min(m.version), count(DISTINCT m.cve_id COLLATE "C"), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE k.cve_id IS NOT NULL),
-			count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE c.severity = 'critical'), count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE m.caveats <> '{}'),
+			count(DISTINCT m.cve_id COLLATE "C") FILTER (WHERE c.severity = 'critical'), coalesce(array_agg(DISTINCT m.cve_id) FILTER (WHERE m.caveats <> '{}'), '{}'),
 			coalesce(array_agg(DISTINCT m.port ORDER BY m.port) FILTER (WHERE m.port > 0), '{}'), m.said, array_agg(DISTINCT m.cve_id)
 		FROM (
-			SELECT m.cpe, s.os, s.product, s.version, m.cve_id, m.port, m.caveats, `+saysItsPackage+`
+			SELECT m.cpe, s.os, s.product, s.version, m.cve_id, m.port, m.caveats, `+vulns.SaysItsPackage+` AS said
 			FROM `+matched+` AND m.confidence = 'likely'
 			JOIN active_services s ON (s.org_id, s.address_space_id, s.ip, s.transport, s.port) = (m.org_id, m.address_space_id, m.ip, m.transport, m.port)
 			WHERE NOT `+hidden+`
 			UNION ALL
-			SELECT m.cpe, coalesce(s.os, ''), m.product, m.version, m.cve_id, m.port, m.caveats, `+saysItsPackage+`
+			SELECT m.cpe, coalesce(s.os, ''), m.product, m.version, m.cve_id, m.port, m.caveats, `+vulns.SaysItsPackage+` AS said
 			FROM active_device_vulns m
 			LEFT JOIN (SELECT * FROM device_last_services_now WHERE org_id = $1 AND device_id = $2 OFFSET 0) s
 				ON (s.address_space_id, s.ip, s.transport, s.port) = (m.address_space_id, m.ip, m.transport, m.port)
@@ -213,12 +284,12 @@ func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, sup
 		GROUP BY m.cpe, m.os, m.said ORDER BY 6 DESC, 7 DESC, 5 DESC, 1, 2, 10 LIMIT $5`, orgID, id, cves, ports, maxRepairs)
 	type software struct {
 		cpe, os, said string
-		cves          []string
+		cves, endless []string
 		repair        *apiv1.VulnerabilityRepair
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (software, error) {
 		x := software{repair: &apiv1.VulnerabilityRepair{}}
-		return x, row.Scan(&x.cpe, &x.os, &x.repair.Product, &x.repair.Version, &x.repair.Vulnerabilities, &x.repair.Exploited, &x.repair.Critical, &x.repair.Unrepaired, &x.repair.Ports, &x.said, &x.cves)
+		return x, row.Scan(&x.cpe, &x.os, &x.repair.Product, &x.repair.Version, &x.repair.Vulnerabilities, &x.repair.Exploited, &x.repair.Critical, &x.endless, &x.repair.Ports, &x.said, &x.cves)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing what to update: %w", err)
@@ -231,65 +302,34 @@ func (s vulnerabilityService) repairs(ctx context.Context, orgID, id string, sup
 	if err != nil {
 		return nil, err
 	}
-	var out []*apiv1.VulnerabilityRepair
-	for _, x := range list {
-		// Whoever names a distribution's package there has packages, whatever kind of device it is.
-		if len(x.repair.GetPorts()) > 0 && x.said == "" && firmware == classify.WithFirmware && !match.Installed(x.cpe) {
-			// Its next version isn't what anybody installs there.
-			x.repair.Firmware = apiv1.VulnerabilityFirmware_VULNERABILITY_FIRMWARE_YES
-			out = append(out, x.repair)
-			continue
-		}
-		if len(x.repair.GetPorts()) > 0 && x.said == "" && firmware == classify.MaybeWithFirmware && !match.Installed(x.cpe) {
-			x.repair.Firmware = apiv1.VulnerabilityFirmware_VULNERABILITY_FIRMWARE_MAYBE
-		}
-		if p, ok := cpe.ParseDistroBanner(x.said); ok {
-			// Its makers' next version isn't what anybody installs there.
-			version, ends, err := vulns.PackageRepairOf(ctx, s.pool, p, x.cves)
-			if err != nil {
-				return nil, err
-			}
-			if version != "" {
-				x.repair.AtLeast, x.repair.Package, x.repair.Distribution = version, p.Package, p.Name()
-				x.repair.Unrepaired = x.repair.GetVulnerabilities() - uint32(ends) //nolint:gosec // it's a part of them
-			}
-			out = append(out, x.repair)
-			continue
-		}
-		if _, says, ok := strings.Cut(x.said, " "); ok {
-			// Its package can't be told: it's from the day of the release, for example, or one with FIPS.
-			if match.New(match.Service{CPEs: []string{x.cpe}, OS: x.os}).Repaired(s.now()) {
-				x.repair.Package = "openssh"
-				x.repair.Distribution, _, _ = strings.Cut(says, "-")
-			}
-			out = append(out, x.repair)
-			continue
-		}
-		if x.repair.GetUnrepaired() == x.repair.GetVulnerabilities() {
-			out = append(out, x.repair)
-			continue
-		}
-		about := match.Service{CPEs: []string{x.cpe}, OS: x.os, On: match.SystemBy(maker)}
-		if len(x.repair.GetPorts()) == 0 {
-			// It may have changed since the matches were found, and then they'll change as well.
-			if itself, _, ok, err := vulns.ItselfOf(ctx, s.pool, orgID, id); err != nil {
-				return nil, err
-			} else if ok && itself.CPE == x.cpe {
-				about = itself.Service()
-			}
-		}
-		r, err := vulns.RepairOf(ctx, s.pool, about)
-		if err != nil {
-			return nil, err
-		}
-		x.repair.AtLeast, x.repair.Later, x.repair.OldestCounted = r.Version, r.Later, r.Counted
-		out = append(out, x.repair)
-	}
-	// What it runs itself can also have none because nobody looks at it any more. That's no good news, so people hear of it.
+	// It may have changed since the matches were found, and then they'll change as well.
 	itself, _, ok, err := vulns.ItselfOf(ctx, s.pool, orgID, id)
 	if err != nil {
 		return nil, err
 	}
+	about := make([]vulns.Affected, len(list))
+	for i, x := range list {
+		about[i] = vulns.Affected{
+			CPE: x.cpe, OS: x.os, Says: x.said, CVEs: x.cves, Endless: x.endless, OwnSystem: len(x.repair.GetPorts()) == 0, Firmware: firmware, Maker: maker,
+		}
+		if about[i].OwnSystem && ok && itself.CPE == x.cpe {
+			about[i].Itself = &itself
+		}
+	}
+	remedies, err := s.repairsKnown.Remedies(ctx, s.pool, s.now(), about)
+	if err != nil {
+		return nil, err
+	}
+	var out []*apiv1.VulnerabilityRepair
+	for i, x := range list {
+		r := remedies[i]
+		x.repair.AtLeast, x.repair.Later, x.repair.OldestCounted, x.repair.Unrepaired = r.Version, r.Later, r.Counted, uint32(len(r.Stays)) //nolint:gosec // it's a part of them
+		if x.repair.Firmware = firmwares[r.Firmware]; r.Without == vulns.Unknown {
+			x.repair.Package, x.repair.Distribution = r.Package, r.Distribution
+		}
+		out = append(out, x.repair)
+	}
+	// What it runs itself can also have none because nobody looks at it any more. That's no good news, so people hear of it.
 	if !ok || !match.BranchesEnd(itself.CPE) || slices.ContainsFunc(list, func(x software) bool { return x.cpe == itself.CPE }) {
 		return out, nil
 	}

@@ -33,7 +33,7 @@ export function Vlans({ id: device, vlans, pull }: { id: string; vlans: SwitchVl
               </span>
             )}
             <OffButton vlan={id} pull={pull} label={`What if VLAN ${id} is off?`}>
-              What if it's off?
+              What if VLAN {id} is off?
             </OffButton>
           </li>
         ))}

@@ -213,14 +213,14 @@ function Switch({ map, root, vlan, onTop }: SwitchProps) {
           </h2>
           {root.stale && <p className="flag">{root.lastSeen ? `Hasn't answered for ${forHowLong(root.lastSeen)}` : "Doesn't answer"}</p>}
           <p className="quiet">
-            {root.description && <Untrusted text={`${root.description}, `} />}
-            {!root.polled ? "not read" : <><QueryLink query={root.query}>{counted(root.devices, "device")}</QueryLink>, {sockets.filter((p) => p.used).length} of {counted(sockets.length, "port")} {root.stale ? "were in use then" : "in use"}</>}
+            {!root.polled ? "Not read" : <><QueryLink query={root.query}>{counted(root.devices, "device")}</QueryLink>, {sockets.filter((p) => p.used).length} of {counted(sockets.length, "port")} {root.stale ? "were in use then" : "in use"}</>}
           </p>
           {root.polled && chosen === undefined && !pull.asked && (
             <p>
               <PullButton pull={pull} />
             </p>
           )}
+          <SystemDescription key={root.id} node={root} />
           {missing && <p className="map__missing">{missing}</p>}
           {looking && <p className="quiet" role="status">Looking for what's new or wrong…</p>}
         </header>
@@ -371,6 +371,25 @@ interface PortListProps {
   about(connection: Connection): string;
   chosen?: string;
   onChoose(id: string): void;
+}
+
+/** A switch can report several lines of support and build information. */
+function SystemDescription({ node: { description, model, system } }: { node: MapNode }) {
+  const summary = [model, system].filter(Boolean).join(", ");
+  const multiple = description.includes("\n");
+  const short = multiple ? summary : description || summary;
+  if (!short && !multiple) return null;
+  return (
+    <div className="map__system">
+      {short && <p className="quiet"><Untrusted text={short} /></p>}
+      {multiple && (
+        <details>
+          <summary>System description</summary>
+          <Untrusted text={description} multiline />
+        </details>
+      )}
+    </div>
+  );
 }
 
 /** How sure it is that a cable is there. Without room for cables, it takes words. */

@@ -43,21 +43,17 @@ const about = ({ model, system, description, device }: MapNode): string => [mode
 /** The chosen cable: both of its ends, what it is, and who says so. */
 export function ChosenCable({ beyond, root, front, otherFront, connection, trouble, onTop, pull, vlans, only, close }: CableProps) {
   const { here, there, node, link } = connection;
+  const hardware = about(node);
   return (
-    <section {...useArrival(close)} className="chosen bleed" aria-label={`The cable between ${visible(nameOf(root))} and ${visible(nameOf(node))}`}>
+    <section {...useArrival(close)} className="chosen chosen--cable bleed" aria-label={`The cable between ${visible(nameOf(root))} and ${visible(nameOf(node))}`}>
       <End node={root} end={here} front={front} />
-      <div className="chosen__words">
-        <p>
-          <How connection={connection} bothRead={root.polled && node.polled} />
-        </p>
-        {trouble && (
-          <p>
-            {trouble.names[0] !== nameOf(node) && "Behind it, "}
-            <Untrusted text={namesOf(trouble)} />: <strong>{trouble.why}</strong>
-          </p>
-        )}
+      <div className="chosen__link">
+        <How connection={connection} bothRead={root.polled && node.polled} />
+      </div>
+      <End node={node} end={there} front={otherFront} right>
         <p className="chosen__more">
-          {about(node) ? <Untrusted text={about(node)} /> : kinds[node.kind].one}
+          {node.polled && node.devices > 0 && <strong>{counted(node.devices, "device")}, </strong>}
+          {hardware ? <Untrusted text={hardware} multiline /> : kinds[node.kind].one}
           {/* Anything else is on its own page, if it has one. */}
           {!node.device && node.addresses.length > 0 && (
             <>
@@ -71,33 +67,40 @@ export function ChosenCable({ beyond, root, front, otherFront, connection, troub
             </>
           )}
         </p>
-        {beyond.map(({ node: far, port }) => (
-          <p key={`${far.id} ${port}`}>
-            Leads on to{" "}
-            <button className="word" type="button" onClick={() => onTop(far)}>
-              <Untrusted text={nameOf(far)} />
-            </button>
-            , at <Untrusted text={far.otherSite!.name} />
-            {port && <Untrusted text={`, on its port ${port}`} />}.
-          </p>
-        ))}
-        <p className="chosen__do">
-          {pull && <PullButton pull={pull} />}
+      </End>
+      {trouble && (
+        <p className="chosen__note">
+          {trouble.names[0] !== nameOf(node) && "Behind it, "}
+          <Untrusted text={namesOf(trouble)} />: <strong>{trouble.why}</strong>
+        </p>
+      )}
+      {beyond.map(({ node: far, port }) => (
+        <p className="chosen__note" key={`${far.id} ${port}`}>
+          Leads on to{" "}
+          <button className="word" type="button" onClick={() => onTop(far)}>
+            <Untrusted text={nameOf(far)} />
+          </button>
+          , at <Untrusted text={far.otherSite!.name} />
+          {port && <Untrusted text={`, on its port ${port}`} />}.
+        </p>
+      ))}
+      <div className="chosen__actions">
+        {pull && <PullButton pull={pull} />}
+        {pull && <VlanChoice vlans={vlans} only={only} pull={pull} />}
+        <div className="chosen__do">
           {node.polled && (
             <button className="word" type="button" onClick={() => onTop(node)}>
-              See its cables
+              View cables
             </button>
           )}
           {node.device && (
             <Link className="word" to={`/device/${encodeURIComponent(node.device.id)}${node.polled ? "/network" : ""}`}>
-              {node.polled ? "All of its ports" : "The device"}
+              {node.polled ? "View ports" : "View device"}
             </Link>
           )}
           {pull?.vlan === undefined && <CloseIt close={close} />}
-        </p>
-        {pull && <VlanChoice vlans={vlans} only={only} pull={pull} />}
+        </div>
       </div>
-      <End node={node} end={there} front={otherFront} right />
     </section>
   );
 }
@@ -109,16 +112,17 @@ const CloseIt = ({ close }: { close(): void }) => (
   </button>
 );
 
-function End({ node, end, front, right = false }: { node: MapNode; end: LinkEnd; front?: Front; right?: boolean }) {
+function End({ node, end, front, right = false, children }: { node: MapNode; end: LinkEnd; front?: Front; right?: boolean; children?: ReactNode }) {
   const query = endQuery(end, node);
   return (
     <div className={right ? "chosen__end chosen__end--right" : "chosen__end"}>
       {front && <Face front={front} chosen={end.members[0] ?? end.port} />}
-      <p>
+      <div className="chosen__identity">
         <strong className="loud">
-          <Untrusted text={nameOf(node)} />
+          <Untrusted text={nameOf(node)} name />
         </strong>
         <span>
+          {end.port && "Port "}
           {end.port ? (
             <QueryLink query={query} label={`${visible(end.port)} of ${visible(nameOf(node))}`}>
               <Untrusted text={end.port} />
@@ -128,7 +132,8 @@ function End({ node, end, front, right = false }: { node: MapNode; end: LinkEnd;
           )}
           {end.members.length > 0 && <Untrusted text={` (${new Intl.ListFormat("en").format(end.members)})`} />}
         </span>
-      </p>
+        {children}
+      </div>
     </div>
   );
 }
@@ -137,30 +142,25 @@ function End({ node, end, front, right = false }: { node: MapNode; end: LinkEnd;
 export function How({ connection: { link, node }, bothRead }: { connection: Connection; bothRead: boolean }) {
   const heard = new Intl.ListFormat("en").format(link.sources.filter((s) => s !== "forwarding").map((s) => s.toUpperCase()));
   const speeds = link.a.bitsPerSecond || link.b.bitsPerSecond;
-  const about: ReactNode[] = [
-    link.cables > 1 && `${link.cables} cables that work as one`,
-    speeds > 0 && `${speed(speeds)}${link.cables > 1 ? " each" : ""}`,
-    node.polled && node.devices > 0 && `${counted(node.devices, "device")} ${node.devices === 1 ? "is" : "are"} on the other end`,
-  ].filter(Boolean);
   return (
     <>
-      {about.map((part, i) => (
-        <span key={i}>{part}. </span>
-      ))}
-      {!link.current ? (
-        <>
-          It isn't there any more{link.lastSeen && <>. It was last seen <Ago date={link.lastSeen} /></>}.
-        </>
-      ) : workedOut(link) ? (
-        "Worked out from where addresses are seen."
-      ) : link.bothEnds ? (
-        `Both ends say so over ${heard}.`
-      ) : (
-        `Only one end says so over ${heard}${bothRead ? ", though both are read" : ""}.`
-      )}
+      {link.cables > 1 && <span>{link.cables} cables working as one</span>}
+      {speeds > 0 && <strong className="chosen__speed">{speed(speeds)}{link.cables > 1 && " each"}</strong>}
+      <span>
+        {!link.current ? (
+          <>
+            It isn't there any more{link.lastSeen && <>. It was last seen <Ago date={link.lastSeen} /></>}.
+          </>
+        ) : workedOut(link) ? (
+          "Worked out from where addresses are seen."
+        ) : link.bothEnds ? (
+          `${heard} at both ends`
+        ) : (
+          `${heard} at one end${bothRead ? ", though both are read" : ""}`
+        )}
+      </span>
       {link.current && link.stpState === "blocked" && (
-        <>
-          {" "}
+        <span>
           Blocked by spanning tree: a second way to <Untrusted text={nameOf(node)} />.
           {link.stpReadAt && (
             <>
@@ -168,7 +168,7 @@ export function How({ connection: { link, node }, bothRead }: { connection: Conn
               That was read <Ago date={link.stpReadAt} />.
             </>
           )}
-        </>
+        </span>
       )}
       {link.current && link.stpState === "unknown" && " Spanning tree state isn't known here."}
     </>
@@ -212,7 +212,7 @@ export function ChosenPort({ root, front, port, details, trouble, pull, vlans, o
   const count = details?.attachedCount ?? known?.devices ?? 0;
   const query = endQuery({ node: root.id, port, members: [], bitsPerSecond: 0 }, root);
   return (
-    <section {...useArrival(close)} className="chosen bleed" aria-label={`Port ${visible(port)} of ${visible(nameOf(root))}`}>
+    <section {...useArrival(close)} className="chosen chosen--port bleed" aria-label={`Port ${visible(port)} of ${visible(nameOf(root))}`}>
       <End node={root} end={{ node: root.id, port, members: [], bitsPerSecond: 0 }} front={front} />
       <div className="chosen__words">
         <p>

@@ -191,7 +191,7 @@ export function Neighbors({ neighbors }: { neighbors: Neighbor[] }) {
             , from its port <Untrusted text={n.port} />
           </Extra>
           <Extra when={n.description}>
-            . It says that it's: <Untrusted text={n.description} />
+            . It says that it's: <Untrusted text={n.description} multiline />
           </Extra>
           <Extra when={toldOf(n)}>
             . {n.known && !n.med?.itsOwn ? "Something at this port, such as a dock," : "It"} told the switch: <Untrusted text={toldOf(n)} />

@@ -98,7 +98,7 @@ export function createSampleApi(now = Date.now(), empty = false, full = false, e
     },
     ...sampleMany(devices, (query) => run(query).found.map(({ device }) => device.id), () => new Date()),
     ...sampleScans(find, now),
-    ...sampleVulnerabilities(find, now, empty),
+    ...sampleVulnerabilities(find, now, empty, devices),
     async report({ query, filters: by, size }) {
       const result = run(query);
       const source = {

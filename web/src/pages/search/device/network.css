@@ -259,13 +259,14 @@
 /* Down one column, then the next. */
 .its-vlans ul {
   width: 100%;
-  columns: 24rem;
+  columns: 34rem;
   column-gap: var(--space-8);
 }
 
 .its-vlans li {
   display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr) auto 7rem;
+  grid-template-columns: 3rem minmax(0, 1fr) auto 11rem;
+  align-items: start;
   gap: 0 var(--space-3);
   padding: var(--space-1) 0;
   border-bottom: var(--line);
@@ -292,11 +293,17 @@
   display: grid;
   justify-items: end;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 43.75rem) {
   .its-vlans li {
-    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+
+  .its-vlans__addresses {
+    grid-column: 2;
+    justify-items: start;
   }
 
   .its-vlans li .word {

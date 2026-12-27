@@ -40,7 +40,37 @@ const enough = 10
 // RepairOf finds the version that repairs everything which is likely for some software. It has one CPE name, as in a Match.
 // Whatever else is known about it, such as the machine, counts as it does for the matches. records are all that there are about
 // the product, not only those that it has: a version that repairs these can have others.
-func RepairOf(software Service, records []Record) Repair {
+func RepairOf(software Service, records []Record) Repair { return Read(records).RepairOf(software) }
+
+// Records are those about a product, read once for all of its versions. Several can use them at the same time.
+type Records struct {
+	list []Record
+	// last is where the text of each says that it ends, as through finds it.
+	last [][]string
+	read reader
+}
+
+// Read reads the names and the texts in some records.
+func Read(records []Record) *Records {
+	rs := &Records{list: records, last: make([][]string, len(records)), read: reader{}}
+	for i, r := range records {
+		rs.last[i] = through.FindStringSubmatch(r.Description)
+		for _, c := range slices.Concat(r.NVD, r.Vendor) {
+			for _, n := range c.Nodes {
+				for _, criterion := range n.Criteria {
+					if _, ok := rs.read[criterion.Criteria]; !ok {
+						name, err := cpe.Parse(criterion.Criteria)
+						rs.read[criterion.Criteria] = readName{name, err}
+					}
+				}
+			}
+		}
+	}
+	return rs
+}
+
+// RepairOf is the function of the same name.
+func (rs *Records) RepairOf(software Service) Repair {
 	if len(software.CPEs) != 1 {
 		return Repair{}
 	}
@@ -66,7 +96,7 @@ func RepairOf(software Service, records []Record) Repair {
 	}
 	var about []weighed
 	itself := New(software)
-	for _, r := range records {
+	for i, r := range rs.list {
 		if on := onlyOn[r.CVE]; on != nil {
 			if here, _ := itself.isOn(on); !here {
 				continue // no version ends it, because it's about another system
@@ -75,7 +105,6 @@ func RepairOf(software Service, records []Record) Repair {
 		var said []Notice
 		said, r.NVD = settle(r.CVE, r.NVD)
 		w := weighed{Record: r}
-		says := through.FindStringSubmatch(r.Description)
 		found := false
 		nvd, ends := r.NVD, endsOf(said, p)
 		if ofQNAP(p) {
@@ -85,7 +114,7 @@ func RepairOf(software Service, records []Record) Repair {
 				ends = append(ends, Criterion{EndExcluding: version})
 			}
 		}
-		for _, c := range slices.Concat(About(name, nvd), About(name, r.Vendor), ends) {
+		for _, c := range slices.Concat(rs.read.about(have, nvd), rs.read.about(have, r.Vendor), ends) {
 			found = true
 			t := target{version: revisionOf(p, c.EndExcluding)}
 			if p == cpe.ESXi {
@@ -113,9 +142,11 @@ func RepairOf(software Service, records []Record) Repair {
 			t.order = cpe.ParseVersion(p, t.version)
 			if p.Canonical() == dsm.product {
 				t.order = cpe.ParseVersion(p, dsmPlaced(t.version))
-			} else if says != nil && c.EndIncluding != "" && p.Branch(says[1]) != "" && p.Branch(says[1]) == p.Branch(t.version) {
-				if to := cpe.ParseVersion(p, says[1]); to.Compare(t.order) > 0 {
-					w.vague, w.from, w.to = true, t.order, to
+			} else if c.EndIncluding != "" {
+				if says := rs.last[i]; says != nil && p.Branch(says[1]) != "" && p.Branch(says[1]) == p.Branch(t.version) {
+					if to := cpe.ParseVersion(p, says[1]); to.Compare(t.order) > 0 {
+						w.vague, w.from, w.to = true, t.order, to
+					}
 				}
 			}
 			if t.order.Compare(w.last) > 0 {
@@ -145,7 +176,7 @@ func RepairOf(software Service, records []Record) Repair {
 		}
 		return -1
 	})
-	out := Repair{Counted: cmp.Or(counted(have, records), stillRepaired(have, records))}
+	out := Repair{Counted: cmp.Or(rs.counted(have), rs.stillRepaired(have))}
 	for i, t := range targets {
 		if i > 0 && t.order.Compare(targets[i-1].order) == 0 && t.later == targets[i-1].later {
 			continue
@@ -165,6 +196,7 @@ func RepairOf(software Service, records []Record) Repair {
 		one := software
 		one.CPEs = []string{with.String()}
 		s := New(one)
+		s.read = rs.read
 		at := slices.IndexFunc(about, func(r weighed) bool {
 			return s.named(r.Record) || r.vague && with.Full().Compare(r.from) > 0 && with.Full().Compare(r.to) <= 0
 		})
@@ -244,18 +276,18 @@ func (s Software) named(r Record) bool {
 // counted returns the version at which the newest records about the branch of this one all begin, if this one is
 // older. If they began at different ones, that would just be when each mistake was made. Microsoft only looks at SQL
 // Server from the last service pack on, for example, and whoever doesn't have that would look healthier than the others.
-func counted(have cpe.Name, records []Record) string {
+func (rs *Records) counted(have cpe.Name) string {
 	p := have.Key()
 	branch := p.Branch(have.Version)
 	if branch == "" {
 		return ""
 	}
-	recent := slices.Clone(records)
+	recent := slices.Clone(rs.list)
 	slices.SortStableFunc(recent, func(a, b Record) int { return b.Published.Compare(a.Published) })
 	all, now, n := "", have.Full(), 0
 	for _, r := range recent {
 		first, mine := "", false
-		for _, c := range slices.Concat(About(have.String(), r.NVD), About(have.String(), r.Vendor)) {
+		for _, c := range slices.Concat(rs.read.about(have, r.NVD), rs.read.about(have, r.Vendor)) {
 			if p.Branch(c.EndIncluding+c.EndExcluding) != branch {
 				continue
 			}

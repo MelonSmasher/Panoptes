@@ -41,6 +41,23 @@ describe("the list", () => {
     expect(screen.getAllByText(/^SNMPv2c isn't encrypted, so whoever can listen in/)).toHaveLength(1);
   });
 
+  test("descriptions in suggestions and test results keep line breaks and expose direction overrides", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleSettings();
+    const description = "Northgate\r\nNX-24\nVersion 7.4\u202e";
+    const { open, dismissed } = await sample.suggestions();
+    renderSettings("/settings/switches", {
+      api: {
+        suggestions: async () => ({ open: open.map((one) => ({ ...one, description })), dismissed }),
+        testSwitch: async (id) => ({ ...(await sample.testSwitch(id)), description }),
+      },
+    });
+    const shown = "Northgate\nNX-24\nVersion 7.4\\u202e";
+    expect((await row("sw-lab")).textContent).toContain(shown);
+    await user.click(await screen.findByRole("button", { name: "Test sw-office" }));
+    expect((await screen.findByText("It can be read.")).closest("p")!.textContent).toContain(shown);
+  });
+
   test("where LLDP is off, it says that EDP is too", async () => {
     const [office] = await createSampleSettings().switches();
     const collectors = office!.collectors.map((c) => (c.method === "snmp_lldp" || c.method === "snmp_cdp" ? { ...c, state: "disabled" as const } : c));
@@ -864,9 +881,9 @@ test("other hardware may be at the address of a switch, and its entry says when 
   decides.setHours(0, 20, 0, 0);
   const now = list.map((s) => (s.id === "switch_office" ? { ...s, decides } : s.id === "switch_west" ? { ...s, decides: new Date(Date.now() - 60_000) } : s));
   renderSettings("/settings/switches", { api: { ...sample, switches: async () => now } });
-  const says = "Other hardware may be at its address. Panoptes decides at ";
-  expect(within(await row("sw-office")).getByText((_, e) => e?.tagName === "P" && /^Other hardware may be at its address\. Panoptes decides at 12:20\sAM\.$/.test(e.textContent ?? ""))).toBeTruthy();
-  expect((await row("sw-west")).textContent).toContain(`${says}the next reading.`);
+  const says = "Other hardware may be at its address. Panoptes decides at the next reading";
+  expect(within(await row("sw-office")).getByText((_, e) => e?.tagName === "P" && /^Other hardware may be at its address\. Panoptes decides at the next reading after 12:20\sAM\.$/.test(e.textContent ?? ""))).toBeTruthy();
+  expect((await row("sw-west")).textContent).toContain(`${says}.`);
   expect((await row("sw-warehouse")).textContent).not.toContain(says);
 });
 

@@ -84,7 +84,7 @@ func BranchesEnd(name string) bool {
 // up by one each day in every branch, so they say which repair came later, whenever its record was published. A branch has ended if enough
 // records have a later repair than its last one, and only in newer branches: at the end of 2026, that's 86 or more for each that has, and
 // none for the others.
-func stillRepaired(have cpe.Name, records []Record) string {
+func (rs *Records) stillRepaired(have cpe.Name) string {
 	p := have.Key().Canonical()
 	mine := p.Branch(have.Version)
 	if !ofQNAP(p) || mine == "" {
@@ -96,9 +96,9 @@ func stillRepaired(have cpe.Name, records []Record) string {
 	}
 	var all []repair
 	last := map[string]int{mine: 0} // the last build that repaired something in a branch
-	for _, r := range records {
+	for _, r := range rs.list {
 		one := repair{}
-		for _, c := range About(have.String(), r.Vendor) {
+		for _, c := range rs.read.about(have, r.Vendor) {
 			_, number, _ := p.QNAPBuild(c.EndExcluding)
 			build, err := strconv.Atoi(number)
 			if err != nil {

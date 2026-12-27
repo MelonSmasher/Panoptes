@@ -7,8 +7,12 @@ import { Events } from "./events/Events";
 import { Refused } from "./refused/Refused";
 import { Rules } from "./rules/Rules";
 import { Sent } from "./sent/Sent";
+import { Updates } from "./updates/Updates";
 
-const forEveryone: AreaPart[] = [{ path: "events", name: "Events", page: <Events /> }];
+const forEveryone: AreaPart[] = [
+  { path: "events", name: "Events", page: <Events /> },
+  { path: "updates", name: "Updates", page: <Updates /> },
+];
 
 const forAdmins: AreaPart[] = [
   { path: "refused", name: "Refused sign-ins", page: <Refused /> },

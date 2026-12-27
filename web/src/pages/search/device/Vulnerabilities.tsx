@@ -10,14 +10,14 @@ import { usePanels, type Action } from "../../../parts/Panels";
 import { Part } from "../../../parts/Section";
 import { FactList } from "../../../parts/Table";
 import { counted, list } from "../../../parts/words";
-import { ErrorNotice, Notice } from "../../../shell/Notice";
+import { ErrorNotice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
 import { useSearchApi } from "../data/context";
 import { vulnerabilitiesQuery, vulnerabilityDataQuery } from "../data/queries";
 import type { NewSuppression, Suppression, SuppressionReason, Vulnerability, VulnerableService } from "../data/vulnerabilities";
 import { Ago, At } from "../parts/Ago";
 import { Pivot } from "../parts/Pivot";
-import { hasData, Sources } from "../parts/Sources";
+import { hasData, NothingToCompare, Sources } from "../parts/Sources";
 import { bySoftware, caveatsOfAll, titleOf, type Software } from "./bySoftware";
 import { NotKnownYet } from "./NotKnownYet";
 import { LineWithout, VulnerabilityTable } from "./VulnerabilityTable";
@@ -44,7 +44,7 @@ export function Vulnerabilities({ id, differing = false }: { id: string; differi
   async function change(call: Promise<void>, message: string) {
     await call;
     await queries.invalidateQueries({ queryKey: ["vulnerabilities", id] }); // also what nobody can tell
-    for (const key of ["search", "count", "document"]) void queries.invalidateQueries({ queryKey: [key] });
+    for (const key of ["search", "count", "document", "updates"]) void queries.invalidateQueries({ queryKey: [key] });
     setDone(message);
     // The entry has moved to another list, and the button that had the focus with it.
     setTimeout(() => {
@@ -58,13 +58,7 @@ export function Vulnerabilities({ id, differing = false }: { id: string; differi
     return <p role="status">Loading the vulnerabilities…</p>;
   }
   if (!hasData(about.data)) {
-    return (
-      <Notice title="There's nothing to compare it with yet">
-        <p>
-          <code>setup.sh --vulnerabilities</code> fetches the known vulnerabilities from the internet.
-        </p>
-      </Notice>
-    );
+    return <NothingToCompare />;
   }
   const { likely, possible, hidden } = sort(data.found);
   const updates = data.updates ?? [];

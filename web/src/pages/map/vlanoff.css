@@ -69,6 +69,9 @@
 
 .vlanoff__ask .word {
   font: inherit;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-decoration-thickness: 1px;
 }
 
@@ -111,8 +114,8 @@
   }
 
   .vlanoff__parts .word,
-  .vlanoff__ask .word {
-    min-height: 2.75rem;
+  .vlanoff__button {
+    min-height: var(--control-height);
   }
 
   .vlanoff__find {

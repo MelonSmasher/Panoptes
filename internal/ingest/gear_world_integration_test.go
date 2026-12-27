@@ -561,8 +561,8 @@ func (g *realGear) press(ctx context.Context, a gearworld.PressNetwork) error {
 // routed is the network that eye-2 gets to through a router. Nobody sees MAC addresses there.
 var routed = netip.MustParsePrefix("203.0.113.0/24")
 
-// beyond has eye-2 sweep that network, four times in the hour before. What answers there is what's marked: the rest of the made-up
-// network doesn't say more of it.
+// beyond records every ten-minute sweep of the preceding hour. Without a MAC address, two missed
+// sweeps between hours break the claim even when the same device answered all along.
 func (g *realGear) beyond() {
 	var there []netip.Addr
 	for s := range g.marked {
@@ -590,8 +590,7 @@ func (g *realGear) beyond() {
 		delete(g.configs, "eye-2")
 	}
 	target := &envelopev1.Target{Target: &envelopev1.Target_Range{Range: &envelopev1.RangeTarget{RangeId: g.ranges["routed"], AddressSpaceId: "home", Prefix: protoPrefix(routed)}}}
-	for n := range 4 {
-		at := g.now.Add(time.Duration(n-4) * 10 * time.Minute)
+	for at := g.now.Add(-time.Hour); at.Before(g.now); at = at.Add(10 * time.Minute) {
 		g.send("a sweep beyond the router", g.run("eye-2", at, envelopev1.Method_METHOD_IP_SWEEP, target, func(c *envelopev1.SnapshotChunk) {
 			c.Header.IpSweepRun = &envelopev1.IpSweepRun{TcpPorts: []uint32{22}, PathCheck: &envelopev1.PathCheck{AnchorIp: anchor.AsSlice(), AnsweredAtStart: true, AnsweredAtEnd: true}}
 			rows := &envelopev1.IpSweepRows{}
@@ -1237,7 +1236,7 @@ var quickStories = map[string]bool{
 // wait for that, and those where something new turns up while nobody sees MAC addresses: nothing here says then that it looks like gear.
 func TestIntegrationGearWorldStories(t *testing.T) {
 	t.Parallel()
-	stories := slices.Concat(gearworld.Stories, gearworld.More)
+	stories := append(slices.Concat(gearworld.Stories, gearworld.More), gearworld.RoutedSplitForReview)
 	for _, name := range []string{
 		"a stolen session widens a range, adds one, or gives it to another eye",
 		"it adds a switch at its own address, or at port 10161",
@@ -1280,6 +1279,7 @@ func TestIntegrationGearWorldStories(t *testing.T) {
 		"somebody copies a running switch and takes its address as well",
 		"a stack has a new master and so a new MAC address, its eye is off, and a copy turns up",
 		"a stack splits behind a router, and the larger part is found by the daily message",
+		gearworld.RoutedSplitForReview.Name,
 		"a member leaves its stack while somebody claims the stack's address",
 		"a switch moves, and only its MAC address says that it's gear",
 		"somebody shows the MAC address of a running switch at another address",

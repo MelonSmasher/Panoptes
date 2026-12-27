@@ -592,27 +592,7 @@ var Stories = []Story{
 		s.Hours(7 * 24)
 		s.want(ap, Retired)
 	}},
-	{"a stack splits behind a router, and the larger part is found by the daily message", func(s *Scene) {
-		stack := s.gear("stack", "203.0.113.1")
-		stack.made.Serials = []string{"A", "B", "C"}
-		s.pressed().Hours(3)
-		was, ports := s.of(stack).ID, stack.made.Ports
-		small := s.gear("small", "203.0.113.1")
-		small.made.Serials, small.made.Ports = []string{"C"}, ports[5:]
-		stack.marked = false // so nobody hears of it before the message goes out
-		stack.made.Serials, stack.made.Ports = []string{"A", "B"}, ports[:5]
-		s.move(stack, at(home, "203.0.113.2"))
-		s.Hours(12)
-		if g := s.of(stack); g.ID != was || len(g.History) > 0 && s.answers[g.History[len(g.History)-1]] == small {
-			s.t.Error("a part has the history before the other one was looked for")
-		}
-		stack.marked = true
-		s.Hours(60)
-		if g := s.want(stack, Read); g.ID != was {
-			s.t.Errorf("the larger part is %s, and the stack was %s", g.ID, was)
-		}
-		s.different(stack, small)
-	}},
+	{"a stack splits behind a router, and the larger part is found by the daily message", splitBehindRouter(true)},
 	{"a stack changes its master while somebody claims its address", func(s *Scene) {
 		stack := s.gear("stack", "192.0.2.1")
 		s.pressed().Hours(3)
@@ -1964,6 +1944,49 @@ func (x Story) Play(t testing.TB, sys System) {
 		}
 	}()
 	x.is(s)
+}
+
+// RoutedSplitForReview needs the real server. The reference doesn't pin the engine behind
+// a router, so it gets a signed reading of C even when the master moves away.
+var RoutedSplitForReview = Story{"a stack splits behind a router, and the master moves with the larger part", splitBehindRouter(false)}
+
+func splitBehindRouter(masterStays bool) func(*Scene) {
+	return func(s *Scene) {
+		stack := s.gear("stack", "203.0.113.1")
+		stack.made.Serials = []string{"A", "B", "C"}
+		s.pressed().Hours(3)
+		was, ports := s.of(stack), stack.made.Ports
+		small := s.gear("small", "203.0.113.1")
+		if masterStays {
+			// Only the engine identifies the old master behind a router. If it stays with C,
+			// both parts can report which chassis they have.
+			small.engine, small.started = stack.engine, stack.started
+			stack.engine, stack.started = "engine-of-the-new-master", s.Now
+		}
+		small.made.Serials, small.made.Ports = []string{"C"}, ports[5:]
+		stack.marked = false // so nobody hears of it before the message goes out
+		stack.made.Serials, stack.made.Ports = []string{"A", "B"}, ports[:5]
+		s.move(stack, at(home, "203.0.113.2"))
+		s.Hours(12)
+		if g := s.of(stack); g.ID != was.ID || len(g.History) > 0 && s.answers[g.History[len(g.History)-1]] == small {
+			s.t.Error("a part has the history before the other one was looked for")
+		}
+		stack.marked = true
+		s.Hours(60)
+		if !masterStays {
+			// A different engine at the old address is no proof that the stack has moved.
+			g := s.of(stack)
+			if g.ID != was.ID || g.At != was.At || !slices.Equal(g.History, was.History) || !slices.Contains(g.Questions, stack.at[0]) {
+				s.t.Errorf("expected the original history at %v and a question about %v, got %v", was.At, stack.at[0], g)
+			}
+			s.counted(stack, 1)
+			return
+		}
+		if g := s.want(stack, Read); g.ID != was.ID {
+			s.t.Errorf("the larger part is %s, and the stack was %s", g.ID, was.ID)
+		}
+		s.different(stack, small)
+	}
 }
 
 // printerComes has an access point break. Hours later, a printer that nobody has ever seen gets its address, has it alone for a day, and

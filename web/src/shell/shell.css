@@ -272,6 +272,15 @@
   }
 }
 
+/* Fit the sample label and the full menu button on the same line. */
+@media (max-width: 22rem) {
+  .header:has(.header__sample) .header__home {
+    gap: var(--space-2);
+    padding-right: var(--space-2);
+    font-size: var(--size-label);
+  }
+}
+
 .ocellus,
 .eye {
   flex: none;

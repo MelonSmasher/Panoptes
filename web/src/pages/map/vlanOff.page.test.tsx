@@ -40,7 +40,9 @@ const says = (region: HTMLElement) => region.querySelector(".pulled__says")!.tex
 test("a VLAN is asked about with one press, its answer has an address, and closing it leads back to where that was", async () => {
   const user = userEvent.setup();
   const { location, asked } = show("/ports/vlans?site=site_office", states.server);
-  await user.click(await screen.findByRole("button", { name: "What if VLAN 10 is off?" }));
+  const ask = await screen.findByRole("button", { name: "What if VLAN 10 is off?" });
+  expect(ask.textContent).toBe("What if VLAN 10 is off?");
+  await user.click(ask);
   const region = await answer("If VLAN 10 were off");
   await waitFor(() => expect(says(region)).toBe("dc-01, dhcp-1 and 35 other devices would be cut off, and 12 would lose VLAN 20"));
   expect(location()).toBe("/ports/vlans?site=site_office&off=10");
@@ -122,6 +124,7 @@ test("on the map, a cable's VLANs are words to press, and the cable goes with th
   const choice = await within(strip).findByRole("group", { name: "What if one VLAN is off here?" });
   const [first] = within(choice).getAllByRole("button");
   const name = first!.getAttribute("aria-label")!;
+  expect(name).toContain(first!.textContent);
   await user.click(first!);
   const vlan = Number(/\d+/.exec(name)![0]);
   const region = await answer(`If VLAN ${vlan} were off on the cable to sw-warehouse`);

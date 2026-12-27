@@ -43,3 +43,32 @@
 .samelogin > .panel {
   justify-self: stretch;
 }
+
+/* On wide settings pages only the readings extend under the row actions. */
+@media (width > 80rem) {
+  .entry__facts:has(> .switch-readings) {
+    grid-area: 1 / 2 / 2 / -1;
+    grid-template-columns: subgrid;
+    column-gap: normal;
+  }
+
+  .entry__facts:has(> .switch-readings) > :not(.switch-readings) {
+    grid-column: 1;
+  }
+
+  .entry__facts > .switch-readings {
+    grid-column: 1 / -1;
+  }
+
+  .entry__facts:has(> .switch-readings) + .entry__actions {
+    grid-area: 1 / 3;
+  }
+}
+
+.entry__facts > .switch-readings[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.entry__facts > .switch-readings time {
+  white-space: nowrap;
+}

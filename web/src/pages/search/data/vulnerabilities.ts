@@ -4,6 +4,10 @@
 import type { Named } from "./types";
 
 export interface VulnerabilityApi {
+  /** What to update in the whole organization, the worst first. */
+  updates(signal?: AbortSignal): Promise<NetworkUpdate[]>;
+  /** The devices that need one of these: the first 20, or up to 1,000. */
+  updateDevices(id: string, all: boolean, signal?: AbortSignal): Promise<UpdateDevices>;
   /** How old the data is, and what goes with it wherever it's shown. */
   vulnerabilityData(signal?: AbortSignal): Promise<VulnerabilityData>;
   /** The device's, the worst first. */
@@ -71,6 +75,54 @@ export interface Update {
   ports: number[];
   /** The oldest version that the maker still looks at, if this one is older. */
   oldestCounted?: string;
+}
+
+/** One thing that somebody updates, on all of the devices where they'd do the same. */
+export interface NetworkUpdate {
+  id: string;
+  kind: "software" | "package" | "system" | "firmware" | "storage";
+  /** The software, the package or the system. Empty for a firmware. */
+  name: string;
+  /** The version that repairs it. Not set if there's none, and for a package and a firmware. */
+  atLeast?: string;
+  later: boolean;
+  /** Whose package it is. */
+  distribution?: string;
+  /** Why there's no version of the package: the distribution hasn't repaired any of it yet, or doesn't repair this release any more. */
+  without?: "not yet" | "no more";
+  /** Whose firmware it is, and of what kind of device, by the filter for types. */
+  maker?: string;
+  type?: string;
+  devices: number;
+  /** How many of them are only probably by that maker. */
+  probably: number;
+  /** How many different ones the version ends. Without a version, nothing is promised, and then they're those that are there. */
+  vulnerabilities: number;
+  critical: number;
+  high: number;
+  exploited: number;
+  /** How many stay open on one of the devices at least. */
+  open: number;
+  openExploited: number;
+  /** When the first of them was seen on one of these devices. */
+  since?: Date;
+  parts: UpdatePart[];
+}
+
+/** Some software that's there now. included says that it comes with the system that the update is for. */
+export interface UpdatePart {
+  product: string;
+  version: string;
+  devices: number;
+  /** The version of the distribution's package that repairs it. */
+  atLeast?: string;
+  included: boolean;
+}
+
+/** Some of the devices that need an update, or all of them. */
+export interface UpdateDevices {
+  total: number;
+  devices: { id: string; name: string; ip: string; lastKnownIp?: string; parts: UpdatePart[] }[];
 }
 
 export interface SoftwareByName {

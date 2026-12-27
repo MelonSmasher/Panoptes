@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -51,18 +52,40 @@ func FirmwareOf(ctx context.Context, q db.Querier, org, device string) (classify
 // known from, in the words of device_facts. If somebody says that it's another system, that counts, and nobody knows the version
 // of that one.
 func ItselfOf(ctx context.Context, q db.Querier, org, device string) (it match.Itself, clue string, ok bool, err error) {
-	var m match.Machine
-	from := map[string]string{} // where each is known from
+	all, err := itselfOf(ctx, q, org, []string{device})
+	have, ok := all[device]
+	return have.Itself, have.clue, ok, err
+}
+
+// ownSystem is what a device runs itself, and where that's known from.
+type ownSystem struct {
+	match.Itself
+	clue string
+}
+
+// itselfOf is ItselfOf for many devices. Those of which it isn't known aren't in there.
+func itselfOf(ctx context.Context, q db.Querier, org string, devices []string) (map[string]ownSystem, error) {
+	type machine struct {
+		match.Machine
+		from map[string]string // where each is known from
+	}
+	all := map[string]*machine{}
 	rows, _ := q.Query(ctx, `
-		SELECT f.fact, f.value, f.several, f.version, f.clue, f.probably FROM device_facts f JOIN device_facts_now n USING (org_id, device_id, fact)
-		WHERE f.org_id = $1 AND f.device_id = $2 AND f.fact IN ('maker', 'model', 'firmware', 'os') AND (f.value <> '' OR f.fact = 'model') AND n.value = f.value`, org, device)
-	var fact, value, version, by string
+		SELECT f.device_id, f.fact, f.value, f.several, f.version, f.clue, f.probably, coalesce(t.type, '')
+		FROM device_facts f JOIN device_facts_now n USING (org_id, device_id, fact) LEFT JOIN device_types_now t USING (org_id, device_id)
+		WHERE f.org_id = $1 AND f.device_id = ANY ($2) AND f.fact IN ('maker', 'model', 'firmware', 'os') AND (f.value <> '' OR f.fact = 'model') AND n.value = f.value`, org, devices)
+	var device, fact, value, version, by, typ string
 	var several []string // the models of a stack
 	var probably bool
-	if _, err := pgx.ForEachRow(rows, []any{&fact, &value, &several, &version, &by, &probably}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&device, &fact, &value, &several, &version, &by, &probably, &typ}, func() error {
+		m := all[device]
+		if m == nil {
+			m = &machine{Machine: match.Machine{Type: typ}, from: map[string]string{}}
+			all[device] = m
+		}
 		switch {
 		case fact == classify.Model:
-			m.Model, m.Units, m.ModelIsSure = value, several, !probably // a stack of several models has no value
+			m.Model, m.Units, m.ModelIsSure = value, slices.Clone(several), !probably // a stack of several models has no value
 		case probably:
 		case fact == classify.OS:
 			m.System, m.Version = value, version
@@ -71,19 +94,21 @@ func ItselfOf(ctx context.Context, q db.Querier, org, device string) (it match.I
 		case fact == classify.Firmware:
 			m.Firmware = value
 		}
-		from[fact] = by
+		m.from[fact] = by
 		return nil
 	}); err != nil {
-		return match.Itself{}, "", false, fmt.Errorf("reading what the device is: %w", err)
+		return nil, fmt.Errorf("vulns: reading what a device is: %w", err)
 	}
-	if m.Type, err = typeOf(ctx, q, org, device); err != nil {
-		return match.Itself{}, "", false, err
+	out := map[string]ownSystem{}
+	for id, m := range all {
+		it, ok := match.Runs(m.Machine)
+		if !ok {
+			continue
+		}
+		out[id] = ownSystem{it, m.from[classify.OS]}
+		if it.ByFirmware {
+			out[id] = ownSystem{it, m.from[classify.Firmware]}
+		}
 	}
-	if it, ok = match.Runs(m); !ok {
-		return match.Itself{}, "", false, nil
-	}
-	if it.ByFirmware {
-		return it, from[classify.Firmware], true, nil
-	}
-	return it, from[classify.OS], true, nil
+	return out, nil
 }

@@ -2,7 +2,7 @@
 
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Hit, Service } from "../types";
-import type { DeviceVulnerabilities, Severity, SoftwareByName, Suppression, Update, Vulnerability, VulnerabilityApi, VulnerabilityByName } from "../vulnerabilities";
+import type { DeviceVulnerabilities, NetworkUpdate, Severity, SoftwareByName, Suppression, Update, UpdateDevices, Vulnerability, VulnerabilityApi, VulnerabilityByName } from "../vulnerabilities";
 import type { SampleDevice } from "./devices";
 
 export interface Known {
@@ -181,10 +181,52 @@ function updatesOf(found: Vulnerability[], type: string): Update[] {
     .sort((a, b) => b.exploited - a.exploited || b.critical - a.critical || b.vulnerabilities - a.vulnerabilities);
 }
 
-export function sampleVulnerabilities(find: (id: string) => SampleDevice, now: number, empty: boolean): VulnerabilityApi {
+type Gathered = NetworkUpdate & { on: UpdateDevices["devices"]; found: Set<Vulnerability> };
+
+/** What the server makes of them for the whole organization: one for each thing that somebody does, with the devices that need it. */
+async function networkUpdates(devices: SampleDevice[], of: (id: string) => Promise<DeviceVulnerabilities>, now: number): Promise<{ update: NetworkUpdate; on: UpdateDevices["devices"] }[]> {
+  const all = new Map<string, Gathered>();
+  for (const device of devices.filter((d) => d.lastSeen.getTime() > now - 30 * day)) {
+    const { found, updates = [] } = await of(device.id);
+    for (const u of updates.filter((u) => u.vulnerabilities > 0)) {
+      const kind = u.ports.length === 0 ? "system" : u.firmware === "yes" ? "firmware" : "software";
+      const maker = device.facts.maker && !device.facts.maker.probably ? device.facts.maker.value : undefined;
+      const about: Partial<NetworkUpdate> = kind === "firmware" ? { name: "", maker, type: device.kind.type } : { name: u.product, atLeast: u.atLeast };
+      const id = JSON.stringify([kind, about, u.exploited > 0]);
+      const one: Gathered = all.get(id) ?? {
+        id, kind, name: "", later: false, devices: 0, probably: 0, vulnerabilities: 0, critical: 0, high: 0, exploited: 0, open: 0, openExploited: 0, since: new Date(now - 23 * day), parts: [], on: [], found: new Set(), ...about,
+      };
+      all.set(id, one);
+      const part = { product: u.product, version: u.version, devices: 1, included: false };
+      const here = one.on.find((d) => d.id === device.id);
+      if (here) here.parts.push(part);
+      else one.on.push({ id: device.id, name: device.hostnames.find((h) => h.primary)?.name ?? "", ip: device.bindings[0]?.ip ?? "", parts: [part] });
+      for (const v of found) if (v.matches.some((m) => m.likely && !m.suppressedBy && m.product === u.product && m.version === u.version)) one.found.add(v);
+      const same = one.parts.find((p) => p.product === u.product && p.version === u.version);
+      if (same) same.devices++;
+      else one.parts.push({ ...part });
+    }
+  }
+  return [...all.values()]
+    .map(({ on, found, ...one }) => {
+      const has = [...found];
+      const count = (severity: Severity) => has.filter((v) => v.severity === severity).length;
+      const update = { ...one, devices: on.length, vulnerabilities: has.length, critical: count("critical"), high: count("high"), exploited: has.filter((v) => v.exploited).length };
+      return { update, on: on.sort((a, b) => a.name.localeCompare(b.name)) };
+    })
+    .sort(({ update: a }, { update: b }) => Number(b.exploited > 0) - Number(a.exploited > 0) || b.critical - a.critical || b.devices - a.devices);
+}
+
+export function sampleVulnerabilities(find: (id: string) => SampleDevice, now: number, empty: boolean, devices: SampleDevice[] = []): VulnerabilityApi {
   const suppressions = new Map<string, Suppression[]>();
   let last = 0;
-  return {
+  const api: VulnerabilityApi = {
+    updates: async () => (await networkUpdates(devices, api.vulnerabilities, now)).map(({ update }) => update),
+    async updateDevices(id, all) {
+      const on = (await networkUpdates(devices, api.vulnerabilities, now)).find(({ update }) => update.id === id)?.on;
+      if (!on) throw new ConnectError("no device needs that any more", Code.NotFound);
+      return { total: on.length, devices: on.slice(0, all ? 1000 : 20) };
+    },
     async vulnerabilityData() {
       return {
         sources: ["nvd", "kev", "epss"].map((name) => ({ name, asOf: empty ? undefined : new Date(now - 90 * 60_000) })),
@@ -253,4 +295,5 @@ export function sampleVulnerabilities(find: (id: string) => SampleDevice, now: n
       for (const [device, chosen] of suppressions) suppressions.set(device, chosen.filter((x) => x.id !== id));
     },
   };
+  return api;
 }

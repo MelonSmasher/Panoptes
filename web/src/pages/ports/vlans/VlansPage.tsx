@@ -264,7 +264,7 @@ function Line({ vlan, site, networks, largest, pull }: { vlan: Vlan; site: strin
       <td className="vlans__switches">{switches > 0 ? counted(switches, "switch", "switches") : <span className="quiet">None tells of it</span>}</td>
       <td className="vlans__off">
         <OffButton vlan={id} pull={pull} label={`What if VLAN ${id} is off?`}>
-          What if it's off?
+          What if VLAN {id} is off?
         </OffButton>
       </td>
     </tr>

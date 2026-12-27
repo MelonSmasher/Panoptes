@@ -45,17 +45,33 @@ test("starts with the site that has the most to show, and the switch with the mo
   expect(screen.getByRole("list", { name: "What the lines mean" }).textContent).toBe("Only one end says soWorked out from where addresses are seenSeveral cables as oneBlocked by spanning treeNew or wrong, in that port");
 });
 
+test("a switch's system lines stay out of the counts and only hidden controls are flagged", async () => {
+  const description = "Switch OS 17.18.3\r\nTechnical support\nBuilt on Tuesday\u202e";
+  renderMap("/map/site_office", showing((map) => ({ nodes: map.nodes.map((n) => n.name === "sw-office" ? { ...n, description } : n) })));
+  const header = (await screen.findByRole("heading", { name: "sw-office", level: 2 })).closest("header")!;
+  const details = within(header).getByText("System description").closest("details")!;
+  expect(details.open).toBe(false);
+  expect((await within(header).findByText(/of 50 ports in use/)).closest("details")).toBeNull();
+  const user = userEvent.setup();
+  const summary = details.querySelector("summary")!;
+  await user.click(summary);
+  expect(details.open).toBe(true);
+  expect(details.textContent).toContain("Switch OS 17.18.3\nTechnical support\nBuilt on Tuesday\\u202e");
+  expect([...details.querySelectorAll(".untrusted__escape")].map((s) => s.textContent)).toEqual(["\\u202e"]);
+});
+
 describe("a cable", () => {
   test("says what it is, who says so, and what's at both ends", async () => {
     const user = userEvent.setup();
     renderMap("/map/site_office");
     await user.click(await neighbor("sw-warehouse"));
     const said = within(screen.getByRole("region", { name: "The cable between sw-office and sw-warehouse" }));
-    expect(said.getByText(/^10 Gbit/).parentElement!.textContent).toBe("10 Gbit/s. Both ends say so over LLDP.");
+    expect(said.getByText("10 Gbit/s")).toBeTruthy();
+    expect(said.getByText("LLDP at both ends")).toBeTruthy();
     // Each end that's read leads to what's on it, also at another site.
     expect(said.getByRole("link", { name: "Te1/1/1 of sw-office" }).getAttribute("href")).toBe("/?q=switch%3Asw-office+switch.port%3ATe1%2F1%2F1");
     expect(said.getByRole("link", { name: "Te1/1/2 of sw-warehouse" }).getAttribute("href")).toBe("/?q=switch%3Adev_sw_warehouse+switch.port%3ATe1%2F1%2F2");
-    expect(said.getByRole("link", { name: "All of its ports" }).getAttribute("href")).toBe("/device/dev_sw_warehouse/network");
+    expect(said.getByRole("link", { name: "View ports" }).getAttribute("href")).toBe("/device/dev_sw_warehouse/network");
     expect(document.querySelectorAll(".wire--chosen")).toHaveLength(1);
     // The others step back until it's closed.
     expect(document.querySelectorAll(".wire--rest")).toHaveLength(6);
@@ -68,7 +84,9 @@ describe("a cable", () => {
     renderMap("/map/site_office");
     await user.click(await button(/^Gi1\/0\/43, leads to gw-office/));
     const said = screen.getByRole("region", { name: "The cable between sw-office and gw-office" });
-    expect(said.textContent).toContain("2 cables that work as one. 1 Gbit/s each. Only one end says so over LLDP.");
+    expect(within(said).getByText("2 cables working as one")).toBeTruthy();
+    expect(within(said).getByText("1 Gbit/s each")).toBeTruthy();
+    expect(within(said).getByText("LLDP at one end")).toBeTruthy();
     expect(said.textContent).toContain("lag1 (Gi1/0/43 and Gi1/0/44)");
     // Nobody reads the other end, so there's no search for it.
     expect(within(said).queryByRole("link", { name: /^eth1/ })).toBeNull();
@@ -488,14 +506,16 @@ describe("a switch between two sites that nobody reads", () => {
     const map: SiteMap = { ...office, site: { id: "site_middle", name: "Middle" }, nodes: [core, north, { ...between, device: { id: "dev_far", name: "203.0.113.17" }, description: "Tarn CX-24" }], links: [cable("core_north", "1:1", "Te1/0/5"), cable("core_south", "1:22", "Te2/0/14")], vlans: [] };
     const sites = [{ id: "site_middle", name: "Middle", polled: 0, devices: 0 }, { ...south, polled: 1, devices: 0 }];
     const app = renderMap("/map/site_middle", { map: { sites: async () => sites, map: async () => map } });
-    await screen.findByRole("heading", { level: 2, name: "SW_FAR_01.far.example" });
-    expect(document.querySelector(".map__top")!.textContent).toBe("SW_FAR_01.far.exampleTarn CX-24, not read");
+    const heading = await screen.findByRole("heading", { level: 2, name: "SW_FAR_01.far.example" });
+    const top = within(heading.closest("header")!);
+    expect(top.getByText("Tarn CX-24")).toBeTruthy();
+    expect(top.getByText("Not read")).toBeTruthy();
     const drawn = await screen.findByRole("group", { name: /^SW_FAR_01\.far\.example, and what's connected/ });
     expect([...drawn.querySelectorAll(".neighbor__button")].map((n) => n.textContent!).toSorted()).toEqual([expect.stringMatching(/^core-northSwitch, at North, switch on Te1\/0\/5/), expect.stringMatching(/^core-southSwitch, at South, switch on Te2\/0\/14/)]);
     // Its cables aren't on any map that a pull goes by.
     await user.click(within(drawn).getAllByRole("button", { name: /^core-south/ })[0]!);
     expect(screen.queryByRole("button", { name: /^What if I pull this/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "See its cables" }));
+    await user.click(screen.getByRole("button", { name: "View cables" }));
     expect(app.location()).toBe("/map/site_south?switch=dev_core_south");
   });
 
@@ -519,7 +539,7 @@ describe("getting around", () => {
     const user = userEvent.setup();
     const app = renderMap("/map/site_office");
     await user.click(await neighbor("sw-warehouse"));
-    await user.click(screen.getByRole("button", { name: "See its cables" }));
+    await user.click(screen.getByRole("button", { name: "View cables" }));
     await screen.findByRole("heading", { level: 2, name: "sw-warehouse" });
     expect(app.location()).toBe("/map/site_warehouse?switch=dev_sw_warehouse");
     expect(screen.getByText(/^Hasn't answered for \d+ (hours|days)$/)).toBeTruthy();

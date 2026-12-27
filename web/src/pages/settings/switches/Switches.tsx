@@ -34,6 +34,7 @@ import { Front } from "./Front";
 import { Places } from "./Places";
 import { AskIfSame, SameSwitch } from "./SameSwitch";
 import { AddSwitch, EditSwitch } from "./SwitchForm";
+import "./switches.css";
 
 /** The switches, routers and access points that say where everything is plugged in, and the pages that lead from there. */
 export function Switches() {
@@ -59,7 +60,8 @@ function EditOne() {
     <Section title="Network gear" intro={<p><Link to="/settings/switches">All network gear</Link></p>}>
       <Loaded query={switchesQuery(useSettingsApi())} what="the switch">
         {(all) => {
-          const one = all.find((s) => s.deviceId === id);
+          // A port links by inventory device ID. A replacement links by its switch settings ID.
+          const one = all.find((s) => s.deviceId === id) ?? all.find((s) => s.id === id);
           return one ? (
             <Entries>
               <SwitchEntry one={one} edited port={port} />
@@ -285,7 +287,8 @@ function About({ one }: { one: Switch }) {
       {!one.access && <p className="entry__alarm">It has no login, so it isn't read.</p>}
       {one.decides && (
         <p>
-          Other hardware may be at its address. Panoptes decides at {one.decides > new Date() ? <time dateTime={one.decides.toISOString()}>{clockTime(one.decides)}</time> : "the next reading"}.
+          Other hardware may be at its address. Panoptes decides at the next reading
+          {one.decides > new Date() && <> after <time dateTime={one.decides.toISOString()}>{clockTime(one.decides)}</time></>}.
         </p>
       )}
       {one.access?.version === "v2c" && <p className="quiet">SNMPv2c, not encrypted</p>}
@@ -330,7 +333,7 @@ function WaitingForIt({ one }: { one: Switch }) {
 
 function Collectors({ one: { collectors, settings } }: { one: Switch }) {
   return (
-    <details className="more">
+    <details className="more switch-readings">
       <summary>Reading details</summary>
       <Table label={`Reading details of ${visible(settings.name)}`} columns={["What", "How often", "Last finished", "How it's going"]}>
         {collectors.map((c) => (
@@ -390,7 +393,7 @@ function Test({ one, close }: { one: Switch; close: () => void }) {
             <strong>It can be read.</strong> It calls itself <Untrusted text={data.name || "nothing"} />
             {data.description && (
               <>
-                , and says that it's: <Untrusted text={data.description} />
+                , and says that it's: <Untrusted text={data.description} multiline />
               </>
             )}
             {profiles[data.profile] && `. It's read as ${profiles[data.profile]}`}.
@@ -632,7 +635,7 @@ function SuggestionEntry({ one, dismissed = false }: { one: SwitchSuggestion; di
         Says it's {says.length > 0 ? list(says) : "a network device"}
         {one.description && (
           <>
-            : <Untrusted text={one.description} />
+            : <Untrusted text={one.description} multiline />
           </>
         )}
       </p>

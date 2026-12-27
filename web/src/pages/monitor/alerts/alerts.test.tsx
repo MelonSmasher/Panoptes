@@ -126,11 +126,12 @@ test("without a channel, it leads to adding one", async () => {
   expect((await screen.findByRole("link", { name: "Add a channel" })).getAttribute("href")).toBe("/monitor/channels/add");
 });
 
-test("members only have the log", async () => {
+test("members only have Events and Updates, and Alerts redirects to Events", async () => {
   const app = renderMonitor("/monitor/alerts", { auth: fakeAuth({ signedIn: { role: "member" } }) });
   await screen.findByRole("heading", { level: 1, name: /^\d* ?events? since midnight$/ });
   expect(app.location()).toBe("/monitor/events");
-  expect(screen.queryByRole("navigation", { name: "Monitor" })).toBeNull();
+  const monitor = screen.getByRole("navigation", { name: "Monitor" });
+  expect(within(monitor).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/monitor/events", "/monitor/updates"]);
 });
 
 test("an alert about ports needs some, and asks for each new device by itself", async () => {

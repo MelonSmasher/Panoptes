@@ -232,7 +232,7 @@ export function OffButton({ vlan, pull, label, children }: { vlan: number; pull:
   }, [asked, returning, vlan]);
   if (asked) return null;
   return (
-    <button ref={button} className="word" type="button" aria-label={label} onClick={() => pull.ask(vlan)}>
+    <button ref={button} className="word vlanoff__button" type="button" aria-label={label} onClick={() => pull.ask(vlan)}>
       {children}
     </button>
   );
@@ -279,7 +279,7 @@ export function VlanChoice({ vlans, only, pull }: { vlans: VlanThere[]; only?: n
     <div className="vlanoff__ask" role="group" aria-label={question}>
       <p>{question}</p>
       {vlans.map((v) => (
-        <OffButton key={v.id} vlan={v.id} pull={pull} label={`What if VLAN ${v.id} is off here?`}>
+        <OffButton key={v.id} vlan={v.id} pull={pull} label={`${v.id} ${v.name ? visible(v.name) : "No name"}. What if this VLAN is off here?`}>
           <VlanName of={v} />
         </OffButton>
       ))}

@@ -189,6 +189,8 @@ type Software struct {
 	on        string
 	// distro is an exact Debian/Ubuntu package version parsed from the service's banner, if any.
 	distro cpe.DistroPackage
+	// read has the names in the records that it's compared with, if somebody has read them.
+	read reader
 }
 
 // Service is what was found on one port.
@@ -504,15 +506,37 @@ func repaired(name string, configurations []Configuration) bool {
 // About returns the vulnerable criteria for the product that a CPE name is about, for showing what
 // somebody says about it.
 func About(name string, configurations []Configuration) []Criterion {
-	var out []Criterion
 	have, err := cpe.Parse(name)
 	if err != nil {
 		return nil
 	}
+	return reader(nil).about(have, configurations)
+}
+
+// reader has the names in some records, once they've been read. The same ones come up in thousands of records, and reading them takes longer than
+// comparing them. It's only written while it's made, so that several can use it. What isn't in there is read as always, so nil is one, too.
+type reader map[string]readName
+
+type readName struct {
+	name cpe.Name
+	err  error
+}
+
+// parse is cpe.Parse.
+func (r reader) parse(criteria string) (cpe.Name, error) {
+	if x, ok := r[criteria]; ok {
+		return x.name, x.err
+	}
+	return cpe.Parse(criteria)
+}
+
+// about is About for a name that has been read.
+func (r reader) about(have cpe.Name, configurations []Configuration) []Criterion {
+	var out []Criterion
 	for _, c := range configurations {
 		for _, n := range c.Nodes {
 			for _, criterion := range n.Criteria {
-				if criterion.Vulnerable && about(have, criterion) && !slices.Contains(out, criterion) {
+				if criterion.Vulnerable && r.isAbout(have, criterion) && !slices.Contains(out, criterion) {
 					out = append(out, criterion)
 				}
 			}
@@ -521,9 +545,9 @@ func About(name string, configurations []Configuration) []Criterion {
 	return out
 }
 
-// about reports whether a criterion is for the product of a name.
-func about(have cpe.Name, c Criterion) bool {
-	want, err := cpe.Parse(c.Criteria)
+// isAbout reports whether a criterion is for the product of a name.
+func (r reader) isAbout(have cpe.Name, c Criterion) bool {
+	want, err := r.parse(c.Criteria)
 	return err == nil && samePart(have, want) && have.Key().Canonical() == want.Key().Canonical()
 }
 
@@ -629,7 +653,7 @@ func together(a, b *Match) *Match {
 
 // check compares one criterion of a node with what's known.
 func (s Software) check(c Criterion, node []Criterion) result {
-	want, err := cpe.Parse(c.Criteria)
+	want, err := s.read.parse(c.Criteria)
 	if err != nil {
 		return result{truth: unknown}
 	}
