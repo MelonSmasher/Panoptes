@@ -111,7 +111,7 @@ func loadVLANOff(ctx context.Context, q db.Querier, orgID, siteID string, vlan i
 	}{
 		{"the ports", l.ports}, {"the networks", l.networks}, {"the devices", l.devices}, {"the forwarding tables", l.tables}, {"the ports without anybody in it", l.quiet}, {"the Wi-Fi", l.wifi}, {"the addresses given out", l.scopes},
 		{"the gateways", func(ctx context.Context) error { return loadGateways(ctx, q, orgID, now, l.in.pullInput) }},
-		{"the eyes", func(ctx context.Context) error { return loadPulledEyes(ctx, q, orgID, sites, l.in.pullInput) }},
+		{"the eyes", func(ctx context.Context) error { return loadPulledEyes(ctx, q, orgID, sites, l.in.pullInput, nil) }},
 		{"the eyes' own gateways", l.homes},
 	} {
 		if err := one.read(ctx); err != nil {

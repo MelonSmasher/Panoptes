@@ -24,14 +24,24 @@ const (
 )
 
 // noteHardware compares what a device is made of with what was there before, whenever its interfaces have been read.
-// before is when that was the last time. So far it's only written down: nothing else goes by it yet.
+// before is when its interfaces were last read.
 func (s *switches) noteHardware(ctx context.Context, p *polled, before, at time.Time) error {
 	is := hardware.Facts{Ports: portsOf(p.ports)}
-	// It's only asked about its serial numbers once a day. Older ones may be those of what was there before.
-	if p.unitsAt.After(before) {
+	var first time.Time
+	var was hardware.Facts
+	var macs []net.HardwareAddr
+	var unclear, since, identityAt *time.Time
+	err := s.QueryRow(ctx, `SELECT first_at, serial_numbers, port_macs, unclear_since, part_since, identity_at FROM infrastructure_hardware
+		WHERE org_id = $1 AND infrastructure_device_id = $2 ORDER BY first_at DESC LIMIT 1`, s.org, p.ID).Scan(&first, &was.Serials, &macs, &unclear, &since, &identityAt)
+	fresh := errors.Is(err, pgx.ErrNoRows)
+	if err != nil && !fresh {
+		return fmt.Errorf("ingest: reading what a device was made of: %w", err)
+	}
+	// A first look can have confirmed the remaining chassis of a stack since the last reading of its
+	// interfaces. Don't put the old members back from a system table that predates that decision.
+	if p.unitsAt.After(before) && (!p.ByNetwork || identityAt == nil || !p.unitsAt.Before(*identityAt)) {
 		rows, _ := s.Query(ctx, `SELECT DISTINCT serial_number FROM infrastructure_units
 			WHERE org_id = $1 AND infrastructure_device_id = $2 AND class = 'chassis' AND serial_number <> '' ORDER BY 1 LIMIT $3`, s.org, p.ID, serialsKept)
-		var err error
 		if is.Serials, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 			return fmt.Errorf("ingest: reading a device's serial numbers: %w", err)
 		}
@@ -40,16 +50,6 @@ func (s *switches) noteHardware(ctx context.Context, p *polled, before, at time.
 		return nil
 	}
 
-	var first time.Time
-	var was hardware.Facts
-	var macs []net.HardwareAddr
-	var unclear, since *time.Time
-	err := s.QueryRow(ctx, `SELECT first_at, serial_numbers, port_macs, unclear_since, part_since FROM infrastructure_hardware
-		WHERE org_id = $1 AND infrastructure_device_id = $2 ORDER BY first_at DESC LIMIT 1`, s.org, p.ID).Scan(&first, &was.Serials, &macs, &unclear, &since)
-	fresh := errors.Is(err, pgx.ErrNoRows)
-	if err != nil && !fresh {
-		return fmt.Errorf("ingest: reading what a device was made of: %w", err)
-	}
 	for _, m := range macs {
 		was.Ports = append(was.Ports, macOf(m))
 	}

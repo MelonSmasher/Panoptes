@@ -333,10 +333,57 @@ func (s infrastructureService) gearList(ctx context.Context, tx pgx.Tx, orgID st
 		}
 		resp.Gear = append(resp.Gear, f.Gear)
 	}
+	if err := n.listFormerMACs(ctx, tx, orgID, resp); err != nil {
+		return nil, err
+	}
 	all := len(resp.GetGear())
 	resp.Gear = atMost(maxGear, resp.GetGear())
 	resp.More = uint32(all - len(resp.GetGear())) //nolint:gosec // a /16 at most
 	return resp, nil
+}
+
+// listFormerMACs keeps a sighting visible if it spanned a change of master. The old MAC is
+// no longer a mark of the stack. Show it only in the response, never among candidates to read.
+func (n *gearNetwork) listFormerMACs(ctx context.Context, tx pgx.Tx, orgID string, resp *apiv1.ListGearResponse) error {
+	rows, _ := tx.Query(ctx, `SELECT DISTINCT ON (s.ip) host(s.ip), s.mac::text, s.last_at
+		FROM interface_sightings s JOIN infrastructure_former_macs f USING (org_id, mac)
+		JOIN infrastructure_devices d USING (org_id, infrastructure_device_id)
+		WHERE s.org_id = $1 AND s.address_space_id = $2 AND `+inside("s.ip", "$3")+`
+			AND d.address_space_id = s.address_space_id AND d.by_network AND `+inventory.InService("d")+`
+			AND s.first_at <= f.gone_at AND s.last_at > f.gone_at AND s.last_at > $4 AND s.last_at <= $5
+			AND NOT `+inventory.Owns("d", "s.address_space_id", "s.ip", "$5")+`
+			-- If it's still an interface, the ordinary traces say what to show.
+			AND NOT EXISTS (SELECT 1 FROM infrastructure_interfaces i JOIN infrastructure_devices o USING (org_id, infrastructure_device_id)
+				WHERE i.org_id = $1 AND i.mac = s.mac AND o.out_of_service_at IS NULL)
+			AND NOT EXISTS (SELECT 1 FROM bindings b WHERE b.org_id = $1 AND b.address_space_id = $2 AND b.ip = s.ip AND b.closed_at IS NULL)
+			AND NOT EXISTS (SELECT 1 FROM exclusions x WHERE x.org_id = $1 AND (x.address_space_id IS NULL OR x.address_space_id = $2) AND x.cidr >>= s.ip)
+			AND NOT EXISTS (SELECT 1 FROM gear_deleted($1, $2, s.ip, s.mac, NULL, '{}', '{}', d.infrastructure_device_id))
+		ORDER BY s.ip, s.last_at DESC, s.mac`, orgID, n.space, n.cidr, n.now.Add(-inventory.TraceKept), n.now)
+	var ip, mac string
+	var seen time.Time
+	var listed map[string]bool
+	_, err := pgx.ForEachRow(rows, []any{&ip, &mac, &seen}, func() error {
+		if listed == nil {
+			listed = map[string]bool{}
+			for _, g := range resp.GetGear() {
+				for _, at := range g.GetIpAddresses() {
+					listed[at] = true
+				}
+			}
+		}
+		if !listed[ip] {
+			resp.Gear = append(resp.Gear, &apiv1.Gear{
+				IpAddresses: []string{ip}, Mac: mac, LastSeenAt: timestamp(&seen),
+				State: apiv1.GearState_GEAR_STATE_LEFT_ALONE, Group: apiv1.GearGroup_GEAR_GROUP_NOT_NOW, NeedsPerson: true,
+				Why: "this MAC address is still seen here after a device stopped listing it. Its current owner is unknown",
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("listing former MAC addresses still seen elsewhere: %w", err)
+	}
+	return nil
 }
 
 // atMost cuts a list that's too long, and keeps its order. What's only there because it's in the network goes first: it must

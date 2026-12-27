@@ -74,9 +74,12 @@ func TestIntegrationAnEyeHearsOfItsNetworks(t *testing.T) {
 		t.Fatalf("new proof while away or retirement of an unknown network: %v", got)
 	}
 	exec(`DELETE FROM eye_network_reports WHERE eye_id = $1`, id)
+	f := &server.Finisher{Configs: on, Pool: i.DB.App, Log: slog.New(slog.DiscardHandler), Every: 50 * time.Millisecond}
+	if err := f.LookOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	go (&server.Finisher{Configs: on, Pool: i.DB.App, Log: slog.New(slog.DiscardHandler), Every: 50 * time.Millisecond}).Run(ctx)
 	wait := func(what string, match func([]*enrollv1.KnownNetwork) bool) {
 		t.Helper()
 		for end := time.Now().Add(20 * time.Second); !match(networks()); time.Sleep(20 * time.Millisecond) {
@@ -89,6 +92,7 @@ func TestIntegrationAnEyeHearsOfItsNetworks(t *testing.T) {
 		return len(all) == 1 && all[0].GetNetworkId() == "office" && all[0].GetInterface() == "eth0" && len(all[0].GetGateways()) == 1 && all[0].GetGateways()[0].GetMac()[5] == 1 &&
 			all[0].GetGateways()[0].GetIp()[3] == 1 && len(all[0].GetMembers()) == 0
 	})
+	go f.Run(ctx)
 	still := func(what string) {
 		t.Helper()
 		n := configsWritten(t, i, id)

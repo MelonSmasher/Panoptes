@@ -57,6 +57,8 @@ type Task struct {
 
 // Looks is a system that brings an eye's own judgement of where it is, as the real one has it. Without it, eyes go by Task.Where.
 type Looks interface {
+	// Received applies the latest config to the eye. The server can write others while it's cut off.
+	Received(eye string)
 	// MaySend says whether an eye sends a login for a task now, from what's around it. It's asked before each reading, also while the
 	// eye can't reach the server.
 	MaySend(eye string, now time.Time, t Task, around Around) bool

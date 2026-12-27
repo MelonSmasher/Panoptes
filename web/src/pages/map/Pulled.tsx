@@ -64,7 +64,7 @@ export interface Cut {
 }
 
 export function cutBy({ behind, groups, eyes, off: vlan }: Pulled, map: SiteMap, root: string): Cut {
-  const off = new Set(eyes.filter((e) => !e.unknown).map((e) => e.name));
+  const off = new Set(eyes.filter((e) => !e.unknown && !e.onlyHears).map((e) => e.name));
   const nodes = new Set([...behind.filter((m) => !m.wayUnknown).map((m) => m.node), ...map.nodes.filter((n) => n.kind === "eye" && off.has(n.name)).map((n) => n.id)]);
   const ports = new Set(groups.filter((g) => g.node === root && !g.may).flatMap((g) => g.ports));
   // Without a VLAN, every machine is still there.

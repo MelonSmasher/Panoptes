@@ -760,6 +760,20 @@ describe("what if I pull this", { timeout: 60_000 }, () => {
     complaints.mockRestore();
   });
 
+  test("a partially disconnected eye stays on the map and warns which network loses coverage", async () => {
+    const user = userEvent.setup();
+    const sample = createSampleMap();
+    renderMap("/map/site_office", { map: { pull: async (pick) => ({
+      ...await sample.pull(pick),
+      eyes: [{ name: "eye-office", unknown: false, onlyHears: true, networks: ["198.51.100.0/24"], switches: [] }],
+    }) } });
+    await user.click(await button(/^What if I pull this/));
+    const said = await answer("sw-office");
+    await within(said).findByText("eye-office would stay connected, but no eye would hear 198.51.100.0/24.");
+    expect(within(said).queryByRole("rowheader", { name: /^eye-office/ })).toBeNull();
+    expect((await neighbor("eye-office")).textContent).not.toContain("would be cut off");
+  });
+
   test("the whole group goes hollow when every access point is cut off", async () => {
     const user = userEvent.setup();
     renderMap("/map/site_office", { map: createSampleMap({ full: true }) });

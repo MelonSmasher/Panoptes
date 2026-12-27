@@ -705,7 +705,7 @@ func (w *World) checkFound(listed, stuck map[Place]bool) {
 		}
 		var may, seen bool
 		for _, p := range b.at {
-			if !w.watched(p) {
+			if b.net != "" || !w.watched(p) { // an eye at home can only see the device at this address in its own network
 				continue
 			}
 			seen = true

@@ -3520,7 +3520,7 @@ type WhatIfPulledResponse_Eye struct {
 	Switches []string `protobuf:"bytes,4,rep,name=switches,proto3" json:"switches,omitempty"`
 	// As for a machine. Then unknown is set, too.
 	Through string `protobuf:"bytes,5,opt,name=through,proto3" json:"through,omitempty"`
-	// If a VLAN was asked about: its own address isn't in it, so it only wouldn't hear the VLAN any more.
+	// The eye stays connected but loses coverage of the listed networks or the selected VLAN.
 	OnlyHears bool `protobuf:"varint,6,opt,name=only_hears,json=onlyHears,proto3" json:"only_hears,omitempty"`
 	// No other eye hears that VLAN.
 	OnlyOne       bool `protobuf:"varint,7,opt,name=only_one,json=onlyOne,proto3" json:"only_one,omitempty"`

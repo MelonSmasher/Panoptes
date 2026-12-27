@@ -56,6 +56,8 @@ type realGear struct {
 	people apiv1connect.EyeServiceClient
 	key    nkeys.KeyPair
 
+	tellsNetworks bool
+
 	now time.Time
 	// added is what was set by hand last, and sweepsSince how many sweeps there were since then.
 	backedUp    time.Time
@@ -109,13 +111,18 @@ const cantBeStored = "breaks"
 var engineStart = map[bool]string{false: "\x80\x00\x7e\xd9\x04", true: "\x80\x00\x00\x09\x04"}[os.Getenv("PANOPTES_GEAR_KNOWN_MAKER") != ""]
 
 func newRealGear(t testing.TB) *realGear {
+	return newGearServer(t, false)
+}
+
+func newGearServer(t testing.TB, tellsNetworks bool) *realGear {
 	tt, ok := t.(*testing.T)
 	if !ok {
 		t.Fatal("only tests have a database")
 	}
 	d := dbtest.New(tt)
 	g := &realGear{
-		world: newWorldOn(tt, d), t: t, eyes: map[string]enroll.Opener{}, logins: map[string]string{}, networks: map[string]string{}, closed: map[string]string{},
+		tellsNetworks: tellsNetworks,
+		world:         newWorldOn(tt, d), t: t, eyes: map[string]enroll.Opener{}, logins: map[string]string{}, networks: map[string]string{}, closed: map[string]string{},
 		marked: map[gearworld.Shown]bool{}, hellos: map[string][]gearworld.Hello{}, configs: map[string]*enrollv1.EyeConfig{}, refused: map[string]int{}, sent: map[string]int{}, ranges: map[string]string{}, rounds: map[string]time.Time{}, full: map[string]bool{}, toAsk: map[string]*enrollv1.EngineLook{}, versions: map[string]uint64{}, places: map[string][]string{}, traced: map[string][]netip.Addr{}, had: []string{}, shut: map[string]bool{},
 	}
 	g.start = time.Now().UTC().Add(-40 * 24 * time.Hour).Truncate(time.Hour)
@@ -160,10 +167,11 @@ func (g *realGear) starts() {
 	if err != nil {
 		g.t.Fatal(err)
 	}
-	if g.srv, err = api.New(api.Config{Pool: g.pool, Log: slog.New(slog.DiscardHandler), Secrets: keys, Configs: &server.Configs{Key: g.key}, ReadsGear: true}); err != nil {
+	configs := server.Configs{Key: g.key, Secrets: keys, ReadsGear: true, TellsNetworks: g.tellsNetworks}
+	if g.srv, err = api.New(api.Config{Pool: g.pool, Log: slog.New(slog.DiscardHandler), Secrets: keys, Configs: &configs, ReadsGear: true}); err != nil {
 		g.t.Fatal(err)
 	}
-	g.ends = &server.Finisher{Configs: server.Configs{Key: g.key, Secrets: keys, ReadsGear: true}, Pool: g.pool, Log: slog.New(slog.NewTextHandler(&g.log, nil))}
+	g.ends = &server.Finisher{Configs: configs, Pool: g.pool, Log: slog.New(slog.NewTextHandler(&g.log, nil))}
 	web := httptest.NewTLSServer(g.srv.Handler())
 	g.t.Cleanup(web.Close)
 	c := &http.Client{Transport: cookies{web.Client().Transport}}
@@ -1181,36 +1189,31 @@ func (g *realGear) Alerts() []gearworld.Alert { return g.alerts }
 
 // openStories are known to fail, and nobody has mended that yet. Whoever does takes them out of here.
 var openStories = map[string]string{
-	"two of a stack of three fail":                                                lastMember,
-	"a stack splits, and somebody shows its MAC address and never signs":          lastMember,
-	"a stack splits, and somebody shows its MAC address and turns down the login": lastMember,
-	"gear that says nothing about itself is only known by its address":            "after a restart it's unclear until somebody clicks (section 11, 2)",
+	"gear that says nothing about itself is only known by its address": "after a restart it's unclear until somebody clicks (section 11, 2)",
 	// The successor has an entry of its own. Once the old one is repaired and somebody sets it at the other site, that's a second entry of the same hardware,
 	// as for all that went out of service and is set by hand again. Decided on 2026-12-26: the two are joined without a person, if the new one has signed, it's
 	// surely the same hardware, and Panoptes took the old one out itself.
 	"set by hand: a broken switch gets a successor with its configuration, and is set at another site": "what's set by hand again doesn't go on with its old entry",
 	// Decided on 2026-12-27: whoever is at a switch's address with a MAC address that isn't the switch's has to show itself that it's gear.
 	"a stack moves, and an hour later it has a new master and another chassis": "nothing says any more that it's gear, so it waits for a person",
-	// until an eye knows its network. By reading; see facts.go, Only, and poller.go, guarded
-	"an eye is taken to another network with the same addresses":                                                         notItsNetwork,
-	"an eye is in another network with the same addresses for eight days":                                                notItsNetwork,
-	"an eye is taken to another network with the same addresses, and can't reach the server from there":                  notItsNetwork,
-	"an eye is taken to another network whose gateway has the same virtual MAC address":                                  notItsNetwork,
-	"an eye that reads over SNMPv2c through a router is taken to another network":                                        notItsNetwork,
-	"an eye that reads over SNMPv2c through a router is taken to another network, and can't reach the server from there": notItsNetwork,
-	"the gateway is another one, and there are too few others to tell where the eye is":                                  notItsNetwork,
-	"a switch that another one hears only over EDP":                                                                      "EDP doesn't say an address, and nobody looks where its MAC address is (section 11, 3)",
+	"a switch that another one hears only over EDP":                            "EDP doesn't say an address, and nobody looks where its MAC address is (section 11, 3)",
 }
 
-const notItsNetwork = "an eye goes on with its logins in whatever network it is in"
-
-const lastMember = "the last member of a stack is a new device after 48 hours, and should go on with the history after a day (find P; section 10, 22 and 33)"
+// Only the relocation stories run with network recognition. Each eye keeps its own evidence
+// through a disconnection or a restore of the server.
+func serverForStory(t *testing.T, name string) gearworld.System {
+	if slices.ContainsFunc(gearworld.Abroad, func(s gearworld.Story) bool { return s.Name == name }) {
+		return &gearWithNetworks{newGearServer(t, true), map[string]*gearLink{}}
+	}
+	return newRealGear(t)
+}
 
 // wholeWorld says that somebody wants all of it, which takes over an hour of tests.
 func wholeWorld() bool { return os.Getenv("PANOPTES_GEAR_WORLD") != "" }
 
 // quickStories are played each time: those about who gets a login, and what's most common. PANOPTES_GEAR_WORLD=1 plays all of them.
 var quickStories = map[string]bool{
+	"the gateway is another one, and there are too few others to tell where the eye is":                              true,
 	"set by hand: a broken switch gets a successor with its configuration":                                           true,
 	"set by hand: the other one of two that share an address answers there for three hours":                          true,
 	"known gear moves to a free address, and a host gets it in the same hour":                                        true,
@@ -1321,6 +1324,7 @@ func TestIntegrationGearWorldStories(t *testing.T) {
 		"an eye is in another network with the same addresses for eight days",
 		"an eye is taken to another network with the same addresses, and can't reach the server from there",
 		"an eye is taken to another network whose gateway has the same virtual MAC address",
+		"an eye is taken abroad after a restore from before it knew its network",
 		"an eye that reads its neighbor over SNMPv2c is taken to another network",
 		"an eye that reads over SNMPv2c through a router is taken to another network",
 		"an eye that reads over SNMPv2c through a router is taken to another network, and can't reach the server from there",
@@ -1360,7 +1364,7 @@ func TestIntegrationGearWorldStories(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			stories[i].Play(t, newRealGear(t))
+			stories[i].Play(t, serverForStory(t, name))
 		})
 	}
 }

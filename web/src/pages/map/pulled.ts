@@ -39,7 +39,7 @@ function who(p: Pulled, may: boolean): string | undefined {
   const switches = all.filter((m) => !isPoint(m));
   const points = all.filter(isPoint);
   const devices = may ? doubtful(p) : p.devices;
-  const eyes = p.eyes.filter((e) => (may ? e.unknown && e.notRead : !e.unknown));
+  const eyes = p.eyes.filter((e) => !e.onlyHears && (may ? e.unknown && e.notRead : !e.unknown));
   // Up to two switches have their names here, and an access point if it's the only one.
   const alone = switches.length <= 2 && points.length === 1 && points[0]!.name !== "";
   const named = switches.length <= 2 ? [...switches, ...(alone ? points : [])].map((m) => visible(nameOf(m))) : [];
@@ -69,6 +69,8 @@ export function headline(p: Pulled): string {
   if (may) return `${may} may be cut off`;
   // That nobody would be takes a gateway that's known, or a side that's clearly the rest.
   if (silent(p).length > 0 || p.onlyRouterKnows > 0 || p.sideUnknown) return "Nobody knows who would be cut off";
+  const uncovered = new Set(p.eyes.filter((e) => e.onlyHears).flatMap((e) => e.networks));
+  if (uncovered.size > 0) return uncovered.size === 1 ? "A network would lose coverage" : "Some networks would lose coverage";
   return "Nobody would be cut off";
 }
 
@@ -85,6 +87,9 @@ export function lines(p: Pulled): string[] {
   say(mute.length > 0, () => `${names(mute.map(nameOf))} ${it(mute.length, "doesn't", "don't")} say who's on ${it(mute.length, "it", "them")}.`);
   for (const m of gone) say(true, () => `${visible(nameOf(m))} has stopped answering${m.lastSeen ? `, and was last read ${forHowLong(m.lastSeen)} ago` : ""}.`);
 
+  for (const e of p.eyes.filter((e) => e.onlyHears && e.networks.length > 0)) {
+    out.push(`${visible(e.name)} would stay connected, but no eye would hear ${names(e.networks, "more networks")}.`);
+  }
   say(p.sideUnknown && !p.down, () => "It isn't known which side has the gateway.");
 
   const others = p.anotherWay + p.maybeAnotherWay;
@@ -220,7 +225,7 @@ export function rowsOf(p: Pulled): Row[] {
       key: `${g.node} ${g.through} ${g.may}`, name: g.through || `Plugged into ${g.name}`, device: g.device, portsOf: g.portsOf, portsOn: g.name, critical: criticalIn([g]), may: g.may, at, what: whatTheyAre(g.devices, g.kinds), vlans: g.vlans, list: besides(at, [g]), more: g.more, query: g.query,
     });
   }
-  for (const e of p.eyes.filter((e) => !e.unknown || e.notRead)) {
+  for (const e of p.eyes.filter((e) => !e.onlyHears && (!e.unknown || e.notRead))) {
     const does = [...(e.networks.length > 0 ? [`nobody else hears ${names(e.networks, "more networks")}`] : []), ...(e.switches.length > 0 ? [`it reads ${names(e.switches)}`] : [])];
     rows.push({ key: `eye ${e.name}`, name: e.name, device: "", portsOf: "", portsOn: "", critical: false, may: e.unknown, what: does.length > 0 ? `Eye, ${does.join(", and ")}` : "Eye", vlans: [], list: [], more: 0, query: "" });
   }

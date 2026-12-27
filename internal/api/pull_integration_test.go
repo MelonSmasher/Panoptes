@@ -181,3 +181,40 @@ func TestIntegrationWhatIfPulled(t *testing.T) {
 		t.Errorf("in the other organization: %s", outcomeOf(got))
 	}
 }
+
+// One eye is at both ends of the uplink. Either its own report or the
+// switch's table and the current address on the card can locate each network.
+func TestIntegrationWhatIfPulledEyeCoverage(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.switches()
+	f.exec(`INSERT INTO ranges (org_id, range_id, site_id, address_space_id, eye_id, kind, cidr, interface) VALUES
+		('acme', 'office', 'hq', 'lan', 'east', 'attached', '192.0.2.0/24', 'eth0'),
+		('acme', 'lab', 'hq', 'lan', 'east', 'attached', '198.51.100.0/24', 'eth1')`)
+	f.exec(`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index, prefix_length) VALUES
+		('acme', 'core', 'lan', '192.0.2.1', 1, 24), ('acme', 'core', 'lan', '198.51.100.1', 2, 24)`)
+	f.exec(`INSERT INTO addresses (org_id, address_space_id, ip, router_device_id) VALUES ('acme', 'lan', '198.51.100.1', 'core-dev')`)
+	b := f.as("acme-member").topology()
+	check := func(from string) {
+		t.Helper()
+		got := call(t, b.WhatIfPulled, &apiv1.WhatIfPulledRequest{SiteId: "hq", NodeId: "d-edge", Port: "0/2"})
+		eyes := got.GetEyes()
+		if len(eyes) != 1 || !eyes[0].GetOnlyHears() || eyes[0].GetName() != "acme East" || !slices.Equal(eyes[0].GetNetworks(), []string{labNet}) {
+			t.Errorf("%s: expected loss of lab coverage only, got %v", from, eyes)
+		}
+	}
+	f.exec(`INSERT INTO eye_neighbors (org_id, eye_id, interface, protocol, neighbor, remote_port, system_name, capabilities, addresses, first_seen, last_seen) VALUES
+		('acme', 'east', 'eth0', 'lldp', 'c', 'Gi5', 'core-1', '{router}', '{192.0.2.1}', $1, $1),
+		('acme', 'east', 'eth1', 'lldp', 'e', 'Port 8', 'edge-1', '{bridge}', '{192.0.2.2}', $1, $1)`, noon)
+	check("the eye names its interfaces")
+	f.exec(`DELETE FROM eye_neighbors WHERE org_id='acme'`)
+	f.device("acme", "eye-host", "active")
+	f.exec(`INSERT INTO device_macs (org_id,mac,device_id) VALUES ('acme','00:00:5e:00:53:21','eye-host'),('acme','00:00:5e:00:53:22','eye-host')`)
+	f.exec(`INSERT INTO eye_cards (org_id, eye_id, mac, since) VALUES ('acme','east','00:00:5e:00:53:21',$1), ('acme','east','00:00:5e:00:53:22',$1)`, noon)
+	f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES
+		('acme','00:00:5e:00:53:21',30,'core','core-dev','Gi5',$1,$1,true),('acme','00:00:5e:00:53:22',40,'edge','edge-dev','0/8',$1,$1,true)`, noon)
+	f.bind("acme", "eye-host", "lan", "192.0.2.80", noon, "", noon)
+	f.bind("acme", "eye-host", "lan", "198.51.100.80", noon, "", noon)
+	f.exec(`UPDATE bindings SET mac=CASE ip WHEN '192.0.2.80' THEN '00:00:5e:00:53:21'::macaddr ELSE '00:00:5e:00:53:22'::macaddr END WHERE device_id='eye-host'`)
+	check("the switch knows the cards")
+}

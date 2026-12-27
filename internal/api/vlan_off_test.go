@@ -905,7 +905,9 @@ func TestVLANOffWifiUnknownPath(t *testing.T) {
 	in.vlansOn("mid", "7", 10, 20)
 	v := inVLAN(in, 20, own("core", twenty, "203.0.113.1"))
 	v.wifi = []vlanWifi{{in.devices[0].site.GetId(), "Guests"}}
-	v.hears("core", "1", "other")
+	// The port also heard an unidentified MAC. An access point without a device ID on
+	// the unaffected branch isn't known to be that MAC.
+	v.hears("core", "1", "other", "")
 	o, err := whatIfVLANOff(v, offIn(20, port("core", "1")))
 	if err != nil {
 		t.Fatal(err)

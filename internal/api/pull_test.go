@@ -808,3 +808,86 @@ func TestWhatIfPulledLarge(t *testing.T) {
 		t.Logf("%s: %d points, and with twice as many switches %d", tt.what, few, twice)
 	}
 }
+
+// The eye at the lab also has a connection at the core. Losing the lab link
+// doesn't cut the eye off, but can leave the lab without coverage.
+func TestWhatIfPulledEyeCoverage(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		other *pulledEye
+		want  bool
+	}{
+		{"only one hears the lab", nil, true},
+		{"another eye at the core", &pulledEye{id: "y", at: []pulledMAC{{at: place{"d-a", "8"}}}, hears: []spaceNet{{"lan", netip.MustParsePrefix(labNet)}}}, false},
+		{"another eye is down", &pulledEye{id: "y", off: true, at: []pulledMAC{{at: place{"d-a", "8"}}}, hears: []spaceNet{{"lan", netip.MustParsePrefix(labNet)}}}, true},
+		{"same prefix in another space", &pulledEye{id: "y", at: []pulledMAC{{at: place{"d-a", "8"}}}, hears: []spaceNet{{"elsewhere", netip.MustParsePrefix(labNet)}}}, true},
+	} {
+		in := pullable("a", "b")
+		in.router("a", officeNet, labNet)
+		in.cable("a", "1", "b", "1")
+		in.eyes = []pulledEye{{id: "x", name: "east", hears: in.networks, reads: []string{"sw-1"}, at: []pulledMAC{
+			{at: place{"d-a", "7"}, vlan: 10, addresses: []spaceAddress{{"lan", netip.MustParseAddr("192.0.2.10")}}},
+			{at: place{"d-b", "7"}, vlan: 20, addresses: []spaceAddress{{"lan", netip.MustParseAddr("198.51.100.10")}}},
+		}}}
+		if tt.other != nil {
+			in.eyes = append(in.eyes, *tt.other)
+		}
+		got, err := whatIfPulled(in, between("a", "1", "b", "1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		eyes := got.GetEyes()
+		if !tt.want {
+			if len(eyes) != 0 {
+				t.Errorf("%s: unexpected warning %v", tt.name, eyes)
+			}
+			continue
+		}
+		if len(eyes) != 1 || !eyes[0].GetOnlyHears() || eyes[0].GetUnknown() || eyes[0].GetName() != "east" || len(eyes[0].GetSwitches()) != 0 || !slices.Equal(eyes[0].GetNetworks(), []string{labNet}) {
+			t.Errorf("%s: want only the lab network on east, got %v", tt.name, eyes)
+		}
+	}
+}
+
+func TestWhatIfPulledEyeCoverageWhenLinksOverlap(t *testing.T) {
+	t.Parallel()
+	in := pullable("a", "b")
+	in.router("a", officeNet, labNet)
+	in.cable("a", "1", "b", "1")
+	in.plugIn(2, "a", "2", officeNet, 10)
+	in.plugIn(2, "b", "2", labNet, 20)
+	east := pulledEye{id: "x", name: "east", hears: in.networks, at: []pulledMAC{
+		{at: place{"d-a", "7"}, vlan: 10},
+		{at: place{"d-b", "7"}, vlan: 20},
+	}}
+	west := pulledEye{id: "y", name: "west", hears: in.networks, at: []pulledMAC{
+		{at: place{"d-a", "8"}, vlan: 10},
+		{at: place{"d-b", "8"}, vlan: 20},
+	}}
+	in.eyes = []pulledEye{east, west}
+	pull := func() []*apiv1.WhatIfPulledResponse_Eye {
+		t.Helper()
+		got, err := whatIfPulled(in, between("a", "1", "b", "1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.GetEyes()
+	}
+	// The VLAN identifies each network. Both eyes lose coverage of the
+	// same one, so neither counts as the other's backup.
+	got := pull()
+	if len(got) != 2 {
+		t.Fatalf("both eyes lose coverage: %v", got)
+	}
+	for _, e := range got {
+		if !e.GetOnlyHears() || !slices.Equal(e.GetNetworks(), []string{labNet}) {
+			t.Errorf("want only the lab network, got %v", e)
+		}
+	}
+	// The same network is also on a surviving link of one eye.
+	in.eyes[0].at = append(in.eyes[0].at, pulledMAC{at: place{"d-a", "9"}, vlan: 20})
+	if got := pull(); len(got) > 0 {
+		t.Errorf("a surviving link still hears the lab: %v", got)
+	}
+}

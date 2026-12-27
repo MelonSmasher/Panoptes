@@ -146,6 +146,23 @@ var Abroad = []Story{
 	{"an eye is in another network with the same addresses for eight days", awayV3(ourGateway, theirGateway, false, 8*24)},
 	{"an eye is taken to another network with the same addresses, and can't reach the server from there", awayV3(ourGateway, theirGateway, true, 10)},
 	{"an eye is taken to another network whose gateway has the same virtual MAC address", awayV3(sharedMAC, sharedMAC, true, 10)},
+	{"an eye is taken abroad after a restore from before it knew its network", func(s *Scene) {
+		core, e := s.gear("core", "192.0.2.1"), s.eyes[0]
+		s.settled(e, sharedMAC, sharedMAC)
+		s.pressed().Hours(4)
+		id := s.want(core, Read).ID
+		if !s.backsUp() { // the backup has the device, but not yet a day's evidence of its neighbors
+			return
+		}
+		s.Hours(26)
+		s.restores()
+		same := s.stranger("theirs-at-ours", "192.0.2.1")
+		e.net = abroad
+		s.Hours(10)
+		s.wantGot(same, loginV3.ID, 0, 0)
+		e.net = ""
+		s.isBack(core, id)
+	}},
 	{"an eye that reads its neighbor over SNMPv2c is taken to another network", awayV2C(0, "192.0.2.20", true)},
 	{"an eye that reads over SNMPv2c through a router is taken to another network", awayV2C(1, "203.0.113.20", false)},
 	{"an eye that reads over SNMPv2c through a router is taken to another network, and can't reach the server from there", awayV2C(1, "203.0.113.20", true)},

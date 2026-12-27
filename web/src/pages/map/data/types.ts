@@ -154,7 +154,7 @@ export interface Pulled {
   /** Of the devices: something that says that it routes is still there for them. */
   stillHasRouter: number;
   unknown: { reason: "no_network" | "no_gateway" | "gateway_not_placed" | "no_way" | "behind_which" | "no_place" | "which_vlan" | "other_switch" | "not_ours" | "between" | "another_router" | "other"; network: string; devices: number; /** The switch that nobody reads and that may have another way, for "between". */ notRead?: string }[];
-  eyes: { name: string; /** Nobody knows whether it's cut off. */ unknown: boolean; /** Those that no other eye hears. */ networks: string[]; switches: string[]; /** As for a machine. */ notRead?: string; /** It isn't cut off, and only wouldn't hear the VLAN any more. */ onlyHears?: boolean; /** No other eye hears that. */ onlyOne?: boolean }[];
+  eyes: { name: string; /** Nobody knows whether it's cut off. */ unknown: boolean; /** Those that no other eye hears. */ networks: string[]; switches: string[]; /** As for a machine. */ notRead?: string; /** It stays connected but loses coverage of these networks or this VLAN. */ onlyHears?: boolean; /** No other eye hears that. */ onlyOne?: boolean }[];
   lag?: { cables: number; up: number; left: number };
   /** How many switches it's made of, if there are several. */
   stack: number;

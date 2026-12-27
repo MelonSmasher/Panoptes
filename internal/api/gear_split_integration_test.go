@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	enrollv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/enroll/v1"
 )
 
@@ -52,6 +53,50 @@ func newStack(t *testing.T) *yard {
 	y.tend()
 	y.stackOf(1, 2, 3, 4)
 	return y
+}
+
+func TestIntegrationAFormerStackMACOnlyCallsForReview(t *testing.T) {
+	t.Parallel()
+	y := newStack(t)
+	y.exec(`INSERT INTO infrastructure_state (org_id, infrastructure_device_id, answered_at, interfaces_at, addresses_at)
+		SELECT org_id, infrastructure_device_id, $1, $1, $1 FROM infrastructure_devices`, y.clock.now())
+	y.shows("10.0.0.9")
+	y.shows("10.0.0.8") // only before the change
+	y.shows("10.0.0.6") // an address of the stack
+	y.exec(`INSERT INTO infrastructure_addresses (org_id, infrastructure_device_id, address_space_id, ip, if_index)
+		SELECT org_id, infrastructure_device_id, address_space_id, '10.0.0.6', 1 FROM infrastructure_devices`)
+	y.clock.advance(time.Hour)
+	y.exec(`INSERT INTO infrastructure_former_macs (org_id, infrastructure_device_id, mac, gone_at)
+		SELECT org_id, infrastructure_device_id, '00:00:5e:00:10:01', $1 FROM infrastructure_devices`, y.clock.now())
+	y.clock.advance(time.Hour)
+	y.shows("10.0.0.9")
+	y.answers("10.0.0.9", engineNo(9))
+	y.shows("10.0.0.7") // only after the change
+	y.shows("10.0.0.6")
+	y.tend()
+	y.tries("a former MAC doesn't make a candidate")
+	g := y.gear("10.0.0.9")
+	if g.GetState() != apiv1.GearState_GEAR_STATE_LEFT_ALONE || !g.GetNeedsPerson() || g.GetWhy() == "" ||
+		g.GetRecord() != nil || g.GetKey() != "" || g.GetScheduled() || g.GetV2C() != nil {
+		t.Errorf("expected only a sighting for review, got %v", g)
+	}
+	for _, ip := range []string{"10.0.0.7", "10.0.0.8"} {
+		if g := y.gear(ip); len(g.GetIpAddresses()) != 0 {
+			t.Errorf("a sighting only on one side of the change is listed: %v", g)
+		}
+	}
+	if g := y.gear("10.0.0.6"); g.GetNeedsPerson() {
+		t.Errorf("the stack's own address needs review: %v", g)
+	}
+	y.exec(`INSERT INTO exclusions (org_id, exclusion_id, address_space_id, cidr) VALUES ('acme', 'x', 'lan', '10.0.0.9/32')`)
+	if g := y.gear("10.0.0.9"); len(g.GetIpAddresses()) != 0 {
+		t.Errorf("the excluded sighting is still listed: %v", g)
+	}
+	y.exec(`DELETE FROM exclusions WHERE exclusion_id = 'x'`)
+	y.clock.advance(24 * time.Hour)
+	if g := y.gear("10.0.0.9"); len(g.GetIpAddresses()) != 0 {
+		t.Errorf("the old sighting is still listed: %v", g)
+	}
 }
 
 // Less than half of a stack answers at its address. That part is read on at once, with the same login. Only who has the

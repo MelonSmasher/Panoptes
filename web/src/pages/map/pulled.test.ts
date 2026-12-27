@@ -27,6 +27,8 @@ const cases: [what: string, of: Partial<Pulled>, headline: string, lines?: strin
   ["a switch that doesn't say who's on it", { devices: 12, atLeast: true, behind: [{ ...machine, read: false }] }, "sw-annex and at least 12 devices would be cut off"],
   ["only devices", { devices: 1, atLeast: true, quiet: 1, onlyRouterKnows: 3 }, "At least 1 device would be cut off", [],
     ["What isn't known", "3 devices were on it before, and only a router still has their addresses.", "1 of them hasn't said anything lately, and is where it was last heard."]],
+  ["an eye keeps its other connection", { eyes: [{ name: "eye-annex", unknown: false, onlyHears: true, networks: ["198.51.100.0/24"], switches: [] }] },
+    "A network would lose coverage", ["eye-annex would stay connected, but no eye would hear 198.51.100.0/24."]],
   ["only an eye", { eyes: [{ name: "eye-annex", unknown: false, networks: [], switches: [] }] }, "eye-annex would be cut off"],
   ["nobody", { gateways: [{ ...gateway, guessedFor: ["192.0.2.0/24"] }], alsoElsewhere: 3, stillHasRouter: 2, alsoOnAnotherSwitch: 1 }, "Nobody would be cut off"],
   ["another way", { anotherWay: 2140, ways: [way], vlansUnknown: 2140 }, "Nobody would be cut off", ["The other way is port Te1/2 of sw-b, to sw-c."],

@@ -75,10 +75,11 @@ type namedGateway struct {
 }
 
 type pulledEye struct {
-	id, name string
-	at       []pulledMAC // where its own MACs are
-	hears    []spaceNet
-	reads    []string
+	id, name    string
+	at          []pulledMAC // where its own MACs are
+	hears       []spaceNet
+	byInterface map[string][]spaceNet
+	reads       []string
 	// elsewhere says that it's at a site that this isn't about, and off that it doesn't answer.
 	elsewhere, off bool
 }
@@ -1976,63 +1977,131 @@ func (p *puller) goesBy(req *apiv1.WhatIfPulledRequest) {
 	}
 }
 
+// eyeLoss separates an eye losing its connection from one that stays
+// connected but would no longer hear some of its attached networks.
+type eyeLoss struct {
+	cut, unknown bool
+	through      string
+	lost         map[spaceNet]bool
+}
+
+// Without a named interface on the map, heardAt uses a
+// current address on this card or a known VLAN to place a network.
+func (p *puller) heardAt(e pulledEye, x pulledMAC) []spaceNet {
+	var nets []spaceNet
+	vlan, known := p.vlans[p.vlanAt(x, x.vlan)]
+	for _, n := range e.hears {
+		if slices.ContainsFunc(x.addresses, func(a spaceAddress) bool { return a.space == n.space && n.net.Contains(a.ip) }) ||
+			len(x.addresses) == 0 && known && n == vlan {
+			nets = append(nets, n)
+		}
+	}
+	return nets
+}
+
+func (p *puller) lossOfEye(e pulledEye) eyeLoss {
+	var own []spaceNet
+	for _, n := range e.hears {
+		if n.net = n.net.Masked(); len(p.gateways[n]) > 0 {
+			own = append(own, n)
+		}
+	}
+	if len(own) == 0 {
+		own = []spaceNet{{}}
+	}
+	loss := eyeLoss{lost: map[spaceNet]bool{}}
+	stays, off := false, false
+	kept := map[spaceNet]bool{}
+	see := func(points []int, vlan int, attached []spaceNet) {
+		nets := attached
+		if len(nets) == 0 {
+			// Without a link to a particular network we can still tell
+			// whether the whole eye is cut off, as for any other device.
+			nets = own
+		}
+		for _, n := range nets {
+			d := p.decide(points, vlan, n)
+			p.guess(d, d.cut || d.may)
+			off, stays = off || d.cut, stays || !d.cut && !d.open() && !d.absent
+			loss.through = or(loss.through, d.through)
+			if len(attached) > 0 {
+				if d.cut {
+					loss.lost[n] = true
+				} else {
+					kept[n] = true
+				}
+			}
+		}
+	}
+	// The switch and the eye can both report the same link.
+	byLeg := map[int][]spaceNet{}
+	for iface, nets := range e.byInterface {
+		if leg, ok := p.at[legKey(place{"e-" + e.id, iface})]; ok {
+			byLeg[leg] = nets
+		}
+	}
+	placed := map[int]bool{}
+	for _, x := range e.at {
+		s := p.spot(x)
+		nets := byLeg[s.points[0]]
+		if len(nets) == 0 {
+			nets = p.heardAt(e, x)
+		}
+		see(s.points, x.vlan, nets)
+		for _, n := range s.points {
+			placed[n] = true
+		}
+	}
+	for _, n := range p.legs["e-"+e.id] {
+		if !placed[n] {
+			see([]int{n}, 0, byLeg[n])
+		}
+	}
+	if stays {
+		loss.through = ""
+		for n := range kept {
+			delete(loss.lost, n)
+		}
+	} else {
+		loss.cut = off && loss.through == ""
+		loss.unknown = !loss.cut
+	}
+	return loss
+}
+
 func (p *puller) countEyes() {
-	cut, unknown, through := map[string]bool{}, map[string]bool{}, map[string]string{}
+	losses := map[string]eyeLoss{}
 	for _, e := range p.in.eyes {
-		if e.elsewhere {
-			continue
+		if !e.elsewhere {
+			losses[e.id] = p.lossOfEye(e)
 		}
-		// It's asked as for a device: in the networks that it hears, or as if nobody knew which that is. It's cut off if it is wherever it's plugged in.
-		var own []spaceNet
-		for _, n := range e.hears {
-			if n.net = n.net.Masked(); len(p.gateways[n]) > 0 {
-				own = append(own, n)
-			}
-		}
-		if len(own) == 0 {
-			own = []spaceNet{{}}
-		}
-		stays, off := false, false
-		see := func(points []int, vlan int) {
-			for _, n := range own {
-				d := p.decide(points, vlan, n)
-				p.guess(d, d.cut || d.may)
-				off, stays, through[e.id] = off || d.cut, stays || !d.cut && !d.open() && !d.absent, or(through[e.id], d.through)
-			}
-		}
-		placed := map[int]bool{} // where it's known in which VLAN it is
-		for _, x := range e.at {
-			s := p.spot(x)
-			see(s.points, x.vlan)
-			for _, n := range s.points {
-				placed[n] = true
-			}
-		}
-		for _, n := range p.legs["e-"+e.id] {
-			if !placed[n] {
-				see([]int{n}, 0)
-			}
-		}
-		if stays {
-			through[e.id] = ""
-		}
-		cut[e.id], unknown[e.id] = off && !stays && through[e.id] == "", !stays && (!off || through[e.id] != "")
 	}
 	for _, e := range p.in.eyes {
-		if !cut[e.id] && !unknown[e.id] {
+		loss := losses[e.id]
+		partial := !loss.cut && !loss.unknown
+		if partial && (len(loss.lost) == 0 || e.off) {
 			continue
 		}
-		out := &apiv1.WhatIfPulledResponse_Eye{Name: e.name, Unknown: unknown[e.id], Through: through[e.id], Switches: e.reads}
+		out := &apiv1.WhatIfPulledResponse_Eye{Name: e.name, Unknown: loss.unknown, Through: loss.through, OnlyHears: partial}
+		if !partial {
+			out.Switches = e.reads
+		}
 		for _, n := range e.hears {
+			if partial && !loss.lost[n] {
+				continue
+			}
 			if !slices.ContainsFunc(p.in.eyes, func(o pulledEye) bool {
-				return o.id != e.id && !o.off && !cut[o.id] && !unknown[o.id] && slices.ContainsFunc(o.hears, func(x spaceNet) bool {
-					return x.space == n.space && x.net.Bits() <= n.net.Bits() && x.net.Overlaps(n.net)
+				other := losses[o.id]
+				return o.id != e.id && !o.off && !other.cut && !other.unknown && slices.ContainsFunc(o.hears, func(x spaceNet) bool {
+					return !other.lost[x] && x.space == n.space && x.net.Bits() <= n.net.Bits() && x.net.Overlaps(n.net)
 				})
 			}) {
 				out.Networks = append(out.Networks, n.net.String())
 			}
 		}
-		p.resp.Eyes = append(p.resp.Eyes, out)
+		if !partial || len(out.Networks) > 0 {
+			p.resp.Eyes = append(p.resp.Eyes, out)
+		}
 	}
 }
 

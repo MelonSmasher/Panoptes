@@ -92,6 +92,42 @@ func TestIntegrationWhatWasThereBefore(t *testing.T) {
 	c.w.want(t, "what it's marked as, and its serial numbers", `SELECT d.displaced_at IS NOT NULL AND d.other_at IS NOT NULL AS a, (SELECT string_agg(serial_number, '+' ORDER BY serial_number) FROM infrastructure_units WHERE class = 'chassis' AND serial_number <> '') AS b FROM infrastructure_devices d`, "true SN2")
 }
 
+// A first look has settled which chassis kept the history. The previous system table arrived
+// after the previous interfaces, so it would normally be used with the next interfaces.
+func TestIntegrationTheLastMemberDoesntSplitAgain(t *testing.T) {
+	t.Parallel()
+	c := newClocked(t)
+	c.w.exec(t, `UPDATE infrastructure_devices SET by_network = true WHERE infrastructure_device_id = 'access-1'`)
+	c.w.exec(t, `INSERT INTO infrastructure_hardware (org_id, infrastructure_device_id, first_at, last_at, serial_numbers, port_macs, engine_id, engine_boots, engine_started_at)
+		VALUES ('acme', 'access-1', $1, $1, '{SN1,SN2,SN3}', '{00:00:5e:00:03:01}', $2, 3, $1)`, c.w.at(0), []byte(engineStart+"stack"))
+	system := func(m float64, serials ...string) {
+		t.Helper()
+		c.w.one(t, c.i, c.w.run("east", c.w.at(m), envelopev1.Method_METHOD_SNMP_SYSTEM, gearTarget("access-1"), func(x *envelopev1.SnapshotChunk) {
+			signedBy(x, "stack", 3, uint32(m*60))
+			rows := &envelopev1.SnmpSystemRows{}
+			for i, serial := range serials {
+				rows.Units = append(rows.Units, &envelopev1.PhysicalUnitRow{Index: uint32(i + 1), Class: envelopev1.PhysicalClass_PHYSICAL_CLASS_CHASSIS, SerialNumber: &serial})
+			}
+			x.Rows = &envelopev1.SnapshotChunk_SnmpSystem{SnmpSystem: rows}
+		}))
+	}
+	interfaces := func(m float64, want string) {
+		t.Helper()
+		c.w.one(t, c.i, c.w.run("east", c.w.at(m), envelopev1.Method_METHOD_SNMP_INTERFACES, gearTarget("access-1"), func(x *envelopev1.SnapshotChunk) {
+			signedBy(x, "stack", 3, uint32(m*60))
+			x.Rows = portsOfUnit(3)
+		}))
+		c.w.want(t, "members after the interfaces", `SELECT array_to_string(serial_numbers, '+') AS a FROM infrastructure_hardware WHERE part_since IS NULL`, want)
+	}
+	interfaces(10, "SN1+SN2+SN3")
+	system(11, "SN1", "SN2", "SN3")
+	c.w.exec(t, `UPDATE infrastructure_hardware SET serial_numbers = '{SN3}', identity_at = $1`, c.w.at(20))
+	interfaces(25, "SN3")
+	system(26, "SN3")
+	system(30, "SN3", "SN4")
+	interfaces(35, "SN3+SN4")
+}
+
 // Some switches make up the MACs of all their ports. That says nothing about the hardware, and it contradicts nothing
 // either, so it's no reason to doubt whom the login is for.
 func TestIntegrationPortsThatSayNothing(t *testing.T) {

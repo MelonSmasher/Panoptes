@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/netip"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -21,6 +22,30 @@ import (
 	mac "github.com/melonsmasher/panoptes/internal/identity"
 	"github.com/melonsmasher/panoptes/internal/natsauth/natstest"
 )
+
+func TestUncertainNetworkSurvivesRestore(t *testing.T) {
+	t.Parallel()
+	o := home.Options{Owner: "east", File: filepath.Join(t.TempDir(), "networks.json"), Log: slog.New(slog.DiscardHandler)}
+	o.Host = home.Host{
+		WayTo: func(netip.Addr) (collect.Way, error) {
+			return collect.Way{Interface: "eth0", Index: 1, Direct: true}, nil
+		},
+		Attachments: func() ([]collect.Attachment, error) {
+			return []collect.Attachment{{Name: "eth0", Index: 1, Ready: true}}, nil
+		},
+	}
+	s := &service{home: home.New(o)}
+	s.recognize(&enrollv1.EyeConfig{Networks: []*enrollv1.KnownNetwork{{NetworkId: "office", Interface: "eth0", UnknownYet: true}}})
+	s.home = home.New(o) // the eye restarts, and the restored server doesn't know about the hold
+	s.recognize(&enrollv1.EyeConfig{})
+	if err := s.home.May(t.Context(), "core", netip.MustParseAddr("192.0.2.1")); err == nil {
+		t.Fatal("a missing network cleared the hold")
+	}
+	s.recognize(&enrollv1.EyeConfig{Networks: []*enrollv1.KnownNetwork{{NetworkId: "office", Over: true}}})
+	if checks := s.home.Checks(); len(checks) != 0 {
+		t.Fatalf("still tracking the retired network: %v", checks)
+	}
+}
 
 // An eye starts in a strange network with the config that it has on its disk. Whoever has its switch's address there gets nothing, and the
 // server hears why. Once it's home, it reads its switch, and nobody has done anything.

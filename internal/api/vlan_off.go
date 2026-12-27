@@ -497,7 +497,10 @@ func (o *vlanOff) around(gateways []string, near, far string) {
 	other := o.farEnd()
 	nearTells, farTells := o.tellsOf(o.at), other.port != "" && o.tellsOf(other)
 	hears := func(at place) bool {
-		return slices.ContainsFunc(gateways, func(id string) bool { return o.in.heard[at][o.m.nodes[id].GetDevice().GetId()] }) ||
+		return slices.ContainsFunc(gateways, func(id string) bool {
+			device := o.m.nodes[id].GetDevice().GetId()
+			return device != "" && o.in.heard[at][device]
+		}) ||
 			slices.ContainsFunc(o.gatewayDevices(), func(id string) bool { return o.in.heard[at][id] })
 	}
 	behind := o.at // the port that has them in its table

@@ -52,6 +52,9 @@ func TestWho(t *testing.T) {
 	// Nobody reads it at its address any more, since something else answers there, and nobody knows yet what.
 	away := func(k Known) Known { k.Failed = time.Time{}; return k }
 	core, stack := made(one, "A"), made(join(one, two), "A", "B")
+	// The surviving chassis answers at the stack's address with a new base MAC and engine.
+	original := away(silent(answer(old, made(ports(6, 1), "A", "B", "C"), "e"), 3*24*60))
+	last := answer(old, made(ports(7, 1), "C"), "f")
 	for name, test := range map[string]struct {
 		found Found
 		known []Known
@@ -154,9 +157,17 @@ func TestWho(t *testing.T) {
 		"the same, and another third elsewhere was first":      {looked(answer(old, made(ports(7, 1), "B"), "f"), made(ports(8, 1), "C")), []Known{away(silent(answer(old, made(ports(6, 1), "A", "B", "C"), "e"), 60))}, Moved, "core"},
 		"the same, and the larger part is elsewhere":           {looked(answer(old, made(ports(7, 1), "B"), "f"), made(ports(8, 1), "A", "C")), []Known{away(silent(answer(old, made(ports(6, 1), "A", "B", "C"), "e"), 60))}, New, ""},
 		"the same, and one hasn't said its chassis":            {looked(answer(old, made(ports(7, 1), "B"), "f"), made(ports(8, 1))), []Known{away(silent(answer(old, made(join(ports(6, 1), ports(8, 1)), "A", "B", "C"), "e"), 60))}, Waiting, "core"},
-		"where it was, and nobody can tell":                    {found(answer(old, Facts{}, "f")), []Known{silent(answer(old, Facts{}, "e"), 60)}, Doubtful, "core"},
-		"two parts of a stack are together again":              {found(answer(here, stack, "e", here)), []Known{silent(answer(old, made(one, "A"), "e"), 60), with(silent(answer(third, made(two, "B"), "f"), 60), func(k *Known) { k.ID = "other" })}, Doubtful, "core"},
-		"one of those is out of service":                       {found(answer(here, stack, "e", here)), []Known{with(silent(answer(third, made(two, "B"), "f"), 60), func(k *Known) { k.ID, k.Out = "other", true }), silent(answer(old, made(one, "A"), "e"), 60)}, Moved, "core"},
+		"last member just before a day":                        {Found{Answer: last, Read: ago(24*60 - 1), Looked: true}, []Known{original}, Waiting, "core"},
+		"last member after a day without a full round":         {Found{Answer: last, Read: ago(24 * 60)}, []Known{original}, Waiting, "core"},
+		"last member after a day and a full round":             {Found{Answer: last, Read: ago(24 * 60), Looked: true}, []Known{original}, Moved, "core"},
+		"the round completes at the two-day limit":             {Found{Answer: last, Read: ago(48 * 60), Looked: true}, []Known{original}, Moved, "core"},
+		"a new base MAC alone cannot identify the survivor":    {looked(answer(old, made(last.Ports), last.Engine)), []Known{original}, Doubtful, "core"},
+		"the last member also matches a second stack": {
+			looked(last), []Known{original, with(alive(answer(here, made(last.Ports, "C", "D", "E"), "g")), func(k *Known) { k.ID = "other" })}, Doubtful, "core",
+		},
+		"where it was, and nobody can tell":       {found(answer(old, Facts{}, "f")), []Known{silent(answer(old, Facts{}, "e"), 60)}, Doubtful, "core"},
+		"two parts of a stack are together again": {found(answer(here, stack, "e", here)), []Known{silent(answer(old, made(one, "A"), "e"), 60), with(silent(answer(third, made(two, "B"), "f"), 60), func(k *Known) { k.ID = "other" })}, Doubtful, "core"},
+		"one of those is out of service":          {found(answer(here, stack, "e", here)), []Known{with(silent(answer(third, made(two, "B"), "f"), 60), func(k *Known) { k.ID, k.Out = "other", true }), silent(answer(old, made(one, "A"), "e"), 60)}, Moved, "core"},
 	} {
 		place, who, why := Who(test.found, test.known, now)
 		if place != test.want || who != test.who {

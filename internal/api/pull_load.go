@@ -271,7 +271,7 @@ func loadPull(ctx context.Context, q db.Querier, orgID string, sites, also []str
 	if err := loadGateways(ctx, q, orgID, now, in); err != nil {
 		return nil, err
 	}
-	if err := loadPulledEyes(ctx, q, orgID, sites, in); err != nil {
+	if err := loadPulledEyes(ctx, q, orgID, sites, in, at); err != nil {
 		return nil, err
 	}
 
@@ -434,7 +434,7 @@ func loadGateways(ctx context.Context, q db.Querier, orgID string, now time.Time
 }
 
 // loadPulledEyes reads where the eyes are, what they hear, and what they read.
-func loadPulledEyes(ctx context.Context, q db.Querier, orgID string, sites []string, in *pullInput) error {
+func loadPulledEyes(ctx context.Context, q db.Querier, orgID string, sites []string, in *pullInput, held map[deviceMAC]heldAddresses) error {
 	at := map[string]int{}
 	rows, _ := q.Query(ctx, `SELECT e.eye_id, e.name, NOT (e.site_id = ANY ($2)), EXISTS (SELECT 1 FROM eye_outages o WHERE o.org_id = $1 AND o.eye_id = e.eye_id AND o.ended_at IS NULL),
 			ARRAY(SELECT i.name FROM infrastructure_devices i WHERE i.org_id = $1 AND i.poller_eye_id = e.eye_id ORDER BY lower(i.name), i.infrastructure_device_id)
@@ -447,22 +447,28 @@ func loadPulledEyes(ctx context.Context, q db.Querier, orgID string, sites []str
 	}); err != nil {
 		return fmt.Errorf("reading the eyes for what's pulled: %w", err)
 	}
-	var id string
+	var id, iface string
 	var n spaceNet
-	rows, _ = q.Query(ctx, `SELECT DISTINCT eye_id, address_space_id, cidr FROM ranges WHERE org_id = $1 AND kind = 'attached' AND eye_id IS NOT NULL ORDER BY 1, 2, 3`, orgID)
-	if _, err := pgx.ForEachRow(rows, []any{&id, &n.space, &n.net}, func() error {
+	rows, _ = q.Query(ctx, `SELECT DISTINCT eye_id, address_space_id, cidr, interface FROM ranges WHERE org_id = $1 AND kind = 'attached' AND eye_id IS NOT NULL ORDER BY 1, 2, 3`, orgID)
+	if _, err := pgx.ForEachRow(rows, []any{&id, &n.space, &n.net, &iface}, func() error {
 		if i, ok := at[id]; ok {
-			in.eyes[i].hears = append(in.eyes[i].hears, n)
+			e := &in.eyes[i]
+			e.hears = append(e.hears, n)
+			if e.byInterface == nil {
+				e.byInterface = map[string][]spaceNet{}
+			}
+			e.byInterface[iface] = append(e.byInterface[iface], n)
 		}
 		return nil
 	}); err != nil {
 		return fmt.Errorf("reading what the eyes hear: %w", err)
 	}
 	var device, node, port *string
+	var mac string
 	var vlan *int
-	rows, _ = q.Query(ctx, `SELECT c.eye_id, m.device_id, l.infrastructure_device_id, l.port, l.vlan FROM eye_cards c LEFT JOIN device_macs m ON m.org_id = $1 AND m.mac = c.mac
+	rows, _ = q.Query(ctx, `SELECT c.eye_id, m.device_id, l.infrastructure_device_id, l.port, l.vlan, c.mac::text FROM eye_cards c LEFT JOIN device_macs m ON m.org_id = $1 AND m.mac = c.mac
 		LEFT JOIN locations l ON l.org_id = $1 AND l.mac = c.mac AND l.current WHERE c.org_id = $1 ORDER BY 1, 3, 4, 5, 2`, orgID)
-	if _, err := pgx.ForEachRow(rows, []any{&id, &device, &node, &port, &vlan}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&id, &device, &node, &port, &vlan, &mac}, func() error {
 		if device != nil {
 			in.eyeDevices[*device] = true
 		}
@@ -470,6 +476,7 @@ func loadPulledEyes(ctx context.Context, q db.Querier, orgID string, sites []str
 			x := pulledMAC{at: place{"d-" + *node, *port}, vlan: *vlan}
 			if device != nil {
 				x.device = *device
+				x.addresses = held[deviceMAC{x.device, mac}].list
 			}
 			in.eyes[i].at = append(in.eyes[i].at, x)
 		}

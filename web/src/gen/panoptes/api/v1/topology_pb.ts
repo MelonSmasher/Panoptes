@@ -2232,7 +2232,7 @@ export type WhatIfPulledResponse_Eye = Message<"panoptes.api.v1.WhatIfPulledResp
   through: string;
 
   /**
-   * If a VLAN was asked about: its own address isn't in it, so it only wouldn't hear the VLAN any more.
+   * The eye stays connected but loses coverage of the listed networks or the selected VLAN.
    *
    * @generated from field: bool only_hears = 6;
    */

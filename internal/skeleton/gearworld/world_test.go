@@ -5,8 +5,24 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
+
+func TestOnlyGearAtHomeIsExpectedInTheList(t *testing.T) {
+	t.Parallel()
+	s := newScene(t, NewReference(ByDesign, NoMistake))
+	s.gear("ours", "192.0.2.77")
+	s.stranger("theirs", "192.0.2.77")
+	for range 52 {
+		s.Now = s.Now.Add(time.Hour)
+		s.checkFound(nil, nil)
+	}
+	if len(s.Broken) == 0 || slices.ContainsFunc(s.Broken, func(b Breach) bool { return b.Rule != RuleWhy || !strings.HasPrefix(b.What, "ours at ") }) {
+		t.Fatalf("only the missing home device should be reported: %v", s.Broken)
+	}
+}
 
 func number(t *testing.T, name string, otherwise uint64) uint64 {
 	t.Helper()

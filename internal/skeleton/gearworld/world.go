@@ -170,7 +170,12 @@ func (w *World) there(e *eye) (all []identity.MAC) {
 // maySend says whether an eye sends a login where it is now.
 func (w *World) maySend(e *eye, t Task) bool {
 	if s, ok := w.sys.(Looks); ok {
-		return s.MaySend(e.id, w.Now, t, w.around(e))
+		may := s.MaySend(e.id, w.Now, t, w.around(e))
+		// A later check of the device itself can still stop a login. Check the network decision independently.
+		if may && e.net != "" {
+			w.breaks(RuleLogin, "%s cleared a task for %v in another network", e.id, t.At)
+		}
+		return may
 	}
 	return t.Where.Is(w.gateways[e.net], w.there(e))
 }
@@ -396,6 +401,9 @@ func (w *World) Hour() {
 		if e.alive && !e.down && w.allowed.eyes[e.id] { // an interface that's down is a gap, and nothing was tried
 			if !e.cut {
 				e.config, e.secret = configs[e.id], w.secretsNow()
+				if s, ok := w.sys.(Looks); ok {
+					s.Received(e.id)
+				}
 			}
 			for _, t := range e.config {
 				if t.Where != nil {
@@ -482,6 +490,9 @@ func (w *World) notice(e *eye) {
 		}
 	}
 	if e.attached.IsValid() && !e.down {
+		if gateway := w.gateways[e.net]; !gateway.IsZero() {
+			seen = append(seen, Shown{Place{e.space, lastOf(e.attached)}, gateway})
+		}
 		w.says(e, Sweep{Eye: e.id, Space: e.space, CIDR: e.attached, Seen: seen})
 	}
 	for p := range w.virtual {

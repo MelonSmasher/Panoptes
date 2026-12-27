@@ -68,14 +68,21 @@ func (o *vlanOff) name() string {
 	return best
 }
 
+// The empty ID in a forwarding table means somebody was heard. It can't
+// identify a particular machine, even one with no inventory entry.
+func (o *vlanOff) affected(node string) bool {
+	device := o.m.nodes[node].GetDevice().GetId()
+	return o.through == nil || o.dependent[node] || device != "" && o.through[device]
+}
+
 // loses says whether a machine itself loses the VLAN for sure.
 func (o *vlanOff) loses(node string) bool {
-	return o.lost[node] == isOff && (o.through == nil || o.dependent[node] || o.through[o.m.nodes[node].GetDevice().GetId()])
+	return o.lost[node] == isOff && o.affected(node)
 }
 
 // mayLose says whether that can't be said of a machine.
 func (o *vlanOff) mayLose(node string) bool {
-	return o.lost[node] == unsure && o.touches(node) && (o.through == nil || o.dependent[node] || o.through[o.m.nodes[node].GetDevice().GetId()])
+	return o.lost[node] == unsure && o.touches(node) && o.affected(node)
 }
 
 // touches says whether a machine is in what's lost, or may be.
