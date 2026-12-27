@@ -497,15 +497,51 @@ func TestRestoreLooksAtANewerBackup(t *testing.T) {
 	}
 }
 
+func TestRestoreHelpWarnsAboutAccess(t *testing.T) {
+	t.Parallel()
+	out, _, err := newHost(t).run(t, "restore.sh", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAccessWarning(t, out)
+}
+
+func checkAccessWarning(t *testing.T, text string) {
+	t.Helper()
+	for _, part := range []string{"can reactivate accounts", "API keys", "notification channels", "removed since", "restore notice", "as soon as services start"} {
+		if !strings.Contains(text, part) {
+			t.Errorf("restore warning is missing %q", part)
+		}
+	}
+}
+
+func checkAccessReview(t *testing.T, said, before string) {
+	t.Helper()
+	start, _, found := strings.Cut(said, before)
+	_, end, done := strings.Cut(said, "restored, as it was at")
+	if !found || !done {
+		t.Fatal("expected both the start and the completion of the restore")
+	}
+	checkAccessWarning(t, start)
+	for _, page := range []string{"Settings > People", "API > Keys", "Monitor > Channels"} {
+		if !strings.Contains(end, page) {
+			t.Errorf("the final review omits %s", page)
+		}
+	}
+}
+
 func TestRestoreOnANewHost(t *testing.T) {
 	t.Parallel()
 	from, to := installed(t), newHost(t)
 	file, key := from.backup(t), keyOf(t, from)
 	before := tree(t, filepath.Join(from.dir, "secrets"))
 
-	if _, said, err := to.run(t, "restore.sh", file, "--key-file", key); err != nil {
+	_, said, err := to.run(t, "restore.sh", file, "--key-file", key)
+	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
-	} else if !strings.Contains(said, "2 printers, battery backups or storage boxes aren't read over SNMP for now") {
+	}
+	checkAccessReview(t, said, "restoring the keys of the message bus")
+	if !strings.Contains(said, "2 printers, battery backups or storage boxes aren't read over SNMP for now") {
 		t.Errorf("it doesn't say that they pause:\n%s", said)
 	}
 	if got := changed(before, tree(t, filepath.Join(to.dir, "secrets"))); len(got) > 0 {
@@ -848,9 +884,11 @@ func TestRestoreInPlace(t *testing.T) {
 			h.write(t, "volume."+name, old)
 		}
 	}
-	if _, said, err := h.run(t, "restore.sh", file, "--key-file", key, "--replace"); err != nil {
+	_, said, err := h.run(t, "restore.sh", file, "--key-file", key, "--replace")
+	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
 	}
+	checkAccessReview(t, said, "removing what's here")
 	for _, name := range volumes {
 		still := h.has(t, "volume."+name) && read(t, h.fake, "volume."+name) == old
 		switch {
@@ -998,6 +1036,9 @@ func TestRestoreStopsBeforeServing(t *testing.T) {
 		_, said, err := h.run(t, "restore.sh", file, "--key-file", key, "--replace")
 		if err == nil || strings.Contains(read(t, h.fake, "log"), "up --detach --wait\n") {
 			t.Errorf("%s: services admitted after failure: %v %s", failure, err, said)
+		}
+		if strings.Contains(said, "Monitor > Channels") {
+			t.Error("a stopped restore gave the post-startup checklist")
 		}
 		// What migrate says goes through tee, and tee has worked.
 		if failure == "PANOPTES_RESTORE_FROM" && !strings.Contains(said, "Restore stopped before startup") {

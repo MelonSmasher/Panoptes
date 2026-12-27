@@ -3,16 +3,21 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
+	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 )
 
 // wellKnown adds a range with 192.0.2.0/28 in which everything is known but what DHCP gives out. .1 is the router's and .2 the eye's, .6 had
@@ -276,11 +281,30 @@ func TestIntegrationDHCPServersSayWhatTheyGiveOut(t *testing.T) {
 	}
 }
 
+// Count calls on the HTTP server without replacing the database lock checks.
+type addressQueries struct {
+	pgx.QueryTracer
+	count atomic.Int64
+}
+
+func (q *addressQueries) TraceQueryStart(ctx context.Context, c *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	q.count.Add(1)
+	return q.QueryTracer.TraceQueryStart(ctx, c, data)
+}
+
 // A place with 130 networks, each on two servers, which eyes have gone through every day for more than a year. Neither one of them nor a range
 // with all of them takes long, also if it's somebody's word that counts there.
 func TestIntegrationManyNetworksOfDHCPServers(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	cfg := dbtest.New(t).App.Config()
+	queries := &addressQueries{QueryTracer: cfg.ConnConfig.Tracer}
+	cfg.ConnConfig.Tracer = queries
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	f := newFixtureOn(t, pool)
 	f.networks()
 	f.viewer()
 	now := f.clock.now()
@@ -300,30 +324,82 @@ func TestIntegrationManyNetworksOfDHCPServers(t *testing.T) {
 	f.exec(`INSERT INTO range_days (org_id, address_space_id, cidr, eye_id, method, day, hours, named, answered, places, sample)
 		SELECT 'acme', 'lan', ('10.9.' || n || '.0/24')::cidr, 'east', 'ip_sweep', ($1::timestamptz AT TIME ZONE 'UTC')::date - d, 16777215, 16777215, 4, '{hq}', '{1,2,3,4}' FROM generate_series(0, 129) n, generate_series(0, 390) d`, now)
 	most := map[string]time.Duration{"one": time.Second, "all": 6 * time.Second}
-	ask := func(what, id, block string) *apiv1.DhcpListed {
+	// Both requests have the same eyes and a single address space. Extra scopes and leases may add
+	// rows, but reading the same block should take no extra queries in the larger range.
+	var single int64
+	ask := func(what, id, block string, dhcp uint32) *apiv1.DhcpListed {
 		t.Helper()
 		began := time.Now()
-		resp := call(t, f.as("acme-viewer").addresses().ListRangeAddresses, &apiv1.ListRangeAddressesRequest{RangeId: id, Block: block})
+		viewer := f.as("acme-viewer").addresses()
+		before := queries.count.Load()
+		resp := call(t, viewer.ListRangeAddresses, &apiv1.ListRangeAddressesRequest{RangeId: id, Block: block})
 		took := time.Since(began)
-		if t.Logf("%s, %s: %s", id, what, took.Round(time.Millisecond)); took > most[id] {
+		n := queries.count.Load() - before
+		t.Logf("%s, %s: %s, %d queries", id, what, took.Round(time.Millisecond), n)
+		if id == "one" {
+			single = n
+		} else if n > single || n == 0 {
+			t.Errorf("%s: %d queries for one network, %d for the whole range", what, single, n)
+		}
+
+		if took > most[id] {
 			t.Errorf("%s, %s took %s", id, what, took)
 		}
-		return resp.GetDhcpListed()
+		for _, b := range resp.GetBlocks() {
+			if b.GetCidr() == block {
+				if b.GetDhcp() != dhcp {
+					t.Errorf("%s, %s: %s has %d addresses given out by DHCP, want %d", id, what, block, b.GetDhcp(), dhcp)
+				}
+				return resp.GetDhcpListed()
+			}
+		}
+		t.Fatalf("%s, %s: missing block %s", id, what, block)
+		return nil
 	}
-	for id := range most {
-		l := ask("by the lists", id, "10.9.7.0/24")
+	for _, id := range []string{"one", "all"} {
+		l := ask("by the lists", id, "10.9.7.0/24", 236)
 		if len(l.GetServers()) != 2 || len(l.GetSpans()) != 2 || l.GetSpans()[0].GetFirst() != "10.9.7.5" || l.GetSpans()[1].GetLast() != "10.9.7.250" || len(l.GetOthers()) != 7 {
 			t.Errorf("%s: %v", id, l)
 		}
 	}
 	// Only what's in the block comes along.
-	if l := ask("many that are set aside", "all", "10.9.200.0/24"); len(l.GetSpans()) != 128 || l.GetSpans()[0].GetFirst() != "10.9.200.0" {
+	if l := ask("many that are set aside", "all", "10.9.200.0/24", 128); len(l.GetSpans()) != 128 || l.GetSpans()[0].GetFirst() != "10.9.200.0" {
 		t.Errorf("%d parts", len(l.GetSpans()))
 	}
 	f.exec(`INSERT INTO dhcp_parts (org_id, address_space_id, cidr, firsts, lasts, said_by, said_at) SELECT 'acme', 'lan', cidr, ARRAY[set_masklen(cidr::inet + 100, 32)], ARRAY[set_masklen(cidr::inet + 199, 32)], (SELECT user_id FROM users WHERE org_id = 'acme' LIMIT 1), $1::timestamptz - interval '20 days' FROM ranges WHERE range_id IN ('one', 'all')`, now)
-	for id := range most {
-		if l := ask("by somebody's word", id, "10.9.7.0/24"); l != nil {
+	// The manual interval starts 100 addresses into each range. Only the smaller range's interval falls in block 7.
+	for _, id := range []string{"one", "all"} {
+		if l := ask("by somebody's word", id, "10.9.7.0/24", map[string]uint32{"one": 100, "all": 0}[id]); l != nil {
 			t.Errorf("%s: %v", id, l)
+		}
+	}
+}
+
+func TestIntegrationRangeHistorySources(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.networks()
+	f.ranged("acme", "one", "lan", "192.0.2.0/24", "eth0")
+	f.exec(`INSERT INTO eyes (org_id, eye_id, site_id, name, routed_address_space_id) VALUES ('acme','west','hq','West','lan')`)
+	// East is only attached. Its older routed history, and West's, belong in the history of silence alone.
+	f.exec(`INSERT INTO range_days (org_id, address_space_id, cidr, eye_id, method, day, hours, named, answered, skipped, places, sample)
+		SELECT 'acme','lan','192.0.2.0/24',eye,method,($1::timestamptz AT TIME ZONE 'UTC')::date - ago, 15, 12, 2, ARRAY[('192.0.2.' || ago || '/32')::cidr], ARRAY[eye], ARRAY[ago]
+		FROM (VALUES ('east', 'arp_sweep', 3), ('east', 'ip_sweep', 2), ('west', 'arp_sweep', 1), ('east', 'arp_sweep', 0)) x(eye,method,ago)`, noon)
+	r, err := f.srv.readRange(t.Context(), "acme", "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.looks) != 4 || len(r.free.Eyes) != 1 || len(r.free.Eyes[0].Sweeps) != 2 {
+		t.Fatalf("got %v and %v", r.looks, r.free.Eyes)
+	}
+	for ago, l := range r.looks {
+		if l.on != dayOf(daysAgo(float64(ago))) || len(l.skipped) != 1 || l.skipped[0].String() != fmt.Sprintf("192.0.2.%d/32", ago) {
+			t.Errorf("day %d: %v", ago, l)
+		}
+	}
+	for i, s := range r.free.Eyes[0].Sweeps {
+		if s.Hours != 12 || len(s.Sample) != 1 || int(s.Sample[0]) != 3*i || len(s.Places) != 1 || s.Places[0] != "east" {
+			t.Errorf("wrong sweep %d: %v", i, s)
 		}
 	}
 }

@@ -109,6 +109,12 @@ func (w portsWanted) sql(start, size int) (string, []any) {
 	args := []any{w.orgID}
 	arg := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
 	toldSince := arg(w.toldSince)
+	// Each end has its own last report. An explicitly disabled port stays disabled even if absent from a later report.
+	asOf := func(interfaces, enabled, missing string) string {
+		return "least(CASE WHEN " + interfaces + " < " + toldSince + " THEN " + interfaces + " END, CASE WHEN " + enabled + " AND " + missing + " < " + toldSince + " THEN " + missing + " END)"
+	}
+	// Order the page by the same keys as row_number so Postgres can stop numbering at the end of the page.
+	const order = `since, lower(switch), switch, polled COLLATE "C", if_index, name COLLATE "C"`
 	joins, conditions := "", ""
 	and := func(condition string) { conditions += "\n\t\t\tAND " + condition }
 	free, unsure, since := "true", "false", "NULL::timestamptz"
@@ -179,8 +185,8 @@ func (w portsWanted) sql(start, size int) (string, []any) {
 		WHERE i.org_id = $1 AND i.physical` + conditions + `),` + listed + `
 	counts AS (SELECT count(*) FILTER (WHERE ` + wanted + `) AS total, count(*) FILTER (WHERE free AND ` + onceInState + ` AND state = 1) AS up, count(*) FILTER (WHERE free AND ` + onceInState + ` AND state = 2) AS down,
 		count(*) FILTER (WHERE free AND ` + onceInState + ` AND state = 3) AS off, count(*) FILTER (WHERE unsure) AS unsure FROM ` + from + `),
-	page AS MATERIALIZED (SELECT f.*, row_number() OVER (ORDER BY since, lower(switch), switch, polled COLLATE "C", if_index, name COLLATE "C") AS n
-		FROM ` + from + ` f WHERE ` + wanted + ` ORDER BY n OFFSET ` + strconv.Itoa(start) + ` LIMIT ` + strconv.Itoa(size) + `)
+	page AS MATERIALIZED (SELECT f.*, row_number() OVER (ORDER BY ` + order + `) AS n
+		FROM ` + from + ` f WHERE ` + wanted + ` ORDER BY ` + order + ` OFFSET ` + strconv.Itoa(start) + ` LIMIT ` + strconv.Itoa(size) + `)
 	SELECT k.total, k.up, k.down, k.off, k.unsure, p.polled, coalesce(w.device_id, ''), w.name, s.site_id, s.name, i.name, i.description, i.alias, p.lag, i.admin_status, i.oper_status, i.speed_bps::text, i.duplex,
 		i.role, i.role_reason, coalesce(t.device_id, ''), coalesce(t.name, ''), ` + pvidOfPort + `, ` + taggedOnPort + `, ` + untaggedOnPort + `, p.state,
 		st.link_after, st.link_by, coalesce(st.link_basis, ''), st.enabled_after, st.enabled_by, st.first_read,
@@ -188,7 +194,8 @@ func (w portsWanted) sql(start, size int) (string, []any) {
 		` + taggedOnOther + `, ` + untaggedOnOther + `, ` + mismatchesOfPort + `,
 		h.mac::text, coalesce(h.vlan, 0), h.since, h.ended_at, CASE WHEN h.current THEN greatest(h.last_seen, x.forwarding_at) ELSE h.last_seen END, coalesce(h.current, false),
 		coalesce(d.device_id, ''), coalesce(` + calledName + `, ''), coalesce(here.devices, 0),
-		CASE WHEN x.interfaces_at < ` + toldSince + ` OR p.state <> 3 AND st.missing_since < ` + toldSince + ` THEN least(x.interfaces_at, CASE WHEN p.state <> 3 THEN st.missing_since END) END
+		` + asOf("x.interfaces_at", "p.state <> 3", "st.missing_since") + `,
+		` + asOf("ox.interfaces_at", "o.admin_status <> 'down'", "ost.missing_since") + `
 	FROM counts k LEFT JOIN page p ON true
 	LEFT JOIN infrastructure_interfaces i ON i.org_id = $1 AND i.infrastructure_device_id = p.polled AND i.name = p.name
 	LEFT JOIN infrastructure_devices w ON w.org_id = $1 AND w.infrastructure_device_id = p.polled
@@ -196,6 +203,8 @@ func (w portsWanted) sql(start, size int) (string, []any) {
 	LEFT JOIN port_states st ON st.org_id = $1 AND st.infrastructure_device_id = p.polled AND st.port = p.name` + lagOfPort + otherEndOfPort + `
 	LEFT JOIN infrastructure_devices t ON t.org_id = $1 AND t.infrastructure_device_id = i.leads_to
 	LEFT JOIN infrastructure_state x ON x.org_id = $1 AND x.infrastructure_device_id = p.polled
+	LEFT JOIN infrastructure_state ox ON ox.org_id = $1 AND ox.infrastructure_device_id = o.infrastructure_device_id
+	LEFT JOIN LATERAL (SELECT ps.missing_since FROM port_states ps WHERE ps.org_id = $1 AND ps.infrastructure_device_id = o.infrastructure_device_id AND ps.port = o.name LIMIT 1) ost ON true
 	LEFT JOIN LATERAL (` + hostsOfPort + ` ORDER BY current DESC, last_seen DESC, mac, vlan LIMIT 1) h ON true
 	LEFT JOIN LATERAL (SELECT count(DISTINCT coalesce(m.device_id, h.mac::text)) AS devices FROM locations h LEFT JOIN LATERAL (` + whoseMAC + `) m ON true
 		WHERE h.org_id = $1 AND h.infrastructure_device_id = p.polled AND h.port = coalesce(nullif(p.lag, ''), p.name) AND h.current) here ON true
@@ -342,13 +351,13 @@ func (s *Server) listPorts(ctx context.Context, q db.Querier, wanted portsWanted
 		var tagged, untagged, otherTagged, otherUntagged []uint32
 		var state *int32
 		var differ []int32
-		var after, by, enabledAfter, enabledBy, first, since, ended, seen, asOf *time.Time
+		var after, by, enabledAfter, enabledBy, first, since, ended, seen, asOf, otherAsOf *time.Time
 		var vlan, here uint32
 		var current bool
 		if err := row.Scan(&resp.Total, &resp.Up, &resp.Down, &resp.SwitchedOff, &resp.Unsure, &polled, &deviceID, &name, &siteID, &site, &port, &description, &alias, &lag, &admin, &oper, &speed, &duplex,
 			&role, &reason, &leadsID, &leadsName, &pvid, &tagged, &untagged, &state, &after, &by, &basis, &enabledAfter, &enabledBy, &first,
 			&otherID, &otherSwitch, &otherPort, &otherStatus, &otherSpeed, &otherDuplex, &otherTagged, &otherUntagged, &differ,
-			&hostMAC, &vlan, &since, &ended, &seen, &current, &hostID, &hostName, &here, &asOf); err != nil || polled == nil {
+			&hostMAC, &vlan, &since, &ended, &seen, &current, &hostID, &hostName, &here, &asOf, &otherAsOf); err != nil || polled == nil {
 			return struct{}{}, err // there are only the counts
 		}
 		p := &apiv1.GetSwitchResponse_Port{
@@ -369,7 +378,7 @@ func (s *Server) listPorts(ctx context.Context, q db.Querier, wanted portsWanted
 			x.Mismatches = append(x.Mismatches, apiv1.PortMismatch(m))
 		}
 		if otherPort != "" {
-			x.OtherEnd = &apiv1.ListedPort_OtherEnd{Port: portRef(otherID, otherSwitch, otherPort), Status: otherStatus, Duplex: otherDuplex, TaggedVlans: otherTagged, UntaggedVlans: otherUntagged}
+			x.OtherEnd = &apiv1.ListedPort_OtherEnd{Port: portRef(otherID, otherSwitch, otherPort), Status: otherStatus, Duplex: otherDuplex, TaggedVlans: otherTagged, UntaggedVlans: otherUntagged, AsOf: timestamp(otherAsOf)}
 			if _, err := fmt.Sscan(otherSpeed, &x.OtherEnd.SpeedBps); err != nil {
 				return struct{}{}, fmt.Errorf("the speed of a port: %w", err)
 			}
@@ -509,7 +518,7 @@ func (s portService) ListPortChanges(ctx context.Context, req *connect.Request[a
 var portColumns = []string{
 	"switch_id", "switch", "site", "port", "description", "alias", "state", "since_after", "since_by", "since_basis", "watched_since", "speed_bps", "duplex", "lag", "untagged_vlans", "tagged_vlans",
 	"neighbors", "other_switch", "other_port", "other_speed_bps", "other_duplex", "differ", "last_device_id", "last_device", "last_mac_address", "last_seen", "devices_now", "as_of", "pvid",
-	"errors_since_yesterday", "damaged_since_yesterday", "power_milliwatts", "power_class",
+	"errors_since_yesterday", "damaged_since_yesterday", "power_milliwatts", "power_class", "other_as_of",
 }
 
 // lowerName is what an enum's value is called in a file, such as switched_off.
@@ -575,7 +584,7 @@ func portRow(x *apiv1.ListedPort) []string {
 	if o := x.GetOtherEnd(); o != nil {
 		row[17], row[18], row[19], row[20] = o.GetPort().GetDevice().GetName(), o.GetPort().GetPort(), strconv.FormatUint(o.GetSpeedBps(), 10), o.GetDuplex()
 	}
-	return row
+	return append(row, at(x.GetOtherEnd().GetAsOf(), x.GetOtherEnd().GetAsOf() != nil))
 }
 
 // portFile writes a list of ports in one of the formats.

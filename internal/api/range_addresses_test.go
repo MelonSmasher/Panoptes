@@ -219,3 +219,22 @@ func TestRangeHistoryByBlock(t *testing.T) {
 		}
 	}
 }
+
+// Two quiet stretches can share their cached details even when a known address separates them.
+func TestStretchesKeepTheirOwnEnds(t *testing.T) {
+	t.Parallel()
+	p := netip.MustParsePrefix("192.0.2.0/29")
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	r := listedRange{net: p, now: now, window: 30, signs: map[netip.Addr]*signsOf{after(p.Addr(), 3): {seen: dayOf(now)}}}
+	var spans []*apiv1.AddressStretch
+	for n := range addressesIn(p) {
+		ip := after(p.Addr(), n)
+		spans = lengthened(spans, r.at(ip), ip)
+	}
+	if len(spans) != 3 || spans[0].GetFirst() != "192.0.2.0" || spans[0].GetLast() != "192.0.2.2" || spans[2].GetFirst() != "192.0.2.4" || spans[2].GetLast() != "192.0.2.7" {
+		t.Fatalf("wrong stretch boundaries: %v", spans)
+	}
+	if cached := r.at(p.Addr()); cached.GetFirst() != "" || cached.GetLast() != "" {
+		t.Errorf("a stretch changed the cached answer: %v", cached)
+	}
+}

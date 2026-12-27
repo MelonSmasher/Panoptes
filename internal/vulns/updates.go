@@ -145,7 +145,11 @@ func Updates(ctx context.Context, q *pgxpool.Pool, repairs *Repairs, org string,
 	if err != nil {
 		return nil, err
 	}
-	var about []Affected
+	count := 0
+	for _, d := range found {
+		count += len(d.software)
+	}
+	about := make([]Affected, 0, count)
 	for _, d := range found {
 		for _, s := range d.software {
 			about = append(about, s.affected(d))

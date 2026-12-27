@@ -64,6 +64,11 @@ deploy/compose/backup.sh
 
 ## Restoring
 
+**Before restoring, check who should have access and where alerts should go.** Accounts, API keys and notification channels removed since
+the backup can become active again, even on the same host. Each enabled channel can receive a restore notice as soon as services start.
+If access or recipients have changed, restrict access to the recovery administrator and keep the host from contacting obsolete destinations
+until you finish the review. Keep a separate record of changes made after the backup. The restored log lacks those changes.
+
 On a new host, [get the source](install.md#1-get-the-source), and don't run `setup.sh`. Then:
 
 ```sh
@@ -74,9 +79,14 @@ If the host has another address than before, add `--address 192.0.2.20`, and enr
 
 To go back to a backup on the host that's running, add `--replace`. **It deletes what's there now.**
 
-What was found since the backup is lost, and so are all screenshots. **People and keys that you've removed since are back,** so remove them again. New
-network gear gets no login for an hour. Two things stay off until you turn them on again under **Settings**: deleting old devices, and reading printers,
-battery backups and storage boxes over SNMP.
+After startup, compare the restored settings with your records before reopening access or delivery.
+
+1. Under **Settings > People**, confirm your administrator access, check roles and disable accounts that should no longer have access.
+2. Under **API > Keys**, check both search and lookup keys. Revoke any that should no longer work.
+3. Under **Monitor > Channels**, verify each destination and turn off obsolete channels. Check that the intended recipients received the restore notice.
+
+What was found since the backup is lost, and so are all screenshots. New network gear gets no login for an hour. Deleting old devices and reading
+printers, battery backups and storage boxes over SNMP stay off until you turn them on again under **Settings**.
 
 On the same host, these are as they were last: exclusions, what isn't scanned or read in ranges, management networks and switches, networks for
 visitors, where workers scan, whether pictures of cameras are taken, and which eyes and workers are shut out. If you've turned on trying every port since

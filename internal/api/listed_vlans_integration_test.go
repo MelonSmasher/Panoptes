@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/go-cmp/cmp"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/testing/protocmp"
 
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
@@ -90,6 +92,76 @@ func TestIntegrationListVlans(t *testing.T) {
 	wantCode(t, err, connect.CodeUnauthenticated, "without signing in")
 }
 
+// A VLAN number is local to a site. A Wi-Fi name alone cannot put the site on the VLAN list.
+func TestIntegrationVlanWifiNames(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.ending()
+	b := f.as("acme-member")
+	f.exec(`INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'annex', 'Annex', 'lan')`)
+	f.exec(`INSERT INTO infrastructure_devices (org_id, infrastructure_device_id, name, address, site_id, address_space_id) VALUES ('acme', 'barn', 'barn', '192.0.2.3', 'annex', 'lan')`)
+	f.exec(`INSERT INTO infrastructure_vlans (org_id, infrastructure_device_id, vlan, name) VALUES ('acme', 'barn', 30, 'Visitors')`)
+	f.exec(`INSERT INTO locations (org_id, mac, vlan, infrastructure_device_id, switch_device_id, port, since, last_seen, current) VALUES
+    ('acme', '00:00:5e:00:53:02', 77, 'barn', 'edge-dev', '1', $1, $1, true)`, noon)
+	f.exec(`INSERT INTO wifi_names (org_id,site_id,vlan,name) VALUES
+    ('acme','hq',30,'Staff'), ('acme','hq',30,'Guests'), ('acme','annex',30,'Guests'),
+    ('acme','annex',40,'Wrong site'), ('acme','annex',77,'Barn'), ('acme','hq',99,'Unlisted'), ('other','hq',30,'Other')`)
+	f.exec(`INSERT INTO wifi_learned (org_id,site_id,vlan,name,signed,taught) VALUES
+    ('acme','hq',30,'Guests',true,false), ('acme','hq',40,'Library',false,true), ('acme','annex',30,'Annex',true,false), ('other','hq',40,'Others',true,true)`)
+	check := func(site string, want map[uint32]string) {
+		t.Helper()
+		got := map[uint32]string{}
+		for _, v := range b.vlans(site) {
+			got[v.GetId()] = strings.Join(v.GetWifiNames(), ", ")
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("site %q (-want +got):\n%s", site, diff)
+		}
+	}
+	hq := map[uint32]string{1: "", 30: "Guests, Staff", 40: "Library"}
+	check("hq", hq)
+	check("annex", map[uint32]string{30: "Annex, Guests", 77: "Barn"})
+	check("", map[uint32]string{1: "", 30: "Annex, Guests, Staff", 40: "Library", 77: "Barn"})
+	f.exec(`UPDATE infrastructure_devices SET out_of_service_at = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'barn'`, noon)
+	check("", hq)
+}
+
+func TestIntegrationVlanWifiNamesStayBatched(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.ending()
+	f.exec(`INSERT INTO wifi_names (org_id, site_id, vlan, name)
+  SELECT 'acme', 'hq', 30, 'wifi-' || lpad(n::text, 2, '0') FROM generate_series(1, $1::integer) n`, maxVLANNames+3)
+	f.exec(`INSERT INTO wifi_learned (org_id, site_id, vlan, name) VALUES ('acme', 'hq', 30, 'wifi-01')`)
+	queries := 0
+	cfg := f.pool.Config()
+	cfg.ConnConfig.Tracer = countsQueries{&queries}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	ctx := context.WithValue(t.Context(), progressKey{}, &inProgress{who: user{orgID: "acme"}})
+	service := portService{&Server{pool: pool}}
+	queries = 0
+	resp, err := service.ListVlans(ctx, connect.NewRequest(&apiv1.ListVlansRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queries != 2 {
+		t.Errorf("listing VLANs and their addresses took %d queries, want 2", queries)
+	}
+	vlans := resp.Msg.GetVlans()
+	if len(vlans) != 3 {
+		t.Fatalf("got %d VLANs, want 3", len(vlans))
+	}
+	v := vlans[1]
+	names := v.GetWifiNames()
+	if len(names) != maxVLANNames || names[0] != "wifi-01" || names[len(names)-1] != fmt.Sprintf("wifi-%02d", maxVLANNames) || v.GetMoreWifiNames() != 3 {
+		t.Errorf("got %v and %d more", names, v.GetMoreWifiNames())
+	}
+}
+
 // Four switches use one number for three networks, each with its own name for it. Whoever looks for a name finds its network.
 func TestIntegrationNetworksOfAVlan(t *testing.T) {
 	t.Parallel()
@@ -153,6 +225,7 @@ func TestIntegrationManyVlans(t *testing.T) {
 			f.exec(`UPDATE infrastructure_interfaces SET tagged_vlans = (SELECT array_agg(v) FROM generate_series(31, 30 + $1::integer) v) WHERE if_index > 48`, vlans)
 			f.exec(`UPDATE infrastructure_interfaces SET pvid = 31 + if_index % 40, untagged_vlans = ARRAY[31 + if_index % 40]::integer[] WHERE if_index <= 48`)
 			f.exec(`INSERT INTO infrastructure_vlans (org_id, infrastructure_device_id, vlan, name) SELECT 'acme', 'p' || n, v, 'net ' || v || CASE WHEN n % 40 = 0 THEN ' old' ELSE '' END FROM generate_series(1, $1::integer) n, generate_series(31, 30 + $2::integer) v`, switches, vlans)
+			f.exec(`INSERT INTO wifi_learned (org_id, site_id, vlan, name) SELECT 'acme', 'hq', v, 'wifi ' || v FROM generate_series(31, 30 + $1::integer) v`, vlans)
 			// Somebody is on each port that isn't a cable to another switch.
 			f.exec(`INSERT INTO devices (org_id, device_id, version, kind, status, status_at, randomized, site_id, first_seen, last_seen, indexed_last_seen)
 				SELECT 'acme', 'd' || n, 1, 'mac', 'active', $1, false, 'hq', $1, $1, $1 FROM generate_series(0, $2::integer * 48 - 1) n`, noon, switches)
@@ -171,7 +244,7 @@ func TestIntegrationManyVlans(t *testing.T) {
 			if v := got[0]; v.GetId() != 30 || v.GetUntaggedPorts() != 2*switches || v.GetDevices() != 0 {
 				t.Errorf("got %v", v)
 			}
-			if v := got[3]; v.GetId() != 33 || strings.Join(v.GetNames(), ", ") != "net 33, net 33 old" || v.GetUntaggedPorts() != 2*switches || v.GetTaggedPorts() != 2*switches || v.GetSwitches() != switches || v.GetDevices() != 2*switches {
+			if v := got[3]; v.GetId() != 33 || strings.Join(v.GetWifiNames(), ", ") != "wifi 33" || strings.Join(v.GetNames(), ", ") != "net 33, net 33 old" || v.GetUntaggedPorts() != 2*switches || v.GetTaggedPorts() != 2*switches || v.GetSwitches() != switches || v.GetDevices() != 2*switches {
 				t.Errorf("got %v", v)
 			}
 			each := ports + switches*vlans + 2*switches*vlans + switches*48

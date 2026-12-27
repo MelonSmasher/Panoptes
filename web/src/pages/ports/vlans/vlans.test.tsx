@@ -24,7 +24,7 @@ function renderVlans(at: string, overrides: Partial<PortsApi> = {}, { full = fal
   return renderApp([page("/ports", provide(PortsPage)), page("/ports/vlans", provide(VlansPage))], { at, auth: fakeAuth({ signedIn: { role } }) });
 }
 
-const vlan = (id: number, more: Partial<Vlan> = {}): Vlan => ({ id, names: [], moreNames: 0, networks: [], moreNetworks: 0, untaggedPorts: 0, taggedPorts: 0, switches: 1, devices: 0, query: "", ...more });
+const vlan = (id: number, more: Partial<Vlan> = {}): Vlan => ({ id, names: [], moreNames: 0, wifiNames: [], moreWifiNames: 0, networks: [], moreNetworks: 0, untaggedPorts: 0, taggedPorts: 0, switches: 1, devices: 0, query: "", ...more });
 const some = [
   vlan(10, { names: ["staff"], untaggedPorts: 40, switches: 3, devices: 1200, query: "vlan:10" }),
   vlan(30, { names: ["Guests", "guest", "VLAN0030"], moreNames: 4, untaggedPorts: 1, taggedPorts: 12, switches: 12, devices: 1, query: "vlan:30" }),
@@ -191,8 +191,15 @@ test("without any, and when the server refuses", async () => {
   await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/no such site/i));
 });
 
+test("a Wi-Fi name finds its VLAN, separate from the switch name and the network", async () => {
+  renderVlans("/ports/vlans?find=lobby", only([...some, vlan(44, { names: ["Visitors"], wifiNames: ["Lobby", "Patio"], moreWifiNames: 2 })]));
+  await heading(/1 VLAN/);
+  expect(lines().map((row) => row[0])).toEqual(["44"]);
+  expect(screen.getByText("Lobby").closest(".vlans__wifi")!.textContent).toBe("Wi-Fi Lobby, Patio and 2 more");
+});
+
 test("a name that a switch gives stays text", async () => {
-  renderVlans("/ports/vlans", only([vlan(5, { names: ["evil\u202egnp", "\u202eother"] })]));
+  renderVlans("/ports/vlans", only([vlan(5, { wifiNames: ["hotel\u202elive"], names: ["evil\u202egnp", "\u202eother"] })]));
   await heading("1 VLAN");
   expect(document.body.textContent).not.toContain("\u202e");
 });

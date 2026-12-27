@@ -307,6 +307,58 @@ func TestIntegrationPortsOfAQuietSwitch(t *testing.T) {
 	}
 }
 
+func TestIntegrationFarEndAsOf(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.ending()
+	f.viewer()
+	b := f.as("acme-viewer")
+	// Ask for just one end, so the other isn't in the result set as a row of its own.
+	check := func(local string, near, far time.Duration) {
+		t.Helper()
+		resp := call(t, b.ports().ListPorts, &apiv1.ListPortsRequest{DeviceId: local, Mismatches: []apiv1.PortMismatch{apiv1.PortMismatch_PORT_MISMATCH_VLAN}})
+		if len(resp.GetPorts()) != 1 || resp.GetPorts()[0].GetOtherEnd() == nil {
+			t.Fatalf("%s: got %v", local, resp.GetPorts())
+		}
+		p := resp.GetPorts()[0]
+		for i, age := range []time.Duration{near, far} {
+			got := p.GetAsOf()
+			if i == 1 {
+				got = p.GetOtherEnd().GetAsOf()
+			}
+			if (got != nil) != (age != 0) || age != 0 && !got.AsTime().Equal(noon.Add(-age)) {
+				t.Errorf("%s end %d: as of %v, want age %v (zero means unset)", local, i, got, age)
+			}
+		}
+	}
+	quiet := func(age time.Duration) {
+		t.Helper()
+		f.exec(`UPDATE infrastructure_state SET interfaces_at = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'core'`, noon.Add(-age))
+	}
+	// A stale report in another organization cannot age either end here.
+	f.exec(`UPDATE infrastructure_state SET interfaces_at = $1 WHERE org_id = 'other'`, daysAgo(90))
+	quiet(portsOutdated)
+	check("edge-dev", 0, 0)
+	old := portsOutdated + time.Second
+	quiet(old)
+	check("edge-dev", 0, old)
+	check("core-dev", old, 0)
+	rows, err := csv.NewReader(strings.NewReader(b.portFile(url.Values{"format": {"csv"}, "device_id": {"edge-dev"}, "text": {"to the core"}}).body)).ReadAll()
+	if err != nil || len(rows) != 2 || inColumns(t, rows, 1, "as_of") != "" || inColumns(t, rows, 1, "other_as_of") != noon.Add(-old).Format(time.RFC3339) {
+		t.Fatalf("CSV: %v, %v", rows, err)
+	}
+
+	// Edge still reports other ports. Only this port is missing.
+	missing := 3 * portsOutdated
+	f.exec(`UPDATE port_states SET missing_since = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'edge' AND port = '0/2'`, noon.Add(-missing))
+	check("core-dev", old, missing)
+	check("edge-dev", missing, old)
+	f.exec(`UPDATE infrastructure_interfaces SET admin_status = 'down' WHERE org_id = 'acme' AND infrastructure_device_id = 'edge' AND name = '0/2'`)
+	check("core-dev", old, 0)
+	f.exec(`UPDATE infrastructure_state SET interfaces_at = $1 WHERE org_id = 'acme' AND infrastructure_device_id = 'edge'`, noon.Add(-2*portsOutdated))
+	check("core-dev", old, 2*portsOutdated)
+}
+
 // Each of the two ends can be in another state. Whoever asks for one gets the cables that have an end like that.
 func TestIntegrationCablesByState(t *testing.T) {
 	t.Parallel()

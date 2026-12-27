@@ -119,6 +119,8 @@ message ListedPort {
     string duplex = 4;
     repeated uint32 tagged_vlans = 5;
     repeated uint32 untagged_vlans = 6;
+    // Like ListedPort.as_of, evaluated independently for this end of the cable.
+    google.protobuf.Timestamp as_of = 7;
   }
 }
 
@@ -218,4 +220,8 @@ message Vlan {
   repeated Network networks = 9;
   // How many more there are. There's a limit.
   uint32 more_networks = 10;
+  // Distinct Wi-Fi names mapped to this VLAN at sites represented in this row.
+  repeated string wifi_names = 11;
+  // How many additional Wi-Fi names were omitted.
+  uint32 more_wifi_names = 12;
 }

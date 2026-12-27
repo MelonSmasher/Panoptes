@@ -77,6 +77,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.vlans__wifi {
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
 .vlans__name .quiet {
   font-weight: 400;
 }

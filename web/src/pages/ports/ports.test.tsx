@@ -323,9 +323,11 @@ test("two ends that don't match are below each other, with what's different", as
   expect(within(far!).getByText("VLANs and speeds differ").className).toBe("flag");
   cleanup();
   // Where all of them are wrong, none is red.
-  renderPorts("/ports?differ=any", only(wrong));
+  renderPorts("/ports?differ=any", only({ ...wrong, otherEnd: { ...end, asOf: new Date(Date.now() - 5 * 86_400_000) } }));
   await heading("1 cable whose ends don't match");
   expect(screen.getByText("VLANs and speeds differ").className).not.toBe("flag");
+  expect(cells(lines()[0]!)[3]).toBe("Up");
+  expect(cells(lines()[1]!)[3]).toMatch(/^The other end, as of /);
 });
 
 test("a cable is there once, by the end that's asked for", async () => {

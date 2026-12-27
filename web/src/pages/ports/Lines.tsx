@@ -275,7 +275,9 @@ function Far({ port, end, names, calm }: { port: ListedPort; end: OtherEnd; name
         <PortName name={end.at.port} />
       </td>
       <td className="portlist__said" />
-      <td className="portlist__state quiet">The other end</td>
+      <td className="portlist__state quiet" title={end.asOf && `Its switch last said so on ${momentWords(end.asOf)}`}>
+        The other end{end.asOf && asOfWords(end.asOf)}
+      </td>
       <td className={pace ? "portlist__pace portlist__pace--other" : "portlist__pace"}>{paceWords(end)}</td>
       <td className={differ.includes("vlan") ? "portlist__vlans portlist__vlans--other" : "portlist__vlans"} data-label="VLAN" title={allVlans(end)}>
         <Vlans of={end} />

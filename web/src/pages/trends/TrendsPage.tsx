@@ -210,6 +210,9 @@ function Notes({ course: { period, compared, changes }, trend, filter, firstDay 
   const phone = usePhone();
   const notes = (
     <ul className="trends__notes">
+      {(trend.id === "product" || filter === "product") && (
+        <li>Product counts include responses passed on by reverse proxies. The software may run on another device.</li>
+      )}
       {period.lines.length === mostLines && <li>These are the {mostLines} with the most devices.</li>}
       {compared && <li>The marks across the bars are the time before.</li>}
       {gaps.has("Not counted yet") && <li>This has been counted since {longDay(firstDay)}.</li>}

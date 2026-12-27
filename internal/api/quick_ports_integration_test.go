@@ -67,7 +67,7 @@ func TestIntegrationManyPorts(t *testing.T) {
 	}{"many cables": {30, true}, "few cables": {4, true}, "many cables, without statistics": {30, false}, "few cables, without statistics": {4, false}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			// "everything" came to 99,345 of these 100,000 rows on 2026-12-26, so the next join in there is one too many.
+			// With many cables and statistics, "everything" came to 92,057 rows of 100,000 on 2026-12-27.
 			each, shown := 20, 50+3*switches
 			if !c.statistics {
 				each, shown = 20+2*switches, 50+8*switches

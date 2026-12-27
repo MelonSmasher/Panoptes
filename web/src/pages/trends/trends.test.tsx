@@ -95,6 +95,17 @@ describe("the charts", () => {
     expect(within(table).getAllByRole("cell", { hidden: true }).map((c) => c.textContent)).toEqual(["4", "3", "Nobody counted", "1"]);
   });
 
+  test("only product counts explain what a proxy can pass on", async () => {
+    const make = (id: string, filters: string[]) => ({ id, name: id, filters, firstDay: days[0]!.day, lastDay: last });
+    const trends = [make("product", []), { ...make("tracked", ["product", "site"]), search: { id: "tracked", name: "Mine" } }];
+    for (const [where, included] of [["product", true], ["tracked&by=product", true], ["tracked&by=site", false]] as const) {
+      renderTrends("/trends?of=" + where, { trends: async () => ({ keptDays: 400, trends }), course: async () => course([4, 5, 6, 7]) });
+      await screen.findByRole("figure");
+      expect(Boolean(screen.queryByText(/responses passed on by reverse proxies/))).toBe(included);
+      cleanup();
+    }
+  });
+
   test("the notes say what the numbers are about", async () => {
     const lines = Array.from({ length: 10 }, (_, i) => ({ value: `v${i}`, label: `Vendor ${i}`, query: `vendor:v${i}`, devices: [1, 1, 1, 1], average: 1 }));
     renderTrends("/trends?of=vendor", { course: async () => ({ period: { days, lines }, changes: [] }) });

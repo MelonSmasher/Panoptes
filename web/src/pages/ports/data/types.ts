@@ -102,6 +102,7 @@ export interface ListedPort extends Runs {
 }
 
 export interface OtherEnd extends Runs {
+  asOf?: Date;
   at: PortRef;
 }
 
@@ -144,6 +145,8 @@ export interface Vlan {
   /** Where switches have an address of their own in it, in the order of the names. */
   networks: VlanNetwork[];
   moreNetworks: number;
+  wifiNames: string[];
+  moreWifiNames: number;
   untaggedPorts: number;
   /** Without those that have it untagged as well. */
   taggedPorts: number;

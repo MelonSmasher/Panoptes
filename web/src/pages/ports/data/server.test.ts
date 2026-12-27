@@ -24,7 +24,7 @@ test("asks with every filter, and says all that the server says of a port", asyn
                   linkSince: { after: stamp("10:00:00"), by: stamp("10:05:00") }, adminStatusSince: { by: stamp("09:00:00") },
                   neighbors: [{ name: "far", mac: "00:00:5e:00:53:01", port: "00:00:5e:00:53:02", device: { device: { id: "e", name: "far" }, port: "24" } }, { mac: "00:00:5e:00:53:03", known: { id: "k", name: "phone" } }],
                 },
-                otherEnd: { port: { device: { id: "e", name: "far" }, port: "24" }, speedBps: 1_000_000_000n, duplex: "full", untaggedVlans: [1] },
+                otherEnd: { asOf: stamp("09:05:00"), port: { device: { id: "e", name: "far" }, port: "24" }, speedBps: 1_000_000_000n, duplex: "full", untaggedVlans: [1] },
                 lastHost: { device: { id: "h", name: "tank" }, mac: "00:00:5e:00:53:04", vlan: 7, from: stamp("08:00:00"), lastSeenAt: stamp("11:00:00"), current: true }, asOf: stamp("11:30:00"), watchedSince: stamp("07:00:00"),
               },
               { switch: { name: "new" }, state: PortState.SWITCHED_OFF, port: { name: "2", untaggedVlans: [5], pvid: 6, duplex: "strange", adminStatusSince: { by: stamp("09:00:00") }, linkSince: { by: stamp("07:00:00") } } },
@@ -45,7 +45,7 @@ test("asks with every filter, and says all that the server says of a port", asyn
     // Its other end is compared without the PVID.
     bitsPerSecond: 1e9, duplex: "half", untagged: [], tagged: [20, 30], uplink: true, leadsTo: { id: "e", name: "far" }, query: "q",
     neighbors: [{ name: "far", mac: "00:00:5e:00:53:01", port: "24", device: { id: "e", name: "far" } }, { name: "", mac: "00:00:5e:00:53:03", port: "", device: { id: "k", name: "phone" } }],
-    otherEnd: { at: { device: { id: "e", name: "far" }, port: "24" }, bitsPerSecond: 1e9, duplex: "full", untagged: [1], tagged: [] }, mismatches: ["vlan", "duplex"],
+    otherEnd: { asOf: at("09:05:00"), at: { device: { id: "e", name: "far" }, port: "24" }, bitsPerSecond: 1e9, duplex: "full", untagged: [1], tagged: [] }, mismatches: ["vlan", "duplex"],
     lastHost: { device: { id: "h", name: "tank" }, mac: "00:00:5e:00:53:04", vlan: 7, from: at("08:00:00"), to: undefined, lastSeen: at("11:00:00"), current: true }, devices: 4, asOf: at("11:30:00"), watchedSince: at("07:00:00"), errors: { count: 12, damaged: 9 },
   });
   // One that's switched off has been like that since somebody did it, and not since its cable went.
@@ -117,8 +117,8 @@ test("the file has the same filters, by the names that the server knows", () => 
 
 test("the VLANs of a site", async () => {
   let asked = "";
-  const vlan = { id: 30, names: ["Guests", "guest"], moreNames: 2, networks: [{ cidr: "198.51.100.16/29", name: "guest" }], moreNetworks: 1, untaggedPorts: 4, taggedPorts: 3, switches: 5, devices: 6, query: "vlan:30" };
+  const vlan = { id: 30, wifiNames: ["Courtyard"], moreWifiNames: 2, names: ["Guests", "guest"], moreNames: 2, networks: [{ cidr: "198.51.100.16/29", name: "guest" }], moreNetworks: 1, untaggedPorts: 4, taggedPorts: 3, switches: 5, devices: 6, query: "vlan:30" };
   const api = serverApi(createRouterTransport(({ service }) => service(PortService, { listVlans: ({ siteId }) => ((asked = siteId), { vlans: [vlan, { id: 99 }] }) })));
-  expect(await api.vlans("s")).toEqual([vlan, { id: 99, names: [], moreNames: 0, networks: [], moreNetworks: 0, untaggedPorts: 0, taggedPorts: 0, switches: 0, devices: 0, query: "" }]);
+  expect(await api.vlans("s")).toEqual([vlan, { id: 99, wifiNames: [], moreWifiNames: 0, names: [], moreNames: 0, networks: [], moreNetworks: 0, untaggedPorts: 0, taggedPorts: 0, switches: 0, devices: 0, query: "" }]);
   expect(asked).toBe("s");
 });

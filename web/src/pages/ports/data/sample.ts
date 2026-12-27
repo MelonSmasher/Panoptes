@@ -141,7 +141,7 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
     const o = all.find((x) => x.switch.id === near.device!.id && x.name === near.port);
     if (!o) return;
     if (o.neighbors.length === 1 && o.neighbors[0]!.device?.id === p.switch.id && o.neighbors[0]!.port === p.name) twins.set(p, o);
-    p.otherEnd = { at: { device: o.switch, port: o.name }, bitsPerSecond: o.bitsPerSecond, duplex: o.duplex, untagged: o.untagged, tagged: o.tagged };
+    p.otherEnd = { asOf: o.asOf, at: { device: o.switch, port: o.name }, bitsPerSecond: o.bitsPerSecond, duplex: o.duplex, untagged: o.untagged, tagged: o.tagged };
     const [mine, theirs] = [p, o].map(({ tagged, untagged }) => JSON.stringify([tagged, untagged]));
     const both = p.state === "up" && o.state === "up";
     const differ: [Mismatch, boolean][] = [
@@ -245,7 +245,7 @@ export function createSamplePorts({ now = Date.now(), empty = false, full = fals
     const site = here[0]?.site.name;
     return [...found].sort(([a], [b]) => a - b).map(([id, { names, networks, plain, tagged, switches, devices }]) => {
       const common = [...Map.groupBy(names, (name) => name)].sort(([a, x], [b, y]) => y.length - x.length || (a < b ? -1 : 1)).map(([name]) => name);
-      return { id, names: common, moreNames: 0, networks: networks.sort((a, b) => common.indexOf(a.name) - common.indexOf(b.name)), moreNetworks: 0, untaggedPorts: plain, taggedPorts: tagged, switches: switches.size, devices: devices.size, query: devices.size > 0 ? `${siteId ? `site:"${site}" ` : ""}vlan:${id}` : "" };
+      return { id, names: common, moreNames: 0, wifiNames: [], moreWifiNames: 0, networks: networks.sort((a, b) => common.indexOf(a.name) - common.indexOf(b.name)), moreNetworks: 0, untaggedPorts: plain, taggedPorts: tagged, switches: switches.size, devices: devices.size, query: devices.size > 0 ? `${siteId ? `site:"${site}" ` : ""}vlan:${id}` : "" };
     });
   }
 

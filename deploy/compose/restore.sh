@@ -3,6 +3,16 @@
 # A new host needs the source and the images first: docs/install.md, steps 1 and 3.
 . "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
+access_warning() {
+	cat <<'EOT'
+Warning! Restoring can reactivate accounts, API keys and notification channels
+removed since the backup. Enabled channels can receive the restore notice
+as soon as services start. If access or recipients have changed, restrict
+access to recovery administrators and block obsolete destinations before
+restoring.
+EOT
+}
+
 usage() {
 	cat <<'EOT'
 usage: restore.sh <file> [--key-file <file>] [--replace] [--address <address>]
@@ -16,10 +26,11 @@ usage: restore.sh <file> [--key-file <file>] [--replace] [--address <address>]
   --name      As for setup.sh.
   --dir       Where .env and secrets/ go. Default: next to this script.
 
-Everything is as it was at the time of the backup. Eyes and workers that enrolled since then
-have to enroll again. On the same host, exclusions and what else keeps eyes and workers away
-are as they were last.
+Eyes and workers enrolled since the backup have to enroll again. On the same host,
+exclusions and what else keeps eyes and workers away are as they were last.
+
 EOT
+	access_warning
 }
 
 file="" key_file="" replace=false setup=() arguments=("$@")
@@ -62,6 +73,8 @@ if $there && ! $replace; then
 	die "there's an installation in $dir already. --replace deletes its data and restores this in its place."
 fi
 
+# Warn before asking for the key or handing the restore to another version.
+access_warning >&2
 $there || settle "${arguments[@]}"
 
 stage=$(mktemp -d "$dir/.restoring.XXXXXX")
@@ -405,3 +418,7 @@ fi
 # Once more, because by now nobody sees any more what the replay has said.
 ! grep -q "stricter in a newer backup counts" "$stage/replay" || say "What's excluded or turned off in ${newer:-a newer backup} is so here, too."
 ! grep -q "was damaged" "$stage/replay" || say "What people had excluded or turned off since the backup is lost, because the file with that was damaged. Look under Settings whether something is missing."
+say "Check access and recipients against your records of changes since the backup."
+say "  Settings > People — check roles and disable accounts that should no longer have access."
+say "  API > Keys — revoke any keys that should no longer work."
+say "  Monitor > Channels — verify each destination and turn off obsolete channels."

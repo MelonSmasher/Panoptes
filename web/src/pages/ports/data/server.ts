@@ -45,8 +45,8 @@ export function serverApi(transport: Transport): t.PortsApi {
     },
     async vlans(siteId, signal) {
       const { vlans } = await api.listVlans({ siteId }, { signal });
-      return vlans.map(({ id, names, moreNames, networks, moreNetworks, untaggedPorts, taggedPorts, switches, devices, query }) => ({
-        id, names, moreNames, networks: networks.map(({ cidr, name }) => ({ cidr, name })), moreNetworks, untaggedPorts, taggedPorts, switches, devices, query,
+      return vlans.map(({ id, names, moreNames, wifiNames, moreWifiNames, networks, moreNetworks, untaggedPorts, taggedPorts, switches, devices, query }) => ({
+        id, names, moreNames, wifiNames, moreWifiNames, networks: networks.map(({ cidr, name }) => ({ cidr, name })), moreNetworks, untaggedPorts, taggedPorts, switches, devices, query,
       }));
     },
     fileUrl({ siteId, switchId, text, state, freeDays, vlan, neighbor, withErrors, mismatches = [] }) {
@@ -107,6 +107,7 @@ function listed({ switch: from, site, port, state, query, otherEnd, mismatches: 
     query,
     otherEnd: otherEnd && {
       at: portRef(otherEnd.port) ?? { device: named(), port: "" },
+      asOf: maybeDate(otherEnd.asOf),
       bitsPerSecond: Number(otherEnd.speedBps),
       duplex: duplex(otherEnd.duplex),
       untagged: otherEnd.untaggedVlans,

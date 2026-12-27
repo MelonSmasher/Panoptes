@@ -227,7 +227,7 @@ type quietKey struct {
 	edge, given bool
 }
 
-// at says what's known of an address.
+// at says what's known of an address. Quiet addresses can share the same answer. Callers must treat it as read-only.
 func (r *listedRange) at(ip netip.Addr) *apiv1.AddressStretch {
 	edge := r.edge(ip)
 	s := r.signs[ip]
@@ -262,7 +262,7 @@ func (r *listedRange) at(ip netip.Addr) *apiv1.AddressStretch {
 		r.looksFree(ip, s, cached)
 		r.quiet[key] = cached
 	}
-	return proto.CloneOf(cached)
+	return cached
 }
 
 // quietKey returns what an address without a sign has in common with others: the single real network containing ip (or the zero prefix if
@@ -423,21 +423,6 @@ func (r *listedRange) read(ctx context.Context, tx pgx.Tx, orgID string) error {
 	if _, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) { return struct{}{}, r.scan(row) }); err != nil {
 		return fmt.Errorf("reading who's in a range: %w", err)
 	}
-	rows, err = tx.Query(ctx, `SELECT day, cidr, skipped FROM range_days WHERE org_id = $1 AND address_space_id = $2 AND cidr && $3::cidr ORDER BY day DESC, cidr, eye_id, method`, orgID, r.space.id, r.net)
-	if err != nil {
-		return fmt.Errorf("reading when a range was looked at: %w", err)
-	}
-	r.looks, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (goneThrough, error) {
-		var l goneThrough
-		var on time.Time
-		err := row.Scan(&on, &l.net, &l.skipped)
-		l.on = dayOf(on)
-		return l, err
-	})
-	if err != nil {
-		return fmt.Errorf("reading when a range was looked at: %w", err)
-	}
-	r.findSpecial()
 	if err := r.readSaid(ctx, tx, orgID); err != nil {
 		return err
 	}
@@ -527,6 +512,8 @@ func lengthened(all []*apiv1.AddressStretch, one *apiv1.AddressStretch, ip netip
 			return all
 		}
 	}
+	// Only stretches returned for the chosen block need their own copy. All the other blocks just count states.
+	one = proto.CloneOf(one)
 	one.First, one.Last = ip.String(), ip.String()
 	return append(all, one)
 }

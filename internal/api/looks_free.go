@@ -44,18 +44,27 @@ func (r *listedRange) readFree(ctx context.Context, tx pgx.Tx, orgID string) err
 	if err != nil {
 		return fmt.Errorf("reading which eyes look at a range: %w", err)
 	}
-	for _, y := range eyes {
+	f.Eyes = make([]looksfree.Eye, len(eyes))
+	bySource := make(map[sweepSource]*looksfree.Eye, len(eyes))
+	for i, y := range eyes {
+		e := &f.Eyes[i]
+		e.Attached, e.Ranges = y.Attached, y.Ranges
+		e.Coverage = map[netip.Prefix]map[looksfree.Day]looksfree.Coverage{}
+		bySource[sweepSource{y.ID, y.Attached}] = e
+	}
+	if err := r.readSweeps(ctx, tx, orgID, bySource); err != nil {
+		return err
+	}
+	r.findSpecial()
+	for i, y := range eyes {
 		if !y.Attached {
 			r.routed = true
 		}
-		e := looksfree.Eye{Attached: y.Attached, Ranges: y.Ranges, Coverage: map[netip.Prefix]map[looksfree.Day]looksfree.Coverage{}}
-		if err := r.readSweeps(ctx, tx, orgID, y.ID, &e); err != nil {
+		e := &f.Eyes[i]
+		e.IndexSweeps()
+		if err := r.readRouters(ctx, tx, orgID, y.ID, since, e); err != nil {
 			return err
 		}
-		if err := r.readRouters(ctx, tx, orgID, y.ID, since, &e); err != nil {
-			return err
-		}
-		f.Eyes = append(f.Eyes, e)
 		for _, p := range y.Ranges {
 			if p.Bits() > r.net.Bits() && !slices.Contains(r.special, p) {
 				r.special = append(r.special, p)
@@ -94,23 +103,32 @@ func (r *listedRange) readFree(ctx context.Context, tx pgx.Tx, orgID string) err
 	return nil
 }
 
-func (r *listedRange) readSweeps(ctx context.Context, tx pgx.Tx, orgID, eye string, e *looksfree.Eye) error {
-	rows, _ := tx.Query(ctx, `SELECT day, cidr, (hours & named & ~spoken_for), skipped, places, gateways::text[], sample, answered FROM range_days
-		WHERE org_id = $1 AND address_space_id = $2 AND eye_id = $3 AND cidr && $4::cidr AND method = $5 ORDER BY day DESC, cidr`,
-		orgID, r.space.id, eye, r.net, map[bool]string{true: "arp_sweep", false: "ip_sweep"}[e.Attached])
-	var err error
-	e.Sweeps, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (looksfree.Swept, error) {
-		var s looksfree.Swept
-		var on time.Time
-		var hours int32
-		err := row.Scan(&on, &s.Net, &hours, &s.Skipped, &s.Places, &s.Gateways, &s.Sample, &s.Others)
-		s.On, s.Hours = looksfree.DayOf(on), uint32(hours) //nolint:gosec // 24 bits
-		return s, err
+type sweepSource struct {
+	eye      string
+	attached bool
+}
+
+// Read the daily history once, newest first. Every row counts toward silence, even for an eye that no longer
+// covers the range. Only a current eye's matching method can support a judgment that an address looks free.
+func (r *listedRange) readSweeps(ctx context.Context, tx pgx.Tx, orgID string, sources map[sweepSource]*looksfree.Eye) error {
+	rows, _ := tx.Query(ctx, `SELECT day, cidr, eye_id, method = 'arp_sweep', (hours & named & ~spoken_for), skipped, places, gateways::text[], sample, answered
+		FROM range_days WHERE org_id = $1 AND address_space_id = $2 AND cidr && $3::cidr ORDER BY day DESC, cidr, eye_id, method`,
+		orgID, r.space.id, r.net)
+	var s looksfree.Swept
+	var source sweepSource
+	var on time.Time
+	var hours int32
+	_, err := pgx.ForEachRow(rows, []any{&on, &s.Net, &source.eye, &source.attached, &hours, &s.Skipped, &s.Places, &s.Gateways, &s.Sample, &s.Others}, func() error {
+		r.looks = append(r.looks, goneThrough{on: dayOf(on), net: s.Net, skipped: s.Skipped})
+		if e := sources[source]; e != nil {
+			s.On, s.Hours = looksfree.DayOf(on), uint32(hours) //nolint:gosec // 24 bits
+			e.Sweeps = append(e.Sweeps, s)
+		}
+		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("reading when an eye went through a range: %w", err)
+		return fmt.Errorf("reading when a range was looked at: %w", err)
 	}
-	e.IndexSweeps()
 	return nil
 }
 

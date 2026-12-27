@@ -62,33 +62,62 @@ const (
 	NoMore
 )
 
-// comes says whether it comes with the firmware. Whoever names a distribution's package has packages, whatever kind of device it is.
-func (a Affected) comes() classify.Comes {
-	if a.OwnSystem || a.Says != "" || match.Installed(a.CPE) {
+// comes says whether it comes with the firmware. A distribution's package is separate on every device.
+func (a Affected) comes(installed map[string]bool) classify.Comes {
+	if a.Firmware == classify.NoFirmware || a.OwnSystem || a.Says != "" {
+		return classify.NoFirmware
+	}
+	separate, ok := installed[a.CPE]
+	if !ok {
+		separate = match.Installed(a.CPE)
+		installed[a.CPE] = separate
+	}
+	if separate {
 		return classify.NoFirmware
 	}
 	return a.Firmware
 }
 
-// software returns what to compare with the records, if it's the next version of its makers that somebody installs.
-func (a Affected) software() (s match.Service, ok bool) {
-	switch {
-	case a.Says != "", a.comes() == classify.WithFirmware, len(a.Endless) == len(a.CVEs):
-		return s, false
-	case a.Itself != nil:
-		return a.Itself.Service(), true
+type repairRequest struct {
+	key      string
+	firmware classify.Comes
+}
+
+// repairRequests prepares repeated software just once per inventory. A device's own system
+// can depend on the hardware models, so it always gets its full service key. Which issues
+// stay open and which packages to install still depend on the individual row.
+func repairRequests(list []Affected) ([]match.Service, []repairRequest) {
+	type serviceKey struct{ cpe, os, on string }
+	seen := map[serviceKey]string{}
+	installed := map[string]bool{}
+	var software []match.Service
+	requests := make([]repairRequest, len(list))
+	for i, a := range list {
+		req := &requests[i]
+		req.firmware = a.comes(installed)
+		switch {
+		case a.Says != "", req.firmware == classify.WithFirmware, len(a.Endless) == len(a.CVEs):
+			continue
+		case a.Itself != nil:
+			s := a.Itself.Service()
+			software = append(software, s)
+			req.key = keyOf(s)
+		default:
+			k := serviceKey{a.CPE, a.OS, match.SystemBy(a.Maker)}
+			if seen[k] == "" {
+				s := match.Service{CPEs: []string{k.cpe}, OS: k.os, On: k.on}
+				software = append(software, s)
+				seen[k] = keyOf(s)
+			}
+			req.key = seen[k]
+		}
 	}
-	return match.Service{CPEs: []string{a.CPE}, OS: a.OS, On: match.SystemBy(a.Maker)}, true
+	return software, requests
 }
 
 // Remedies returns what to do about each. q has to take several questions at once, so it's no transaction.
 func (r *Repairs) Remedies(ctx context.Context, q db.Querier, now time.Time, list []Affected) ([]Remedy, error) {
-	var software []match.Service
-	for _, a := range list {
-		if s, ok := a.software(); ok {
-			software = append(software, s)
-		}
-	}
+	software, requests := repairRequests(list)
 	versions, err := r.For(ctx, q, software)
 	if err != nil {
 		return nil, err
@@ -96,9 +125,9 @@ func (r *Repairs) Remedies(ctx context.Context, q db.Querier, now time.Time, lis
 	fixes := map[cpe.DistroKey]match.PackageFixes{}
 	out := make([]Remedy, len(list))
 	for i, a := range list {
-		out[i] = Remedy{Stays: a.Endless, Firmware: a.comes()}
-		if s, ok := a.software(); ok {
-			out[i].Repair = versions[keyOf(s)]
+		out[i] = Remedy{Stays: a.Endless, Firmware: requests[i].firmware}
+		if key := requests[i].key; key != "" {
+			out[i].Repair = versions[key]
 			continue
 		}
 		if p, ok := cpe.ParseDistroBanner(a.Says); ok {

@@ -168,12 +168,13 @@ export default function VlansPage() {
 }
 
 /** Whether a VLAN is what somebody looks for: by the start of its number, a part of a name, or its network or an address in it. */
-function fits({ id, names, networks }: Vlan, find: string): boolean {
+function fits({ id, names, wifiNames, networks }: Vlan, find: string): boolean {
   const text = find.trim().toLowerCase();
   const address = parseAddress(text);
   return (
     String(id).startsWith(text) ||
     names.some((name) => name.toLowerCase().includes(text)) ||
+    wifiNames.some((name) => name.toLowerCase().includes(text)) ||
     networks.some(({ cidr }) => {
       const network = address && parseNetwork(cidr);
       return cidr.startsWith(text) || Boolean(network && contains(network, address));
@@ -236,6 +237,15 @@ function Line({ vlan, site, networks, largest, pull }: { vlan: Vlan; site: strin
             </div>
           );
         })}
+        {vlan.wifiNames.length > 0 && (
+          <div className="vlans__wifi">
+            <span className="quiet">Wi-Fi </span>
+            {vlan.wifiNames.map((name, i) => (
+              <span key={name}>{i > 0 && ", "}<Untrusted text={name} /></span>
+            ))}
+            {vlan.moreWifiNames > 0 && <span className="quiet"> and {vlan.moreWifiNames.toLocaleString("en")} more</span>}
+          </div>
+        )}
       </td>
       {largest !== undefined && (
         <td className="vlans__devices">

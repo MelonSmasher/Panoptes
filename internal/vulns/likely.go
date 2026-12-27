@@ -51,8 +51,9 @@ type deviceSoftware struct {
 
 func (s *deviceSoftware) affected(d *foundDevice) Affected {
 	a := Affected{CPE: s.cpe, OS: s.os, Says: s.says, OwnSystem: s.own, Endless: s.endless, Firmware: classify.FirmwareOf(d.typ, d.maker, d.probably, d.system)}
-	for _, c := range s.cves {
-		a.CVEs = append(a.CVEs, c.id)
+	a.CVEs = make([]string, len(s.cves))
+	for i, c := range s.cves {
+		a.CVEs[i] = c.id
 	}
 	if !d.probably {
 		a.Maker = d.maker // otherwise, that's enough for whose firmware it is, and not for what else is on the device
@@ -66,8 +67,9 @@ func (s *deviceSoftware) affected(d *foundDevice) Affected {
 // mostOnDevice is how many pieces of software a device counts for, the worst first.
 const mostOnDevice = 10
 
-// countedDevice is an SQL condition for a device d: a search finds it. $2 is since when it has to have been seen.
-const countedDevice = `d.status NOT IN ('retired', 'merged') AND d.last_seen > $2 AND NOT (d.visitor_since IS NOT NULL AND is_visitor(d.org_id, d.device_id))`
+// recentDevice limits the inventory to devices seen since $2. The visitor check runs
+// once per device in the facts query so PostgreSQL can aggregate services in parallel.
+const recentDevice = `d.status NOT IN ('retired', 'merged') AND d.last_seen > $2`
 
 // onPorts is a service with what it likely has. The CVEs of a service are gathered before anything else is read about it: there are ten times as
 // many as services.
@@ -87,11 +89,11 @@ const (
 
 	liveOnPorts = `
 		WITH m AS MATERIALIZED (
-			SELECT address_space_id, ip, transport, port, cpe, ` + itsCVEs + ` FROM vuln_matches WHERE org_id = $1 AND confidence = 'likely' GROUP BY address_space_id, ip, transport, port, cpe)
+			SELECT address_space_id, ip, transport, port, cpe, ` + itsCVEs + ` FROM vuln_matches WHERE org_id = $1 AND confidence = 'likely' GROUP BY ip, port, address_space_id, transport, cpe)
 		SELECT h.device_id, m.cpe, s.os, ` + SaysItsPackage + `, s.product, s.version, m.address_space_id, m.ip, m.port, m.cves, m.endless
 		FROM m JOIN active_services s ON s.org_id = $1 AND (s.address_space_id, s.ip, s.transport, s.port) = (m.address_space_id, m.ip, m.transport, m.port)
 		JOIN service_holders h ON h.org_id = $1 AND (h.address_space_id, h.ip, h.generation) = (s.address_space_id, s.ip, s.generation)
-		JOIN devices d ON d.org_id = $1 AND d.device_id = h.device_id WHERE ` + countedDevice
+		JOIN devices d ON d.org_id = $1 AND d.device_id = h.device_id WHERE ` + recentDevice
 
 	// lastOnPorts is what devices run themselves, and what those in $3 to $5 were last known to run.
 	lastOnPorts = `
@@ -103,7 +105,7 @@ const (
 			GROUP BY x.device_id, x.address_space_id, x.ip, x.transport, x.port, x.cpe, x.product, x.version)
 		SELECT m.device_id, m.cpe, coalesce(s.os, ''), ` + SaysItsPackage + `, m.product, m.version, m.address_space_id, m.ip, m.port, m.cves, m.endless
 		FROM m LEFT JOIN device_last_services_now s ON s.org_id = $1 AND (s.device_id, s.address_space_id, s.ip, s.transport, s.port) = (m.device_id, m.address_space_id, m.ip, m.transport, m.port)
-		JOIN devices d ON d.org_id = $1 AND d.device_id = m.device_id WHERE ` + countedDevice
+		JOIN devices d ON d.org_id = $1 AND d.device_id = m.device_id WHERE ` + recentDevice
 )
 
 // lastKnown is where it's what a device was last known to run that counts, and not what answers there now: see device_last_scans_now.
@@ -141,7 +143,6 @@ func likelyOn(ctx context.Context, pool *pgxpool.Pool, org string, now, recently
 
 func readInventory(ctx context.Context, q pgx.Tx, org string, now, recently time.Time) ([]*foundDevice, error) {
 	about := map[string]*foundDevice{}
-	since := map[string]map[string]time.Time{}
 	suppressed := map[suppressedCVE][]int{} // on these ports, or on all if it's 0
 	rows, _ := q.Query(ctx, liveOnPorts, org, recently)
 	live, err := pgx.CollectRows(rows, scanOnPorts)
@@ -167,12 +168,28 @@ func readInventory(ctx context.Context, q pgx.Tx, org string, now, recently time
 		return nil, err
 	}
 
+	inUse := set[lastKnown]{}
+	inUse.add(known...)
+	live = slices.DeleteFunc(live, func(x onPorts) bool {
+		_, ok := inUse[lastKnown{x.device, x.space, x.family()}]
+		return ok
+	})
+	all := append(live, last...)
+	if len(all) == 0 {
+		return nil, nil
+	}
+	// Visitor status can require several checks. Only look at devices with rows to report.
+	candidates := set[string]{}
+	for _, x := range all {
+		candidates.add(x.device)
+	}
+
 	rows, _ = q.Query(ctx, `
 		SELECT d.device_id, coalesce(t.type, ''), coalesce(m.value, ''), coalesce(m.probably, false), coalesce(o.value, '')
 		FROM devices d LEFT JOIN device_types_now t USING (org_id, device_id)
 		LEFT JOIN device_facts_now m ON m.org_id = d.org_id AND m.device_id = d.device_id AND m.fact = 'maker'
 		LEFT JOIN device_facts_now o ON o.org_id = d.org_id AND o.device_id = d.device_id AND o.fact = 'os' AND NOT o.probably
-		WHERE d.org_id = $1 AND d.status NOT IN ('retired', 'merged') AND d.last_seen > $2`, org, recently)
+		WHERE d.org_id = $1 AND d.device_id = ANY ($3) AND `+recentDevice+` AND NOT (d.visitor_since IS NOT NULL AND is_visitor(d.org_id, d.device_id))`, org, recently, slices.Collect(maps.Keys(candidates)))
 	var d foundDevice
 	_, err = pgx.ForEachRow(rows, []any{&d.id, &d.typ, &d.maker, &d.probably, &d.system}, func() error {
 		one := d
@@ -188,11 +205,15 @@ func readInventory(ctx context.Context, q pgx.Tx, org string, now, recently time
 	var at time.Time
 	var ids []string
 	if _, err = pgx.ForEachRow(rows, []any{&device, &at, &ids}, func() error {
-		if since[device] == nil {
-			since[device] = map[string]time.Time{}
+		d := about[device]
+		if d == nil {
+			return nil
+		}
+		if d.since == nil {
+			d.since = make(map[string]time.Time, len(ids))
 		}
 		for _, cve := range ids {
-			since[device][cve] = at
+			d.since[cve] = at
 		}
 		return nil
 	}); err != nil {
@@ -214,13 +235,8 @@ func readInventory(ctx context.Context, q pgx.Tx, org string, now, recently time
 	if err != nil {
 		return nil, err
 	}
-	inUse := set[lastKnown]{}
-	inUse.add(known...)
-	live = slices.DeleteFunc(live, func(x onPorts) bool {
-		_, ok := inUse[lastKnown{x.device, x.space, x.family()}]
-		return ok
-	})
-	all := append(live, last...)
+	// Both kinds of service must belong to a device in this snapshot before any reporting.
+	all = slices.DeleteFunc(all, func(x onPorts) bool { return about[x.device] == nil })
 	cves, err := aboutCVEs(ctx, q, all)
 	if err != nil {
 		return nil, err
@@ -233,7 +249,6 @@ func readInventory(ctx context.Context, q pgx.Tx, org string, now, recently time
 			continue
 		}
 		d.keepWorst()
-		d.since = since[d.id]
 		if slices.ContainsFunc(d.software, func(s *deviceSoftware) bool { return s.own }) {
 			own = append(own, d.id)
 		}
@@ -281,9 +296,6 @@ func gatherSoftware(all []onPorts, about map[string]*foundDevice, cves map[strin
 	found := map[key]*parts{}
 	for _, x := range all {
 		d := about[x.device]
-		if d == nil {
-			continue // it has gone meanwhile
-		}
 		k := key{x.device, x.cpe, x.os, x.says}
 		s := found[k]
 		open := func(id string) bool {

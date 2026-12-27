@@ -355,6 +355,19 @@ func TestIntegrationUpdatesSeeWhatTheViewsSee(t *testing.T) {
 	if !slices.ContainsFunc(want, func(line string) bool { return strings.HasPrefix(line, "gone ") && strings.Contains(line, ":1.2:") }) {
 		t.Errorf("the views don't go by the last scan, so this says nothing: %q", want)
 	}
+	// Visitor status applies to current and last-known software alike. A device marked known still counts.
+	w.exec(`UPDATE devices SET visitor_since = $1 WHERE device_id = 'gone'`, w.now)
+	withoutVisitors := here()
+	w.want("neither visitor counts", withoutVisitors, views()...)
+	for _, line := range withoutVisitors {
+		if strings.HasPrefix(line, "gone ") || strings.HasPrefix(line, "visitor ") {
+			t.Errorf("a visitor was included: %s", line)
+		}
+	}
+	w.exec(`UPDATE devices SET known = true WHERE device_id = 'gone'`)
+	w.want("a known device still counts", here(), want...)
+	w.exec(`UPDATE devices SET known = false, visitor_since = NULL WHERE device_id = 'gone'`)
+
 	// The last observation and the current address belong in different fields.
 	var observed Update
 	for _, u := range w.needed() {
@@ -433,6 +446,58 @@ func TestIntegrationUpdatesByBranch(t *testing.T) {
 	w.want("two branches", w.updates(),
 		"server to 1.9: 2 devices, 0 probably, ends 1 with 0 critical 1 high 0 exploited, 0 stay with 0, since 2026-12-01: server 1.4 on 1, server 1.8 on 1",
 		"server to 2.4: 1 devices, 0 probably, ends 1 with 0 critical 1 high 0 exploited, 0 stay with 0, since 2026-12-01: server 2.1 on 1")
+}
+
+// factsRead counts the devices used to look up the facts for one inventory snapshot.
+type factsRead struct {
+	reading bool
+	rows    int64
+}
+
+func (f *factsRead) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	f.reading = strings.Contains(d.SQL, "coalesce(m.probably, false)")
+	return ctx
+}
+
+func (f *factsRead) TraceQueryEnd(_ context.Context, _ *pgx.Conn, d pgx.TraceQueryEndData) {
+	if f.reading {
+		f.rows += d.CommandTag.RowsAffected()
+	}
+}
+
+// A switch can have only its own software in the report. The other devices need no facts lookup.
+func TestIntegrationUpdatesFactsOfOnlyReportDevices(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.load(naming(w.record("CVE-2024-0005", "", "", "high"), match.Criterion{Criteria: exosName, EndExcluding: "33.6"}))
+	w.device("switch")
+	w.exos("switch")
+	w.exec(`UPDATE devices SET known = true, visitor_since = $1 WHERE device_id = 'switch'`, w.now)
+	w.device("unrelated")
+	w.device("guest")
+	w.exec(`UPDATE devices SET visitor_since = $1 WHERE device_id = 'guest'`, w.now)
+	w.drain()
+	first := w.now.Add(-48 * time.Hour)
+	w.exec(`UPDATE vuln_device_cves SET first_seen = $1 WHERE device_id = 'switch'`, first)
+	facts := &factsRead{}
+	cfg := w.pool.Config()
+	cfg.ConnConfig.Tracer = facts
+	pool, err := pgxpool.NewWithConfig(w.ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	got, err := likelyOn(w.ctx, pool, "acme", w.now, w.now.AddDate(0, 0, -30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if facts.rows != 1 || len(got) != 1 || got[0].id != "switch" {
+		t.Fatalf("read %d fact rows, found %d devices, want the switch alone", facts.rows, len(got))
+	}
+	list := w.needed()
+	if len(list) != 1 || list[0].devices["switch"] == nil || !list[0].Since.Equal(first) {
+		t.Fatalf("want the switch since %v, got %v", first, list)
+	}
 }
 
 // undoOnSuppression splits the merged device between reading its software and reading its suppressions.
