@@ -2,8 +2,9 @@
   cursor: pointer;
 }
 
+/* A name that takes two lines goes on below its first letter, and not below the mark. */
 .opening__name {
-  padding: 0;
+  padding: 0 0 0 var(--space-4);
   border: 0;
   background: none;
   font-weight: inherit;
@@ -18,7 +19,7 @@
   display: inline-block;
   width: 0.5rem;
   height: 0.625rem;
-  margin-right: var(--space-2);
+  margin: 0 var(--space-2) 0 calc(-1 * var(--space-4));
   background: currentcolor;
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
@@ -52,6 +53,10 @@
 .opened__rest .factlist div {
   padding-block: 0.125rem;
   border: 0;
+}
+
+.opened__rest .factlist dd {
+  font-weight: 400;
 }
 
 .opened__rest > .panel {

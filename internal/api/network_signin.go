@@ -14,6 +14,7 @@ import (
 	apiv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/api/v1"
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/ingest/nps"
+	"github.com/melonsmasher/panoptes/internal/ingest/senders"
 )
 
 type networkSignInService struct{ *Server }
@@ -142,7 +143,20 @@ func (s networkSignInService) ListSignInServers(ctx context.Context, _ *connect.
 			current.Gaps = append(current.Gaps, &apiv1.SignInGap{Since: timestamppb.New(*since), Until: timestamppb.New(*until)})
 		}
 	}
-	return connect.NewResponse(result), rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	are, err := s.whereServersAre(ctx, senders.SignIn)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range result.GetServers() {
+		if on, ok := are[v.GetServerId()]; ok {
+			v.Device, v.DeviceProbably = on.device, on.probably
+		}
+	}
+	return connect.NewResponse(result), nil
 }
 
 func (s networkSignInService) ListDeviceSignIns(ctx context.Context, req *connect.Request[apiv1.ListDeviceSignInsRequest]) (*connect.Response[apiv1.ListDeviceSignInsResponse], error) {

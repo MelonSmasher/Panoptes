@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { createSampleApi } from "../data/sample";
 import type { Device, Service, TimelineEntry, Together } from "../data/types";
-import { renderSearch, strayImages } from "../testing";
+import { openService, renderSearch, strayImages } from "../testing";
 import { unsure } from "./KindOfDevice";
 
 const tank = "/device/dev_02";
@@ -303,29 +303,89 @@ test("what Panoptes tagged it with is shown, and never saved as the user's", asy
   await waitFor(() => expect(update).toHaveBeenCalledWith("dev_02", { addTags: ["rack 4"] }));
 });
 
-test("services list the ports once each, in order, with the whole banner", async () => {
+/** What's known about a service, by its names. */
+const factsOf = (service: HTMLElement) => Object.fromEntries([...service.querySelectorAll(".factlist > div")].map((d) => [d.querySelector("dt")!.textContent!, d.querySelector("dd")!.textContent!]));
+
+test("services are two tables, first what's open and then what's announced, with the whole banner below a line", async () => {
   renderSearch(`${tank}/services`);
-  const ports = await screen.findByRole("navigation", { name: "Ports" });
-  const [open, announced] = within(ports).getAllByRole("list").map((list) => within(list).getAllByRole("link").map((a) => a.textContent));
-  expect(open).toEqual(["22/tcp", "80/tcp", "443/tcp", "445/tcp", "5432/tcp"]);
-  expect(announced).toEqual(["9/tcp", "22/tcp", "137/udp", "445/tcp", "1900/udp"]);
-  const upnp = screen.getByRole("region", { name: "Port 1900, upnp, announced" });
+  await screen.findAllByRole("link", { name: "Exploited elsewhere" }); // which another call says
+  const rows = async (name: string) => within(await screen.findByRole("table", { name })).getAllByRole("row").slice(1).map((row) => [...row.children].map((cell) => cell.textContent!.trim()));
+  expect(await rows("Open ports")).toEqual([
+    ["22/tcp", "OpenSSH 9.2p1 SSH", "", "", "42 minutes ago"],
+    ["80/tcp", "nginx 1.24.0 Web", "Exploited elsewhereLeads to https://tank.example.com/", "", "42 minutes ago"],
+    ["443/tcp", "nginx 1.24.0 Web over TLS", "Exploited elsewhereTamarind Station – Sign in", "Expires in 12 days", "42 minutes ago"],
+    ["445/tcp", "SMB", "", "", "42 minutes ago"],
+    ["5432/tcp", "PostgreSQL", "", "Expires in 12 days", "42 minutes ago"],
+  ]);
+  // What only machines read isn't on the line.
+  expect((await rows("Announced services")).map((row) => row.slice(0, 3))).toEqual([
+    ["9/tcp", "mDNS", "_adisk._tcp, tank"], ["22/tcp", "mDNS", "_ssh._tcp, tank"], ["137/udp", "NetBIOS", "TANK, WORKGROUP"], ["445/tcp", "mDNS", "_smb._tcp, tank"], ["1900/udp", "UPnP", "upnp:rootdevice, Tamarind/7.2 UPnP/1.0"],
+  ]);
+  expect(screen.getAllByRole("link", { name: "Exploited elsewhere" })[0]!.getAttribute("href")).toBe("/device/dev_02/vulnerabilities");
+  const upnp = await openService("Port 1900, upnp, announced");
   expect(upnp.querySelector("pre")?.textContent).toMatch(/^NOTIFY \* HTTP\/1\.1\nHOST: [^]*USN: uuid:/);
+});
+
+test("a link to a service opens its line, also if it's one of many that are announced", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const web = device.services.find((s) => s.port === 443)!;
+  renderSearch(`${tank}/services#${web.key}`);
+  await screen.findByRole("region", { name: "Port 443, http" });
+  expect(document.activeElement?.textContent).toBe("443/tcp");
+  expect(screen.getAllByRole("region", { name: /^Port/ })).toHaveLength(1);
+  cleanup();
+  const mdns = device.services.find((s) => s.source === "passive")!;
+  const services = Array.from({ length: 30 }, (_, i) => ({ ...mdns, key: `a${i}`, port: 7000 + i }));
+  renderSearch(`${tank}/services#a25`, { device: async () => ({ ...device, services }) });
+  await screen.findByRole("region", { name: "Port 7025, mdns, announced" });
+  const lines = () => within(screen.getByRole("table", { name: "Announced services" })).getAllByRole("button");
+  expect(lines()).toHaveLength(11);
+  await userEvent.click(screen.getByRole("button", { name: "Show 19 more" }));
+  expect(lines()).toHaveLength(30);
+});
+
+test("many ports that say nothing are plates below the table, and each leads to its line", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const [ssh] = device.services.filter((s) => s.source === "active");
+  const silent = (port: number): Service => ({ ...ssh!, key: `t${port}`, port, protocol: "", product: undefined, version: undefined, data: "", fields: [{ filter: "has_ssl", value: "false" }, { filter: "hash", value: "0" }] });
+  const show = (count: number) => renderSearch(`${tank}/services`, { device: async () => ({ ...device, services: [ssh!, silent(9100), ...Array.from({ length: count }, (_, i) => silent(7000 + i))] }) });
+  const lines = async () => within(await screen.findByRole("table", { name: "Open ports" })).getAllByRole("button").map((b) => b.textContent);
+  show(6);
+  // What's usually at a port is worth a line.
+  expect(await lines()).toEqual(["22/tcp", "9100/tcp"]);
+  expect(screen.getByText("6 more ports are open, and say nothing")).toBeTruthy();
+  await userEvent.click(screen.getByRole("link", { name: "7003/tcp" }));
+  expect(await lines()).toEqual(["22/tcp", "7003/tcp", "9100/tcp"]);
+  expect(document.activeElement?.textContent).toBe("7003/tcp");
+  cleanup();
+  // A few are lines like any other.
+  show(3);
+  expect(await lines()).toEqual(["22/tcp", "7000/tcp", "7001/tcp", "7002/tcp", "9100/tcp"]);
+});
+
+test("a certificate that has expired is red, and one that's good for long is quiet", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const web = device.services.find((s) => s.port === 443)!;
+  const days = (n: number) => new Date(Date.now() + n * 86_400_000 + 3_600_000);
+  const services = [[1, -41, true], [2, 12, false], [3, 300, false]].map(([port, left, expired]) => ({ ...web, key: `c${port}`, port: port as number, certificate: { ...web.certificate!, expires: days(left as number), expired: expired as boolean } }));
+  renderSearch(`${tank}/services`, { device: async () => ({ ...device, services }) });
+  const cells = within(await screen.findByRole("table", { name: "Open ports" })).getAllByRole("row").slice(1).map((row) => row.children[3]!.firstElementChild!);
+  expect(cells.map((c) => [c.className, c.textContent])).toEqual([["flag", "Expired 40 days ago"], ["certificate-line__alarm", "Expires in 12 days"], ["quiet", expect.stringMatching(/^Until \w+ \d+/)]]);
 });
 
 test("a probed service says what it is, what it shows and until when its certificate is good", async () => {
   renderSearch(`${tank}/services`);
-  const web = await screen.findByRole("region", { name: "Port 443, http" });
-  expect(within(web).getByRole("heading", { level: 2 }).textContent).toBe("443nginx 1.24.0 Web over TLS");
-  expect(within(web).getByRole("link", { name: "TLS" }).getAttribute("href")).toBe("/?q=has_ssl%3Atrue");
+  const web = await openService("Port 443, http");
+  expect(screen.getByRole("link", { name: "TLS" }).getAttribute("href")).toBe("/?q=has_ssl%3Atrue");
   expect(within(web).getByRole("link", { name: "Tamarind Station – Sign in" }).getAttribute("href")).toBe(
     `/?${new URLSearchParams({ q: 'http.title:"Tamarind Station – Sign in"' })}`,
   );
-  const certificate = within(web).getByRole("heading", { name: "Certificate" }).parentElement!;
-  expect(certificate.textContent).toMatch(
-    /^CertificateFor tank\.example\.com, tank\. Signed by Fernwood Internal CA\. It expires in 12 days\. It was issued [A-Z]\w+ \d+.*\.$/,
-  );
-  expect(web.textContent).toMatch(/Probed 42 minutes ago, first \d+ months ago, at 192\.0\.2\.10/);
+  expect(factsOf(web)).toMatchObject({
+    "Certificate for": "tank.example.com, tank", "Signed by": "Fernwood Internal CA", Certificate: expect.stringMatching(/^Expires in 12 days, issued [A-Z]\w+ \d+/),
+    Address: "192.0.2.10", "First seen": expect.stringMatching(/^\d+ months ago$/),
+  });
+  // For machines, so it's with the fingerprints.
+  expect(within(web).getByText("Software ID (CPE)").closest("details")).not.toBeNull();
 });
 
 test("web technologies are by kind, on the overview and with their service, and each finds who else uses it", async () => {
@@ -352,9 +412,9 @@ test("web technologies are by kind, on the overview and with their service, and 
   cleanup();
 
   renderSearch(`${tank}/services`, { device });
-  const web = await screen.findByRole("region", { name: "Port 443, http" });
+  const web = await openService("Port 443, http");
   expect([...web.querySelectorAll(".technologies > div")].map((d) => d.textContent)).toEqual(kinds);
-  expect(web.querySelector(".service__name img")!.getAttribute("src")).toBe("/api/v1/logos/nginx");
+  expect(document.querySelector(".services__software img")!.getAttribute("src")).toBe("/api/v1/logos/nginx");
   expect(web.textContent).not.toMatch(/Web technology|Kind of/);
   cleanup();
 
@@ -372,46 +432,45 @@ test("a key that others have too leads to all of them", async () => {
         return { ...device, services: device.services.map((s) => (s.protocol === "ssh" ? { ...s, sameKey } : s)) };
       },
     });
-    return screen.findByRole("region", { name: "Port 22, ssh" });
+    return openService("Port 22, ssh");
   };
   const ssh = await show(3);
-  expect(ssh.textContent).toContain("The same key is on 3 other devices.");
+  expect(factsOf(ssh)["Same key on"]).toBe("3 other devices");
   const others = within(ssh).getByRole("link", { name: "3 other devices" });
   expect(others.getAttribute("href")).toMatch(/^\/\?q=ssh\.fingerprint%3ASHA256/);
   expect(others.className).toBe("pivot"); // these are words, and not a fingerprint
   cleanup();
-  expect((await show(1)).textContent).toContain("The same key is on 1 other device.");
+  expect(factsOf(await show(1))["Same key on"]).toBe("1 other device");
   cleanup();
-  expect((await show()).textContent).not.toContain("same key");
+  expect(factsOf(await show())).not.toHaveProperty("Same key on");
 });
 
 test("fingerprints find other devices with the same thing", async () => {
   const user = userEvent.setup();
   renderSearch(`${tank}/services`);
-  const web = await screen.findByRole("region", { name: "Port 443, http" });
+  const web = await openService("Port 443, http");
   await user.click(within(web).getByText("Encryption and fingerprints"));
   const term = within(web).getByText("Favicon hash").closest("div")!;
   expect(within(term).getByRole("link").getAttribute("href")).toMatch(/^\/\?q=http\.favicon\.hash%3A/);
-  // These are in the sentence about the certificate already.
+  // These are among the facts already.
   expect(within(web).queryByText("ssl.cert.issuer.cn")).toBeNull();
 });
 
 test("a web page says what it belongs to, apart from the server that serves it", async () => {
   renderSearch(`${tank}/services`);
-  const web = await screen.findByRole("region", { name: "Port 443, http" });
-  expect(within(web).getByRole("heading", { level: 2 }).textContent).toBe("443nginx 1.24.0 Web over TLS");
-  expect(web.textContent).toContain("The page belongs to Tamarind Station 7.2.");
+  const web = await openService("Port 443, http");
+  expect(factsOf(web)["Belongs to"]).toBe("Tamarind Station 7.2");
   expect(within(web).getByRole("link", { name: "7.2" }).getAttribute("href")).toBe("/?q=app.version%3A%227.2%22");
-  // It's in the sentence, so it isn't among the fields again.
+  // It isn't there by the name of its filter again.
   expect(within(web).queryByText("app")).toBeNull();
-  expect(screen.getByRole("region", { name: "Port 80, http" }).textContent).not.toContain("belongs to");
+  expect(factsOf(await openService("Port 80, http"))).not.toHaveProperty("Belongs to");
 });
 
 test("what a device says of itself stands with the port that said it, and leads to others that say the same", async () => {
   renderSearch("/device/dev_20/services");
   await screen.findByRole("heading", { level: 1, name: "phone-201" });
-  const web = await screen.findByRole("region", { name: "Port 80, http" });
-  expect(web.textContent).toContain("The device says of itself: made by Meridian, model M7, serial number MRD7-0042-1187, firmware 5.9.2.");
+  const web = await openService("Port 80, http");
+  expect(factsOf(web)).toMatchObject({ "Maker, it says": "Meridian", "Model, it says": "M7", "Serial number, it says": "MRD7-0042-1187", "Firmware, it says": "5.9.2" });
   expect(within(web).getByRole("link", { name: "MRD7-0042-1187" }).getAttribute("href")).toBe("/?q=self.serial%3AMRD7-0042-1187");
   expect(within(web).queryByText("self.serial")).toBeNull();
 });
@@ -419,9 +478,9 @@ test("what a device says of itself stands with the port that said it, and leads 
 test("a printer's toner and pages are one line, with when they were read", async () => {
   renderSearch("/device/dev_03/services");
   await screen.findByRole("heading", { level: 1, name: "prn-front-desk" });
-  const ipp = screen.getByRole("region", { name: "Port 631, http" });
-  expect(ipp.textContent).toMatch(/Black toner 40%, Drum not empty, Waste container about 75% full, 12,408 pages printed, read (at|yesterday at|on) [^.]+\./);
-  expect(screen.getByRole("region", { name: "Port 80, http" }).textContent).not.toContain("toner");
+  const ipp = await openService("Port 631, http");
+  expect(factsOf(ipp)["Supplies"]).toMatch(/^Black toner 40%, Drum not empty, Waste container about 75% full, 12,408 pages printed, read (at|yesterday at|on) [^.]+$/);
+  expect((await openService("Port 80, http")).textContent).not.toContain("toner");
 });
 
 test("file sharing on both of its ports is found fault with once", async () => {
@@ -432,7 +491,8 @@ test("file sharing on both of its ports is found fault with once", async () => {
   });
   const faults = async (...services: Service[]) => {
     renderSearch(`${tank}/services`, { device: async (id) => ({ ...(await sample.device(id)), services }) });
-    const found = (await screen.findAllByRole("region", { name: /^Port/ })).filter((r) => r.textContent!.includes("SMB 1, which is outdated")).map((r) => r.getAttribute("aria-label"));
+    for (const { port } of services) await openService(`Port ${port}, smb`);
+    const found = screen.getAllByRole("region", { name: /^Port/ }).filter((r) => r.textContent!.includes("SMB 1, which is outdated")).map((r) => r.getAttribute("aria-label"));
     cleanup();
     return found;
   };
@@ -444,14 +504,14 @@ test("file sharing on both of its ports is found fault with once", async () => {
 
 test("outdated encryption is said in words, with a way to all that have it", async () => {
   renderSearch(`${tank}/services`);
-  const shares = await screen.findByRole("region", { name: "Port 445, smb" });
+  const shares = await openService("Port 445, smb");
   expect(shares.textContent).toContain("It still takes SMB 1, which is outdated.");
   expect(shares.textContent).toContain("It doesn't insist on signed messages, so somebody in between could change them.");
   expect(within(shares).getByRole("link", { name: "SMB 1" }).getAttribute("href")).toBe("/?q=smb.version%3A%221%22");
   // Only the newest version was tried here, so nothing is said to be fine.
-  const database = screen.getByRole("region", { name: "Port 5432, postgresql" });
+  const database = await openService("Port 5432, postgresql");
   expect(database.textContent).toContain("It agreed on TLS 1.3. Older versions weren't tried.");
-  const web = screen.getByRole("region", { name: "Port 443, http" });
+  const web = await openService("Port 443, http");
   expect(web.textContent).not.toMatch(/outdated|weren't tried/);
 });
 
@@ -465,25 +525,26 @@ test.each([
   renderSearch(`${tank}/services`, {
     async device(id) {
       const device = await sample.device(id);
-      return { ...device, services: [{ ...device.services[0]!, otherTlsUntried: true, fields: fields.map(([filter, value]) => ({ filter: filter!, value: value! })) }] };
+      return { ...device, services: [{ ...device.services[0]!, source: "active", otherTlsUntried: true, fields: fields.map(([filter, value]) => ({ filter: filter!, value: value! })) }] };
     },
   });
-  const [service] = await screen.findAllByRole("region", { name: /^Port/ });
-  expect(service!.textContent).toContain(says);
-  expect(service!.textContent).not.toContain("weren't tried");
+  const [{ port, protocol }] = (await sample.device("dev_02")).services as [Service];
+  const service = await openService(`Port ${port}, ${protocol}`);
+  expect(service.textContent).toContain(says);
+  expect(service.textContent).not.toContain("weren't tried");
 });
 
 test("a database that asks for no login is pointed out", async () => {
   renderSearch("/device/dev_0e/services");
-  const redis = await screen.findByRole("region", { name: "Port 6379, redis" });
-  expect(redis.textContent).toContain("it asks for no login");
+  // That's on the line, before anybody opens it.
+  expect((await screen.findByText("Answers without a password", { selector: ".flag" })).closest("tr")!.textContent).toMatch(/^6379\/tcp/);
 });
 
 test("a port that answers without saying what it is has what's usually there, and no way to search for that", async () => {
   renderSearch("/device/dev_03/services");
-  const port = await screen.findByRole("region", { name: "Port 9100, usually printing" });
+  const port = await openService("Port 9100, usually printing");
   expect(port.querySelector("pre")).toBeNull();
-  const usual = within(port).getByText("Usually printing");
+  const usual = screen.getByText("Usually printing");
   expect(usual.closest("a")).toBeNull();
   expect(within(port).getAllByRole("link").map((a) => a.getAttribute("href")).filter((href) => /protocol|product/.test(href!))).toEqual([]);
 });
@@ -495,8 +556,8 @@ test("nothing is guessed about a port that has said something, or that isn't kno
   const silent = (port: number, more: Partial<Service> = {}): Service => ({ ...some, key: `${port}-${more.transport ?? "tcp"}`, port, transport: "tcp", protocol: "", product: undefined, version: undefined, data: "", fields: [], ...more });
   const all = [silent(135), silent(111, { data: "\\x01" }), silent(514, { transport: "udp" }), silent(8009), silent(2049, { protocol: "nfs" })];
   renderSearch(`${tank}/services`, { device: async (id) => ({ ...(await sample.device(id)), services: all }) });
-  const names = (await screen.findAllByRole("region", { name: /^Port/ })).map((r) => r.getAttribute("aria-label"));
-  expect(names).toEqual(["Port 111, unknown protocol", "Port 135, usually Windows RPC", "Port 514, unknown protocol", "Port 2049, nfs", "Port 8009, unknown protocol"]);
+  const lines = within(await screen.findByRole("table", { name: "Open ports" })).getAllByRole("row").slice(1);
+  expect(lines.map((row) => [...row.children].slice(0, 2).map((cell) => cell.textContent!.trim()))).toEqual([["111/tcp", "Unknown protocol"], ["135/tcp", "Usually Windows RPC"], ["514/udp", "Unknown protocol"], ["2049/tcp", "NFS"], ["8009/tcp", "Unknown protocol"]]);
 });
 
 test("a very long banner starts out cut short", async () => {
@@ -508,6 +569,7 @@ test("a very long banner starts out cut short", async () => {
       return { ...device, services: [{ ...device.services[0]!, data: "x".repeat(20_000) }] };
     },
   });
+  await userEvent.click(await screen.findByRole("button", { name: /^\d+\/(tcp|udp)$/ }));
   const all = await screen.findByRole("button", { name: "Show all 20,000 characters" });
   expect(document.querySelector("pre")?.textContent).toHaveLength(8_000);
   await user.click(all);
@@ -832,8 +894,10 @@ test("the timeline only names the change a person can see past counters and date
 
 test("only the service behind a proxy gets the explanation", async () => {
   const device = await createSampleApi().device("dev_02");
-  const services = device.services.map((s, i) => ({ ...s, passedOn: i === 0 }));
+  const services = device.services.map((s) => ({ ...s, passedOn: s.port === 443 }));
   renderSearch(`${tank}/services`, { device: async () => ({ ...device, services }) });
+  await openService("Port 80, http");
+  await openService("Port 443, http");
   expect((await screen.findByText("Passed on by this proxy,")).parentElement?.textContent).toContain("so it may run on another machine.");
 });
 
@@ -842,8 +906,9 @@ test("a page that only a name got says which", async () => {
   const services = device.services.map((s) => (s.port === 443 ? { ...s, fields: [...s.fields, { filter: "http.host", value: "files.example.com" }] } : s));
   renderSearch(`${tank}/services`, { device: async () => ({ ...device, services }) });
   const name = await screen.findByRole("link", { name: "files.example.com" });
-  expect(name.closest("h2")?.textContent).toContain("over TLS, as files.example.com");
+  expect(name.closest("td")?.textContent).toContain("over TLS, as files.example.com");
   expect(decodeURIComponent(name.getAttribute("href")!)).toContain("http.host:files.example.com");
-  // It isn't in the list below once more.
+  // It isn't among the facts once more.
+  await openService("Port 443, http");
   expect(screen.getAllByText("files.example.com")).toHaveLength(1);
 });

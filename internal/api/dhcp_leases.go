@@ -15,6 +15,7 @@ import (
 	"github.com/melonsmasher/panoptes/internal/db"
 	"github.com/melonsmasher/panoptes/internal/ingest/leases"
 	"github.com/melonsmasher/panoptes/internal/ingest/nps"
+	"github.com/melonsmasher/panoptes/internal/ingest/senders"
 )
 
 // maxLeaseServers is how many DHCP servers can send their leases.
@@ -36,7 +37,40 @@ func (s dhcpLeaseService) ListLeaseServers(ctx context.Context, _ *connect.Reque
 	if err != nil {
 		return nil, fmt.Errorf("listing the DHCP servers that send leases: %w", err)
 	}
+	are, err := s.whereServersAre(ctx, senders.DHCP)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range list {
+		if on, ok := are[v.GetServerId()]; ok {
+			v.Device, v.DeviceProbably = on.device, on.probably
+		}
+	}
 	return connect.NewResponse(&apiv1.ListLeaseServersResponse{Servers: list}), nil
+}
+
+// serverDevice is the device that a server is.
+type serverDevice struct {
+	device   *apiv1.Named
+	probably bool
+}
+
+// whereServersAre returns the devices that the servers of a kind are, by the servers' IDs, as far as that's known.
+func (s *Server) whereServersAre(ctx context.Context, kind senders.Kind) (map[string]serverDevice, error) {
+	org := caller(ctx).orgID
+	list, err := senders.Find(ctx, s.pool, org, s.cfg.Proxies.has)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]serverDevice{}
+	var named []*apiv1.Named
+	for _, one := range list {
+		if one.Kind == kind && one.Device != "" {
+			d := &apiv1.Named{Id: one.Device}
+			named, out[one.ID] = append(named, d), serverDevice{d, !one.Confirmed}
+		}
+	}
+	return out, nameAll(ctx, s.pool, org, named)
 }
 
 // CreateLeaseServer implements the service.

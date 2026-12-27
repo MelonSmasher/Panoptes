@@ -5,6 +5,7 @@ import { useSignIns, type Server } from "../../../api/networkSignIns";
 import { CopyText } from "../../../parts/CopyText";
 import { TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
+import { RunsOn } from "../../../parts/RunsOn";
 import { Entries, Entry, Section, useDone } from "../../../parts/Section";
 import { ErrorNotice, Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
@@ -76,6 +77,7 @@ function Servers() {
             <Entry key={s.id} name={s.name} actions={[
               ...s.revoked ? [] : [{ name: "Revoke key", panel: (close: () => void) => <Revoke server={s} close={close} /> }],
               { name: "Delete", panel: (close) => <Remove server={s} close={close} /> }]}>
+              <RunsOn machine={s.machine} />
               {s.revoked && <p>Key revoked.</p>}
               {s.clockAhead && <p>The server clock was about an hour ahead <Ago date={s.clockAhead} />.</p>}
               {s.limited && <p>A limit was reached <Ago date={s.limited} />. Some records were skipped.</p>}

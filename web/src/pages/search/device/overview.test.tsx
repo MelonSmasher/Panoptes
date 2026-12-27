@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { fakeAuth } from "../../../test/render";
@@ -308,8 +308,9 @@ test("corrections are open while nobody knows what it is, and stay open once som
 test("the ports come before when they're scanned, and fields have plain names", async () => {
   renderSearch("/device/dev_02/services");
   const scans = await screen.findByRole("region", { name: "Scans" });
-  expect(screen.getByRole("navigation", { name: "Ports" }).compareDocumentPosition(scans) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  const names = [...document.querySelectorAll(".service__fields dt")].map((dt) => dt.textContent!);
+  expect(screen.getByRole("table", { name: "Open ports" }).compareDocumentPosition(scans) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  for (const line of screen.getAllByRole("button", { name: /^\d+\/(tcp|udp)$/ })) fireEvent.click(line);
+  const names = [...document.querySelectorAll(".service dt")].map((dt) => dt.textContent!);
   expect(names).toContain("Announced service");
   expect(names.filter((name) => /^[a-z]+([._][a-z0-9_]+)+$/.test(name))).toEqual([]);
 });

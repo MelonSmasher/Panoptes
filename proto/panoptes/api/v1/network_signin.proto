@@ -54,6 +54,10 @@ message SignInServer {
   uint32 devices = 14;
   // The username of whoever added it. Empty if nobody knows.
   string added_by = 15;
+  // The device that it is, by the address that its lists come from. Unset if that's nobody's, or can be somebody else's.
+  Named device = 16;
+  // Only the address says so. The device doesn't have the server's name.
+  bool device_probably = 17;
 }
 message SignInGap {
   google.protobuf.Timestamp since = 1;

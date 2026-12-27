@@ -26,7 +26,26 @@ type Post struct {
 	Oldest  time.Time
 	Gap     *Gap
 	Records []json.RawMessage
+	// From is the address that it came from. The server doesn't say it, so it isn't in what it sends.
+	From netip.Addr `json:"-"`
 }
+
+// Sender is the address in a request's RemoteAddr, or the zero Addr if there's none.
+func Sender(remote string) netip.Addr {
+	if ap, err := netip.ParseAddrPort(remote); err == nil {
+		return ap.Addr().Unmap().WithZone("")
+	}
+	return netip.Addr{}
+}
+
+// Inet is an address for the database, or NULL if there's none.
+func Inet(a netip.Addr) *netip.Addr {
+	if !a.IsValid() {
+		return nil
+	}
+	return &a
+}
+
 type Gap struct{ Since, Until time.Time }
 type Record struct {
 	Event                    int
@@ -215,6 +234,7 @@ func Handler(im *Importer, check CheckKey, log *slog.Logger) http.HandlerFunc {
 			refuse(r, w, http.StatusTooManyRequests, "throttled")
 			return
 		}
+		p.From = Sender(r.RemoteAddr)
 		a, err := im.Import(ctx, hash, p, clock().UTC())
 		report(err)
 		switch {

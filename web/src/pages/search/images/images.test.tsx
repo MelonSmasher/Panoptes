@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { expect, test, vi } from "vitest";
 import { createSampleApi } from "../data/sample";
 import { Thumbnail } from "../parts/Screenshot";
-import { findEditor, renderSearch, resultsFor, strayImages, type } from "../testing";
+import { findEditor, openService, renderSearch, resultsFor, strayImages, type } from "../testing";
 
 const images = (query: string) => `/images?${new URLSearchParams({ q: query })}`;
 const heading = (n: number) => screen.findByRole("heading", { level: 1, name: `${n} ${n === 1 ? "device" : "devices"} with images` });
@@ -138,7 +138,7 @@ test("the device page has them on its first tab, and with each service", async (
   expect(picture.closest("article")!.textContent).toMatch(/^443nginx/);
   expect(enlarge()).toHaveLength(1);
   fireEvent.click(screen.getByRole("link", { name: /^Services/ }));
-  const service = await screen.findByRole("region", { name: "Port 443, http" });
+  const service = await openService("Port 443, http");
   expect(within(service).getByRole("button", { name: "Enlarge the screenshot of port 443 of tank" })).toBeTruthy();
   expect(service.textContent).toContain("Tamarind Station");
 });

@@ -58,3 +58,20 @@ test("it can be open from the start", () => {
   expect(isOpen()).toBe(true);
   expect(screen.getByRole("button", { name: "Take it" })).toBeDefined();
 });
+
+test("the one that a link leads to is open and has the focus, also if the link comes later", () => {
+  const table = (here: string) => (
+    <Table label="Things" columns={["Name"]}>
+      {["A box", "A bag"].map((name) => (
+        <OpeningRow key={name} name={name} columns={1} cells={null} here={name === here}>
+          Inside
+        </OpeningRow>
+      ))}
+    </Table>
+  );
+  const { rerender } = render(table("A box"));
+  expect([isOpen(), document.activeElement]).toEqual([true, name()]);
+  rerender(table("A bag"));
+  const bag = screen.getByRole("button", { name: "A bag" });
+  expect([bag.getAttribute("aria-expanded"), document.activeElement]).toEqual(["true", bag]);
+});

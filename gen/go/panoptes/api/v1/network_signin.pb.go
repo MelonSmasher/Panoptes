@@ -376,9 +376,13 @@ type SignInServer struct {
 	// On how many devices somebody or something has signed in through it. If it's deleted, whose those are is worked out anew.
 	Devices uint32 `protobuf:"varint,14,opt,name=devices,proto3" json:"devices,omitempty"`
 	// The username of whoever added it. Empty if nobody knows.
-	AddedBy       string `protobuf:"bytes,15,opt,name=added_by,json=addedBy,proto3" json:"added_by,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AddedBy string `protobuf:"bytes,15,opt,name=added_by,json=addedBy,proto3" json:"added_by,omitempty"`
+	// The device that it is, by the address that its lists come from. Unset if that's nobody's, or can be somebody else's.
+	Device *Named `protobuf:"bytes,16,opt,name=device,proto3" json:"device,omitempty"`
+	// Only the address says so. The device doesn't have the server's name.
+	DeviceProbably bool `protobuf:"varint,17,opt,name=device_probably,json=deviceProbably,proto3" json:"device_probably,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SignInServer) Reset() {
@@ -514,6 +518,20 @@ func (x *SignInServer) GetAddedBy() string {
 		return x.AddedBy
 	}
 	return ""
+}
+
+func (x *SignInServer) GetDevice() *Named {
+	if x != nil {
+		return x.Device
+	}
+	return nil
+}
+
+func (x *SignInServer) GetDeviceProbably() bool {
+	if x != nil {
+		return x.DeviceProbably
+	}
+	return false
 }
 
 type SignInGap struct {
@@ -1163,7 +1181,7 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"\x1aDeleteSignInServerResponse\"\x1a\n" +
 	"\x18ListSignInServersRequest\"T\n" +
 	"\x19ListSignInServersResponse\x127\n" +
-	"\aservers\x18\x01 \x03(\v2\x1d.panoptes.api.v1.SignInServerR\aservers\"\xa1\x04\n" +
+	"\aservers\x18\x01 \x03(\v2\x1d.panoptes.api.v1.SignInServerR\aservers\"\xfa\x04\n" +
 	"\fSignInServer\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x120\n" +
@@ -1181,7 +1199,9 @@ const file_panoptes_api_v1_network_signin_proto_rawDesc = "" +
 	"limited_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tlimitedAt\x12@\n" +
 	"\x0eclock_ahead_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\fclockAheadAt\x12\x18\n" +
 	"\adevices\x18\x0e \x01(\rR\adevices\x12\x19\n" +
-	"\badded_by\x18\x0f \x01(\tR\aaddedBy\"o\n" +
+	"\badded_by\x18\x0f \x01(\tR\aaddedBy\x12.\n" +
+	"\x06device\x18\x10 \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12'\n" +
+	"\x0fdevice_probably\x18\x11 \x01(\bR\x0edeviceProbably\"o\n" +
 	"\tSignInGap\x120\n" +
 	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x120\n" +
 	"\x05until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\"7\n" +
@@ -1286,32 +1306,33 @@ var file_panoptes_api_v1_network_signin_proto_depIdxs = []int32{
 	9,  // 3: panoptes.api.v1.SignInServer.gaps:type_name -> panoptes.api.v1.SignInGap
 	16, // 4: panoptes.api.v1.SignInServer.limited_at:type_name -> google.protobuf.Timestamp
 	16, // 5: panoptes.api.v1.SignInServer.clock_ahead_at:type_name -> google.protobuf.Timestamp
-	16, // 6: panoptes.api.v1.SignInGap.since:type_name -> google.protobuf.Timestamp
-	16, // 7: panoptes.api.v1.SignInGap.until:type_name -> google.protobuf.Timestamp
-	12, // 8: panoptes.api.v1.ListDeviceSignInsResponse.entries:type_name -> panoptes.api.v1.NetworkSignIn
-	9,  // 9: panoptes.api.v1.ListDeviceSignInsResponse.gap:type_name -> panoptes.api.v1.SignInGap
-	16, // 10: panoptes.api.v1.NetworkSignIn.last:type_name -> google.protobuf.Timestamp
-	15, // 11: panoptes.api.v1.ListRefusalsResponse.refusals:type_name -> panoptes.api.v1.Refusal
-	17, // 12: panoptes.api.v1.Refusal.device:type_name -> panoptes.api.v1.Named
-	16, // 13: panoptes.api.v1.Refusal.first:type_name -> google.protobuf.Timestamp
-	16, // 14: panoptes.api.v1.Refusal.last:type_name -> google.protobuf.Timestamp
-	0,  // 15: panoptes.api.v1.NetworkSignInService.CreateSignInServer:input_type -> panoptes.api.v1.CreateSignInServerRequest
-	2,  // 16: panoptes.api.v1.NetworkSignInService.RevokeSignInServer:input_type -> panoptes.api.v1.RevokeSignInServerRequest
-	4,  // 17: panoptes.api.v1.NetworkSignInService.DeleteSignInServer:input_type -> panoptes.api.v1.DeleteSignInServerRequest
-	6,  // 18: panoptes.api.v1.NetworkSignInService.ListSignInServers:input_type -> panoptes.api.v1.ListSignInServersRequest
-	10, // 19: panoptes.api.v1.NetworkSignInService.ListDeviceSignIns:input_type -> panoptes.api.v1.ListDeviceSignInsRequest
-	13, // 20: panoptes.api.v1.NetworkSignInService.ListRefusals:input_type -> panoptes.api.v1.ListRefusalsRequest
-	1,  // 21: panoptes.api.v1.NetworkSignInService.CreateSignInServer:output_type -> panoptes.api.v1.CreateSignInServerResponse
-	3,  // 22: panoptes.api.v1.NetworkSignInService.RevokeSignInServer:output_type -> panoptes.api.v1.RevokeSignInServerResponse
-	5,  // 23: panoptes.api.v1.NetworkSignInService.DeleteSignInServer:output_type -> panoptes.api.v1.DeleteSignInServerResponse
-	7,  // 24: panoptes.api.v1.NetworkSignInService.ListSignInServers:output_type -> panoptes.api.v1.ListSignInServersResponse
-	11, // 25: panoptes.api.v1.NetworkSignInService.ListDeviceSignIns:output_type -> panoptes.api.v1.ListDeviceSignInsResponse
-	14, // 26: panoptes.api.v1.NetworkSignInService.ListRefusals:output_type -> panoptes.api.v1.ListRefusalsResponse
-	21, // [21:27] is the sub-list for method output_type
-	15, // [15:21] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	17, // 6: panoptes.api.v1.SignInServer.device:type_name -> panoptes.api.v1.Named
+	16, // 7: panoptes.api.v1.SignInGap.since:type_name -> google.protobuf.Timestamp
+	16, // 8: panoptes.api.v1.SignInGap.until:type_name -> google.protobuf.Timestamp
+	12, // 9: panoptes.api.v1.ListDeviceSignInsResponse.entries:type_name -> panoptes.api.v1.NetworkSignIn
+	9,  // 10: panoptes.api.v1.ListDeviceSignInsResponse.gap:type_name -> panoptes.api.v1.SignInGap
+	16, // 11: panoptes.api.v1.NetworkSignIn.last:type_name -> google.protobuf.Timestamp
+	15, // 12: panoptes.api.v1.ListRefusalsResponse.refusals:type_name -> panoptes.api.v1.Refusal
+	17, // 13: panoptes.api.v1.Refusal.device:type_name -> panoptes.api.v1.Named
+	16, // 14: panoptes.api.v1.Refusal.first:type_name -> google.protobuf.Timestamp
+	16, // 15: panoptes.api.v1.Refusal.last:type_name -> google.protobuf.Timestamp
+	0,  // 16: panoptes.api.v1.NetworkSignInService.CreateSignInServer:input_type -> panoptes.api.v1.CreateSignInServerRequest
+	2,  // 17: panoptes.api.v1.NetworkSignInService.RevokeSignInServer:input_type -> panoptes.api.v1.RevokeSignInServerRequest
+	4,  // 18: panoptes.api.v1.NetworkSignInService.DeleteSignInServer:input_type -> panoptes.api.v1.DeleteSignInServerRequest
+	6,  // 19: panoptes.api.v1.NetworkSignInService.ListSignInServers:input_type -> panoptes.api.v1.ListSignInServersRequest
+	10, // 20: panoptes.api.v1.NetworkSignInService.ListDeviceSignIns:input_type -> panoptes.api.v1.ListDeviceSignInsRequest
+	13, // 21: panoptes.api.v1.NetworkSignInService.ListRefusals:input_type -> panoptes.api.v1.ListRefusalsRequest
+	1,  // 22: panoptes.api.v1.NetworkSignInService.CreateSignInServer:output_type -> panoptes.api.v1.CreateSignInServerResponse
+	3,  // 23: panoptes.api.v1.NetworkSignInService.RevokeSignInServer:output_type -> panoptes.api.v1.RevokeSignInServerResponse
+	5,  // 24: panoptes.api.v1.NetworkSignInService.DeleteSignInServer:output_type -> panoptes.api.v1.DeleteSignInServerResponse
+	7,  // 25: panoptes.api.v1.NetworkSignInService.ListSignInServers:output_type -> panoptes.api.v1.ListSignInServersResponse
+	11, // 26: panoptes.api.v1.NetworkSignInService.ListDeviceSignIns:output_type -> panoptes.api.v1.ListDeviceSignInsResponse
+	14, // 27: panoptes.api.v1.NetworkSignInService.ListRefusals:output_type -> panoptes.api.v1.ListRefusalsResponse
+	22, // [22:28] is the sub-list for method output_type
+	16, // [16:22] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_network_signin_proto_init() }

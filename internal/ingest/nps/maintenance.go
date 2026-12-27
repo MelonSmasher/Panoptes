@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -100,7 +101,7 @@ func Maintain(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 				if err = w.batch(ctx, records, holders, false); err != nil {
 					return err
 				}
-				return w.finish(ctx, 0, 0, nil)
+				return w.finish(ctx, 0, 0, nil, netip.Addr{})
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
 				break

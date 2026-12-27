@@ -1,6 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Fragment } from "react";
+import { Fragment, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
 import { whenWords } from "../../../parts/dates";
+import { OpeningRow } from "../../../parts/OpeningRow";
+import { Part } from "../../../parts/Section";
+import { FactList, Table } from "../../../parts/Table";
 import { counted } from "../../../parts/words";
 import { Notice } from "../../../shell/Notice";
 import { Untrusted } from "../../../text/Untrusted";
@@ -11,8 +15,10 @@ import type { BusyPort, Certificate, Service } from "../data/types";
 import { Ago, At } from "../parts/Ago";
 import { Banner } from "../parts/Banner";
 import { fieldWords, sortFields, type Group } from "../parts/fields";
-import { Expiry, PageLine } from "../parts/Page";
+import { isExpiring, shortly } from "../parts/expiry";
+import { PageLine } from "../parts/Page";
 import { Pivot } from "../parts/Pivot";
+import { protocolName, usuallyAt } from "../parts/protocols";
 import { Thumbnail, Words, pictured } from "../parts/Screenshot";
 import { As, Software, Speaks, unknown } from "../parts/ServiceHead";
 import { Technologies } from "../parts/Technologies";
@@ -21,51 +27,113 @@ import { Outdated, Untried } from "./Outdated";
 
 interface Props {
   services: Service[];
+  /** The device's name and its ID. */
+  device: string;
+  id: string;
+  /** The ports with something that's exploited elsewhere. */
   exploited?: Set<number>;
+  /** The device isn't here any more, so all of this is how it was. */
   was?: boolean;
+  /** What goes between what's open and what it announces. */
+  children?: ReactNode;
 }
 
-const badOf = (exploited: Set<number>) => (s: Service) => exploited.has(s.port) || isBad(s);
-const inOrder = (services: Service[]) => services.toSorted((a, b) => a.port - b.port || a.transport.localeCompare(b.transport) || (a.source < b.source ? -1 : 1));
+const inOrder = (services: Service[]) => services.toSorted((a, b) => a.port - b.port || a.transport.localeCompare(b.transport));
 
-/** The ports that answered or were heard on, each a way to its service. */
-export function ServicePorts({ services, exploited = new Set(), was = false }: Props) {
-  if (services.length === 0) return null;
-  const bad = badOf(exploited);
-  const sorted = inOrder(services);
-  return (
-    <nav aria-label="Ports">
-      <Ports title={was ? "Was open" : "Open"} className={was ? "plate plate--was" : "plate"} services={sorted.filter((s) => s.source !== "passive")} bad={bad} />
-      <Ports title="Announced" className="plate plate--was" services={sorted.filter((s) => s.source === "passive")} bad={bad} />
-    </nav>
-  );
-}
-
-/** Everything each service said. */
-export function Services({ services, device, id, exploited = new Set(), was = false }: Props & { device: string; id: string }) {
+/** Everything that runs on the device: what answers on its ports, and what it announces itself. One line each, which opens to what it said. */
+export function Services({ services, device, id, exploited = new Set(), was = false, children }: Props) {
   const busy = useBusy(id, !was && services.some((s) => s.source === "active" && !s.protocol));
+  const { hash } = useLocation();
+  const [all, setAll] = useState(false);
   if (services.length === 0) {
     return (
-      <Notice title="Nothing known yet">
-        <p>
-          Services appear once a scan finds one, or the device announces one.
-        </p>
-      </Notice>
+      <>
+        <Notice title="Nothing known yet">
+          <p>
+            Services appear once a scan finds one, or the device announces one.
+          </p>
+        </Notice>
+        {children}
+      </>
     );
   }
-  const bad = badOf(exploited);
+  const isHere = (s: Service) => hash === `#${s.key}`;
+  const open = inOrder(services.filter((s) => s.source !== "passive"));
+  const announced = inOrder(services.filter((s) => s.source === "passive"));
+  // At more than one address, two lines can have the same port.
+  const several = new Set(open.map((s) => s.ip)).size > 1;
+  const isBusy = (s: Service) => busy.some((b) => s.source === "active" && s.transport === "tcp" && b.port === s.port && b.ip === s.ip);
+  const silent = open.filter((s) => isSilent(s) && !exploited.has(s.port) && !isBad(s) && !isBusy(s));
+  const quiet = new Set(silent.length > fewSilent ? silent.filter((s) => !isHere(s)) : []);
+  const heard = all ? announced : announced.filter((s, i) => i < shown || isHere(s));
   return (
     <>
-      {wasCut(services) && (
-        <p>
-          <strong>There may be more.</strong> Panoptes keeps {mostAnnounced} announced services of a device.
-        </p>
+      {open.length > 0 && (
+        <Part title={`${was ? "Was open" : "Open"} (${open.length.toLocaleString("en")})`}>
+          <div className="services">
+            <Table label="Open ports" columns={["Port", "Software", "What it shows", ...(several ? ["Address"] : []), "Certificate", "Last answer"]}>
+              {open.filter((s) => !quiet.has(s)).map((s) => (
+                <Open
+                  key={s.key} service={s} device={device} vulnerabilities={exploited.has(s.port) ? `/device/${encodeURIComponent(id)}/vulnerabilities` : undefined} was={was} several={several} here={isHere(s)}
+                  busy={isBusy(s)} twice={isTwice(s, services)}
+                />
+              ))}
+            </Table>
+            {quiet.size > 0 && (
+              <div className="services__silent">
+                <p>
+                  {counted(quiet.size, quiet.size < open.length ? "more port" : "port")} {was ? "were open, and said nothing" : "are open, and say nothing"}
+                </p>
+                <ul className="plates">
+                  {[...quiet].map((s) => (
+                    <li key={s.key}>
+                      <Link className={was ? "plate plate--was" : "plate"} to={`#${s.key}`}>
+                        {s.port}/{s.transport}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </Part>
       )}
-      {inOrder(services).map((service) => (
-        <Details key={service.key} service={service} device={device} bad={bad(service)} busy={busy.some((b) => service.source === "active" && service.transport === "tcp" && b.port === service.port && b.ip === service.ip)} twice={isTwice(service, services)} />
-      ))}
+      {children}
+      {announced.length > 0 && (
+        <Part title={`Announced (${announced.length.toLocaleString("en")})`}>
+          {wasCut(services) && (
+            <p>
+              <strong>There may be more.</strong> Panoptes keeps {mostAnnounced} announced services of a device.
+            </p>
+          )}
+          <div className="services">
+            <Table label="Announced services" columns={["Port", "Protocol", "What it says", "Last heard"]}>
+              {heard.map((s) => (
+                <Announced key={s.key} service={s} here={isHere(s)} />
+              ))}
+            </Table>
+            {heard.length < announced.length && (
+              <button className="button button--quiet services__more" type="button" onClick={() => setAll(true)}>
+                Show {(announced.length - heard.length).toLocaleString("en")} more
+              </button>
+            )}
+          </div>
+        </Part>
+      )}
     </>
   );
+}
+
+/** How many announced ones are there from the start. */
+const shown = 10;
+
+/** With more ports than these that say nothing, each one's line would only repeat the one before. */
+const fewSilent = 5;
+
+/** Nobody knows more about it than that it's open, and not even what's usually there. Even nothing at all has a fingerprint. */
+function isSilent(s: Service): boolean {
+  const { about, tls } = sortFields(s.fields);
+  return !s.protocol && !s.product && !s.data && !s.screenshot && usuallyAt(s) === undefined && about.length + tls.length === 0;
 }
 
 /** Which ports refused the last look, most likely because somebody else was connected. Only ports that say nothing can be, so mostly nobody asks. */
@@ -80,137 +148,209 @@ const mostAnnounced = 512;
 /** Whether a device can have more services than are here. */
 export const wasCut = (services: Service[]): boolean => services.filter((s) => s.source === "passive").length >= mostAnnounced;
 
-/** A way to the first service on each port. */
-function Ports({ title, className, services, bad }: { title: string; className: string; services: Service[]; bad(service: Service): boolean }) {
-  if (services.length === 0) return null;
-  const ports = [...Map.groupBy(services, (s) => `${s.port}/${s.transport}`)];
-  return (
-    <div className="ports">
-      <h2>{title}</h2>
-      <ul className="plates">
-        {ports.map(([port, there]) => (
-          <li key={port}>
-            <a className={there.some(bad) ? `${className} plate--bad` : className} href={`#${there[0]!.key}`}>
-              {port}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 /** Windows has the same file sharing on two ports. What there is to say about it is said on the one that everybody uses. */
 const isTwice = (service: Service, services: Service[]): boolean =>
   service.port === 139 && service.protocol === "smb" && services.some((s) => s.port === 445 && s.protocol === "smb" && s.source === service.source && s.ip === service.ip);
 
-function Details({ service, device, bad, busy, twice }: { service: Service; device: string; bad: boolean; busy: boolean; /** Its other port has the rest. */ twice: boolean }) {
-  const { about, tls, fingerprints } = sortFields(service.fields);
-  const passive = service.source === "passive";
+/** Whether the software says it already, as PostgreSQL does, which speaks PostgreSQL. */
+const isSaid = ({ product, protocol }: Service): boolean => product !== undefined && product.toLowerCase() === protocolName(protocol).toLowerCase();
+
+/** What of an announcement is for machines only. */
+const forMachines = new Set(["upnp.usn", "upnp.location"]);
+
+/** Anybody can get at what's in it. For a screen or a camera, that's known by the picture that somebody got. */
+const isBare = ({ noLogin, protocol, screenshot }: Service) => noLogin || (screenshot !== undefined && (protocol === "vnc" || protocol === "rtsp"));
+
+interface OpenProps {
+  service: Service;
+  device: string;
+  /** Where to read about what's exploited elsewhere on this port, if there's something. */
+  vulnerabilities?: string;
+  was: boolean;
+  several: boolean;
+  here: boolean;
+  busy: boolean;
+  /** Its other port has the rest. */
+  twice: boolean;
+}
+
+/** One port that answers. What somebody has to look at is there while the line is closed. */
+function Open({ service: s, device, vulnerabilities, was, several, here, busy, twice }: OpenProps) {
+  const bad = vulnerabilities !== undefined || isBad(s);
+  const { page, certificate } = s;
   return (
-    <section
-      className={bad ? "service answer answer--bad" : "service answer"}
-      id={service.key}
-      aria-label={`Port ${service.port}, ${visible(service.protocol) || unknown(service)}${passive ? ", announced" : ""}`}
+    <OpeningRow
+      here={here}
+      columns={several ? 6 : 5}
+      name={
+        <span className={["plate services__port", was && "plate--was", bad && "plate--bad"].filter(Boolean).join(" ")}>
+          {s.port}/{s.transport}
+        </span>
+      }
+      cells={
+        <>
+          <td className="services__software">
+            <Software service={s} /> {!isSaid(s) && <span className={s.product || s.version ? "services__speaks" : undefined}><Speaks service={s} /></span>}<As service={s} />
+          </td>
+          <td className="services__shows">
+            {vulnerabilities && (
+              <Link className="flag" to={vulnerabilities}>
+                Exploited elsewhere
+              </Link>
+            )}
+            {isBare(s) && <span className="flag">Answers without a password</span>}
+            {page?.title ? <Untrusted text={page.title} /> : page?.location && <>Leads to <Untrusted text={page.location} /></>}
+          </td>
+          {several && <td className="mono">{s.ip && visible(s.ip)}</td>}
+          <td>{certificate && <span className={certificate.expired ? "flag" : isExpiring(certificate) ? "certificate-line__alarm" : "quiet"}>{shortly(certificate)}</span>}</td>
+          <td className="services__when">
+            <Ago date={s.lastSeen} />
+          </td>
+        </>
+      }
     >
-      <h2 className="service__head">
-        <span className="answer__port loud num">
-          <Pivot filter="port" value={String(service.port)} />
+      <Said service={s} device={device} busy={busy} twice={twice} />
+    </OpeningRow>
+  );
+}
+
+/** Something that the device says it has. Nobody has tried it, so its port isn't solid. */
+function Announced({ service: s, here }: { service: Service; here: boolean }) {
+  const { about, fingerprints } = sortFields(s.fields);
+  return (
+    <OpeningRow
+      here={here}
+      columns={4}
+      name={
+        <span className="plate plate--was services__port">
+          {s.port}/{s.transport}
         </span>
-        <span className="service__name">
-          <Software service={service} /> <Speaks service={service} /><As service={service} />
-        </span>
-      </h2>
-      <div className="service__body">
-      <p className="service__seen">
-        {service.transport === "tcp" ? "" : `Over ${service.transport.toUpperCase()}. `}
-        {passive ? "Overheard" : "Probed"} <Ago date={service.lastSeen} />, first <Ago date={service.firstSeen} />
-        {service.ip && (
+      }
+      cells={
+        <>
+          <td className="services__software">
+            <Speaks service={s} />
+          </td>
+          <td className="services__says">
+            <Untrusted text={about.filter(({ filter }) => !forMachines.has(filter)).flatMap(({ values }) => values).join(", ")} />
+          </td>
+          <td className="services__when">
+            <Ago date={s.lastSeen} />
+          </td>
+        </>
+      }
+    >
+      <section className="service" aria-label={`Port ${s.port}, ${visible(s.protocol) || unknown(s)}, announced`}>
+        <FactList facts={[...fieldFacts(about), ...fieldFacts(fingerprints), ["First heard", <Ago key="first" date={s.firstSeen} />]]} />
+        <Banner data={s.data} />
+      </section>
+    </OpeningRow>
+  );
+}
+
+type Fact = [name: string, value: ReactNode];
+
+const fieldFacts = (groups: Group[]): Fact[] =>
+  groups.map(({ filter, values }) => [
+    fieldWords(filter),
+    values.map((value) => (
+      <p key={value}>
+        <Pivot filter={filter} value={value} />
+      </p>
+    )),
+  ]);
+
+/** All that a port said, and what follows from it: what's wrong first, then the facts, and beside them how it looked and its own words. */
+function Said({ service: s, device, busy, twice }: { service: Service; device: string; busy: boolean; twice: boolean }) {
+  const { about, tls, fingerprints } = sortFields(s.fields);
+  // For machines, and not for whoever wants to know what this is.
+  const [ids, facts] = [about.filter(({ filter }) => filter === "cpe"), about.filter(({ filter }) => filter !== "cpe")];
+  const more = [...ids, ...tls.filter(({ filter }) => !inCertificate.has(filter)), ...fingerprints];
+  return (
+    <section className="service" aria-label={`Port ${s.port}, ${visible(s.protocol) || unknown(s)}`}>
+      <div className="service__facts">
+        {s.passedOn && <p><strong>Passed on by this proxy,</strong> so it may run on another machine.</p>}
+        {busy && <p>It refused the last look.</p>}
+        {!twice && <Outdated service={s} />}
+        <FactList
+          facts={[
+            ...pageFacts(s),
+            ...itself(s),
+            ...(s.readings ? [["Supplies", <Readings key="readings" of={s.readings} />] satisfies Fact] : []),
+            ...sameKey(s),
+            ...fieldFacts(facts),
+            ...(s.certificate ? certificateFacts(s.certificate) : []),
+            ...(s.ip ? [["Address", <Pivot key="ip" filter="ip" value={s.ip} />] satisfies Fact] : []),
+            ["First seen", <Ago key="first" date={s.firstSeen} />],
+          ]}
+        />
+        <Technologies of={[s]} />
+        {more.length > 0 && (
+          <details className="service__more">
+            <summary>{tls.length > 0 ? "Encryption and fingerprints" : "Fingerprints"}</summary>
+            <Untried service={s} />
+            {fingerprints.length > 0 && <p className="quiet">These find whatever else has the same page, key or banner.</p>}
+            <FactList facts={fieldFacts(more)} />
+          </details>
+        )}
+      </div>
+      <div className="service__own">
+        {s.screenshot && (
           <>
-            , at <Pivot filter="ip" value={service.ip} />
+            <Thumbnail screenshot={s.screenshot} port={s.port} device={device} of={pictured(s.protocol)} />
+            {s.screenshot.text && <Words text={s.screenshot.text} />}
           </>
         )}
-      </p>
-      {service.passedOn && <p><strong>Passed on by this proxy,</strong> so it may run on another machine.</p>}
-      {busy && <p>It refused the last look.</p>}
-      {service.noLogin && <p className="entry__alarm">Anyone who can reach it can read what's in it: it asks for no login.</p>}
-      {service.protocol === "vnc" && service.screenshot && <p className="entry__alarm">Anyone on this network can see this screen: it asks for no password.</p>}
-      {service.protocol === "rtsp" && service.screenshot && <p className="entry__alarm">Anyone on this network can watch this camera: it asks for no login.</p>}
-      {service.page && <PageLine page={service.page} />}
-      <Application service={service} />
-      <Itself service={service} />
-      {service.readings && <Readings of={service.readings} />}
-      {service.screenshot && (
-        <div className="service__shot">
-          <Thumbnail screenshot={service.screenshot} port={service.port} device={device} of={pictured(service.protocol)} />
-          {service.screenshot.text && <Words text={service.screenshot.text} />}
-        </div>
-      )}
-      {!twice && <Outdated service={service} />}
-      <SameKey service={service} />
-      <Fields groups={about} />
-      <Technologies of={[service]} />
-      <Banner data={service.data} />
-      {service.certificate && <CertificateDetails certificate={service.certificate} />}
-      {(tls.length > 0 || fingerprints.length > 0) && (
-        <details className="service__more">
-          <summary>{tls.length > 0 ? "Encryption and fingerprints" : "Fingerprints"}</summary>
-          <Untried service={service} />
-          <Fields groups={tls.filter(({ filter }) => !inCertificate.has(filter))} />
-          {fingerprints.length > 0 && <p className="service__seen">These find whatever else has the same page, key or banner.</p>}
-          <Fields groups={fingerprints} />
-        </details>
-      )}
+        <Banner data={s.data} />
       </div>
     </section>
   );
 }
 
-/** What the web page belongs to. The server that serves it is the service's name. */
-function Application({ service: { fields } }: { service: Service }) {
+/** What a web server shows, and what that belongs to. The server that serves it is the service's name. */
+function pageFacts({ page, fields }: Service): Fact[] {
   const [name, version] = ["app", "app.version"].map((filter) => fields.find((f) => f.filter === filter)?.value);
-  if (!name) return null;
-  return (
-    <p>
-      The page belongs to <Pivot filter="app" value={name} />
-      {version && (
-        <>
-          {" "}
-          <Pivot filter="app.version" value={version} />
-        </>
-      )}
-      .
-    </p>
-  );
+  return [
+    ...(page && (page.title || page.location) ? [["Page", <PageLine key="page" page={page} />] satisfies Fact] : []),
+    ...(name ? [["Belongs to", <Fragment key="app"><Pivot filter="app" value={name} />{version && <> <Pivot filter="app.version" value={version} /></>}</Fragment>] satisfies Fact] : []),
+  ];
 }
 
 /** What the device says of itself when it's asked. Nobody has checked that, and it stands with the port that said it. */
-function Itself({ service: { fields } }: { service: Service }) {
-  const said = (filter: string) => {
+function itself({ fields }: Service): Fact[] {
+  const said = ([["self.maker", "Maker"], ["self.model", "Model"], ["self.serial", "Serial number"], ["self.firmware", "Firmware"]] as const).flatMap(([filter, name]) => {
     const value = fields.find((f) => f.filter === filter)?.value;
-    return value && <Pivot filter={filter} value={value} />;
-  };
-  const parts = (
+    return value ? [{ filter, name, value }] : [];
+  });
+  return said.map(({ filter, name, value }): Fact => [`${name}, it says`, <Pivot key={filter} filter={filter} value={value} />]);
+}
+
+/** Whoever has the key of one of them can pass for the others. */
+function sameKey({ fields, sameKey: others }: Service): Fact[] {
+  const key = fields.find((f) => f.filter === "ssh.fingerprint")?.value;
+  return others && key ? [["Same key on", <Pivot key="key" filter="ssh.fingerprint" value={key} label={counted(others, "other device")} />]] : [];
+}
+
+/** What the certificate says for itself, so that it isn't repeated among the fields. */
+const inCertificate = new Set(["ssl.cert.subject.cn", "ssl.cert.issuer.cn", "ssl.cert.expired", "ssl.cert.expires"]);
+
+function certificateFacts(certificate: Certificate): Fact[] {
+  const { names, issuer, selfSigned, issued, expired } = certificate;
+  return [
     [
-      ["made by", said("self.maker")],
-      ["model", said("self.model")],
-      ["serial number", said("self.serial")],
-      ["firmware", said("self.firmware")],
-    ] as const
-  ).filter(([, value]) => value);
-  if (parts.length === 0) return null;
-  return (
-    <p>
-      The device says of itself:{" "}
-      {parts.map(([what, value], i) => (
-        <Fragment key={what}>
-          {i > 0 && ", "}
-          {what} {value}
-        </Fragment>
-      ))}
-      .
-    </p>
-  );
+      "Certificate for",
+      names.length === 0
+        ? "No name"
+        : names.map((name, i) => (
+            <Fragment key={name}>
+              {i > 0 && ", "}
+              <Pivot filter="ssl.cert.subject.cn" value={name} />
+            </Fragment>
+          )),
+    ],
+    ...(selfSigned ? [["Signed by", "Itself, so nobody else vouches for it"] satisfies Fact] : issuer ? [["Signed by", <Pivot key="issuer" filter="ssl.cert.issuer.cn" value={issuer} />] satisfies Fact] : []),
+    ["Certificate", <Fragment key="until"><span className={isExpiring(certificate) ? "certificate-line__alarm" : undefined}>{shortly(certificate)}</span>{issued && !expired && <>, issued <At date={issued} /></>}</Fragment>],
+  ];
 }
 
 const count = new Intl.NumberFormat("en");
@@ -218,7 +358,7 @@ const count = new Intl.NumberFormat("en");
 /** How much toner is left and so on. Makers don't agree on what's full and what's empty in a tank for waste, so that's "about". */
 function Readings({ of: { read, list } }: { of: NonNullable<Service["readings"]> }) {
   return (
-    <p>
+    <>
       {list.map(({ kind, name, value }, i) => (
         <Fragment key={i}>
           {i > 0 && ", "}
@@ -231,73 +371,7 @@ function Readings({ of: { read, list } }: { of: NonNullable<Service["readings"]>
           )}
         </Fragment>
       ))}
-      , read <Ago date={read} words={whenWords(read)} />.
-    </p>
-  );
-}
-
-/** Whoever has the key of one of them can pass for the others. */
-function SameKey({ service: { fields, sameKey } }: { service: Service }) {
-  const key = fields.find((f) => f.filter === "ssh.fingerprint")?.value;
-  if (!sameKey || !key) return null;
-  return (
-    <p>
-      The same key is on <Pivot filter="ssh.fingerprint" value={key} label={counted(sameKey, "other device")} />.
-    </p>
-  );
-}
-
-function Fields({ groups }: { groups: Group[] }) {
-  if (groups.length === 0) return null;
-  return (
-    <dl className="service__fields">
-      {groups.map(({ filter, values }) => (
-        <div key={filter}>
-          <dt>{fieldWords(filter)}</dt>
-          {values.map((value) => (
-            <dd key={value}>
-              <Pivot filter={filter} value={value} />
-            </dd>
-          ))}
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** What the certificate says for itself, so that it isn't repeated among the fields. */
-const inCertificate = new Set(["ssl.cert.subject.cn", "ssl.cert.issuer.cn", "ssl.cert.expired", "ssl.cert.expires"]);
-
-function CertificateDetails({ certificate }: { certificate: Certificate }) {
-  const { names, issuer, selfSigned } = certificate;
-  return (
-    <div className="service__certificate">
-      <h3>Certificate</h3>
-      <p>
-        {names.length > 0 ? "For " : "It has no name on it"}
-        {names.map((name, i) => (
-          <span key={name}>
-            {i > 0 && ", "}
-            <Pivot filter="ssl.cert.subject.cn" value={name} />
-          </span>
-        ))}
-        {selfSigned ? (
-          ". Signed by itself, so nobody else vouches for it."
-        ) : issuer ? (
-          <>
-            . Signed by <Pivot filter="ssl.cert.issuer.cn" value={issuer} />.
-          </>
-        ) : (
-          "."
-        )}{" "}
-        <Expiry certificate={certificate} />
-        {certificate.issued && !certificate.expired && (
-          <>
-            {" "}
-            It was issued <At date={certificate.issued} />.
-          </>
-        )}
-      </p>
-    </div>
+      , read <Ago date={read} words={whenWords(read)} />
+    </>
   );
 }

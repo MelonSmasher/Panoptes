@@ -31,7 +31,7 @@ import { Overview } from "./Overview";
 import { RawData } from "./RawData";
 import { Scans } from "./Scans";
 import { Searched } from "./Searched";
-import { ServicePorts, Services, wasCut } from "./Services";
+import { Services, wasCut } from "./Services";
 import { Timeline } from "./Timeline";
 import { openCount, Vulnerabilities } from "./Vulnerabilities";
 import { exploitedPorts, wrongWith } from "./wrong";
@@ -296,11 +296,9 @@ function Loaded({ device, tab, deciding, onDeleted }: { device: Device; tab: str
       <Tabs label="About this device" groups={[tabs]} />
       <div className="device__tab">
         {tab === "services" ? (
-          <>
-            <ServicePorts services={device.services} exploited={exploitedPorts(vulnerabilities)} was={!isHere(device)} />
+          <Services services={device.services} device={titleOf(device)} id={device.id} exploited={exploitedPorts(vulnerabilities)} was={!isHere(device)}>
             <Scans id={id} services={device.services} />
-            <Services services={device.services} device={titleOf(device)} id={device.id} exploited={exploitedPorts(vulnerabilities)} was={!isHere(device)} />
-          </>
+          </Services>
         ) : tab === "vulnerabilities" ? (
           <Vulnerabilities id={device.id} differing={(device.facts.firmware?.several.length ?? 0) > 1 && !device.facts.system?.version} />
         ) : tab === "network" ? (

@@ -30,6 +30,15 @@ test("a server that sends its leases has its counts, and what couldn't be used",
   expect(within(east).getByText("210 in networks for visitors")).toBeTruthy();
 });
 
+test("it leads to the device that a server is, if that's known", async () => {
+  const [east] = await createSampleLeases().servers();
+  show({ servers: async () => [{ ...east!, machine: { id: "dev 9", name: "dc-1", probably: false } }, { ...east!, id: "b", name: "DHCP West", machine: { id: "dev_10", name: "srv-9", probably: true } }, { ...east!, id: "c", name: "DHCP North", machine: undefined }] });
+  expect((await server("DHCP East")).textContent).toContain("Runs on dc-1");
+  expect(within(await server("DHCP East")).getByRole("link", { name: "dc-1" }).getAttribute("href")).toBe("/device/dev%209");
+  expect((await server("DHCP West")).textContent).toContain("Probably runs on srv-9");
+  expect((await server("DHCP North")).textContent).not.toMatch(/runs on/i);
+});
+
 test("it says which networks a server couldn't read", async () => {
   const [east] = await createSampleLeases().servers();
   show({ servers: async () => [{ ...east!, unread: ["198.51.100.0/25"] }] });

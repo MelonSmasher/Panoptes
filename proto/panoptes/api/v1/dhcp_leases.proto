@@ -40,6 +40,10 @@ message LeaseServer {
   repeated string unread = 8;
   // The username of whoever added it. Empty if nobody knows.
   string added_by = 9;
+  // The device that it is, by the address that its lists come from. Unset if that's nobody's, or can be somebody else's.
+  Named device = 10;
+  // Only the address says so. The device doesn't have the server's name, and no eye has heard it give out addresses.
+  bool device_probably = 11;
 }
 
 message CreateLeaseServerRequest {

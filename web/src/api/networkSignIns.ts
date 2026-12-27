@@ -2,6 +2,7 @@ import { sampled, sampleIsFull, sampleIsNew } from "../auth/sample";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { createClient } from "@connectrpc/connect";
 import { NetworkSignInService } from "../gen/panoptes/api/v1/network_signin_pb";
+import { machineOf, type Machine } from "../parts/RunsOn";
 import { defineSource } from "./source";
 import { sampleRefusals, sampleSignIns } from "./whoseSample";
 
@@ -24,6 +25,7 @@ export type Server = {
   devices: number;
   /** The username of whoever added it, if anybody knows. */
   addedBy?: string;
+  machine?: Machine;
   gaps: Gap[];
 };
 
@@ -84,7 +86,7 @@ export const [useSignIns] = defineSource<Source>((transport) => {
       const { servers } = await client.listSignInServers({}, { signal });
       return servers.map((s) => ({
         id: s.serverId, name: s.name, silent: s.silent, revoked: s.revoked, clockAhead: s.clockAheadAt && timestampDate(s.clockAheadAt), limited: s.limitedAt && timestampDate(s.limitedAt), heard: s.heard && timestampDate(s.heard), oldest: s.oldest && timestampDate(s.oldest),
-        received: s.received, stored: s.stored, refused: s.refused, waiting: s.waiting, devices: s.devices, addedBy: s.addedBy || undefined,
+        received: s.received, stored: s.stored, refused: s.refused, waiting: s.waiting, devices: s.devices, addedBy: s.addedBy || undefined, machine: machineOf(s),
         gaps: s.gaps.map((g) => ({ since: timestampDate(g.since!), until: timestampDate(g.until!) })),
       }));
     },
@@ -115,7 +117,7 @@ function sample(): Source {
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60000);
   const empty = { silent: false, revoked: false, received: 0n, stored: 0n, refused: 0n, waiting: 0n, devices: 0, gaps: [] };
   let servers: Server[] = sampleIsNew() ? [] : [{
-    id: "example", name: "East", limited: sampleIsFull() ? ago(4) : undefined, silent: false, revoked: false, heard: ago(1), oldest: ago(500), received: 264n, stored: 256n, refused: 6n, waiting: 2n, devices: 9, addedBy: "ash",
+    id: "example", name: "East", limited: sampleIsFull() ? ago(4) : undefined, silent: false, revoked: false, heard: ago(1), oldest: ago(500), received: 264n, stored: 256n, refused: 6n, waiting: 2n, devices: 9, addedBy: "ash", machine: { id: "dev_02", name: "tank", probably: false },
     gaps: [{ since: ago(612), until: ago(500) }],
   }];
   if (sampleIsFull()) servers.push({ ...empty, id: "quiet", name: "North", clockAhead: ago(190), heard: ago(185), silent: true });

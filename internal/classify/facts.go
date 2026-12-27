@@ -495,6 +495,9 @@ func madeByNumber(m matcher) *Fact {
 // passesOn are the types of what passes on what others send. A port there can be another machine's.
 var passesOn = []string{"broadband router", "firewall", "load balancer", "proxy server", "router"}
 
+// PassesOn reports whether a type is one of what passes on what others send, so that a connection from there can be somebody else's.
+func PassesOn(kind string) bool { return slices.Contains(passesOn, kind) }
+
 // weighSystems finds the system, and says which of the rules count for it. First the families compete, and then what's in
 // the one that won. So clues for a product don't compete with those for what it's built on, and if the names in a family
 // contradict each other, it's the family.

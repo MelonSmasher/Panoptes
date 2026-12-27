@@ -47,7 +47,7 @@ export function Untried({ service }: { service: Service }) {
   const [agreed] = valuesOf(service, "ssl.version");
   if (!service.otherTlsUntried || !agreed || oldTls.has(agreed)) return null;
   return (
-    <p className="service__seen">
+    <p className="quiet">
       It agreed on <Untrusted text={tlsNames[agreed] ?? agreed} />. Older versions weren't tried.
     </p>
   );

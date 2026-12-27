@@ -1,4 +1,5 @@
 import { dayWords } from "../../../parts/dates";
+import { capital } from "../../../parts/words";
 import type { Certificate } from "../data/types";
 
 const day = 86_400_000;
@@ -25,3 +26,6 @@ export function expiry({ expired, expires }: Certificate, now = Date.now()): str
   if (left < 2 * expiresSoon) return `It expires ${relative.format(Math.floor(left / day), "day")}.`;
   return `It's good until ${dayWords(expires, new Date(now))}.`;
 }
+
+/** The same where there's only room for a word or two: "Expires in 12 days" or "Until March 3". */
+export const shortly = (certificate: Certificate, now = Date.now()): string => capital(expiry(certificate, now).replace(/^It(?:'s good)? /, "").replace(/\.$/, ""));

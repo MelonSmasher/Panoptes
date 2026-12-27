@@ -118,9 +118,13 @@ type LeaseServer struct {
 	// The networks that it couldn't read itself.
 	Unread []string `protobuf:"bytes,8,rep,name=unread,proto3" json:"unread,omitempty"`
 	// The username of whoever added it. Empty if nobody knows.
-	AddedBy       string `protobuf:"bytes,9,opt,name=added_by,json=addedBy,proto3" json:"added_by,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AddedBy string `protobuf:"bytes,9,opt,name=added_by,json=addedBy,proto3" json:"added_by,omitempty"`
+	// The device that it is, by the address that its lists come from. Unset if that's nobody's, or can be somebody else's.
+	Device *Named `protobuf:"bytes,10,opt,name=device,proto3" json:"device,omitempty"`
+	// Only the address says so. The device doesn't have the server's name, and no eye has heard it give out addresses.
+	DeviceProbably bool `protobuf:"varint,11,opt,name=device_probably,json=deviceProbably,proto3" json:"device_probably,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *LeaseServer) Reset() {
@@ -214,6 +218,20 @@ func (x *LeaseServer) GetAddedBy() string {
 		return x.AddedBy
 	}
 	return ""
+}
+
+func (x *LeaseServer) GetDevice() *Named {
+	if x != nil {
+		return x.Device
+	}
+	return nil
+}
+
+func (x *LeaseServer) GetDeviceProbably() bool {
+	if x != nil {
+		return x.DeviceProbably
+	}
+	return false
 }
 
 type CreateLeaseServerRequest struct {
@@ -899,7 +917,7 @@ const file_panoptes_api_v1_dhcp_leases_proto_rawDesc = "" +
 	"!panoptes/api/v1/dhcp_leases.proto\x12\x0fpanoptes.api.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1cpanoptes/api/v1/search.proto\"\x19\n" +
 	"\x17ListLeaseServersRequest\"R\n" +
 	"\x18ListLeaseServersResponse\x126\n" +
-	"\aservers\x18\x01 \x03(\v2\x1c.panoptes.api.v1.LeaseServerR\aservers\"\x94\x03\n" +
+	"\aservers\x18\x01 \x03(\v2\x1c.panoptes.api.v1.LeaseServerR\aservers\"\xed\x03\n" +
 	"\vLeaseServer\x12\x1b\n" +
 	"\tserver_id\x18\x01 \x01(\tR\bserverId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12;\n" +
@@ -909,7 +927,10 @@ const file_panoptes_api_v1_dhcp_leases_proto_rawDesc = "" +
 	"\x05known\x18\x06 \x01(\rR\x05known\x12C\n" +
 	"\arefused\x18\a \x03(\v2).panoptes.api.v1.LeaseServer.RefusedEntryR\arefused\x12\x16\n" +
 	"\x06unread\x18\b \x03(\tR\x06unread\x12\x19\n" +
-	"\badded_by\x18\t \x01(\tR\aaddedBy\x1a:\n" +
+	"\badded_by\x18\t \x01(\tR\aaddedBy\x12.\n" +
+	"\x06device\x18\n" +
+	" \x01(\v2\x16.panoptes.api.v1.NamedR\x06device\x12'\n" +
+	"\x0fdevice_probably\x18\v \x01(\bR\x0edeviceProbably\x1a:\n" +
 	"\fRefusedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"X\n" +
@@ -1004,31 +1025,32 @@ var file_panoptes_api_v1_dhcp_leases_proto_depIdxs = []int32{
 	15, // 1: panoptes.api.v1.LeaseServer.address_space:type_name -> panoptes.api.v1.Named
 	16, // 2: panoptes.api.v1.LeaseServer.heard_at:type_name -> google.protobuf.Timestamp
 	13, // 3: panoptes.api.v1.LeaseServer.refused:type_name -> panoptes.api.v1.LeaseServer.RefusedEntry
-	9,  // 4: panoptes.api.v1.ListDeviceLeasesResponse.leases:type_name -> panoptes.api.v1.DeviceLease
-	15, // 5: panoptes.api.v1.DeviceLease.address_space:type_name -> panoptes.api.v1.Named
-	15, // 6: panoptes.api.v1.DeviceLease.server:type_name -> panoptes.api.v1.Named
-	16, // 7: panoptes.api.v1.DeviceLease.until:type_name -> google.protobuf.Timestamp
-	12, // 8: panoptes.api.v1.ListDhcpNetworksResponse.networks:type_name -> panoptes.api.v1.DhcpNetwork
-	15, // 9: panoptes.api.v1.DhcpNetwork.address_space:type_name -> panoptes.api.v1.Named
-	16, // 10: panoptes.api.v1.DhcpNetwork.read_at:type_name -> google.protobuf.Timestamp
-	15, // 11: panoptes.api.v1.DhcpNetwork.servers:type_name -> panoptes.api.v1.Named
-	16, // 12: panoptes.api.v1.DhcpNetwork.full_since:type_name -> google.protobuf.Timestamp
-	14, // 13: panoptes.api.v1.DhcpNetwork.days:type_name -> panoptes.api.v1.DhcpNetwork.Day
-	0,  // 14: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:input_type -> panoptes.api.v1.ListLeaseServersRequest
-	3,  // 15: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:input_type -> panoptes.api.v1.CreateLeaseServerRequest
-	5,  // 16: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:input_type -> panoptes.api.v1.DeleteLeaseServerRequest
-	7,  // 17: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:input_type -> panoptes.api.v1.ListDeviceLeasesRequest
-	10, // 18: panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks:input_type -> panoptes.api.v1.ListDhcpNetworksRequest
-	1,  // 19: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:output_type -> panoptes.api.v1.ListLeaseServersResponse
-	4,  // 20: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:output_type -> panoptes.api.v1.CreateLeaseServerResponse
-	6,  // 21: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:output_type -> panoptes.api.v1.DeleteLeaseServerResponse
-	8,  // 22: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:output_type -> panoptes.api.v1.ListDeviceLeasesResponse
-	11, // 23: panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks:output_type -> panoptes.api.v1.ListDhcpNetworksResponse
-	19, // [19:24] is the sub-list for method output_type
-	14, // [14:19] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	15, // 4: panoptes.api.v1.LeaseServer.device:type_name -> panoptes.api.v1.Named
+	9,  // 5: panoptes.api.v1.ListDeviceLeasesResponse.leases:type_name -> panoptes.api.v1.DeviceLease
+	15, // 6: panoptes.api.v1.DeviceLease.address_space:type_name -> panoptes.api.v1.Named
+	15, // 7: panoptes.api.v1.DeviceLease.server:type_name -> panoptes.api.v1.Named
+	16, // 8: panoptes.api.v1.DeviceLease.until:type_name -> google.protobuf.Timestamp
+	12, // 9: panoptes.api.v1.ListDhcpNetworksResponse.networks:type_name -> panoptes.api.v1.DhcpNetwork
+	15, // 10: panoptes.api.v1.DhcpNetwork.address_space:type_name -> panoptes.api.v1.Named
+	16, // 11: panoptes.api.v1.DhcpNetwork.read_at:type_name -> google.protobuf.Timestamp
+	15, // 12: panoptes.api.v1.DhcpNetwork.servers:type_name -> panoptes.api.v1.Named
+	16, // 13: panoptes.api.v1.DhcpNetwork.full_since:type_name -> google.protobuf.Timestamp
+	14, // 14: panoptes.api.v1.DhcpNetwork.days:type_name -> panoptes.api.v1.DhcpNetwork.Day
+	0,  // 15: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:input_type -> panoptes.api.v1.ListLeaseServersRequest
+	3,  // 16: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:input_type -> panoptes.api.v1.CreateLeaseServerRequest
+	5,  // 17: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:input_type -> panoptes.api.v1.DeleteLeaseServerRequest
+	7,  // 18: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:input_type -> panoptes.api.v1.ListDeviceLeasesRequest
+	10, // 19: panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks:input_type -> panoptes.api.v1.ListDhcpNetworksRequest
+	1,  // 20: panoptes.api.v1.DhcpLeaseService.ListLeaseServers:output_type -> panoptes.api.v1.ListLeaseServersResponse
+	4,  // 21: panoptes.api.v1.DhcpLeaseService.CreateLeaseServer:output_type -> panoptes.api.v1.CreateLeaseServerResponse
+	6,  // 22: panoptes.api.v1.DhcpLeaseService.DeleteLeaseServer:output_type -> panoptes.api.v1.DeleteLeaseServerResponse
+	8,  // 23: panoptes.api.v1.DhcpLeaseService.ListDeviceLeases:output_type -> panoptes.api.v1.ListDeviceLeasesResponse
+	11, // 24: panoptes.api.v1.DhcpLeaseService.ListDhcpNetworks:output_type -> panoptes.api.v1.ListDhcpNetworksResponse
+	20, // [20:25] is the sub-list for method output_type
+	15, // [15:20] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_panoptes_api_v1_dhcp_leases_proto_init() }

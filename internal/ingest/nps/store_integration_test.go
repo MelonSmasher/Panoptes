@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http/httptest"
+	"net/netip"
 	"reflect"
 	"slices"
 	"testing"
@@ -367,7 +368,7 @@ func TestIntegrationSignInWithoutADeviceIsNoLimit(t *testing.T) {
 		if w.discarded != 1 {
 			t.Errorf("%d are left out", w.discarded)
 		}
-		return w.finish(ctx, 0, 0, nil)
+		return w.finish(ctx, 0, 0, nil, netip.Addr{})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -673,5 +674,61 @@ func TestIntegrationSignInTemporaryFailure(t *testing.T) {
 	Handler(NewImporter(pool), func(string, string) func(error) { return func(result error) { bad = errors.Is(result, pgx.ErrNoRows) } }, nil)(response, req)
 	if response.Code != 503 || bad {
 		t.Fatal(response.Code, bad)
+	}
+}
+
+// Where a server sends from is kept once a post is taken, and since when that's so. What waits and is filed later says nothing about it.
+func TestIntegrationWhereSignInsComeFrom(t *testing.T) {
+	pool := setup(t)
+	ctx := t.Context()
+	at := func(minute int) time.Time {
+		return time.Now().UTC().Truncate(day).Add(-12*time.Hour + time.Duration(minute)*time.Minute)
+	}
+	send := func(minute int, key, from string, want error) {
+		t.Helper()
+		p := Post{Oldest: at(-60), From: Sender(from)}
+		if _, err := Import(ctx, pool, key, p, at(minute)); !errors.Is(err, want) {
+			t.Fatal(err)
+		}
+	}
+	since := func(what, want string) {
+		t.Helper()
+		var got string
+		if err := pool.QueryRow(ctx, `SELECT coalesce(host(sent_from) || ' ' || round(extract(epoch FROM sent_from_since - $1) / 60), '-') FROM signin_servers WHERE server_id = 'one'`, at(0)).Scan(&got); err != nil || got != want {
+			t.Errorf("%s: %q, want %q, %v", what, got, want, err)
+		}
+	}
+	since("at first", "-")
+	send(0, "wrong", "192.0.2.99:5", pgx.ErrNoRows)
+	since("a wrong key", "-")
+	send(1, "one", "192.0.2.53:5", nil)
+	since("a post", "192.0.2.53 1")
+	send(2, "one", "[::ffff:192.0.2.53]:6", nil)
+	send(1500, "one", "192.0.2.53:7", nil)
+	since("the same address a day later", "192.0.2.53 1")
+	send(1501, "one", "192.0.2.54:5", nil)
+	since("another address", "192.0.2.54 1501")
+	if err := Maintain(ctx, pool, at(1502)); err != nil {
+		t.Fatal(err)
+	}
+	send(1503, "one", "nowhere", nil)
+	since("nobody knows from where", "192.0.2.54 1501")
+	send(1504, "one", "[fe80::1%eth0]:5", nil)
+	since("over IPv6", "fe80::1 1504")
+	var others int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM signin_servers WHERE server_id <> 'one' AND sent_from IS NOT NULL`).Scan(&others); err != nil || others != 0 {
+		t.Errorf("%d others have an address, %v", others, err)
+	}
+	r := httptest.NewRequestWithContext(ctx, "POST", "/", bytes.NewBufferString(fmt.Sprintf(`{"Oldest":%q,"Records":[],"From":"192.0.2.1"}`, time.Now().UTC().Format(time.RFC3339))))
+	r.Header.Set("Authorization", "Bearer nps_example")
+	r.RemoteAddr = "192.0.2.77:9"
+	if _, err := pool.Exec(ctx, `UPDATE signin_servers SET key_hash = $1 WHERE server_id = 'two'`, Hash("nps_example")); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	Handler(NewImporter(pool), func(string, string) func(error) { return func(error) {} }, nil)(w, r)
+	var from string
+	if err := pool.QueryRow(ctx, `SELECT host(sent_from) FROM signin_servers WHERE server_id = 'two'`).Scan(&from); err != nil || w.Code != 200 || from != "192.0.2.77" {
+		t.Errorf("a post says itself where it's from: %d, %q, %v", w.Code, from, err)
 	}
 }

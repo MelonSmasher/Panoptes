@@ -6,6 +6,7 @@ import { CopyText } from "../../../parts/CopyText";
 import { SelectField, TextField } from "../../../parts/fields";
 import { Form } from "../../../parts/Form";
 import { KeptOptions } from "../../../parts/Kept";
+import { RunsOn } from "../../../parts/RunsOn";
 import { Entries, Entry, Part, useDone } from "../../../parts/Section";
 import { counted, list } from "../../../parts/words";
 import { visible } from "../../../text/untrusted";
@@ -67,6 +68,7 @@ function Server({ server, admin }: { server: LeaseServer; admin: boolean }) {
   const unused = Object.entries(refused).filter(([, n]) => n > 0);
   return (
     <Entry name={name} actions={admin ? [{ name: "Delete", panel: (close) => <Remove server={server} close={close} /> }] : []}>
+      <RunsOn machine={server.machine} />
       {heard ? (
         <p>{counted(leases, "lease")}, {known.toLocaleString("en")} of them for devices that Panoptes knows</p>
       ) : (

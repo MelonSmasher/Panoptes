@@ -39,6 +39,8 @@ type Post struct {
 	Leases []Lease
 	// Scopes are all networks that the server gives out addresses in. nil: this part, or this script, doesn't say. One part has them all.
 	Scopes []Scope
+	// From is the address that it came from. The server doesn't say it, so it isn't in what it sends.
+	From netip.Addr `json:"-"`
 }
 
 // Lease is one lease as the server has it, or a reservation.

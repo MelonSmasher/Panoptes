@@ -316,7 +316,8 @@ var Stores = append([]Store{
 
 	// What names it and stays.
 	stays("audit_log", "who did what in Panoptes. What's older than the deletion stays for as long as the log is kept, and the page says so before", "details"),
-	stays("lease_servers", "DHCP servers that send their leases. Of what couldn't be used, it only has how many there were, by reason", "refused"),
+	stays("lease_servers", "DHCP servers that send their leases. Of what couldn't be used, it only has how many there were, by reason. The address is the one that its lists come from, whoever has it", "refused", "sent_from"),
+	stays("signin_servers", "servers that send who signs in. The address is the one that their lists come from, whoever has it", "sent_from"),
 	stays("dhcp_scopes", "how full the networks of DHCP servers are. The addresses are the first and the last that a server gives out, whoever has them", "first_ip", "last_ip"),
 	stays("outbox", "what waits for the message bus. It's gone in moments, and nobody may count on the device still being there", "payload"),
 	stays("infrastructure_dismissals", "a suggestion that somebody turned down. Without it, it would be made again"),
@@ -453,7 +454,7 @@ var Stores = append([]Store{
 	apart("whom the last sweep of a management network has missed, by the ID of a binding. Without that, it's gone within a minute", "missed_bindings"),
 	apart("published vulnerabilities", "vuln_bundle", "vuln_cve_named", "vuln_cve_products", "vuln_epss", "vuln_kev", "vuln_nvd_load", "vuln_rules", "vuln_sources"),
 	apart("what administrators have said about all sign-ins, and when they were last gone through", "signin_policies", "signin_accounts", "whose_settings", "whose_runs"),
-	apart("sign-in servers, log gaps, rate limits and record numbers", "signin_servers", "signin_posts", "signin_gaps", "signin_receipts", "signin_refused_days"),
+	apart("the log gaps, rate limits and record numbers of sign-in servers", "signin_posts", "signin_gaps", "signin_receipts", "signin_refused_days"),
 	apart("how old devices are deleted", "device_stores", "deletion_settings", "deletion_state"),
 	apart("on which days anybody was watching", "watched_days", "network_watches"),
 	apart("how Panoptes itself is", "backups", "clock_state", "clock_gaps", "restores", "bus_attempts", "bus_guard", "bus_suspensions", "disk_alarms", "goose_db_version", "results_clock", "rules_since"),

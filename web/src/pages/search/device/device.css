@@ -501,66 +501,101 @@ p + .answer__said {
 
 /* --- Services --- */
 
-.ports {
-  display: grid;
-  grid-template-columns: 7.25rem minmax(0, 1fr);
-  gap: var(--space-2) 1.375rem;
-  align-items: baseline;
+/* Both tables have their columns where they are, however long what's in them is. */
+.services .table {
+  table-layout: fixed;
 }
 
-.ports + .ports {
-  margin-top: var(--space-2);
+.services thead th:first-child {
+  width: 8.5rem;
 }
 
-.ports h2 {
+.services thead th:last-child {
+  width: 9rem;
+}
+
+.services thead th:nth-last-child(2):not(:nth-child(3)) {
+  width: 13rem;
+}
+
+.services thead th:nth-child(4):not(:nth-last-child(-n + 2)) {
+  width: 9rem;
+}
+
+.services .opening > :is(th, td) {
+  padding-block: 0.375rem;
+  vertical-align: middle;
+}
+
+/* The tabs above are as far away as from any other page. */
+.device__tab > .section--part:first-child {
+  margin-top: 0;
+}
+
+/* As wide as "65535/tcp", so that what's beside them is in one line. */
+.services__port {
+  min-width: 5rem;
+}
+
+.services__software {
+  font-weight: var(--strong);
+}
+
+.services__speaks {
   color: var(--quiet);
-  font: var(--text);
-  letter-spacing: 0;
+  font-weight: 400;
 }
 
-/* It says so itself, and nobody has tried it. */
-/* Nobody has tried it, so it isn't solid. */
-.service {
-  margin: 0;
-  padding-top: 1.125rem;
-  border-top: var(--rule);
-  scroll-margin-top: calc(var(--header) + var(--space-4));
+.services__shows,
+.services__says {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.service:target {
-  border-top: var(--rule-thick);
+.services__says {
+  color: var(--quiet);
 }
 
-.service__head {
-  display: contents;
+.services__shows .flag {
+  margin-right: var(--space-2);
 }
 
-.service__name {
-  font: 700 1.125rem / 1.5rem var(--sans);
-  letter-spacing: 0;
+.services__when {
+  color: var(--quiet);
 }
 
-.service__shot {
+.services__more {
+  margin: var(--space-1) 0 0 calc(-1 * var(--space-2));
+}
+
+.services__silent {
   display: grid;
-  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
-  gap: var(--space-2) var(--space-5);
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.services .factlist .pivot {
+  font-weight: 400;
+}
+
+/* What's known on the left, and its own words on the right. */
+.service {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4) var(--space-8);
   align-items: start;
 }
 
-.service__body {
+.service__facts,
+.service__own {
   display: grid;
-  grid-column: 2;
   gap: var(--space-2);
   min-width: 0;
 }
 
-.service__body p {
-  margin: 0;
-}
-
-.service__certificate h3 {
-  font: 700 0.875rem / 1.25rem var(--sans);
-  letter-spacing: 0;
+.service__own .shot {
+  max-width: 18rem;
 }
 
 .service__more > * + * {
@@ -569,33 +604,6 @@ p + .answer__said {
 
 .service__outdated {
   font-weight: var(--strong);
-}
-
-.service__seen {
-  color: var(--quiet);
-}
-
-.service__seen .pivot {
-  color: var(--ink);
-}
-
-.service__fields {
-  display: grid;
-  gap: 0.125rem;
-}
-
-.service__fields div {
-  display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
-  gap: 0 var(--space-4);
-}
-
-.service__fields dd {
-  grid-column: 2;
-}
-
-.service__fields dt {
-  color: var(--quiet);
 }
 
 .scans {
@@ -661,6 +669,18 @@ p + .answer__said {
 }
 
 @media (max-width: 62.5rem) {
+  .service {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .services thead th:nth-last-child(2):not(:nth-child(3)) {
+    width: 9.5rem;
+  }
+
+  .services thead th:last-child {
+    width: 7rem;
+  }
+
   .overview {
     grid-template: "about" "answers" "ours" / minmax(0, 1fr);
     row-gap: var(--space-10);
@@ -691,6 +711,32 @@ p + .answer__said {
     min-width: 0;
   }
 
+  /* The port, what's behind it and when are one line, as in the table. */
+  .services .opening > :is(th, td) {
+    padding-block: 0.125rem;
+  }
+
+  .services .opening > th {
+    flex: none;
+  }
+
+  .services .opening > :not(th, .services__software, .services__when) {
+    order: 1;
+  }
+
+  .services .services__software {
+    flex: 1 1 0;
+  }
+
+  .services .services__shows {
+    flex: 0 0 100%;
+    white-space: normal;
+  }
+
+  .services .services__says {
+    flex: 0 0 100%;
+  }
+
   .device__head {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.625rem;
@@ -701,9 +747,6 @@ p + .answer__said {
   }
 
   .answer__both,
-  .service__shot {
-    grid-template-columns: minmax(0, 1fr);
-  }
 
   .device__wrong li {
     font-size: 1rem;
@@ -725,19 +768,6 @@ p + .answer__said {
   .answer {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.375rem;
-  }
-
-  .service__body {
-    grid-column: 1;
-  }
-
-  .ports,
-  .service__fields div {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .service__fields dd {
-    grid-column: 1;
   }
 
   .edits__field .button,

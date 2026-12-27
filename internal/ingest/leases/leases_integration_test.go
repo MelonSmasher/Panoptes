@@ -529,3 +529,46 @@ func TestIntegrationForgetNamesOfOneServer(t *testing.T) {
 	}
 	w.want("the other server's name", `SELECT server_id || ' ' || name FROM lease_names`, "two old")
 }
+
+// Where a list comes from is kept once the list is taken, and since when that's so. Whoever has no key changes nothing.
+func TestIntegrationWhereAListComesFrom(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	minute := 0
+	h := Handler(w.app, func(string, string) func(error) { return func(error) {} }, nil, func() time.Time { return at(minute) })
+	send := func(m int, token, from string, status int, parts ...int) {
+		t.Helper()
+		minute = m
+		part, of := 1, 1
+		if len(parts) > 0 {
+			part, of = parts[0], parts[1]
+		}
+		body := fmt.Sprintf(`{"form":1,"snapshot":"list %d of %d","part":%d,"parts":%d,"sent_at":%q,"leases":[{"ip":"192.0.2.%d","mac":%q}]}`, m/15, of, part, of, at(m/15*15).Format(time.RFC3339), part, macA)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.RemoteAddr = from
+		res := httptest.NewRecorder()
+		if h(res, r); res.Code != status {
+			t.Fatalf("at %d: got %d, want %d", m, res.Code, status)
+		}
+	}
+	since := func(what, want string) {
+		t.Helper()
+		w.want(what, `SELECT coalesce(host(sent_from) || ' ' || to_char(sent_from_since AT TIME ZONE 'UTC', 'HH24:MI'), '-') FROM lease_servers`, want)
+	}
+	since("at first", "-")
+	send(0, KeyPrefix+"wrong", "192.0.2.99:5", http.StatusUnauthorized)
+	since("a wrong key", "-")
+	send(0, key, "192.0.2.53:5", http.StatusOK)
+	since("a list", "192.0.2.53 "+at(0).Format("15:04"))
+	send(15, key, "[::ffff:192.0.2.53]:6", http.StatusOK)
+	since("the next one", "192.0.2.53 "+at(0).Format("15:04"))
+	send(30, key, "192.0.2.54:5", http.StatusOK, 1, 2)
+	since("only half of a list", "192.0.2.53 "+at(0).Format("15:04"))
+	send(31, key, "192.0.2.54:5", http.StatusOK, 2, 2)
+	since("the other half, from another address", "192.0.2.54 "+at(31).Format("15:04"))
+	send(45, key, "[2001:db8::53]:5", http.StatusOK)
+	since("over IPv6", "2001:db8::53 "+at(45).Format("15:04"))
+	w.sent(60, says("192.0.2.4", macA, "pc"))
+	since("nobody knows from where", "2001:db8::53 "+at(45).Format("15:04"))
+}

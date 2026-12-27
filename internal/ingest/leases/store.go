@@ -363,8 +363,10 @@ func finish(ctx context.Context, tx pgx.Tx, org, server, space string, p Post, w
 	if _, err := tx.Exec(ctx, `DELETE FROM lease_parts WHERE org_id = $1 AND server_id = $2 AND (snapshot_id = $3 OR sent_at <= $4)`, org, server, p.Snapshot, p.SentAt); err != nil {
 		return fmt.Errorf("leases: dropping parts: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE lease_servers SET heard_at = $3, sent_at = $4, leases = $5, known = $6, refused = $7, unread = $8 WHERE org_id = $1 AND server_id = $2`,
-		org, server, now, p.SentAt, w.all, len(said), w.refused, texts(w.unread)); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE lease_servers SET heard_at = $3, sent_at = $4, leases = $5, known = $6, refused = $7, unread = $8,
+			sent_from_since = CASE WHEN sent_from IS DISTINCT FROM coalesce($9::inet, sent_from) THEN $3 ELSE sent_from_since END, sent_from = coalesce($9::inet, sent_from)
+		WHERE org_id = $1 AND server_id = $2`,
+		org, server, now, p.SentAt, w.all, len(said), w.refused, texts(w.unread), nps.Inet(p.From)); err != nil {
 		return fmt.Errorf("leases: noting a list: %w", err)
 	}
 	return nil
@@ -538,6 +540,7 @@ func answer(ctx context.Context, pool *pgxpool.Pool, hash string, w http.Respons
 		return http.StatusOK, nil
 	}
 	if err == nil {
+		p.From = nps.Sender(r.RemoteAddr)
 		err = Import(ctx, pool, hash, p, now())
 	}
 	switch {

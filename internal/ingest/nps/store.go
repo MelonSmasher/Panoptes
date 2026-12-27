@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -199,7 +200,7 @@ func (n *Importer) Import(ctx context.Context, hash string, p Post, now time.Tim
 		if err := w.spent(ctx); err != nil {
 			return err
 		}
-		return w.finish(ctx, len(p.Records), answer.Refused, &p.Oldest)
+		return w.finish(ctx, len(p.Records), answer.Refused, &p.Oldest, p.From)
 	})
 	return answer, err
 }
@@ -333,12 +334,13 @@ func (w *writer) letIn(ctx context.Context, records []Record) error {
 	return nil
 }
 
-func (w *writer) finish(ctx context.Context, n, bad int, oldest *time.Time) error {
+func (w *writer) finish(ctx context.Context, n, bad int, oldest *time.Time, from netip.Addr) error {
 	_, err := w.Exec(ctx, `UPDATE signin_servers SET heard=CASE WHEN $4::timestamptz IS NULL THEN heard ELSE $3 END,
  oldest=coalesce($4,oldest),received=received+$5,refused=refused+$6,stored=stored+$7,budget_day=$8,new_people=$9,day_rows=$10,hint_rows=$11,
  clock_ahead_at=CASE WHEN $13 THEN $3 ELSE clock_ahead_at END,
- limited_at=CASE WHEN $12 THEN $3 ELSE limited_at END
- WHERE org_id=$1 AND server_id=$2`, w.org, w.server, w.now, oldest, n, bad+w.discarded, w.stored, w.now.Format(time.DateOnly), w.people, w.rows, w.hints, w.limited, w.ahead)
+ limited_at=CASE WHEN $12 THEN $3 ELSE limited_at END,
+ sent_from_since=CASE WHEN sent_from IS DISTINCT FROM coalesce($14::inet,sent_from) THEN $3 ELSE sent_from_since END,sent_from=coalesce($14::inet,sent_from)
+ WHERE org_id=$1 AND server_id=$2`, w.org, w.server, w.now, oldest, n, bad+w.discarded, w.stored, w.now.Format(time.DateOnly), w.people, w.rows, w.hints, w.limited, w.ahead, Inet(from))
 	return err
 }
 

@@ -106,3 +106,54 @@ func TestIntegrationLeasesOnADevicesPage(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// The settings lead to the device that a server is. If its lists come through a proxy, that's whoever the proxy names, and nobody if it isn't configured.
+func TestIntegrationWhichDevicesTheServersAre(t *testing.T) {
+	t.Parallel()
+	for name, known := range map[string]bool{"a configured proxy": true, "one that isn't configured": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, p := behindAProxy(t, known)
+			f.networks()
+			f.device("acme", "dc", "active")
+			f.bind("acme", "dc", "lan", "203.0.113.53", noon.Add(-24*time.Hour), "", time.Time{})
+			f.exec(`INSERT INTO device_names (org_id, device_id, source, name, first_seen, last_seen) VALUES ('acme', 'dc', 'dhcp', 'dc-1.example.com', now(), now())`)
+			f.device("acme", "front", "active")
+			f.bind("acme", "front", "lan", "127.0.0.1", noon.Add(-24*time.Hour), "", time.Time{})
+			f.exec(`INSERT INTO device_facts (org_id, device_id, fact, value, confidence, probably, clue, rule, reasons) VALUES ('acme', 'front', 'reverse_proxy', 'caddy', 0.9, false, '', '', '[]')`)
+			admin := f.as("acme-admin")
+			dhcp := call(t, admin.dhcpLeases().CreateLeaseServer, &apiv1.CreateLeaseServerRequest{Name: "DHCP East", AddressSpaceId: "lan"})
+			signIns := call(t, admin.networkSignIns().CreateSignInServer, &apiv1.CreateSignInServerRequest{Name: "DC-1"})
+			p.client = "203.0.113.53"
+			now := time.Now().UTC().Format(time.RFC3339)
+			for pattern, one := range map[string][2]string{
+				leasesPattern:      {dhcp.GetSecret(), fmt.Sprintf(`{"form":1,"snapshot":"x","part":1,"parts":1,"sent_at":%q,"leases":[{"ip":"10.0.0.7","mac":"00:00:5e:00:53:77"}]}`, now)},
+				networkPostPattern: {signIns.GetSecret(), fmt.Sprintf(`{"oldest":%q,"records":[]}`, now)},
+			} {
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, f.web.URL+strings.TrimPrefix(pattern, "POST "), strings.NewReader(one[1]))
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Header.Set("Authorization", "Bearer "+one[0])
+				res, err := f.web.Client().Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = res.Body.Close()
+				if res.StatusCode != http.StatusOK {
+					t.Fatalf("%s: %d", pattern, res.StatusCode)
+				}
+			}
+			d := call(t, admin.dhcpLeases().ListLeaseServers, &apiv1.ListLeaseServersRequest{}).GetServers()[0]
+			s := call(t, admin.networkSignIns().ListSignInServers, &apiv1.ListSignInServersRequest{}).GetServers()[0]
+			got := fmt.Sprintf("%s %s %v, %s %s %v", d.GetDevice().GetId(), d.GetDevice().GetName(), d.GetDeviceProbably(), s.GetDevice().GetId(), s.GetDevice().GetName(), s.GetDeviceProbably())
+			want := "dc dc-1.example.com true, dc dc-1.example.com false" // the sign-in server is called like the device
+			if !known {
+				want = "  false,   false"
+			}
+			if got != want {
+				t.Errorf("%q, want %q", got, want)
+			}
+		})
+	}
+}

@@ -14,6 +14,8 @@ test("sign-in servers report gaps, show a key once and remove all its records", 
   renderSettings("/settings/sign-in-servers");
   const east = (await screen.findByRole("heading", { name: "East" })).closest("li")!;
   expect(east.textContent).toContain("256 stored");
+  expect(east.textContent).toContain("Runs on tank");
+  expect(within(east).getByRole("link", { name: "tank" }).getAttribute("href")).toBe("/device/dev_02");
   await user.click(within(east).getByText("Gaps in the log (1)"));
   expect(within(east).getAllByText(/From/)[0]!.querySelectorAll("time")).toHaveLength(2);
   await user.click(screen.getByRole("button", { name: "Add a server" }));

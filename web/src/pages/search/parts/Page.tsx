@@ -1,6 +1,5 @@
 import { Untrusted } from "../../../text/Untrusted";
-import type { Certificate, Page } from "../data/types";
-import { expiry, isExpiring } from "./expiry";
+import type { Page } from "../data/types";
 import { Pivot } from "./Pivot";
 
 /** What a web server shows, in a line: the page's title, or where it leads. */
@@ -27,11 +26,4 @@ export function PageLine({ page }: { page: Page }) {
       )}
     </p>
   );
-}
-
-/** Until when a certificate is good, if that's worth a word. */
-export function Expiry({ certificate }: { certificate: Certificate }) {
-  const words = expiry(certificate);
-  if (!words) return null;
-  return <span className={isExpiring(certificate) ? "certificate-line__alarm" : undefined}>{words}</span>;
 }

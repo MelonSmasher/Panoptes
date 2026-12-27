@@ -1,7 +1,7 @@
 // Helpers for the tests of the search and device pages.
 
 import { EditorView } from "@codemirror/view";
-import { act, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createSampleLeases, LeasesSource } from "../../api/dhcpLeases";
 import type { Auth } from "../../auth/auth";
 import { page, renderApp, type Rendered } from "../../test/render";
@@ -94,4 +94,14 @@ export function type(view: EditorView, query: string) {
       userEvent: "input.type",
     });
   });
+}
+
+/** Opens a line of the services on a device's page, as in "Port 443, http" or "Port 9, mdns, announced", and returns what's below it. */
+export async function openService(name: string): Promise<HTMLElement> {
+  const table = await screen.findByRole("table", { name: name.endsWith(", announced") ? "Announced services" : "Open ports" });
+  const port = name.match(/^Port (\d+),/)![1]!;
+  for (const button of within(table).getAllByRole("button", { name: new RegExp(`^${port}/`) })) {
+    if (button.getAttribute("aria-expanded") === "false") fireEvent.click(button);
+  }
+  return screen.findByRole("region", { name });
 }

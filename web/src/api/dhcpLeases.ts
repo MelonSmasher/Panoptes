@@ -2,6 +2,7 @@ import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { createClient } from "@connectrpc/connect";
 import { sampled, sampleIsFull, sampleIsNew } from "../auth/sample";
 import { DhcpLeaseService } from "../gen/panoptes/api/v1/dhcp_leases_pb";
+import { machineOf, type Machine } from "../parts/RunsOn";
 import { defineSource } from "./source";
 
 type Space = { id: string; name: string };
@@ -22,6 +23,7 @@ export type LeaseServer = {
   unread: string[];
   /** The username of whoever added it, if anybody knows. */
   addedBy?: string;
+  machine?: Machine;
 };
 
 export type Lease = {
@@ -75,8 +77,8 @@ export const [useLeases, LeasesSource] = defineSource<Source>((transport) => {
   return {
     async servers(signal) {
       const { servers } = await client.listLeaseServers({}, { signal });
-      return servers.map(({ serverId: id, name, addressSpace, heardAt, leases, known, refused, unread, addedBy }) => ({
-        id, name, space: named(addressSpace), heard: heardAt && timestampDate(heardAt), leases, known, refused, unread, addedBy: addedBy || undefined,
+      return servers.map(({ serverId: id, name, addressSpace, heardAt, leases, known, refused, unread, addedBy, ...rest }) => ({
+        id, name, space: named(addressSpace), heard: heardAt && timestampDate(heardAt), leases, known, refused, unread, addedBy: addedBy || undefined, machine: machineOf(rest),
       }));
     },
     async device(deviceId, signal) {
@@ -105,7 +107,7 @@ export function createSampleLeases(): Source {
   const main = { id: "aspace_main", name: "main" };
   let servers: LeaseServer[] = sampleIsNew()
     ? []
-    : [{ id: "lease_1", name: "DHCP East", space: main, heard: from(-12), leases: 1840, known: 1212, refused: { no_mac: 3, visitors: 210 }, unread: [], addedBy: "ash" }];
+    : [{ id: "lease_1", name: "DHCP East", space: main, heard: from(-12), leases: 1840, known: 1212, refused: { no_mac: 3, visitors: 210 }, unread: [], addedBy: "ash", machine: { id: "dev_02", name: "tank", probably: true } }];
   if (sampleIsFull()) {
     servers.push({ id: "lease_2", name: "DHCP North", space: main, heard: from(-3 * 1440), leases: 96_400, known: 80_112, refused: { bad_address: 2, twice: 1 }, unread: ["198.51.100.0/25", "203.0.113.0/24"] });
   }
