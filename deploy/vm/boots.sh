@@ -59,7 +59,7 @@ scenarios=(
 	"netfilter-persistent-docker|3|good|netfilter-persistent docker"
 	"crashes|3|bad|ufw docker crashes"
 	"hangs|3|bad|ufw docker hangs"
-	"bad-config|3|bad|ufw docker bad-config"
+	"bad-config|3|fallback|ufw docker bad-config"
 )
 if [[ $only == list ]]; then
 	printf '%s\n' "${scenarios[@]%%|*}"

@@ -385,7 +385,7 @@ func (w *World) looksBeside(eye string, a, b Task) bool {
 	if a.Once {
 		a, b = b, a
 	}
-	return !a.Once && b.Once && (a.Tied || a.Engine != "" || w.allowed.older[eye]) && (!w.replied[a.Gear] || len(w.allowed.seen[a.At]) > 1)
+	return !a.Once && b.Once && (a.Tied || a.Engine != "" || w.allowed.older[eye]) && (w.replied[a.Gear] != a.At || len(w.allowed.seen[a.At]) > 1)
 }
 
 func (w *World) checkTogether(configs map[string][]Task) {

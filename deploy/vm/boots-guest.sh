@@ -5,7 +5,7 @@
 #   setup WHAT...     switch on the firewall and Docker, if they're in the list
 #   before            note how the system starts without hostguard
 #   hostguard WHAT... install hostguard with its own installer, and break it if that's in the list
-#   check good|bad    whether this start went well; the last line has the times
+#   check good|fallback|bad    whether this start went well; the last line has the times
 #   flush WHAT...     have the firewalls and Docker load their rules again, in every way they have, and
 #                     see how long hostguard's are away
 set -euo pipefail
@@ -83,7 +83,10 @@ hostguard)
 	}
 	if has crashes; then replace '#!/bin/sh' 'kill -SEGV $$'; fi
 	if has hangs; then replace '#!/bin/bash' 'trap "" TERM INT' 'while :; do sleep 1; done'; fi
-	if has bad-config; then echo 'this is not = [a configuration' >/etc/panoptes/hostguard.toml; fi
+	if has bad-config; then
+		sha256sum /etc/panoptes/hostguard.toml | cut -d' ' -f1 >"$state/good.sha256"
+		echo 'this is not = [a configuration' >/etc/panoptes/hostguard.toml
+	fi
 	;;
 check)
 	expect=$1 bad=0
@@ -112,8 +115,12 @@ check)
 	fi
 	network=$(at InactiveExitTimestampMonotonic systemd-networkd.service)
 	guard=$(at ActiveEnterTimestampMonotonic panoptes-hostguard.service)
-	if [[ $expect == good ]]; then
-		"$state/hostguard" status >/dev/null 2>&1 || fail "hostguard isn't in place: $("$state/hostguard" status 2>&1)"
+	if [[ $expect == good || $expect == fallback ]]; then
+		report=$("$state/hostguard" status 2>&1) || fail "hostguard isn't in place: $report"
+		if [[ $expect == fallback ]]; then
+			grep -Fxq "configuration $(<"$state/good.sha256")" <<<"$report" || fail "hostguard didn't keep the last good configuration"
+			grep -Fq "the configuration's file isn't in use:" <<<"$report" || fail "hostguard didn't report the rejected configuration"
+		fi
 		nft list table inet panoptes_hostguard >/dev/null 2>&1 || fail "its rules aren't there"
 		((guard > 0 && network > 0 && guard <= network)) || fail "the network started $(seconds "$network") s after the system, and hostguard was ready after $(seconds "$guard") s"
 	else

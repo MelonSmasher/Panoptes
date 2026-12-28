@@ -214,7 +214,7 @@ func (e *Engine) Apply(cfg Config) error {
 	}
 	for _, i := range cfg.Interfaces {
 		if len(i.Listen) > 0 && !slices.ContainsFunc(old.listeners, func(l *listener) bool { return l.iface.Name == i.Name }) {
-			next.listeners = append(next.listeners, newListener(e, next, i))
+			next.listeners = append(next.listeners, startListener(e, next, i))
 		}
 	}
 	slices.SortFunc(next.listeners, func(a, b *listener) int { return cmp.Compare(a.iface.Name, b.iface.Name) })

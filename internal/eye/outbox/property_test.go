@@ -106,6 +106,12 @@ func TestPropertyNothingIsLostInSilence(t *testing.T) {
 	}
 }
 
+// The last delivery empties several pages in the same write that records a new loss.
+func TestGapAfterTheLastDelivery(t *testing.T) {
+	t.Parallel()
+	oneStory(t, 20815369430196, &strings.Builder{})
+}
+
 func oneStory(t *testing.T, seed uint64, story *strings.Builder) {
 	r := rand.New(rand.NewPCG(seed, 1))
 	b := newBox(t, Options{MaxBytes: 4000 + r.Int64N(8000), MaxAge: 3 * time.Hour})

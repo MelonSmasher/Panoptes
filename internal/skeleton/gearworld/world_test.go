@@ -10,6 +10,31 @@ import (
 	"time"
 )
 
+func TestRepliesAcrossExclusion(t *testing.T) {
+	t.Parallel()
+	s := newScene(t, NewReference(ByDesign, NoMistake))
+	here := at(home, "192.0.2.20")
+	regular := Task{Gear: "ap", At: here, Tied: true}
+	once := Task{At: here, Once: true}
+	s.replied[regular.Gear] = here
+	s.replied["outside"] = at(home, "192.0.2.90")
+	s.replied["elsewhere"] = at("other", "192.0.2.20")
+	closed := Exclude{home, prefix("192.0.2.16/28")}
+	if !s.do(closed, true) || !s.do(Include{closed.Space, closed.CIDR, true}, true) {
+		t.Fatal(s.Broken)
+	}
+	if len(s.replied) != 2 || !s.looksBeside("eye-1", regular, once) {
+		t.Fatalf("only the excluded address should need another look: %v", s.replied)
+	}
+	if s.looksBeside("eye-1", regular, regular) {
+		t.Fatal("a second recurring task is still a duplicate")
+	}
+	s.replied[regular.Gear] = here
+	if s.looksBeside("eye-1", regular, once) {
+		t.Fatal("a fresh reply should end the extra check")
+	}
+}
+
 func TestOnlyGearAtHomeIsExpectedInTheList(t *testing.T) {
 	t.Parallel()
 	s := newScene(t, NewReference(ByDesign, NoMistake))

@@ -194,6 +194,12 @@ func (s *switches) stillSet(ctx context.Context, p *polled, r *run) (bool, error
 		if !decided {
 			m.unclear = &r.started
 		}
+		// A different serial can discard the ports we were waiting on.
+		// Keep it as pending evidence until we can compare ports again.
+		// Writing the system table now would give it to the old device.
+		if len(m.was.Serials) == 0 && len(is.Serials) > 0 && hardware.TellsNothing(m.said.Ports) {
+			return false, s.keepMade(ctx, p, m)
+		}
 		m.ran(p.engine, r.started)
 		return true, s.keepMade(ctx, p, m)
 	}

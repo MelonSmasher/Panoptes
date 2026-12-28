@@ -140,7 +140,7 @@ func (c *change) orderTimes(now time.Time) error {
 	var steps []step
 	c.latest, c.disordered = time.Time{}, false
 	cur := c.queue.Cursor()
-	for k, v := cur.Last(); k != nil; k, v = cur.Prev() {
+	for k, v := c.last(cur); k != nil; k, v = cur.Prev() {
 		m, err := decode(k, v)
 		if err != nil {
 			return err

@@ -25,6 +25,7 @@ import (
 func TestIntegrationOtherHardwareSetByHand(t *testing.T) {
 	t.Parallel()
 	const stack, one = "0 p12, 5 sAB, 10 p12, 12 a, ", "0 m1, 5 sA, 10 m1, 12 a, "
+	const third = "0 p12, 10 p12, 12 a, 22 p12, 82 sDE+2, 92 p45+2, 112 a+2, 122 sDE+2, 131 p45+5, 178 sC+1, "
 	for name, test := range map[string]struct {
 		readings string
 		v2c      bool
@@ -32,6 +33,8 @@ func TestIntegrationOtherHardwareSetByHand(t *testing.T) {
 		// and the other table were last taken into that, and since when it's waited for what's there, if it still is.
 		want string
 	}{
+		"the original ports return after a third device sends a serial":   {readings: third + "179 p12", want: "the same; -; 01 02; - 179 12; -"},
+		"the third device confirms its own ports":                         {readings: third + "179 p3+1", want: "SNC 3; -; 01 02; - 22 12; -"},
 		"a shared serial alone after restart does not confirm identity":   {readings: "0 p1, 5 sA, 10 p1, 12 a, 17 p1, 37 sA, 170 sA+4", want: "the same; SNA; 01; 37 17 12; -"},
 		"a partial stack does not inherit a different serial":             {readings: stack + "175 a+5, 195 a+5, 199 sDE+6, 253 p16+8", want: "the same; SNA+SNB; 01 06; 5 253 12; since 175"},
 		"an unsigned serial older than the latest interfaces is ignored":  {readings: one + "177 m1+7, 150 sA+6", v2c: true, want: "the same; SNA; 01; 5 177 12; -"},

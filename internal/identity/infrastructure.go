@@ -480,13 +480,25 @@ func (st *State) atHome(addr *Address, s sighting) bool {
 		return !st.otherGear(addr, s.mac)
 	}
 	contest := addr.contestAt(s.at)
-	if contest != nil && slices.ContainsFunc(st.at[k], func(b *Binding) bool {
-		return b.has(s.mac) && b.CloseReason == CloseContested && st.holder(b) != idOf(st.device(addr.Router)) && contest.includes(b.OpenedAt)
+	open := st.openAt(k)
+	router := idOf(st.device(addr.Router))
+	if slices.ContainsFunc(st.at[k], func(b *Binding) bool {
+		if !b.has(s.mac) || b.CloseReason != CloseContested || st.holder(b) == router {
+			return false
+		}
+		if contest != nil && contest.includes(b.OpenedAt) {
+			return true
+		}
+		// Moving older evidence off the router can extend this binding into
+		// stillAnswers' window. Replaying the same sighting must not then
+		// count it for the router too, or disturb a later router binding.
+		return (open == nil || st.holder(open) != router || !open.has(s.mac)) &&
+			b.LastBound.Equal(s.at) && b.accounts(s.method, s.reporter, s.at)
 	}) {
-		return false // it's been somebody else in this contest
+		return false
 	}
 	mine := func(MAC) bool { return false }
-	if open := st.openAt(k); open != nil && st.holder(open) == idOf(st.device(addr.Router)) && !open.has(s.mac) {
+	if open != nil && st.holder(open) == router && !open.has(s.mac) {
 		mine = open.has
 	}
 	return !slices.ContainsFunc(st.seenAround(k, s.at), func(o Sighting) bool {

@@ -124,8 +124,9 @@ deploy/vm/boots.sh
 ```
 
 After each start, somebody has to be able to log in, no service may be left out or fail that starts
-without hostguard, and the rules have to be there before the network. Then it lets hostguard crash, hang
-and choke on its settings, and everything but hostguard has to work all the same.
+without hostguard, and the rules have to be there before the network. With a broken configuration file,
+hostguard must report the rejection and start on time with the last good configuration. If hostguard
+crashes or hangs, the rest of the system must still start.
 
 That takes more than an hour. What's always tested instead is
 `TestNothingWaitsInACircle`, which works out the order from the units alone.

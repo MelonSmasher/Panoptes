@@ -204,7 +204,8 @@ type ListenHealth struct {
 	UntrackedOf string
 }
 
-// newListener starts to listen on an interface.
+// newListener prepares the frame decoder. Replaying a frame in memory
+// must not open an interface or leave a retry loop running for each frame.
 func newListener(e *Engine, under *configured, iface Interface) *listener {
 	l := &listener{
 		e: e, cfg: under.cfg, iface: iface, limit: under.limits[iface.Name], renewals: newLimiter(e.queue, max(iface.rate()/renewalShare, 1)), listen: protocols{}, repeats: newRepeats(), sources: newSources(),
@@ -221,6 +222,11 @@ func newListener(e *Engine, under *configured, iface Interface) *listener {
 		l.requested, l.byRequest = &requested{}, newLimiter(e.queue, max(iface.rate()/renewalShare, 1))
 	}
 	l.version.Store(under.cfg.Version)
+	return l
+}
+
+func startListener(e *Engine, under *configured, iface Interface) *listener {
+	l := newListener(e, under, iface)
 	l.ctx, l.stop = context.WithCancel(context.Background())
 	l.work.Go(func() { l.run(l.ctx) })
 	return l

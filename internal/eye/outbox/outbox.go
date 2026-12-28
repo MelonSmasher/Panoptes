@@ -718,6 +718,15 @@ func (c *change) remove(key uint64) error {
 	return c.queue.Delete(k)
 }
 
+// bbolt can loop in Last when this transaction emptied every leaf of a
+// multi-page bucket. The count already includes all pending deletions.
+func (c *change) last(cur *bolt.Cursor) ([]byte, []byte) {
+	if c.messages == 0 {
+		return nil, nil
+	}
+	return cur.Last()
+}
+
 // settle writes the marker for what was lost while nothing could be written. If there's another one like it at
 // the end, with nothing after it, they become one. Otherwise there would be more and more of them if the eye was
 // killed again and again.
@@ -727,7 +736,7 @@ func (c *change) settle() error {
 	}
 	l, reason := *c.owed, c.owed.reason() // if this fails, it's still owed
 	l.messages, l.broken = maps.Clone(l.messages), slices.Clone(l.broken)
-	if k, v := c.queue.Cursor().Last(); k != nil {
+	if k, v := c.last(c.queue.Cursor()); k != nil {
 		if m, err := decode(k, v); err == nil && m.Kind == envelopev1.Kind_KIND_GAP {
 			if g := open(m).env.GetGap(); g.GetReason() == reason {
 				l.addMarker(g)

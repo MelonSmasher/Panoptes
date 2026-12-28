@@ -224,8 +224,8 @@ type World struct {
 	readBy    map[*box]sent
 	guesses   map[guess]int
 	vainTries map[guess]int
-	over      map[string]bool // what an eye was to do once, and has
-	replied   map[string]bool // whether each device has answered when it was last asked
+	over      map[string]bool  // what an eye was to do once, and has
+	replied   map[string]Place // where each device answered on its last attempt
 	retired   map[*box]bool
 	asked     map[Place]bool
 	doubted   map[Place]bool  // where a person ever had to say who that is
@@ -274,7 +274,7 @@ func NewWorld(sys System, seed uint64) *World {
 	return &World{
 		lacks: lacks, sys: sys, r: rand.New(rand.NewPCG(seed, 0x67656172)), //nolint:gosec // the same each time
 		Now: now, allowed: newLedger(), virtual: map[Place]bool{}, secret: map[string]int{}, put: map[string]bool{},
-		lastRead: map[*box]time.Time{}, before: map[*box]time.Time{}, oneOf: map[*box]*box{}, lastState: map[string]State{}, lastAt2: map[string]Place{}, readBy: map[*box]sent{}, guesses: map[guess]int{}, vainTries: map[guess]int{}, readAt: map[Place]bool{}, doubted: map[Place]bool{}, over: map[string]bool{}, replied: map[string]bool{}, eyeless: map[*box]int{}, lastAt: map[Place]*box{}, triedAt: map[Place]int{}, Counts: map[string]int{},
+		lastRead: map[*box]time.Time{}, before: map[*box]time.Time{}, oneOf: map[*box]*box{}, lastState: map[string]State{}, lastAt2: map[string]Place{}, readBy: map[*box]sent{}, guesses: map[guess]int{}, vainTries: map[guess]int{}, readAt: map[Place]bool{}, doubted: map[Place]bool{}, over: map[string]bool{}, replied: map[string]Place{}, eyeless: map[*box]int{}, lastAt: map[Place]*box{}, triedAt: map[Place]int{}, Counts: map[string]int{},
 	}
 }
 
@@ -298,6 +298,12 @@ func (w *World) do(a Act, want bool) bool {
 	if want && err == nil {
 		w.allowed.note(a)
 		switch a := a.(type) {
+		case Exclude:
+			// A reply from before the exclusion says nothing about who
+			// will be at that address when it is included again.
+			maps.DeleteFunc(w.replied, func(_ string, p Place) bool {
+				return p.Space == a.Space && a.CIDR.Contains(p.IP)
+			})
 		case TakeOut:
 			w.put[a.Gear] = true
 		case Forget:
@@ -620,7 +626,12 @@ func (w *World) reads(e *eye, t Task) {
 			}
 		}
 	}
-	w.over[t.Gear], w.replied[t.Gear] = done.Outcome != Silent, done.Outcome == Answered
+	w.over[t.Gear] = done.Outcome != Silent
+	if done.Outcome == Answered {
+		w.replied[t.Gear] = t.At
+	} else {
+		delete(w.replied, t.Gear)
+	}
 	w.says(e, done)
 }
 

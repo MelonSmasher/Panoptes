@@ -977,6 +977,28 @@ func TestPropertyAsk(t *testing.T) {
 	}
 }
 
+func TestFrameReplayStartsNoListener(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var started atomic.Bool
+		e, err := New(Options{Guard: func() error {
+			started.Store(true)
+			return errors.New("offline replay")
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := newListener(e, &configured{cfg: &Config{}}, Interface{Name: testLink})
+		synctest.Wait()
+		if l.stop != nil {
+			l.stop()
+			l.work.Wait()
+		}
+		if started.Load() {
+			t.Fatal("constructing the decoder started a background listener")
+		}
+	})
+}
+
 // Whatever arrives, reading it never panics, every event can be sent, and the filter lets
 // through everything that would make one.
 func FuzzCapture(f *testing.F) {

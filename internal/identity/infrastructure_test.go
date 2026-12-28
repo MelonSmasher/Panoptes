@@ -1152,6 +1152,25 @@ func TestRelease(t *testing.T) {
 
 // Evidence absorbed from an earlier contested binding can have src.First before b.OpenedAt. Clamping it to
 // b.OpenedAt keeps an answer from before the binding opened from looking newer than the current holder.
+func TestReplayedAddressAfterAContestedSourceMoves(t *testing.T) {
+	t.Parallel()
+	l, router := polled(t)
+	l.apply(arp(72, ip1, macA))
+	l.apply(arp(115, ip1, macB))
+	l.answered(168)
+	l.apply(arp(192, ip1, macB, by("eye2")))
+	l.answered(192)
+	l.apply(arp(208, ip1, macB))
+	l.want("the other device was seen", l.device(macB).LastSeen, at(208))
+	d, _ := l.store.Device(router)
+	l.want("the replay did not touch the router", d.LastSeen, at(192))
+	l.answered(216)
+	l.apply(arp(218, ip1, macB))
+	l.want("a fresh answer counts for the router", l.openAt(ip1, router), []string{macB, macA})
+	l.apply(arp(208, ip1, macB))
+	l.want("a replay cannot undo a later answer", l.openAt(ip1, router), []string{macB, macA})
+}
+
 func TestAbsorbedContestSourceDoesNotMakeSwitchClaimNewHolder(t *testing.T) {
 	t.Parallel()
 	l := newSwept(t)
