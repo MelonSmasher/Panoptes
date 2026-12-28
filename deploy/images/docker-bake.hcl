@@ -38,6 +38,7 @@ target "image" {
   tags = [for tag in compact(concat([PANOPTES_VERSION], split(",", PANOPTES_ALSO))) : "${PANOPTES_REGISTRY}/${cmd}:${tag}"]
   labels = {
     "org.opencontainers.image.title"    = cmd
+    "org.opencontainers.image.licenses" = "AGPL-3.0-only"
     "org.opencontainers.image.source"   = "https://github.com/melonsmasher/panoptes"
     "org.opencontainers.image.version"  = PANOPTES_VERSION
     "org.opencontainers.image.revision" = REVISION

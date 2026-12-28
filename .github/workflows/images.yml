@@ -137,5 +137,6 @@ jobs:
           targets: image
           push: ${{ github.event_name == 'push' }}
           set: |
+            *.args.VITE_SOURCE_URL=${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}
             *.cache-from=type=gha,scope=${{ matrix.image }}
             *.cache-to=type=gha,scope=${{ matrix.image }},mode=max,ignore-error=true

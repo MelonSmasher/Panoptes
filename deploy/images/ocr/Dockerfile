@@ -24,6 +24,7 @@ apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
 rm -rf /var/lib/apt/lists/* /var/cache/apt /var/log/*
 find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 SH
+COPY LICENSE /usr/share/doc/panoptes/
 COPY --from=build /out/app /app
 # A named volume mounted here starts out with this owner.
 COPY --from=build --chown=65532:65532 --chmod=0700 /out/run /run/panoptes-ocr

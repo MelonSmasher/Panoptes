@@ -66,11 +66,13 @@ ln -s /pnpm/node_modules/.bin/pnpm /usr/local/bin/pnpm
 pnpm install --frozen-lockfile --store-dir /pnpm-store
 SH
 COPY web ./
+ARG VITE_SOURCE_URL
 RUN pnpm build
 
 # What an eye's host needs outside of containers: hostguard, its installer, and the Compose files
 # of the eye and of a worker next to it. Nothing runs from this; its files are copied out.
 FROM scratch AS eye-host
+COPY LICENSE /
 COPY --from=build /out/app /panoptes-hostguard
 COPY deploy/install/install.sh deploy/install/panoptes-hostguard.service deploy/install/hostguard.example.toml /
 COPY deploy/compose/eye.yaml deploy/compose/enrichment.yaml /
@@ -82,6 +84,7 @@ FROM scratch AS eye-host-image
 COPY --from=eye-host / /eye-host
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS program
+COPY LICENSE /usr/share/doc/panoptes/
 COPY --from=build /out/app /app
 # A named volume mounted here starts out with this owner, so the program can write to it.
 COPY --from=build --chown=65532:65532 --chmod=0700 /out/state /var/lib/panoptes

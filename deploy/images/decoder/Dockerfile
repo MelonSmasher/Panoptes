@@ -47,6 +47,8 @@ find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 SH
 COPY --from=ffmpeg /out/ffmpeg /ffmpeg
 COPY --from=ffmpeg /out/configured /out/COPYING.LGPLv2.1 /out/LICENSE.md /usr/share/doc/ffmpeg/
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
+COPY LICENSE /usr/share/doc/panoptes/
 COPY --from=build /out/app /app
 # A named volume mounted here starts out with this owner.
 COPY --from=build --chown=65532:65532 --chmod=0700 /out/run /run/panoptes-decoder

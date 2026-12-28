@@ -1,6 +1,7 @@
 # Only what the builds read. Everything else, private notes included, stays out of the
 # build context.
 *
+!LICENSE
 !go.mod
 !go.sum
 !cmd

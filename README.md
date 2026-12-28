@@ -63,4 +63,11 @@ cd web && pnpm install && VITE_SAMPLE=true pnpm dev  # the web UI with made-up d
 ```
 
 [docs/decisions](docs/decisions/README.md) says why things are the way they are, and [web/README.md](web/README.md) how a page is made.
-[docs/third-party.md](docs/third-party.md) lists what comes from others.
+
+## License
+
+Panoptes is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`).
+[Third-party components](docs/third-party.md) keep their own licenses.
+
+For the source of an official build, open **Source code (AGPLv3)** in the account menu.
+The container labels `org.opencontainers.image.source` and `org.opencontainers.image.revision` also identify the repository and commit.

@@ -1,6 +1,7 @@
 {
   "name": "@panoptes/web",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": [
     "./src/main.tsx",

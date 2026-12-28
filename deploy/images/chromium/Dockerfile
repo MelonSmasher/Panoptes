@@ -27,6 +27,7 @@ rm -rf /var/lib/apt/lists/* /var/cache/apt /var/log/*
 # Nothing in here needs more privileges than its user has.
 find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 SH
+COPY LICENSE /usr/share/doc/panoptes/
 COPY --from=build /out/app /app
 # A named volume mounted here starts out with this owner. It's the worker that writes to it.
 COPY --from=build --chown=65532:65532 --chmod=0700 /out/run /run/panoptes-browser

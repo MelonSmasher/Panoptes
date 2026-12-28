@@ -27,11 +27,19 @@
 
 .header__account .version a,
 .menu .version a {
-  display: inline;
+  display: inline-block;
+  width: auto;
+  max-width: 100%;
   margin: 0;
-  padding: 0;
+  padding: 0.25rem 0;
   font: inherit;
   text-decoration: underline;
+  white-space: normal;
+}
+
+/* The header's inset outline would cover the text of these short links. */
+.header__account .version a:focus-visible {
+  outline-offset: 1px;
 }
 
 @media (max-width: 62.5rem) {

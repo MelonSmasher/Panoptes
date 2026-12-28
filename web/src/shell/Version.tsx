@@ -24,6 +24,11 @@ export function Version() {
           Commit <span title={version.revision}>{version.revision.slice(0, 12)}</span>
         </p>
       )}
+      <p>
+        <a href={import.meta.env.VITE_SOURCE_URL || "https://github.com/MelonSmasher/Panoptes"} target="_blank" rel="noreferrer">
+          Source code (AGPLv3)
+        </a>
+      </p>
       {outdated && (
         <p>
           {/* Not a <Link>: the browser has to get them again. */}
