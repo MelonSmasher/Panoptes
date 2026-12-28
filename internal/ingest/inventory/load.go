@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -447,16 +448,68 @@ func (t *Tx) PlanPollOwners(ctx context.Context, org identity.OrgID, macs []iden
 	return collect(rows, err, "the MACs' owners", pgx.RowTo[identity.DeviceID])
 }
 
+// BusyDevice identifies one row a sweep must wait for after releasing
+// its addresses. Never reuse a previous attempt's owner selection.
+type BusyDevice struct{ id string }
+
+func (*BusyDevice) Error() string { return "inventory: busy device during sweep" }
+
+// Wait drops the temporary row lock before the next attempt reads
+// addresses and resolves the current owners of the MACs.
+func (b *BusyDevice) Wait(ctx context.Context, tx *Tx) error {
+	wait, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := wait.Exec(ctx, `SELECT 1 FROM devices WHERE org_id=$1 AND device_id=$2 FOR NO KEY UPDATE`, tx.org, b.id); err != nil {
+		return fmt.Errorf("inventory: waiting for sweep device: %w", err)
+	}
+	return wait.Rollback(ctx)
+}
+
 // Devices implements identity.Loader, and locks them.
 func (t *Tx) Devices(ctx context.Context, org identity.OrgID, macs []identity.MAC, ids []identity.DeviceID) ([]identity.Device, error) {
+	return t.loadDevices(ctx, org, macs, ids, false)
+}
+
+// SweepDevices gives way if a device writer holding a MAC owner
+// could itself be waiting for an address already held by the sweep.
+func (t *Tx) SweepDevices(ctx context.Context, org identity.OrgID, macs []identity.MAC, ids []identity.DeviceID) ([]identity.Device, error) {
+	return t.loadDevices(ctx, org, macs, ids, true)
+}
+
+const wantedDevices = ` FROM devices WHERE org_id = $1 AND device_id IN (SELECT unnest($2::text[])
+                UNION SELECT device_id FROM device_macs WHERE org_id = $1 AND mac = ANY($3::macaddr[]))`
+
+// Compare the complete visible selection and the locked set on one
+// snapshot. A skipped row must abort the attempt, never disappear.
+func (t *Tx) lockSweepDevices(ctx context.Context, org identity.OrgID, want, hw []string) error {
+	var busy BusyDevice
+	err := t.QueryRow(ctx, `WITH wanted AS (SELECT device_id`+wantedDevices+`),
+        locked AS (SELECT d.device_id FROM devices d JOIN wanted USING (device_id)
+            WHERE d.org_id=$1 ORDER BY d.device_id COLLATE "C" FOR NO KEY UPDATE OF d SKIP LOCKED)
+        SELECT * FROM wanted EXCEPT SELECT * FROM locked LIMIT 1`, org, want, hw).Scan(&busy.id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inventory: locking sweep devices: %w", err)
+	}
+	return &busy
+}
+
+func (t *Tx) loadDevices(ctx context.Context, org identity.OrgID, macs []identity.MAC, ids []identity.DeviceID, sweep bool) ([]identity.Device, error) {
 	want := texts(ids)
 	hw := each(macs, identity.MAC.String)
 	// While this waits for a lock, a MAC can move to another device. So it looks again until
 	// it holds the locks of everyone it's about.
 	for {
-		if _, err := t.Exec(ctx, `SELECT 1 FROM devices WHERE org_id = $1 AND device_id IN (SELECT unnest($2::text[])
-				UNION SELECT device_id FROM device_macs WHERE org_id = $1 AND mac = ANY($3::macaddr[]))
-			ORDER BY device_id COLLATE "C" FOR NO KEY UPDATE`, org, want, hw); err != nil {
+		if sweep {
+			if err := t.lockSweepDevices(ctx, org, want, hw); err != nil {
+				return nil, err
+			}
+		} else if _, err := t.Exec(ctx, `SELECT 1`+wantedDevices+`
+            ORDER BY device_id COLLATE "C" FOR NO KEY UPDATE`, org, want, hw); err != nil {
 			return nil, fmt.Errorf("inventory: locking devices: %w", err)
 		}
 		if len(hw) == 0 {

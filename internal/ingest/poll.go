@@ -1432,6 +1432,11 @@ func (s *switches) settle(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if claims != nil && claims.checkLookups && s.repeatedCache() {
+		if err := plan.RequireExisting(claims.lookups); err != nil {
+			return err
+		}
+	}
 	var loader identity.Loader = s.Tx
 	if plan != nil {
 		loader = plan

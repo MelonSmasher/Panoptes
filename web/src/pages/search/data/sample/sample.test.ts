@@ -69,6 +69,18 @@ describe("the sample API", () => {
     expect(found.facets[0]).toEqual({ filter: "port", buckets: [{ value: "631", devices: 3 }] });
   });
 
+  test("a technology version counts only devices that report it, including when given just its name or a prefix", async () => {
+    const facet = async (query: string) => api.search({ query, page: 1, pageSize: 20, facets: [{ filter: "http.component", size: 10 }, { filter: "http.component_version", size: 10 }] });
+    const result = await facet("http.component:jquery");
+    expect(result.devices).toBeGreaterThan(1);
+    expect(result.facets[0]!.buckets.find((b) => b.value === "jQuery")?.devices).toBe(result.devices);
+    expect(result.facets[1]!.buckets).toEqual([{ value: "jQuery 3.6.0", devices: 1 }]);
+    for (const query of ["http.component_version:jquery", 'http.component_version:"jQuery 3"', 'http.component_version:"jQuery 3.6.0"', 'http.component:"jQuery 3.6"']) {
+      expect((await facet(query)).hits.map((h) => h.name), query).toEqual(["tank"]);
+    }
+    for (const term of ["j", "jQuery UI", "jQuery 3.60", "jQuery 3.6.0.1"]) expect((await facet(`http.component_version:"${term}"`)).devices, term).toBe(0);
+  });
+
   test("finds what's on a switch port, by the switch's name or its ID", async () => {
     for (const name of ["sw-office", "dev_sw_office"]) {
       const { hits } = await search(`switch:${name} switch.port:Gi1/0/2`);

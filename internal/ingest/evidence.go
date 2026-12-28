@@ -54,6 +54,9 @@ type evidence struct {
 	// trusted is what lastDeletion and the messages are judged by. See inventory.Trusted.
 	trusted time.Time
 
+	// yieldToPolls applies only to deliveries outside the switches lock.
+	yieldToPolls bool
+
 	batch identity.Batch
 	// services, clients and servers are for after the engine.
 	services  []announcement

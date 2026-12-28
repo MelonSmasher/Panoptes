@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	eventsv1 "github.com/melonsmasher/panoptes/gen/go/panoptes/events/v1"
+	"github.com/melonsmasher/panoptes/internal/notifier/outbound"
 )
 
 // readsToTry are requests for all the calls that somebody who's signed in can make and that change
@@ -430,11 +432,23 @@ func (u *superuser) twin(w world) {
 	}
 }
 
+// The directory names in the fixtures always fail the same way in both organizations.
+type missingTestHosts struct{}
+
+func (missingTestHosts) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
+	return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+}
+
 // organizationsIn is a stage with two organizations, as they are in a world.
 func organizationsIn(t *testing.T, w world) (*stage, *superuser) {
 	t.Helper()
-	// Not the DNS server of whoever runs this. That one answers at one time and not at another, and then the two answers differ.
+	// Keep both forward and reverse lookups independent of the host's DNS.
+	guard, err := outbound.New(outbound.Config{Resolver: missingTestHosts{}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := newStage(t, func(c *Config) {
+		c.Outbound = guard
 		c.lookUp = func(context.Context, netip.Addr) ([]string, error) { return []string{"nine.example.com"}, nil }
 	})
 	s.srv.signIns = newLimiter(1000, time.Minute, s.clock.now)

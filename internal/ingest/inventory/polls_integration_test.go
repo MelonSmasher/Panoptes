@@ -159,3 +159,35 @@ func TestIntegrationCacheClaimAfterPreview(t *testing.T) {
 		t.Fatalf("got %d attempts, want one retry: %v", tries, err)
 	}
 }
+
+// A row that was visible to the cache preview can disappear before
+// reservation. The retry must leave no blank behind from the first try.
+func TestIntegrationDeletedCacheAddress(t *testing.T) {
+	t.Parallel()
+	app := dbtest.New(t).App
+	w := newTwin(t, app)
+	const insert = `INSERT INTO addresses (org_id,address_space_id,ip) VALUES ('acme','lan','192.0.2.40')`
+	must(t, app, insert)
+	key := identity.AddrKey{Space: "lan", IP: netip.MustParseAddr("192.0.2.40")}
+	tries := 0
+	err := w.store.Update(t.Context(), org, func(ctx context.Context, tx *Tx) error {
+		tries++
+		if tries == 1 {
+			must(t, app, `DELETE FROM addresses WHERE org_id='acme' AND ip='192.0.2.40'`)
+		} else {
+			// A previous failed attempt must have rolled back its insert.
+			must(t, app, insert)
+		}
+		plan, err := tx.PlanPolls(ctx, nil, nil, key)
+		if err != nil {
+			return err
+		}
+		if err := plan.RequireExisting([]identity.AddrKey{key}); err != nil {
+			return err
+		}
+		return plan.Check(key)
+	})
+	if err != nil || tries != 2 {
+		t.Fatalf("got %d attempts, want one retry: %v", tries, err)
+	}
+}

@@ -64,6 +64,8 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 	var tips []tip
 	polls := due != nil || slices.ContainsFunc(list, func(d *delivery) bool { return d.snapshot.GetHeader().GetTarget().GetDevice() != nil })
 	var waitFor []string
+	var closing *busyClosure
+	var busy *inventory.BusyDevice
 	tries := 0
 	attempt := func(ctx context.Context, tx *inventory.Tx) error {
 		defer func() { claimed = tx.Claimed() }()
@@ -84,6 +86,18 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 				return err
 			}
 			waitFor = nil
+		}
+		if closing != nil {
+			if err := closing.wait(ctx, tx, org); err != nil {
+				return err
+			}
+			closing = nil
+		}
+		if busy != nil {
+			if err := busy.Wait(ctx, tx); err != nil {
+				return err
+			}
+			busy = nil
 		}
 		if err := lockLooks(ctx, tx, org, list); err != nil {
 			return err
@@ -136,7 +150,13 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 				return err
 			}
 		}
+		// Device polls hold the switches lock. Other deliveries can meet
+		// a poll that has the owner and now needs one of our addresses.
+		t.evidence.yieldToPolls = !polls && len(n.devices) > 0
 		if err := i.correlate(ctx, tx, t.evidence, reflectors); err != nil {
+			if errors.As(err, &busy) {
+				return inventory.ErrConflict
+			}
 			return err
 		}
 		if sw != nil {
@@ -153,6 +173,9 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 		}
 		if len(t.runs) > 0 {
 			if err := i.decideAbsence(ctx, tx, tx.Absence(now), org, now, t.runs); err != nil {
+				if errors.As(err, &closing) {
+					return inventory.ErrConflict
+				}
 				return err
 			}
 		}
@@ -518,6 +541,25 @@ type loader struct {
 	read map[openedBy]int
 }
 
+type yieldingLoader struct {
+	loader
+	addresses bool
+}
+
+func (l *yieldingLoader) Addresses(ctx context.Context, keys identity.Keys) ([]identity.Address, error) {
+	rows, err := l.loader.Addresses(ctx, keys)
+	// A sweep can lock rows that are then filtered out of the result.
+	l.addresses = len(rows) != 0 || len(keys.Sweeps) != 0
+	return rows, err
+}
+
+func (l *yieldingLoader) Devices(ctx context.Context, org identity.OrgID, macs []identity.MAC, ids []identity.DeviceID) ([]identity.Device, error) {
+	if !l.addresses {
+		return l.Tx.Devices(ctx, org, macs, ids)
+	}
+	return l.Tx.SweepDevices(ctx, org, macs, ids)
+}
+
 func (l loader) Addresses(ctx context.Context, keys identity.Keys) ([]identity.Address, error) {
 	keys.Addrs = slices.AppendSeq(slices.Clone(keys.Addrs), maps.Keys(l.extra))
 	slices.SortFunc(keys.Addrs, identity.AddrKey.Compare)
@@ -571,7 +613,12 @@ func (i *Ingest) correlate(ctx context.Context, tx *inventory.Tx, e *evidence, r
 	if len(b.Observations)+len(b.Lookups)+len(b.Names)+len(b.Sweeps)+len(b.CachePolls)+len(b.Chances)+len(e.services) > 0 {
 		engine := i.engineFor(e.net)
 		e.read, e.reread = map[openedBy]int{}, map[pool]int{}
-		st, err := engine.Load(ctx, loader{tx, e.addressKeys(), e.read}, b)
+		base := loader{tx, e.addressKeys(), e.read}
+		var from identity.Loader = base
+		if e.yieldToPolls {
+			from = &yieldingLoader{loader: base}
+		}
+		st, err := engine.Load(ctx, from, b)
 		if err != nil {
 			return err
 		}

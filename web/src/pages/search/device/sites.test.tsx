@@ -14,7 +14,7 @@ async function show(sites: WebSite[], port = 443) {
   renderSearch("/device/dev_02/services", { device: async () => ({ ...device, services }) });
   const line = (await screen.findByRole("button", { name: `${port}/tcp` })).closest("tr")!.textContent;
   await openService(`Port ${port}, http`);
-  const list = (await screen.findByRole("heading", { name: "Sites" })).parentElement!;
+  const list = (await screen.findByRole("heading", { name: /^(Sites|Names with errors)$/ })).parentElement!;
   const rows = () => within(list).getAllByRole("listitem").map((li) => [li.querySelector("a")!.textContent, ...[...li.querySelectorAll("p")].map((p) => p.textContent)]);
   return { line, list, rows };
 }
@@ -45,8 +45,37 @@ test("names without a site are below the sites, and nobody counts them", async (
   expect(line).toContain("2 sites");
   cleanup();
   const only = await show([none("x")]);
-  expect(only.list.textContent).toBe("SitesThe proxy has no site for this one, or its server doesn't answer: x.example.com");
+  expect(only.list.textContent).toBe("Names with errorsThe proxy has no site for this one, or its server doesn't answer: x.example.com");
   expect(only.line).not.toContain("site");
+  cleanup();
+  const many = await show(Array.from({ length: 7 }, (_, i) => none(`missing-${i}`)));
+  expect(many.list.querySelector("h3")!.textContent).toBe("Names with errors");
+  expect(many.list.querySelectorAll("li, a, .entry__alarm")).toHaveLength(0);
+  expect(many.line).not.toContain("site");
+});
+
+test("a 502 counts as a site problem until it is marked as an unknown-name response", async () => {
+  const web = Array.from({ length: 5 }, (_, i) => site(`web-${i}`));
+  const errors = Array.from({ length: 7 }, (_, i) => site(`other-${i}`, { status: 502, title: undefined }));
+  const before = await show([...web, ...errors]);
+  expect(before.line).toContain("7 of 12 sites with a problem");
+  expect(before.rows()).toHaveLength(12);
+  cleanup();
+  const mixed = await show([...web, ...errors.map((s) => ({ ...s, noSite: true }))]);
+  expect(mixed.line).toContain("5 sites");
+  expect(mixed.line).not.toContain("problem");
+  expect(mixed.rows()).toHaveLength(5);
+  expect(mixed.list.querySelector(".sites__none")!.textContent).toContain(errors.map((s) => s.name).join(", "));
+});
+
+test("names with the same answer as the address do not create a site list or count", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const fields = Array.from({ length: 24 }, (_, i) => ({ filter: "http.host", value: `n${i}.example.com` }));
+  const services = device.services.filter((s) => s.port === 443).map((s) => ({ ...s, fields, sites: undefined, otherSites: undefined }));
+  renderSearch("/device/dev_02/services", { device: async () => ({ ...device, services }) });
+  const service = await openService("Port 443, http");
+  expect(service.querySelector(".sites")).toBeNull();
+  expect(document.querySelector(".sites__count")).toBeNull();
 });
 
 test("with many sites, the rest is behind a button", async () => {
@@ -54,7 +83,9 @@ test("with many sites, the rest is behind a button", async () => {
   expect(rows()).toHaveLength(12);
   expect(line).toContain("32 sites");
   expect(screen.getByRole("link", { name: "n00.example.com" }).getAttribute("href")).toBe("http://n00.example.com:8080/");
-  await userEvent.click(screen.getByRole("button", { name: "Show the other 20" }));
+  screen.getByRole("button", { name: "Show the other 20" }).focus();
+  await userEvent.keyboard("{Enter}");
+  expect(document.activeElement).toBe(screen.getByRole("link", { name: "n12.example.com" }));
   expect(rows()).toHaveLength(32);
 });
 

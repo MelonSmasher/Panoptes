@@ -161,6 +161,18 @@ func (t *Tx) PlanPolls(ctx context.Context, ids []identity.DeviceID, macs []iden
 	return p, nil
 }
 
+// RequireExisting checks a preview before the first poll consumes any
+// reservations. A deletion since the preview must not turn an address
+// subject to admission into a known one through our own insert.
+func (p *Polls) RequireExisting(keys []identity.AddrKey) error {
+	for _, k := range keys {
+		if created, ok := p.rows[k]; !ok || created {
+			return identity.ErrBindingsChanged
+		}
+	}
+	return nil
+}
+
 // Addresses reads each poll afresh. If a MAC changed hands since the
 // preview, restart before trying to lock any newly discovered address.
 func (p *Polls) Addresses(ctx context.Context, keys identity.Keys) ([]identity.Address, error) {

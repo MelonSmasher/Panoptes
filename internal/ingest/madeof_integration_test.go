@@ -342,3 +342,53 @@ func TestIntegrationFirstGoodAnswerDoesNotSetApprovedMAC(t *testing.T) {
 	read(15, 6)
 	wantMAC("SNMP answer must not learn approved_mac", "none")
 }
+
+// A switch comes back from a restart with new interface indexes. Its first report has
+// only some ports. A delayed report still describes the switch before the restart.
+func TestIntegrationOneSwitchAcrossARestart(t *testing.T) {
+	t.Parallel()
+	c := newClocked(t)
+	read := func(m float64, boots, seconds uint32, n int) {
+		t.Helper()
+		c.w.one(t, c.i, c.w.run("east", c.w.at(m), envelopev1.Method_METHOD_SNMP_INTERFACES, gearTarget("access-1"), func(x *envelopev1.SnapshotChunk) {
+			signedBy(x, "access", boots, seconds)
+			ports := portsOfUnit(1)
+			ports.SnmpInterfaces.Interfaces = ports.SnmpInterfaces.Interfaces[:n]
+			for _, port := range ports.SnmpInterfaces.Interfaces {
+				port.IfIndex += boots * 10
+			}
+			x.Rows = ports
+		}))
+	}
+	system := func(m float64, boots, seconds uint32) {
+		t.Helper()
+		c.w.one(t, c.i, c.w.run("east", c.w.at(m), envelopev1.Method_METHOD_SNMP_SYSTEM, gearTarget("access-1"), func(x *envelopev1.SnapshotChunk) {
+			signedBy(x, "access", boots, seconds)
+			x.Rows = &envelopev1.SnapshotChunk_SnmpSystem{SnmpSystem: &envelopev1.SnmpSystemRows{Units: []*envelopev1.PhysicalUnitRow{
+				{Index: boots, Class: envelopev1.PhysicalClass_PHYSICAL_CLASS_CHASSIS, SerialNumber: proto.String("SN1")},
+			}}}
+		}))
+	}
+	system(0, 3, 600)
+	read(1, 3, 660, 3)
+	read(16, 3, 1560, 3) // Without an address table it takes two readings to enter the inventory.
+	const owner = `SELECT d.device_id AS a, h.first_at AS b FROM infrastructure_devices d JOIN infrastructure_hardware h USING (org_id, infrastructure_device_id)
+		WHERE d.infrastructure_device_id = 'access-1' AND d.device_id IS NOT NULL`
+	before := c.w.query(t, owner)
+	if len(before) != 1 {
+		t.Fatalf("expected one switch before the restart, got %v", before)
+	}
+	const hardware = `SELECT array_to_string(serial_numbers, '+') AS a, cardinality(port_macs) AS b, engine_boots AS c, unclear_since IS NULL AS d FROM infrastructure_hardware`
+	c.w.want(t, "before the restart", hardware, "SN1 3 3 true")
+
+	read(31, 4, 60, 1)
+	read(29, 3, 2340, 3)
+	c.w.want(t, "after the old report", hardware, "SN1 1 4 true")
+	c.w.want(t, "same history after the old report", owner, before...)
+	system(32, 4, 120)
+	read(33, 4, 180, 3)
+	c.w.want(t, "same hardware", hardware, "SN1 3 4 true")
+	c.w.want(t, "same device and history", owner, before...)
+	c.w.want(t, "only one switch", `SELECT status AS a FROM devices WHERE kind = 'infrastructure'`, "active")
+	c.w.want(t, "chassis listed once", `SELECT serial_number AS a FROM infrastructure_units WHERE class = 'chassis'`, "SN1")
+}

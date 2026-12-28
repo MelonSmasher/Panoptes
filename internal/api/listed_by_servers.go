@@ -156,7 +156,7 @@ func (r *listedRange) readGivenAs(ctx context.Context, tx pgx.Tx, orgID string) 
 }
 
 // listsAt returns the networks of the servers' lists that an address is in. Most ranges have many of them, and nearly all questions are about
-// the next address, so it remembers those of the last 256.
+// the next address, so it remembers the lists of the current /24. Treat the result as read-only.
 func (r *listedRange) listsAt(ip netip.Addr) (out []*looksfree.List) {
 	if !r.near.IsValid() || !r.near.Contains(ip) {
 		r.near, r.nearLists = netip.PrefixFrom(ip, 24).Masked(), nil
@@ -165,6 +165,14 @@ func (r *listedRange) listsAt(ip netip.Addr) (out []*looksfree.List) {
 				r.nearLists = append(r.nearLists, l)
 			}
 		}
+	}
+	// A block usually has just one list. A narrower list can still
+	// leave out some addresses in the block.
+	if len(r.nearLists) == 1 {
+		if r.nearLists[0].Net.Contains(ip) {
+			return r.nearLists
+		}
+		return nil
 	}
 	for _, l := range r.nearLists {
 		if l.Net.Contains(ip) {

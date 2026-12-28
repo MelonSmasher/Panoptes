@@ -124,6 +124,10 @@ func (c *Client) NVD(ctx context.Context, w *Window, start int) (*Page, error) {
 // turn waits until it's all right to ask the NVD again.
 func (c *Client) turn(ctx context.Context) error {
 	c.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		c.mu.Unlock()
+		return err
+	}
 	at := c.next
 	if now := time.Now(); at.Before(now) {
 		at = now
@@ -140,7 +144,8 @@ func sleep(ctx context.Context, d time.Duration) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-t.C:
-		return nil
+		// Both cases can be ready when a wait expires.
+		return ctx.Err()
 	}
 }
 

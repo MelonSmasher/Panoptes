@@ -223,8 +223,17 @@ function hasPart(filter: SampleFilter, have: string, want: string): boolean {
   return (begins && (wanted.length > 1 || last.length >= least)) || (wanted.length === 1 && last.length >= inside && split[0]!.some((w) => w.includes(last)));
 }
 
+// As in hostindex.named, the name alone selects reports with a version. "jQuery" never selects "jQuery UI".
+const withVersion = /^.+ \d\S*$/;
+function namedVersion(have: string, want: string): boolean {
+  if (new TextEncoder().encode(want).length > 100) return have === want;
+  if (withVersion.test(want)) return isVersion(have, want);
+  return have.startsWith(want + " ") && /^\d[^ ]*$/.test(have.slice(want.length + 1));
+}
+
 function equal(filter: SampleFilter, have: string, want: string): boolean {
   const [a, b] = [have.toLowerCase(), want.toLowerCase()];
+  if (filter.name === "http.component_version") return namedVersion(a, b);
   switch (filter.type) {
     case "words":
     case "text":
@@ -315,6 +324,11 @@ function fitsWord(term: SampleTerm, device: SampleDevice): boolean {
 function holds(term: SampleTerm, device: SampleDevice, on: Part | undefined, now: number): boolean {
   if (term.filter.type === "plain") return fitsWord(term, device);
   const values = valuesOf(term.filter, device, on);
+  // http.component:"jQuery 3" also checks the versions, without mixing them into the name facet.
+  if (term.filter.name === "http.component" && on && "fields" in on) {
+    const versions = term.values.filter((v) => withVersion.test(v));
+    if (on.fields.some((f) => f.filter === "http.component_version" && versions.some((v) => namedVersion(f.value.toLowerCase(), v.toLowerCase())))) return !term.negated;
+  }
   // A query can have the switch's ID as well.
   if (term.filter.name === "switch" && on && "vlanName" in on) values.push(on.at.device.id);
   // "http+ssl" is http, on a service that uses TLS.

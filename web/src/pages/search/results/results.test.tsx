@@ -441,3 +441,16 @@ test("a card says which of a server's sites was searched for", async () => {
   const row = (await screen.findByRole("link", { name: "wiki.example.com" })).closest("tr")!;
   expect(row.querySelectorAll("td")[1]!.textContent).toBe("Also answers to wiki.example.com. As gitlab.example.com. GitLab");
 });
+
+test("a search finds a proxy by any of its names, counting only sites", async () => {
+  const of = (names: number, otherSites?: number) => {
+    const fields = Array.from({ length: names }, (_, i) => ({ filter: "http.host", value: `n${i}.example.com` }));
+    const service = { ...tank.services[0]!.service, source: "active" as const, port: 443, protocol: "http", product: "nginx", version: "", page: undefined, certificate: undefined, askedAs: undefined, otherSites, fields };
+    return { facts: {}, services: [{ ...tank.services[0]!, service }] };
+  };
+  renderSearch("/?q=n11.example.com", only(of(24), of(12, 5), of(12, 12)));
+  await screen.findByRole("link", { name: "device-0" });
+  const links = screen.getAllByRole("link", { name: "n11.example.com" });
+  expect(links.map((a) => a.closest("td")!.textContent)).toEqual(["Also answers to n11.example.com", "Also answers to n11.example.com. 5 sites", "Also answers to n11.example.com. 12 sites"]);
+  for (const a of links) expect(a.getAttribute("href")).toBe(`/?${new URLSearchParams({ q: "n11.example.com http.host:n11.example.com" })}`);
+});

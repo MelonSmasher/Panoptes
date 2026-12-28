@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type Ref } from "react";
 import { Link } from "react-router";
 import { called, counted } from "../../../parts/words";
 import { Untrusted } from "../../../text/Untrusted";
@@ -12,17 +12,22 @@ const some = 12;
 /** What a web server has for each of its names, what's wrong first. */
 export function Sites({ service: { ip = "", port, sites: names = [] } }: { service: Service }) {
   const [all, setAll] = useState(false);
+  const firstNew = useRef<HTMLAnchorElement>(null);
+  // The button goes away when the list opens. Continue at the first newly shown site.
+  useEffect(() => {
+    if (all) firstNew.current?.focus();
+  }, [all]);
   const [sites, none] = [names.filter((s) => !s.noSite), names.filter((s) => s.noSite)];
   if (names.length === 0) return null;
   const sorted = sites.toSorted((a, b) => Number(!wrongWith(a)) - Number(!wrongWith(b)) || a.name.localeCompare(b.name));
   const shown = all || sites.length <= some + 1 ? sorted : sorted.slice(0, some);
   return (
     <div className="sites">
-      <h3>Sites</h3>
+      <h3>{sites.length ? "Sites" : "Names with errors"}</h3>
       {sites.length > 0 && (
         <ul>
-          {shown.map((site) => (
-            <Row key={site.name} site={site} ip={ip} port={port} />
+          {shown.map((site, i) => (
+            <Row key={site.name} site={site} ip={ip} port={port} link={all && i === some ? firstNew : undefined} />
           ))}
         </ul>
       )}
@@ -49,12 +54,12 @@ export function HowManySites({ of: names = [] }: { of?: WebSite[] }) {
   return sites.length > 1 ? <span className="sites__count">{counted(sites.length, "site")}</span> : null;
 }
 
-function Row({ site, ip, port }: { site: WebSite; ip: string; port: number }) {
+function Row({ site, ip, port, link }: { site: WebSite; ip: string; port: number; link?: Ref<HTMLAnchorElement> }) {
   const { name, status, title, leadsTo, alsoAt } = site;
   const wrong = wrongWith(site);
   return (
     <li>
-      <a href={addressOf(site, port)} target="_blank" rel="noreferrer">
+      <a ref={link} href={addressOf(site, port)} target="_blank" rel="noreferrer">
         <Untrusted text={name} />
       </a>
       <div>

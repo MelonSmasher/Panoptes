@@ -227,7 +227,15 @@ func TestNoPictureFromACamera(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			cam := c.cam
-			p, taken, err := first(t, &cam)
+			// The no-keyframe case exchanges 100,000 packets on a pipe.
+			// Advance the deadline when the pipe stalls, not while a busy
+			// test runner is still processing packets.
+			var p *Picture
+			var taken bool
+			var err error
+			synctest.Test(t, func(t *testing.T) {
+				p, taken, err = first(t, &cam)
+			})
 			if p != nil || err == nil || taken != c.taken || c.is != nil && !errors.Is(err, c.is) {
 				t.Fatalf("got %v, taken %v, %v", p, taken, err)
 			}

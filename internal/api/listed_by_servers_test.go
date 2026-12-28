@@ -98,3 +98,26 @@ func TestAddressesWithTheSameInCommon(t *testing.T) {
 		t.Errorf("of %d addresses, %d look free and %d are given out, so this shows little", asked, free, given)
 	}
 }
+
+// One list can cover only part of a /24. Reuse its slice for matches,
+// without treating addresses outside the list as part of it.
+func TestListsAtOneNetwork(t *testing.T) {
+	t.Parallel()
+	p := netip.MustParsePrefix
+	r := listedRange{free: &looksfree.Range{Lists: []looksfree.List{
+		{Net: p("192.0.2.0/25")},
+		{Net: p("192.0.4.0/23")},
+		{Net: p("192.0.5.128/25")},
+	}}}
+	at := func(ip string) []*looksfree.List { return r.listsAt(netip.MustParseAddr(ip)) }
+	if got := at("192.0.2.128"); len(got) != 0 {
+		t.Fatalf("outside the only list: %v", got)
+	}
+	first, last := at("192.0.2.0"), at("192.0.2.127")
+	if len(first) != 1 || len(last) != 1 || first[0] != &r.free.Lists[0] || &first[0] != &last[0] {
+		t.Fatal("addresses of the same list did not reuse it")
+	}
+	if len(at("192.0.3.1")) != 0 || len(at("192.0.4.1")) != 1 || len(at("192.0.5.1")) != 1 || len(at("192.0.5.128")) != 2 {
+		t.Fatal("wrong lists after crossing a block boundary")
+	}
+}

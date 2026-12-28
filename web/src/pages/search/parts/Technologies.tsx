@@ -69,5 +69,8 @@ const Kinds = ({ of }: { of: [kind: string, list: Listed[]][] }) => (
   </dl>
 );
 
-/** Whether a technology is the service's software itself, or what its page belongs to, as with Grafana. */
-export const isIt = ({ product, fields }: Service, { name }: Technology): boolean => [product, ...fields.filter((f) => f.filter === "app").map((f) => f.value)].some((it) => it?.toLowerCase() === name.toLowerCase());
+/** Suppress a repeat of the software or app only if its line already accounts for the technology's version. */
+export function isIt({ product, version, fields }: Service, technology: Technology): boolean {
+  const same = (name?: string, release?: string) => name?.toLowerCase() === technology.name.toLowerCase() && (!technology.version || technology.version === release);
+  return same(product, version) || same(fields.find((f) => f.filter === "app")?.value, fields.find((f) => f.filter === "app.version")?.value);
+}

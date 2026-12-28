@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"reflect"
@@ -79,6 +80,56 @@ func noteProbes(ctx context.Context, tx pgx.Tx, r *run) error {
 	return nil
 }
 
+// A sweep already holds the addresses that answered. Another writer
+// can hold a missing one while waiting for one that answered. Lock the
+// available rows and give up the whole batch if even one is busy.
+func reserveClosures(ctx context.Context, tx pgx.Tx, org string, closed []identity.Closure) error {
+	var spaces []string
+	var ips []netip.Addr
+	for _, c := range closed {
+		spaces = append(spaces, string(c.Addr.Space))
+		ips = append(ips, c.Addr.IP)
+	}
+	// Compare against the visible rows, not the input. LoadAbsence
+	// still handles a binding whose address row doesn't exist yet.
+	const targets = ` FROM wanted k JOIN addresses a
+        ON a.org_id=$1 AND a.address_space_id=k.space AND a.ip=k.ip`
+	var busy busyClosure
+	err := tx.QueryRow(ctx, `WITH wanted(space,ip) AS (SELECT * FROM unnest($2::text[],$3::inet[])),
+        locked AS (SELECT a.address_space_id,a.ip`+targets+`
+            ORDER BY a.address_space_id COLLATE "C",a.ip FOR UPDATE OF a SKIP LOCKED)
+        SELECT a.address_space_id,a.ip`+targets+`
+        EXCEPT SELECT * FROM locked LIMIT 1`, org, spaces, ips).Scan(&busy.space, &busy.ip)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("ingest: reserving addresses for absence: %w", err)
+	}
+	return &busy
+}
+
+type busyClosure struct {
+	space string
+	ip    netip.Addr
+}
+
+func (*busyClosure) Error() string { return "ingest: busy address while checking absence" }
+
+// Wait for one busy row without holding any other address. Rolling
+// back the savepoint releases it before the new attempt reads evidence.
+func (c *busyClosure) wait(ctx context.Context, tx pgx.Tx, org string) error {
+	wait, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := wait.Exec(ctx, `SELECT 1 FROM addresses
+        WHERE org_id=$1 AND address_space_id=$2 AND ip=$3 FOR UPDATE`, org, c.space, c.ip); err != nil {
+		return fmt.Errorf("ingest: waiting to check absence: %w", err)
+	}
+	return wait.Rollback(ctx)
+}
+
 // decideAbsence closes the bindings that are over and marks the devices that are gone, going
 // by runs that just finished, or without any, by what has been quiet for a while.
 func (i *Ingest) decideAbsence(ctx context.Context, tx *inventory.Tx, loader absence.Loader, org string, now time.Time, runs []absence.Run) error {
@@ -93,6 +144,11 @@ func (i *Ingest) decideAbsence(ctx context.Context, tx *inventory.Tx, loader abs
 	}
 	// Only the decision tells us which addresses to lock, including IPv6
 	// addresses left behind at a router. Take those locks before the devices.
+	if len(runs) > 0 && len(gone.Closed) > 0 {
+		if err := reserveClosures(ctx, tx, org, gone.Closed); err != nil {
+			return err
+		}
+	}
 	st, err := i.engine.LoadAbsence(ctx, tx, gone)
 	if err != nil {
 		return err

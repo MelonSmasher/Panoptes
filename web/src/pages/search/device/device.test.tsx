@@ -22,6 +22,35 @@ test("the first tab has every address with its history, and who reported it", as
   expect(within(screen.getByRole("table", { name: "Names" })).getByText("tank.local")).toBeTruthy();
 });
 
+test("the port description and each address have their own keyboard stops, with history next to its address", async () => {
+  const user = userEvent.setup();
+  renderSearch(tank);
+  const description = await screen.findByRole("link", { name: "storage rack" });
+  expect(description.closest(".overview__description")?.textContent).toBe("storage rack");
+  expect(description.getAttribute("href")).toBe(`/?${new URLSearchParams({ q: 'port.description:"storage rack"' })}`);
+  const plug = within(description.closest("section")!);
+  plug.getByRole("link", { name: "sw-office" }).focus();
+  await user.tab();
+  expect(document.activeElement).toBe(description);
+  await user.tab();
+  expect(document.activeElement).toBe(plug.getByRole("link", { name: "10" }));
+  await user.tab({ shift: true });
+  expect(document.activeElement).toBe(description);
+
+  const addresses = screen.getByText("Addresses", { selector: "dt" }).nextElementSibling!;
+  const links = [...addresses.querySelectorAll<HTMLElement>(".facts__address")].flatMap((row) => within(row).getAllByRole("link"));
+  expect(links.map((a) => a.getAttribute("href"))).toEqual(["192.0.2.10", "2001:db8:10::a"].flatMap((ip) => [
+    `/?${new URLSearchParams({ q: `ip:${ip}` })}`, `/address/${encodeURIComponent(ip)}`,
+  ]));
+  links[0]!.focus();
+  for (const link of links.slice(1)) {
+    await user.tab();
+    expect(document.activeElement).toBe(link);
+  }
+  await user.tab({ shift: true });
+  expect(document.activeElement).toBe(links[2]);
+});
+
 test("there are tabs only for what there is data for", async () => {
   renderSearch(tank);
   const tabs = await screen.findByRole("navigation", { name: "About this device" });
@@ -448,6 +477,32 @@ test("a technology that the software's own name says isn't there again", async (
   expect(section.textContent).toBe("Web technologiesJavaScript librariesjQuery");
   cleanup();
   renderSearch(tank, made({ product: "Grafana", technologies: [{ name: "Grafana", kind: "Dashboards" }] }));
+  await screen.findByRole("region", { name: "What answers" });
+  expect(screen.queryByRole("region", { name: "Web technologies" })).toBeNull();
+});
+
+test("a matching product or app hides only the version it already shows", async () => {
+  const device = await createSampleApi().device("dev_02");
+  const web = device.services.find((s) => s.technologies)!;
+  const made = (version?: string, app = "2.0") => ({ device: async () => ({ ...device, services: [{
+    ...web, product: "Example", version,
+    fields: [{ filter: "app", value: "Test App" }, { filter: "app.version", value: app }],
+    technologies: [{ name: "example", version: "1.2" }, { name: "Test App", version: "2.0" }],
+  }] }) });
+  renderSearch(tank, made());
+  const section = await screen.findByRole("region", { name: "Web technologies" });
+  expect(within(section).getAllByRole("link").map((a) => a.textContent)).toEqual(["example", "1.2"]);
+  cleanup();
+  renderSearch(`${tank}/services`, made("1.1"));
+  const service = await openService("Port 443, http");
+  expect(within(service).getByRole("link", { name: "1.2" }).getAttribute("href")).toBe(`/?${new URLSearchParams({ q: 'http.component_version:"example 1.2"' })}`);
+  expect(within(service).getAllByRole("link", { name: "Test App" })).toHaveLength(1);
+  cleanup();
+  renderSearch(tank, made("1.2", "1.0"));
+  const app = await screen.findByRole("region", { name: "Web technologies" });
+  expect(within(app).getAllByRole("link").map((a) => a.textContent)).toEqual(["Test App", "2.0"]);
+  cleanup();
+  renderSearch(tank, made("1.2"));
   await screen.findByRole("region", { name: "What answers" });
   expect(screen.queryByRole("region", { name: "Web technologies" })).toBeNull();
 });

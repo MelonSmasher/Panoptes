@@ -322,3 +322,33 @@ func TestIntegrationASecondRecordOfTheSwitch(t *testing.T) {
 		x.want(t, "whose it is then", whose, "mac")
 	})
 }
+
+// A core's interface names include two addresses known at a different site. Keep
+// those records separate, even when all three addresses have the same engine and key.
+func TestIntegrationNamedAddressesAtAnotherSite(t *testing.T) {
+	t.Parallel()
+	ips := []string{behindAt, "198.51.100.10", "198.51.100.11"}
+	x := newCore(t, 0, ips...)
+	x.comes(t, 1, x.answers(x.at(1), ips...))
+	x.reads(t, 5)
+	x.exec(t, `INSERT INTO sites (org_id, site_id, name, address_space_id) VALUES ('acme', 'branch', 'Branch', 'lan')`)
+	x.exec(t, `UPDATE public.devices d SET site_id = 'branch' FROM public.bindings b
+		WHERE d.org_id = b.org_id AND d.device_id = b.device_id AND b.ip IN ('198.51.100.10', '198.51.100.11') AND b.closed_at IS NULL`)
+	const branch = `SELECT host(ip) AS a, d.device_id AS b, b.opened_at AS c FROM bindings b JOIN devices d USING (org_id, device_id)
+		WHERE d.kind = 'provisional' AND d.status = 'active' AND d.site_id = 'branch' AND b.closed_at IS NULL ORDER BY b.ip`
+	before := x.query(t, branch)
+	if len(before) != 2 {
+		t.Fatalf("expected two provisional records, got %v", before)
+	}
+	x.reads(t, 35)
+	x.want(t, "the local address", whoIsBehind, "infrastructure active")
+	x.want(t, "elsewhere after two readings", branch, before...)
+	for _, ip := range append(ips, "192.0.2.1") {
+		x.finds(t, ip, answering{engine: engineWith(coreMAC), key: coreKey, boots: 4, started: 39, at: 42})
+	}
+	x.reads(t, 65)
+	x.reads(t, 95)
+	x.want(t, "elsewhere after the engine replies", branch, before...)
+	x.want(t, "the local address stays with the switch", whoIsBehind, "infrastructure active")
+	x.want(t, "only one merge", decisions, "1")
+}

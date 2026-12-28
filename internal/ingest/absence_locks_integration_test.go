@@ -67,3 +67,71 @@ func TestIntegrationAbsenceRechecksBeforeClosing(t *testing.T) {
 	w.has(t, "after the late observation", "192.0.2.10", macA+" open ")
 	w.want(t, "no false absence", `SELECT status FROM devices JOIN device_macs USING (org_id, device_id) WHERE mac = '`+macA+`'`, "active")
 }
+
+// The sweep first locks the address that answered. If the absence
+// decision needs another writer's address, the retry must wait before
+// reclaiming the first one. Otherwise the two writers can deadlock.
+func TestIntegrationBusyAddressAfterSweep(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	i := w.ingest(t, Config{})
+	const here = macR + " 192.0.2.140"
+	w.deliver(t, i, w.sweep(w.at(0), here, macA+" 192.0.2.80", macB+" 192.0.2.90"))
+	w.deliver(t, i, w.sweep(w.at(30), here))
+	w.has(t, "one miss", "192.0.2.80", macA+" open ")
+	env := w.sweep(w.at(90), here)
+	m, err := open(subjectOf(env), env.GetCreatedAt().AsTime(), encode(t, env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	hold, err := w.seen.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(t.Context()) }()
+	const lock = `SELECT 1 FROM addresses WHERE org_id='acme' AND address_space_id='lan' AND ip=$1::text::inet FOR UPDATE NOWAIT`
+	if tag, err := hold.Exec(ctx, lock, "192.0.2.90"); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("locking the missing address: %v", err)
+	}
+	del := &delivery{message: m}
+	done := make(chan error, 1)
+	go func() { done <- i.apply(ctx, "acme", []*delivery{del}) }()
+	for {
+		select {
+		case err := <-done:
+			t.Fatalf("sweep ended before the address wait: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(5 * time.Millisecond):
+		}
+		var blocked bool
+		if err := w.seen.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname=current_database() AND $1=ANY(pg_blocking_pids(pid)))`, hold.Conn().PgConn().PID()).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+	}
+	// The second miss closes both .80 and .90. Waiting for .90 must
+	// not retain either .80 or the address that answered.
+	tag, lockErr := hold.Exec(ctx, `SELECT 1 FROM addresses WHERE org_id='acme' AND address_space_id='lan'
+        AND ip IN ('192.0.2.80','192.0.2.140') FOR UPDATE NOWAIT`)
+	if err := hold.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if del.refused != nil {
+		t.Fatal(del.refused)
+	}
+	if lockErr != nil || tag.RowsAffected() != 2 {
+		t.Errorf("retained an address during the wait: %v", lockErr)
+	}
+	w.has(t, "two misses", "192.0.2.80", macA+" absent 91")
+	w.has(t, "two misses", "192.0.2.90", macB+" absent 91")
+	w.has(t, "answered throughout", "192.0.2.140", macR+" open ")
+	w.want(t, "one record per sweep", "SELECT count(*) FROM collection_runs", "3")
+}

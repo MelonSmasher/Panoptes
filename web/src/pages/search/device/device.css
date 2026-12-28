@@ -385,6 +385,12 @@
   text-decoration: var(--pointed);
 }
 
+.overview__description .pivot {
+  display: inline-block;
+  min-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
 .facts {
   display: grid;
   grid-template-columns: 6.25rem minmax(0, 1fr);
@@ -431,6 +437,10 @@ section + .facts {
 .facts__aside {
   color: var(--quiet);
   font-weight: 400;
+}
+
+.facts__address + .facts__address {
+  margin-top: var(--space-1);
 }
 
 /* It leads to who had the address before. */
@@ -698,6 +708,11 @@ p + .answer__said {
   margin-top: var(--space-4);
 }
 
+/* Keep the keyboard outline below the sticky search bar when tabbing back through a device. */
+:is(.services, .overview__about) :focus-visible {
+  scroll-margin-top: calc(var(--header) + var(--space-2));
+}
+
 .services .factlist .pivot {
   font-weight: 400;
 }
@@ -749,6 +764,7 @@ p + .answer__said {
 }
 
 .sites li > a {
+  min-height: 1.5rem;
   overflow-wrap: anywhere;
   font-weight: var(--strong);
 }
@@ -840,6 +856,11 @@ p + .answer__said {
 }
 
 @media (max-width: 62.5rem) {
+  /* The search has its own row below the header. */
+  :is(.services, .overview__about) :focus-visible {
+    scroll-margin-top: calc(2 * var(--header));
+  }
+
   .service {
     grid-template-columns: minmax(0, 1fr);
   }

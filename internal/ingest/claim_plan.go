@@ -164,8 +164,14 @@ func (s *switches) previewClaims(ctx context.Context) (*claimPlan, error) {
 	return plan, err
 }
 
-// savedLookups covers saved lookups or an isolated group of initial
-// router cache readings. Other evidence can introduce or remove keys.
+func (s *switches) repeatedCache() bool {
+	return slices.ContainsFunc(s.evidence.batch.CachePolls, func(p identity.CachePoll) bool {
+		return !p.Baseline && len(p.Entries) > 0
+	})
+}
+
+// savedLookups covers saved lookups or an isolated group of router
+// cache readings. Other evidence can introduce or remove keys.
 func (s *switches) savedLookups(ctx context.Context) ([]identity.AddrKey, bool, error) {
 	e := s.evidence
 	b := e.batch
@@ -182,18 +188,29 @@ func (s *switches) savedLookups(ctx context.Context) ([]identity.AddrKey, bool, 
 		if len(b.Lookups) != 0 {
 			return nil, false, nil
 		}
-		for _, poll := range b.CachePolls {
-			// Later entries may still be dropped by admitNew. A blank
-			// reservation could even make a new address look known.
-			if !poll.Baseline && len(poll.Entries) > 0 {
-				return nil, false, nil
-			}
-		}
 		// Compute the same opportunities as work, on a copy. The
 		// authoritative loader checks all keys again after settlement.
 		s.giveChances(&b)
 		keys, err := s.PlanCacheAddresses(ctx, s.engine.Keys(b))
-		return keys, true, err
+		if err != nil {
+			return nil, false, err
+		}
+		if s.repeatedCache() {
+			// admitNew can still remove entries. Only existing
+			// rows may be reserved. A blank reservation could make a
+			// new address look known and bypass its admission limit.
+			missing := make(map[identity.AddrKey]candidate, len(keys))
+			for _, k := range keys {
+				missing[k] = candidate{}
+			}
+			if err := e.dropKnownAddresses(ctx, s.Tx, missing); err != nil {
+				return nil, false, err
+			}
+			if len(missing) > 0 {
+				return nil, false, nil
+			}
+		}
+		return keys, true, nil
 	}
 	if len(b.Lookups) == 0 {
 		return nil, false, nil

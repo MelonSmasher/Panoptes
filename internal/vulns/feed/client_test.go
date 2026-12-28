@@ -141,6 +141,20 @@ func TestClientRefuses(t *testing.T) {
 	}
 }
 
+func TestCanceledTurnKeepsItsPlaceFree(t *testing.T) {
+	t.Parallel()
+	c := NewClient("")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	// With no earlier request, the timer can fire immediately.
+	if err := c.turn(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled before the first turn: %v", err)
+	}
+	if !c.next.IsZero() {
+		t.Error("a canceled request reserved time ahead of the next request")
+	}
+}
+
 func TestClientTakesItsTime(t *testing.T) {
 	t.Parallel()
 	c := NewClient("")

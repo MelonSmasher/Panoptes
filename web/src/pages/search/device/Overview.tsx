@@ -233,7 +233,7 @@ function Plugged({ locations, own }: { locations: Location[]; own?: OwnWifi }) {
       {data && !onAccessPoint && <Face front={frontOf(data.ports, at.port)} chosen={at.port} size="large" />}
       <p className="overview__at">{point ? <Point of={point} /> : socket}</p>
       {written && (
-        <p>
+        <p className="overview__description">
           <Pivot filter="port.description" value={written} />
         </p>
       )}
@@ -391,7 +391,7 @@ function Facts({ device, title }: { device: Device; title: string }) {
         <dd>
           <Few what="addresses">
             {last.map((b) => (
-              <div key={`${b.space.id} ${b.ip}`}>
+              <div className="facts__address" key={`${b.space.id} ${b.ip}`}>
                 <Pivot filter="ip" value={b.ip} />
                 <Link className="facts__since" to={`/address/${encodeURIComponent(b.ip)}`}>
                   {b.to ? `until ${shortTime(b.to)}` : `since ${shortTime(b.from)}`}
@@ -401,7 +401,7 @@ function Facts({ device, title }: { device: Device; title: string }) {
             ))}
           </Few>
           {borrowed.map(({ ip, space, other }) => (
-            <div key={`${space.id} ${ip} ${other.id}`}>
+            <div className="facts__address" key={`${space.id} ${ip} ${other.id}`}>
               <Pivot filter="ip" value={ip} />
               <span className="facts__plain">
                 , which{" "}
@@ -421,7 +421,7 @@ function Facts({ device, title }: { device: Device; title: string }) {
         <dd>
           <Few what="MAC addresses">
             {device.macs.map((m) => (
-              <div key={m.mac}>
+              <div className="facts__address" key={m.mac}>
                 <Pivot filter="mac" value={m.mac} />
                 {m.randomized && <span className="facts__plain"> randomized by the device</span>}
               </div>

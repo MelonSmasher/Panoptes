@@ -188,7 +188,7 @@
 .result__addresses {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 0.75rem;
+  gap: var(--space-1) var(--space-3);
 }
 
 .result__addresses li:first-child .mono {
@@ -230,7 +230,7 @@ p.result__also.quiet .pivot {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 var(--space-3);
+  gap: var(--space-1) var(--space-3);
 }
 
 .result__tags {
@@ -238,11 +238,6 @@ p.result__also.quiet .pivot {
 }
 
 /* Just words here. The device's own page has them as plates. */
-.result .rule-tags,
-.result .rule-tags ul {
-  gap: 0 var(--space-2);
-}
-
 .result .tag {
   padding: 0;
   box-shadow: none;
