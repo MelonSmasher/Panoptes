@@ -63,6 +63,7 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 	var claimed []identity.AddrKey
 	var tips []tip
 	polls := due != nil || slices.ContainsFunc(list, func(d *delivery) bool { return d.snapshot.GetHeader().GetTarget().GetDevice() != nil })
+	var waitFor []string
 	tries := 0
 	attempt := func(ctx context.Context, tx *inventory.Tx) error {
 		defer func() { claimed = tx.Claimed() }()
@@ -77,6 +78,12 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 			if err := lockSwitches(ctx, tx, org); err != nil {
 				return err
 			}
+		}
+		if len(waitFor) > 0 {
+			if err := waitForContacts(ctx, tx, org, waitFor); err != nil {
+				return err
+			}
+			waitFor = nil
 		}
 		if err := lockLooks(ctx, tx, org, list); err != nil {
 			return err
@@ -99,7 +106,16 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 		}
 		for _, d := range list {
 			d.refused = nil
-			if err := t.take(ctx, d.message); reasonOf(err) != "" {
+			m := d.message
+			// Filtering a recently deleted device removes its rows in
+			// place. Keep these inputs intact for a contact replay so the
+			// committed attempt counts the ignored rows exactly once.
+			if !polls && t.evidence.deletions && m.snapshot != nil {
+				local := *m
+				local.snapshot = proto.CloneOf(m.snapshot)
+				m = &local
+			}
+			if err := t.take(ctx, m); reasonOf(err) != "" {
 				d.refused = err
 			} else if err != nil {
 				return err
@@ -172,7 +188,12 @@ func (i *Ingest) applyBatch(ctx context.Context, org string, list []*delivery, d
 		if err := i.pay(ctx, tx, t.evidence, received); err != nil {
 			return err
 		}
-		if err := t.writeContacts(ctx, org); err != nil {
+		if err := t.writeContacts(ctx, org, !polls); err != nil {
+			if errors.Is(err, errBusyParent) {
+				// Give up the addresses before waiting on their parents.
+				waitFor = slices.Sorted(maps.Keys(t.contacts))
+				return inventory.ErrConflict
+			}
 			return err
 		}
 		return t.evidence.deletedSince(ctx, tx)

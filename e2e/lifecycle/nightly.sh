@@ -37,9 +37,10 @@ open database >"$E2E_OUT/database.dump"
 runs=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(compose ps --quiet panoptes)")
 grep -qxF "version=$runs" "$E2E_OUT/about.txt" || { echo "it says that it's from $(grep ^version= "$E2E_OUT/about.txt"), and $runs is running" >&2 && exit 1; }
 grep -qx .env "$E2E_OUT/settings.txt" && grep -qx secrets/secrets_key "$E2E_OUT/settings.txt" || { echo "the settings are missing" >&2 && exit 1; }
-# The same directories as in a backup that's made by hand.
-"$deploy/backup.sh" --dir "$E2E_STACK" --to "$E2E_OUT/by-hand" >/dev/null 2>&1
-file=$(find "$E2E_OUT/by-hand" -name '*.backup') && open bus | tar -tf - >"$E2E_OUT/bus-by-hand.txt"
+# The same directories as in a backup that's made by hand. A retry shares
+# E2E_OUT with the interrupted run. Use the path each backup command returns.
+file=$("$deploy/backup.sh" --dir "$E2E_STACK" --to "$E2E_OUT/by-hand" 2>/dev/null)
+open bus | tar -tf - >"$E2E_OUT/bus-by-hand.txt"
 clean() { sed 's|^\./||' "$1" | grep -v '^$' | sort; }
 diff <(clean "$E2E_OUT/bus.txt") <(clean "$E2E_OUT/bus-by-hand.txt") || { echo "it has other keys of the bus than one by hand" >&2 && exit 1; }
 [[ $(head -c 5 "$E2E_OUT/database.dump") == PGDMP ]] || { echo "the database isn't a dump" >&2 && exit 1; }
@@ -62,8 +63,8 @@ mv -- "$last" "$to/panoptes-$(date -u -d '2 days ago' +%Y%m%dT%H%M%SZ).backup"
 after "$(newest)"
 healthy nightly
 file=$(newest) && open limits | tar -tf - | sed 's|^\./||' >"$E2E_OUT/limits.txt"
-"$deploy/backup.sh" --dir "$E2E_STACK" --to "$E2E_OUT/limits-by-hand" >/dev/null 2>&1
-file=$(find "$E2E_OUT/limits-by-hand" -name '*.backup') && open limits | tar -tf - | sed 's|^\./||' >"$E2E_OUT/limits-by-hand.txt"
+file=$("$deploy/backup.sh" --dir "$E2E_STACK" --to "$E2E_OUT/limits-by-hand" 2>/dev/null)
+open limits | tar -tf - | sed 's|^\./||' >"$E2E_OUT/limits-by-hand.txt"
 for one in limits limits-by-hand; do
 	diff <(grep '\.limits$' "$E2E_OUT/deletions.txt") "$E2E_OUT/$one.txt" && [[ -s $E2E_OUT/$one.txt ]] || { echo "what's excluded isn't in the backup, or there's more ($one)" >&2 && exit 1; }
 done

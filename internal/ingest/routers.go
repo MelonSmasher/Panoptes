@@ -179,8 +179,7 @@ func (n *network) siteOf(space string, ip netip.Addr, or string) string {
 // giveChances says for which ranges every router that serves them has been read by now. An
 // answer to an IP sweep makes the router look up the host's MAC, so whoever answered before all
 // of these readings, and is in none of them, has no MAC that anyone could find out.
-func (s *switches) giveChances() {
-	b := &s.evidence.batch
+func (s *switches) giveChances(b *identity.Batch) {
 	if len(b.CachePolls) == 0 {
 		return
 	}

@@ -241,7 +241,7 @@ func (s *switches) work(ctx context.Context, runs []*run) error {
 			same = before == after
 		}
 		if same {
-			s.giveChances()
+			s.giveChances(&s.evidence.batch)
 			return nil
 		}
 	}
@@ -251,7 +251,7 @@ func (s *switches) work(ctx context.Context, runs []*run) error {
 		}
 	}
 	s.listen()
-	s.giveChances()
+	s.giveChances(&s.evidence.batch)
 	return nil
 }
 
@@ -1464,7 +1464,9 @@ func (s *switches) settle(ctx context.Context) error {
 		if err := claims.write(ctx, s); err != nil {
 			return err
 		}
-		if claims.checkLookups {
+		if claims.checkLookups && len(s.evidence.batch.CachePolls) > 0 {
+			plan.ExpectCache(claims.assign.keys)
+		} else if claims.checkLookups {
 			plan.ExpectLookups(claims.assign.keys)
 		} else if err := plan.Check(claims.assign.keys...); err != nil {
 			return err
@@ -1509,7 +1511,7 @@ func (s *switches) enroll(ctx context.Context, p *polled, loader identity.Loader
 	}
 	// A concurrent merge or split can change another device as well.
 	// Replan before letGo could touch an unreserved address.
-	if claims != nil && (string(device) != p.Device || (len(ch.Devices) > 1) != (claims.earlyOwner == p.Device)) {
+	if claims != nil && (string(device) != p.Device || (len(ch.Devices) > 1) != (claims.early[p.Device] != nil)) {
 		return identity.ErrBindingsChanged
 	}
 	if err := s.Write(ctx, ch); err != nil {
@@ -1531,7 +1533,7 @@ func (s *switches) enroll(ctx context.Context, p *polled, loader identity.Loader
 	if p.Device != "" && len(ch.Devices) > 1 { // or the other way round
 		s.renamed = true
 		if claims != nil {
-			if err := claims.early.apply(ctx, s, earlyTargets, false, p.Device); err != nil {
+			if err := claims.early[p.Device].apply(ctx, s, earlyTargets, false, p.Device); err != nil {
 				return err
 			}
 		} else if err := letGo(ctx, s.Tx, s.org, p.Device); err != nil {

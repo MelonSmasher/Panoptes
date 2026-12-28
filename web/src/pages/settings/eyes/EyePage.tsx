@@ -327,7 +327,9 @@ function Collectors({ collectors, past }: { collectors: Collector[]; past: boole
             {c.running ? "Running now" : c.lastFinished && <Ago date={c.lastFinished} />}
           </td>
           <td>
-            <span className={c.state === "error" || c.state === "warning" ? "entry__alarm" : undefined}>{states[c.state]}</span>
+            <span className={c.state === "error" || c.state === "warning" ? "entry__alarm" : undefined}>
+              {c.state === "ok" && c.intervalMinutes > 0 && !c.lastFinished && !c.message ? "No result yet" : states[c.state]}
+            </span>
             {c.message && ": "}
             <Report text={c.message} name={target(c)}>
               {c.state !== "ok" && c.since && (

@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/netip"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/proto"
 
 	envelopev1 "github.com/melonsmasher/panoptes/gen/go/panoptes/envelope/v1"
@@ -311,8 +313,26 @@ func (t *taking) lookForGear(ctx context.Context, r *run) error {
 	return nil
 }
 
+var errBusyParent = errors.New("ingest: device busy during first enrollment")
+
+// waitForContacts waits only for the parents the previous attempt
+// needed. Rolling the savepoint back drops all their row locks before
+// the retry reads addresses. The fresh contact list is authoritative.
+func waitForContacts(ctx context.Context, tx pgx.Tx, org string, ids []string) error {
+	wait, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := wait.Exec(ctx, `SELECT 1 FROM infrastructure_devices
+        WHERE org_id=$1 AND infrastructure_device_id=ANY($2) AND out_of_service_at IS NULL
+        ORDER BY infrastructure_device_id COLLATE "C" FOR NO KEY UPDATE`, org, ids); err != nil {
+		return fmt.Errorf("ingest: waiting for contact updates: %w", err)
+	}
+	return wait.Rollback(ctx)
+}
+
 // writeContacts writes that down, and counts the days on which a device was silent.
-func (t *taking) writeContacts(ctx context.Context, org string) error {
+func (t *taking) writeContacts(ctx context.Context, org string, withoutGate bool) error {
 	if len(t.contacts) == 0 {
 		return nil
 	}
@@ -323,9 +343,19 @@ func (t *taking) writeContacts(ctx context.Context, org string) error {
 	for _, d := range t.net.devices {
 		known[d.ID] = d
 	}
+	// A first enrollment updates the parent before assigning its
+	// address. An overlapping range batch already has the address.
+	// If it cannot take the parent straight away, give way.
+	lock := ""
+	if withoutGate && slices.ContainsFunc(ids, func(id string) bool {
+		d, ok := known[id]
+		return ok && d.Device == ""
+	}) {
+		lock = " NOWAIT"
+	}
 	rows, _ := t.Query(ctx, `SELECT infrastructure_device_id, coalesce(poller_eye_id,''), address_space_id, address
 		FROM infrastructure_devices WHERE org_id = $1 AND infrastructure_device_id = ANY ($2) AND out_of_service_at IS NULL
-		ORDER BY infrastructure_device_id COLLATE "C" FOR NO KEY UPDATE`, org, ids)
+		ORDER BY infrastructure_device_id COLLATE "C" FOR NO KEY UPDATE`+lock, org, ids)
 	var current deviceRow
 	ids = ids[:0]
 	if _, err := pgx.ForEachRow(rows, []any{&current.ID, &current.Eye, &current.Space, &current.Address}, func() error {
@@ -335,6 +365,10 @@ func (t *taking) writeContacts(ctx context.Context, org string) error {
 		}
 		return nil
 	}); err != nil {
+		var pe *pgconn.PgError
+		if lock != "" && errors.As(err, &pe) && pe.Code == "55P03" {
+			return errBusyParent
+		}
 		return fmt.Errorf("ingest: checking which eye reads a device: %w", err)
 	}
 	if len(ids) == 0 {

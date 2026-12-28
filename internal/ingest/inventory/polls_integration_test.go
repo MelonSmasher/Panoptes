@@ -5,7 +5,9 @@ package inventory
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/melonsmasher/panoptes/internal/db/dbtest"
 	"github.com/melonsmasher/panoptes/internal/identity"
@@ -114,5 +116,46 @@ func TestIntegrationPollMissingAddresses(t *testing.T) {
 	var n int
 	if err := app.QueryRow(t.Context(), `SELECT count(*) FROM addresses WHERE org_id='acme'`).Scan(&n); err != nil || n != len(ids) {
 		t.Fatalf("got %d addresses, want %d: %v", n, len(ids), err)
+	}
+}
+
+// Even an empty cache table can settle a claim before its hold ends.
+// A newly visible claim must restart the transaction before it is read.
+func TestIntegrationCacheClaimAfterPreview(t *testing.T) {
+	t.Parallel()
+	app := dbtest.New(t).App
+	w := newTwin(t, app)
+	keys := identity.Keys{
+		Org: org, DueBy: start,
+		Tables:  []identity.TableSince{{Table: identity.Table{Router: "r1"}, Since: start}},
+		Chances: []identity.Chance{{Space: "lan", Prefix: netip.MustParsePrefix("192.0.2.0/24"), Since: start}},
+	}
+	tries := 0
+	err := w.store.Update(t.Context(), org, func(ctx context.Context, tx *Tx) error {
+		tries++
+		addrs, err := tx.PlanCacheAddresses(ctx, keys)
+		if err != nil {
+			return err
+		}
+		plan, err := tx.PlanPolls(ctx, nil, nil, addrs...)
+		if err != nil {
+			return err
+		}
+		plan.ExpectCache(nil)
+		if tries == 1 {
+			must(t, app, `INSERT INTO addresses (org_id,address_space_id,ip,claim_since,claim_last,claim_hold_until)
+                VALUES ('acme','lan','192.0.2.40',$1,$1,$2)`, start, start.Add(time.Hour))
+		}
+		rows, planned, err := tx.PlannedLookups(ctx, keys)
+		if err != nil {
+			return err
+		}
+		if !planned || len(rows) != 1 || rows[0].Key.IP != netip.MustParseAddr("192.0.2.40") {
+			t.Errorf("cache claim missing from planned read: planned=%t rows=%v", planned, rows)
+		}
+		return nil
+	})
+	if err != nil || tries != 2 {
+		t.Fatalf("got %d attempts, want one retry: %v", tries, err)
 	}
 }

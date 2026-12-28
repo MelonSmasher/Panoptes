@@ -137,7 +137,7 @@ func (t *Tx) Addresses(ctx context.Context, keys identity.Keys) ([]identity.Addr
 	lock := "FOR UPDATE OF a"
 	planned := t.lookups
 	if planned != nil {
-		if !planned.reading || keys.Timer || len(keys.Tables)+len(keys.Sweeps)+len(keys.Chances) != 0 {
+		if !planned.reading || keys.Timer || len(keys.Sweeps) != 0 || !planned.cache && len(keys.Tables)+len(keys.Chances) != 0 {
 			return nil, identity.ErrBindingsChanged
 		}
 		// Every explicit key must have been reserved in the sorted

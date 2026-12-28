@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -10,15 +11,26 @@ import (
 	"github.com/melonsmasher/panoptes/internal/identity"
 )
 
+// SplitNames carries the effects of earlier polls on a shared device.
+// Use it only for distinct, already enrolled devices without interface
+// MACs. ApplyPoll can update a sibling's reverse name, but never its
+// ownership. No projected data goes into a write.
+type SplitNames struct {
+	after map[identity.DeviceID][]identity.Name
+	Alias bool
+}
+
 // splitPreview is a read-only LoadPoll for one already enrolled
 // device with no new interface MACs. Its possible second change is
 // determined by the stored devices and their current bindings.
 type splitPreview struct {
 	*Tx
-	owner identity.DeviceID
+	owner  identity.DeviceID
+	loaded []identity.DeviceID
+	prior  *SplitNames
 }
 
-func (p splitPreview) Devices(ctx context.Context, org identity.OrgID, macs []identity.MAC, ids []identity.DeviceID) ([]identity.Device, error) {
+func (p *splitPreview) Devices(ctx context.Context, org identity.OrgID, macs []identity.MAC, ids []identity.DeviceID) ([]identity.Device, error) {
 	if len(macs) > 0 {
 		others, err := p.PlanPollOwners(ctx, org, macs)
 		if err != nil {
@@ -32,7 +44,20 @@ func (p splitPreview) Devices(ctx context.Context, org identity.OrgID, macs []id
 		}
 		ids = append(ids, others...)
 	}
-	return p.existingDevices(ctx, org, texts(ids))
+	p.loaded = append(p.loaded, ids...)
+	rows, err := p.existingDevices(ctx, org, texts(ids))
+	if err != nil {
+		return nil, err
+	}
+	for i, d := range rows {
+		if d.MergedInto != "" {
+			p.prior.Alias = true
+		}
+		if names, ok := p.prior.after[d.ID]; ok {
+			rows[i].Names = names
+		}
+	}
+	return rows, nil
 }
 
 func (splitPreview) Addresses(context.Context, identity.Keys) ([]identity.Address, error) {
@@ -43,23 +68,32 @@ func (splitPreview) Addresses(context.Context, identity.Keys) ([]identity.Addres
 }
 
 // ChangesSibling predicts whether this saved poll will also update a
-// second device. Nothing from the preview may be used for actual writes.
-func (t *Tx) ChangesSibling(ctx context.Context, e *identity.Engine, p identity.Poll, now time.Time) (bool, error) {
+// second device. It reports everyone read, including aliases, so a
+// caller can detect when another poll may change the result. Nothing
+// from the preview may be used for actual writes.
+func (t *Tx) ChangesSibling(ctx context.Context, e *identity.Engine, p identity.Poll, now time.Time, prior *SplitNames) (bool, []identity.DeviceID, error) {
 	if p.Device == "" || len(p.MACs) > 0 {
-		return false, identity.ErrBindingsChanged
+		return false, nil, identity.ErrBindingsChanged
 	}
-	st, err := e.LoadPoll(ctx, splitPreview{Tx: t, owner: p.Device}, p)
+	preview := &splitPreview{Tx: t, owner: p.Device, prior: prior}
+	st, err := e.LoadPoll(ctx, preview, p)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	owner, ch, err := e.ApplyPoll(st, p, now)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	if owner != p.Device {
-		return false, identity.ErrBindingsChanged
+		return false, nil, identity.ErrBindingsChanged
 	}
-	return len(ch.Devices) > 1, nil
+	if prior.after == nil {
+		prior.after = make(map[identity.DeviceID][]identity.Name)
+	}
+	for _, change := range ch.Devices {
+		prior.after[change.Device.ID] = change.Device.Names
+	}
+	return len(ch.Devices) > 1, preview.loaded, nil
 }
 
 // Polls loads a sequence of polls whose binding addresses can be
@@ -71,6 +105,7 @@ type Polls struct {
 	rows     map[identity.AddrKey]bool
 	assigned []identity.AddrKey
 	reading  bool
+	cache    bool
 }
 
 // PlanPolls reserves the binding addresses of the given devices
@@ -136,6 +171,40 @@ func (p *Polls) Addresses(ctx context.Context, keys identity.Keys) ([]identity.A
 		p.rows[k] = false
 	}
 	return p.Tx.Addresses(ctx, keys)
+}
+
+// PlanCacheAddresses adds the historical listings loaded by loadTables
+// and the implicit addresses selected by Addresses. Read only keys here,
+// leaving the actual row selection and all comparisons to correlation.
+func (t *Tx) PlanCacheAddresses(ctx context.Context, keys identity.Keys) ([]identity.AddrKey, error) {
+	tables := cachesOf(keys.Tables)
+	var spaces []string
+	var nets []netip.Prefix
+	var since []time.Time
+	for _, c := range keys.Chances {
+		spaces = append(spaces, string(c.Space))
+		nets = append(nets, c.Prefix)
+		since = append(since, c.Since)
+	}
+	rows, _ := t.Query(ctx, `SELECT address_space_id, ip FROM addresses
+      WHERE org_id = $1 AND claim_since IS NOT NULL AND claim_hold_until <= $2
+      UNION ALL SELECT l.address_space_id, l.ip FROM unnest($3::text[], $4::text[], $5::timestamptz[]) AS k (router, context, since)
+        JOIN router_listings l ON l.org_id = $1 AND l.infrastructure_device_id = k.router AND l.context = k.context AND (l.end_at IS NULL OR l.end_at > k.since)
+      UNION ALL SELECT a.address_space_id, a.ip FROM unnest($6::text[], $7::cidr[], $8::timestamptz[]) AS c (space, net, since)
+        JOIN addresses a ON a.org_id = $1 AND a.address_space_id = c.space AND a.ip <<= c.net AND a.claim_since <= c.since`,
+		t.org, keys.DueBy, tables.routers, tables.contexts, tables.since, spaces, nets, since)
+	var k identity.AddrKey
+	_, err := pgx.ForEachRow(rows, []any{(*string)(&k.Space), &k.IP}, func() error {
+		keys.Addrs = append(keys.Addrs, k)
+		return nil
+	})
+	return keys.Addrs, err
+}
+
+// ExpectCache also permits tables and chances in the final checked read.
+func (p *Polls) ExpectCache(assigned []identity.AddrKey) {
+	p.cache = true
+	p.ExpectLookups(assigned)
 }
 
 // ExpectLookups delays Check until the authoritative loader asks for

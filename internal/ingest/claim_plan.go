@@ -3,11 +3,14 @@ package ingest
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/netip"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/melonsmasher/panoptes/internal/identity"
+	"github.com/melonsmasher/panoptes/internal/ingest/inventory"
 )
 
 // Each key has one owner. A released key can be assigned to someone
@@ -18,17 +21,21 @@ type claimSet struct {
 }
 
 type claimPlan struct {
-	early, clear, assign claimSet
-	earlyOwner           string
-	lookups              []identity.AddrKey
-	checkLookups         bool
+	clear, assign claimSet
+	early         map[string]*claimSet
+	lookups       []identity.AddrKey
+	checkLookups  bool
 }
 
 func (p *claimPlan) keys() []identity.AddrKey {
 	if p == nil {
 		return nil
 	}
-	return append(append(append(p.clear.keys, p.assign.keys...), p.lookups...), p.early.keys...)
+	keys := append(append(p.clear.keys, p.assign.keys...), p.lookups...)
+	for _, set := range p.early {
+		keys = append(keys, set.keys...)
+	}
+	return keys
 }
 
 const clearTargets = `SELECT a.org_id, a.address_space_id, a.ip, a.router_device_id AS device_id FROM addresses a WHERE ` + clearOwner
@@ -44,10 +51,10 @@ const previewOwners = `WITH released AS MATERIALIZED (` + clearTargets + `),
 // Multiple open bindings at one address still cause one release.
 var earlyTargets = `SELECT DISTINCT a.org_id, a.address_space_id, a.ip, a.router_device_id AS device_id FROM addresses a, ` + letHosts + ` AND a.router_device_id = $2 AND $3::interval IS NOT NULL`
 
-// The split owner releases its addresses before claimAddresses. A row
+// Split owners release their addresses before claimAddresses. A row
 // already released is no longer a clear target, and is free for a winner.
 var previewAfterSplit = `WITH earlier AS MATERIALIZED (
-	SELECT DISTINCT a.org_id, a.address_space_id, a.ip, a.router_device_id AS device_id FROM addresses a, ` + letHosts + ` AND a.router_device_id = $4
+	SELECT DISTINCT a.org_id, a.address_space_id, a.ip, a.router_device_id AS device_id FROM addresses a, ` + letHosts + ` AND a.router_device_id = ANY($4::text[])
 ), released AS MATERIALIZED (` + clearTargets + `
  AND NOT EXISTS (SELECT 1 FROM earlier e WHERE e.address_space_id=a.address_space_id AND e.ip=a.ip)),
  winners AS (` + chooseOwner + `
@@ -74,8 +81,6 @@ func (s *switches) previewClaims(ctx context.Context) (*claimPlan, error) {
 	if len(ids) < 2 {
 		return nil, nil
 	}
-	// Two polls of shared owners could affect each other's reverse
-	// names. Leave those sequences on the original path.
 	var stable bool
 	var shared []string
 	if err := s.QueryRow(ctx, `SELECT bool_and(d.kind IS NOT DISTINCT FROM 'infrastructure' AND d.merged_into IS NULL),
@@ -84,28 +89,57 @@ func (s *switches) previewClaims(ctx context.Context) (*claimPlan, error) {
     FROM unnest($2::text[]) AS k(id) LEFT JOIN devices d ON d.org_id = $1 AND d.device_id = k.id`, s.org, ids).Scan(&stable, &shared); err != nil {
 		return nil, fmt.Errorf("ingest: checking the owners of the saved polls: %w", err)
 	}
-	if !stable || len(shared) > 1 {
+	if !stable {
 		return nil, nil
 	}
 	plan := &claimPlan{}
 	query, args := previewOwners, []any{s.org, s.evidence.batch.Now, maybeOff}
-	if len(shared) == 1 {
-		for _, p := range s.devices {
-			if !p.answered.IsZero() && p.Device == shared[0] {
-				poll := s.ownerPoll(p)
-				if _, err := s.judged(ctx, p, &poll); err != nil {
-					return nil, err
-				}
-				changes, err := s.ChangesSibling(ctx, s.engine, poll, s.evidence.batch.Now)
-				if err != nil {
-					return nil, err
-				}
-				if changes {
-					plan.earlyOwner = p.Device
-					query, args = previewAfterSplit, append(args, p.Device)
-				}
-				break
+	if len(shared) > 0 {
+		// Follow settlement order. The first poll may remove a sibling's
+		// obsolete name, so the next must see that change.
+		roots := make(map[identity.DeviceID]identity.DeviceID, len(ids))
+		for _, id := range ids {
+			roots[identity.DeviceID(id)] = identity.DeviceID(id)
+		}
+		split := make(map[string]bool, len(shared))
+		for _, id := range shared {
+			if split[id] { // Multiple readings for the same owner.
+				return nil, nil
 			}
+			split[id] = true
+		}
+		plan.early = make(map[string]*claimSet)
+		var prior inventory.SplitNames
+		var overlap bool
+		for _, key := range slices.Sorted(maps.Keys(s.devices)) {
+			p := s.devices[key]
+			if p.answered.IsZero() || !split[p.Device] {
+				continue
+			}
+			poll := s.ownerPoll(p)
+			if _, err := s.judged(ctx, p, &poll); err != nil {
+				return nil, err
+			}
+			changes, loaded, err := s.ChangesSibling(ctx, s.engine, poll, s.evidence.batch.Now, &prior)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range loaded {
+				if root, ok := roots[id]; ok && root != poll.Device {
+					overlap = true
+				}
+				roots[id] = poll.Device
+			}
+			if changes {
+				plan.early[p.Device] = &claimSet{}
+			}
+		}
+		// A merged sibling can point at an owner outside the sequence.
+		if overlap && prior.Alias {
+			return nil, nil
+		}
+		if len(plan.early) > 0 {
+			query, args = previewAfterSplit, append(args, slices.Sorted(maps.Keys(plan.early)))
 		}
 	}
 	rows, _ := s.Query(ctx, query, args...)
@@ -115,7 +149,7 @@ func (s *switches) previewClaims(ctx context.Context) (*claimPlan, error) {
 		change := &plan.clear
 		switch action {
 		case "early":
-			change = &plan.early
+			change = plan.early[id]
 		case "assign":
 			change = &plan.assign
 		}
@@ -130,13 +164,12 @@ func (s *switches) previewClaims(ctx context.Context) (*claimPlan, error) {
 	return plan, err
 }
 
-// savedLookups covers a batch whose only correlation input is an
-// existing set of lookups. Other evidence can introduce new addresses,
-// including service fragments and older listings. Leave those alone.
+// savedLookups covers saved lookups or an isolated group of initial
+// router cache readings. Other evidence can introduce or remove keys.
 func (s *switches) savedLookups(ctx context.Context) ([]identity.AddrKey, bool, error) {
 	e := s.evidence
 	b := e.batch
-	if s.hasAbsence || len(b.Lookups) == 0 || len(b.Observations)+len(b.CachePolls)+len(b.Sweeps)+len(b.Chances)+len(b.Names) != 0 ||
+	if s.hasAbsence || len(b.Observations)+len(b.Sweeps)+len(b.Chances)+len(b.Names) != 0 ||
 		len(e.services)+len(e.chassis)+len(e.askers)+len(e.grants)+len(e.hearsay)+len(s.heard) != 0 {
 		return nil, false, nil
 	}
@@ -144,6 +177,26 @@ func (s *switches) savedLookups(ctx context.Context) ([]identity.AddrKey, bool, 
 		if len(p.listed) != 0 {
 			return nil, false, nil
 		}
+	}
+	if len(b.CachePolls) > 0 {
+		if len(b.Lookups) != 0 {
+			return nil, false, nil
+		}
+		for _, poll := range b.CachePolls {
+			// Later entries may still be dropped by admitNew. A blank
+			// reservation could even make a new address look known.
+			if !poll.Baseline && len(poll.Entries) > 0 {
+				return nil, false, nil
+			}
+		}
+		// Compute the same opportunities as work, on a copy. The
+		// authoritative loader checks all keys again after settlement.
+		s.giveChances(&b)
+		keys, err := s.PlanCacheAddresses(ctx, s.engine.Keys(b))
+		return keys, true, err
+	}
+	if len(b.Lookups) == 0 {
+		return nil, false, nil
 	}
 	// Even one lookup selects every pending claim due by the batch
 	// time. Reserve these in the same order as the explicit addresses.

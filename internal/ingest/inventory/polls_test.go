@@ -64,7 +64,7 @@ func TestSiblingPreviewRejectsNewOwnersAndInterfaces(t *testing.T) {
 		{},
 		{Device: "one", MACs: []identity.MAC{{2, 0, 0, 0, 0, 1}}},
 	} {
-		changes, err := tx.ChangesSibling(t.Context(), &identity.Engine{}, poll, time.Time{})
+		changes, _, err := tx.ChangesSibling(t.Context(), &identity.Engine{}, poll, time.Time{}, new(SplitNames))
 		if changes || !errors.Is(err, identity.ErrBindingsChanged) {
 			t.Errorf("preview of %q with %d MACs: got %t, %v, want a retry", poll.Device, len(poll.MACs), changes, err)
 		}

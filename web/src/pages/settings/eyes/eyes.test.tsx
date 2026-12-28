@@ -185,6 +185,27 @@ describe("adding an eye", () => {
 });
 
 describe("one eye", () => {
+  test("a scheduled check needs a result before it can say Fine", async () => {
+    const eye = await createSampleSettings().eye("eye_eye-warehouse");
+    const check = { method: "ip_sweep", interface: "", intervalMinutes: 30, state: "ok", message: "", running: false, egress: "" } as const;
+    const collectors = [
+      check,
+      { ...check, running: true },
+      { ...check, lastFinished: new Date() },
+      { ...check, intervalMinutes: 0, state: "disabled" as const },
+      { ...check, state: "error" as const, message: "No reply" },
+      { ...check, state: "warning" as const, message: "Late" },
+      { ...check, intervalMinutes: 0, method: "mdns", interface: "lan" },
+    ];
+    renderSettings("/settings/eyes/eye_eye-warehouse", { api: { eye: async () => ({ ...eye, status: { ...eye.status!, collectors } }) } });
+    const table = await screen.findByRole("table", { name: "What it collects" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => r.lastElementChild!.textContent)).toEqual([
+      "Fine", "No result yet", "No result yet", "Fine", "Off", "Doesn't work: No reply", "Needs a look: Late",
+    ]);
+    expect(rows[2]!.textContent).toContain("Running now");
+  });
+
   test("keeps checks on different devices separate, including older reports with no target", async () => {
     const eye = await createSampleSettings().eye("eye_eye-warehouse");
     const check = { method: "snmp_fdb", interface: "", intervalMinutes: 0, state: "ok", message: "", running: false, egress: "" } as const;
